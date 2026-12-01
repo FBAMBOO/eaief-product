@@ -21,3 +21,13 @@ __pycache__/
 profiles.yml
 runtime-config*.json
 !tools/runtime-config.example.json
+
+# Python development outputs
+.coverage
+.coverage.*
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/

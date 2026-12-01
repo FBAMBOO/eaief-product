@@ -1,0 +1,83 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "eaief"
+version = "3.0.0.dev0"
+description = "Evidence and governance primitives for AI agents"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "anyio>=4",
+  "click>=8.1",
+  "jsonschema>=4.18",
+  "packaging>=24.2",
+  "pydantic>=2.10,<3",
+  "pydantic-settings>=2.7,<3",
+  "rfc8785>=0.1.4",
+]
+
+[project.scripts]
+eaief = "eaief.cli:main"
+
+# Integration dependencies arrive with the packages that implement each adapter.
+[project.optional-dependencies]
+server = []
+postgres = []
+vector = []
+mcp = []
+sql = []
+otel = []
+crypto = []
+cedar = []
+temporal = []
+litellm = []
+docs = []
+dev = [
+  "build>=1.2",
+  "hatchling>=1.27",
+  "mypy>=1.15",
+  "pytest>=8.3",
+  "pytest-cov>=6",
+  "ruff>=0.11",
+  "types-jsonschema>=4.18",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/eaief"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src/eaief", "pyproject.toml", "README.md"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = ["legacy", "contracts/v2"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "RUF"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src/eaief"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config --import-mode=importlib --cov=eaief --cov-report=term-missing --cov-fail-under=85"
+markers = [
+  "unit: isolated behaviour", "contract: architecture or port contract",
+  "integration: collaboration across components", "e2e: end-to-end interface",
+  "acceptance: scenario or criterion", "security: protection boundary",
+  "resilience: recovery or concurrency", "perf: performance",
+  "postgres: requires PostgreSQL", "container: uses a container runtime",
+  "live_model: opt-in provider evaluation", "ac(id): acceptance criterion",
+  "case(id): acceptance case",
+]
+
+[tool.coverage.run]
+source = ["eaief"]
+
+[tool.coverage.report]
+precision = 2
