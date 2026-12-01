@@ -13,8 +13,9 @@ dependencies = [
   "click>=8.1",
   "jsonschema>=4.18",
   "packaging>=24.2",
-  "pydantic>=2.10,<3",
+  "pydantic>=2.12,<3",
   "pydantic-settings>=2.7,<3",
+  "referencing>=0.35",
   "rfc8785>=0.1.4",
 ]
 
