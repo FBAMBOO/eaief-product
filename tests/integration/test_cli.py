@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import sysconfig
 from importlib.metadata import version
 
@@ -57,3 +58,19 @@ def test_cli_configuration_exit_codes(tmp_path, monkeypatch):
     bad = runner.invoke(main, ["config", "show"], env={**supplied, "EAIEF_LOG_LEVEL": "invalid"})
     assert bad.exit_code == 1
     assert json.loads(bad.output)["type"] == "urn:eaief:problem:invalid-configuration"
+
+
+@pytest.mark.parametrize("launcher", ["eaief.EXE", "eaief"])
+def test_version_banner_is_independent_of_launcher(tmp_path, launcher):
+    # Each launcher gets a fresh process, as it would from a user's shell.
+    entry = (
+        "import sys\nfrom eaief.cli import main\nmain(args=['--version'], prog_name=sys.argv[1])"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", entry, launcher],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == f"eaief, version {version('eaief')}"

@@ -28,7 +28,23 @@ if __name__ == "__main__":
             for k, v in os.environ.items()
             if not k.upper().startswith("EAIEF_") and k != "PYTHONPATH"
         }
-        subprocess.run([executable, "--version"], cwd=root, env=environment_vars, check=True)
+        installed_version = subprocess.check_output(
+            [
+                paths.env_exec_cmd,
+                "-I",
+                "-c",
+                "from importlib.metadata import version; print(version('eaief'))",
+            ],
+            cwd=root,
+            env=environment_vars,
+            text=True,
+        ).strip()
+        banner = subprocess.check_output(
+            [executable, "--version"], cwd=root, env=environment_vars, text=True
+        ).strip()
+        if banner != f"eaief, version {installed_version}":
+            raise SystemExit(f"Unexpected installed CLI version output: {banner!r}")
+        print(banner, flush=True)
         output = subprocess.check_output(
             [executable, "config", "show"], cwd=root, env=environment_vars, text=True
         )

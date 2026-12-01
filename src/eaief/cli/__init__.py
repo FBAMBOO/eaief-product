@@ -8,7 +8,7 @@ from eaief.engine import ConfigurationError, configuration_json
 
 
 @click.group()
-@click.version_option(package_name="eaief")
+@click.version_option(package_name="eaief", prog_name="eaief")
 def main() -> None:
     """Inspect and operate EAIEF."""
 
