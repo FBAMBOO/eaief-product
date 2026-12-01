@@ -1,0 +1,120 @@
+# EAIEF 3 development manual
+
+Binding for every work package. Read together with `docs/architecture/architecture.md`,
+`docs/acceptance/acceptance-framework.md` and `docs/development/work-packages.md`.
+
+## 1. Roles
+
+| Role | Responsibility |
+|---|---|
+| Architect | Owns the design, work packages and acceptance decisions; approves or rejects each pull request; authorises merges |
+| Developer | Implements one work package at a time on a branch; writes the tests; opens the pull request with an execution report |
+| Reviewer | Reviews each pull request independently; reruns the suite; files a review report |
+
+## 2. Workflow
+
+1. Start from current `main`. Branch name `wp/NN-short-name`.
+2. Implement only the scope of the work package. If the design is wrong or incomplete, stop and report the
+   issue with a proposed change; do not silently diverge. Small deviations may be made if they are listed under
+   "Deviations" in the execution report with the reason.
+3. Commit in small logical steps with imperative subject lines. Never commit secrets, site data, model
+   weights, databases or generated evidence.
+4. Before opening the pull request run locally: `ruff check`, `ruff format --check`, `mypy`, `pytest` (all
+   non-container suites), and the container suites when Docker is available. State plainly in the report which
+   were run and which were not.
+5. Open one pull request per work package, titled `WP-NN: <title>`. The description is the execution report
+   (section 6). Do not merge; the Architect authorises the merge.
+6. Remediation happens on the same branch and pull request. Each remediation push adds a short note mapping
+   every remediation item to the commit that addresses it.
+
+## 3. Engineering standards
+
+- Python 3.11+. Full type annotations; `mypy --strict` on `src/eaief`. No `Any` in public signatures of
+  `kernel`, `model` and `ports`.
+- Layering rules of architecture section 3 are enforced by a contract test. Product code never imports from
+  `tests`, `datasets` or `legacy`.
+- No platform-specific code in core. Platform differences live behind a port or in `kernel/platform.py` with
+  tests on all three operating systems.
+- No hard-coded hosts, ports, paths, model names, tenant names, version pins or digests in product code.
+  Everything environment-specific comes from configuration.
+- Every service method takes a `RequestContext` and passes a policy enforcement point before touching data.
+- Every mutating operation is idempotent under its idempotency key and emits its catalogued events through the
+  outbox in the same transaction.
+- Errors are raised as `eaief.kernel.errors` types with a stable problem code. No silent fallback: an
+  unsupported situation is an explicit error or an explicit `unknown`, never a default value.
+- Names describe function. No numeric suffixes, `v2` twins or `reviewed_*` copies; change the one
+  implementation and rely on version control.
+- Public functions and classes have docstrings that state behaviour and failure modes. Comments explain why,
+  not what.
+- Dependencies: add only with a recorded licence (permissive: MIT, BSD, Apache-2.0, ISC, PSF) in
+  `docs/development/third-party.md`. Copyleft and source-available licences need the Architect's approval.
+  Optional integrations go in extras and are imported lazily.
+- Reuse from `legacy/`: algorithms may be re-homed when they are rewritten to these standards and covered by
+  new tests. Do not import, wrap or copy legacy modules wholesale.
+- Reuse from open-source projects: study the approach and cite the repository and tagged version in the pull
+  request. Copy code only when the licence permits it, and then keep the notice.
+
+## 4. Testing standards
+
+- Tests are `pytest` tests discovered from the repository root, with no positional arguments and no
+  dependence on files outside the repository.
+- New behaviour comes with unit tests; new boundaries with integration tests; new acceptance scope with
+  acceptance cases marked `ac` and `case`.
+- Every gate, check or refusal path is tested with both a case it must stop and a valid positive control it
+  must let through.
+- Tests use the controllable clock, the scripted model provider and seeded generators. No sleeps for
+  synchronisation, no network access outside containers started by the test.
+- Statement coverage of at least 85% in `kernel`, `model`, `services` and `engine`; the threshold is enforced
+  in CI.
+- A test is never deleted, skipped or loosened to make a build pass. If a test is wrong, fix it and say so in
+  the report.
+
+## 5. Defect procedure
+
+For every functional gap, failed test or remediation item:
+
+1. Record the triggering conditions, the expected behaviour and the observed result in the pull request.
+2. Investigate two places separately: the **point of failure** (how the wrong result arises and how that step
+   could produce the right result directly) and the **point of containment** (how a wrong result is withheld
+   while a supported result is still let through).
+3. For each place, look for relevant open-source implementations while continuing local reproduction and
+   repair. Record the repository, tagged version, technique and its limits, or the search terms and the reason
+   nothing suitable was found. Reuse earlier research for the same failure.
+4. Test the change against the original failure and against a valid positive control. Keep the raw result and
+   the delivered result separately.
+5. State in the report why the change was adopted or discarded.
+
+## 6. Execution report (pull request description)
+
+```
+## Summary
+## Scope delivered                (deliverable by deliverable, with paths)
+## Acceptance criteria            (criterion by criterion: how demonstrated, test names)
+## Commands run and results       (exact commands, pass and fail counts, coverage; raw output for failures)
+## Not run or not verified        (and why)
+## Deviations from the design
+## Defects investigated           (per section 5, if any)
+## Dependencies added             (name, version, licence)
+## Known limitations and follow-ups
+```
+
+Report results as they are. A failing or skipped check is stated as such with its output.
+
+## 7. Review report (pull request review)
+
+```
+## Verdict                        (approve | changes required)
+## Independently reproduced       (commands run by the reviewer and results)
+## Acceptance criteria check      (criterion by criterion: confirmed | not confirmed | not checked)
+## Findings                       (blocker | major | minor; file:line; what is wrong; why it matters)
+## Design conformance             (layering, ports, policy enforcement, idempotency, events)
+## Test adequacy                  (missing negative cases, missing positive controls, flaky patterns)
+```
+
+The Reviewer does not fix code. Findings are specific enough to act on without a conversation.
+
+## 8. Data and privacy
+
+Development uses English synthetic or appropriately licensed public inputs only. Site data, connection
+details, credentials and custody materials stay outside the repository. Requests to outside services made
+during development contain no owner, account or project identifiers.
