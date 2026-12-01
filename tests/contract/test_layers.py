@@ -1,4 +1,5 @@
 import ast
+import sys
 from importlib.util import resolve_name
 from pathlib import Path
 
@@ -80,6 +81,15 @@ def forbidden(path, source):
         root, _, target = module.partition(".")
         destination = target.split(".")[0]
         prohibited = root in {"legacy", "tests", "datasets", "src", "<unresolved>"}
+        if root in {"hypothesis", "pytest"}:
+            prohibited = True
+        if layer in {"model", "ports"} and root not in sys.stdlib_module_names and root != "eaief":
+            libraries = (
+                {"pydantic", "pydantic_core", "jsonschema", "referencing"}
+                if layer == "model"
+                else set()
+            )
+            prohibited |= root not in libraries
         if root == "eaief":
             prohibited = not destination or destination not in ({layer} | EDGES.get(layer, set()))
         if prohibited:
@@ -111,6 +121,16 @@ def test_product_imports_follow_architecture():
         ),
         ("cli/main.py", "from eaief.kernel import config", "from eaief import engine"),
         ("model/state.py", "from legacy import data", "from eaief import kernel"),
+        ("model/types.py", "import click", "from pydantic import BaseModel"),
+        ("ports/api.py", "import pydantic", "from eaief.model import Claim"),
+        ("model/info.py", "from eaief.ports import Store", "from eaief.kernel import refs"),
+        ("ports/testing/__init__.py", "import hypothesis", "from typing import Protocol"),
+        ("ports/testing/__init__.py", "import pytest", "from eaief.ports import Tool"),
+        (
+            "ports/tools.py",
+            "from eaief.services import execution",
+            "from eaief.model import Execution",
+        ),
         (
             "adapters/storage/__init__.py",
             "from tests.unit import data",
