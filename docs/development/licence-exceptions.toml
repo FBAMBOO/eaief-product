@@ -1,0 +1,8 @@
+[[exception]]
+distribution = "pathspec"
+licence = "MPL-2.0"
+scope = "build-development"
+approved_by = "Architect"
+decision = "https://github.com/FBAMBOO/eaief-product/pull/2#issuecomment-7323542900"
+date = "2026-12-01"
+reason = "Required unmodified by the mandated build back end (hatchling) and type checker (mypy). Installed from PyPI for building and checking only. Not a runtime dependency and not redistributed in the wheel or sdist."

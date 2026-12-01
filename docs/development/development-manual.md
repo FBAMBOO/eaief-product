@@ -46,9 +46,7 @@ Binding for every work package. Read together with `docs/architecture/architectu
   implementation and rely on version control.
 - Public functions and classes have docstrings that state behaviour and failure modes. Comments explain why,
   not what.
-- Dependencies: add only with a recorded licence (permissive: MIT, BSD, Apache-2.0, ISC, PSF) in
-  `docs/development/third-party.md`. Copyleft and source-available licences need the Architect's approval.
-  Optional integrations go in extras and are imported lazily.
+- Dependencies: add only with a recorded licence (permissive: MIT, BSD, Apache-2.0, ISC, PSF) in `docs/development/third-party.md`. Copyleft and source-available licences need the Architect's approval. An approval is recorded as an entry in `docs/development/licence-exceptions.toml` naming the distribution, the licence, the permitted scope and the pull request comment carrying the decision; the dependency gate honours only those entries. Optional integrations go in extras and are imported lazily.
 - Reuse from `legacy/`: algorithms may be re-homed when they are rewritten to these standards and covered by
   new tests. Do not import, wrap or copy legacy modules wholesale.
 - Reuse from open-source projects: study the approach and cite the repository and tagged version in the pull
