@@ -57,9 +57,13 @@ class ContextService:
         if "rate_comparison" in grant:
             from .rate_comparison import validate_comparison
             validate_comparison(grant["rate_comparison"])
+        if "require_claim_evidence" in grant:
+            require(type(grant["require_claim_evidence"]) is bool and "choice_options" in grant,
+                    "Claim verification policy requires an authorized choice")
         if "claim_evidence" in grant:
             require("choice_options" in grant and isinstance(grant["claim_evidence"],dict),
                     "Claim verification requires an authorized choice and rule")
+        if "claim_evidence" in grant or grant.get("require_claim_evidence"):
             require(grant.get("rate_comparison",{}).get("delivery")!="facts",
                     "A native claim decision and a directly delivered calculation require distinct grants")
         for k in ("required","entities"):
@@ -317,7 +321,8 @@ class ContextService:
             from .claim_delivery import assess_choice
             choice=receipt["response"].get("content")
             verdict=assess_choice(grant["question"],grant["choice_options"],packet["documents"],choice,
-                                  rule=grant.get("claim_evidence"),as_of=grant["as_of"],known_at=grant["known_at"])
+                                  rule=grant.get("claim_evidence"),as_of=grant["as_of"],known_at=grant["known_at"],
+                                  required=grant.get("require_claim_evidence",False))
             if verdict["status"]!="not_applicable":
                 # The source and grant must still be current after the native receiver finishes.
                 if self._open(ref)[1]["semantic_sha256"]!=packet["semantic_sha256"]:

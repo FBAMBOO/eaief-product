@@ -99,6 +99,49 @@ class ClaimDeliveryTests(unittest.TestCase):
     def test_end_of_recorded_period(self):
         self.assertEqual(self.actual([self.row(known_until=18)])["status"],"pending_verification")
 
+    def typed(self,kind,line,*,choice="A",selectors=None,finding="decision",**format_options):
+        self.claim.update(ordered=True,endpoint_fields=selectors or ["lot","jig"],finding_field=finding,
+            source_format=dict(kind=kind,metadata=["Inventory {hex}: {uint} units."],draft_labels=["Preview"],
+                               withdrawal_labels=["Retired"],**format_options))
+        return assess_choice("What was verified?",self.options,[dict(self.doc,text=line)],choice,
+            rule=self.rule,required=True,as_of=14,known_at=18)
+
+    def test_typed_record_formats_and_opposite_findings(self):
+        label=self.claim["record_label"]
+        for answer,decision in (("A","conforms"),("B","adjust")):
+            examples=[
+                ("json",label+' {"pair/~":{"lot":"lot-81","jig":"jig-37"},"d":"'+decision+'"}',
+                 dict(selectors=["/pair~1~0/lot","/pair~1~0/jig"],finding="d")),
+                ("csv",f'{label},"lot-81",jig-37,{decision},"note, units"',dict(columns=["label","lot","jig","decision","note"])),
+                ("tsv","\t".join((label,*self.ids,decision)),dict(columns=["label","lot","jig","decision"])),
+                ("kv",f"{label} | lot=lot-81 | decision={decision} | jig=jig-37",{}),
+                ("template",f"{label}: lot-81 / jig-37; result {decision}.",
+                 dict(template="{label}: {lot} / {jig}; result {decision}."))]
+            for kind,line,config in examples:
+                with self.subTest(kind=kind,decision=decision):
+                    result=self.typed(kind,"Inventory 9ab: 12 units.\n"+line,choice=answer,**config)
+                    self.assertEqual((result["status"],result["option"],result["witnesses"][0]["line"]),
+                                     ("verified",self.options["AB".index(answer)],2))
+
+    def test_typed_current_complete_exact_pair(self):
+        line='Comparator result {"lot":"lot-81","jig":"jig-37","decision":"conforms"}'
+        for suffix in ("unknown line","Inventory 9a:",line.replace("Comparator result","Retired"),
+                       line[:-1]+',"status":"unrecognized"}',line.replace("conforms","adjust"),
+                       line[:-1]+',"lot":"lot-81"}',line[:-1]+',"weight":NaN}'):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.typed("json",line+"\n"+suffix)["status"],"pending_verification")
+        self.assertEqual(self.typed("json",line+"\n"+line.replace("Comparator result","Preview"))["status"],"verified")
+        self.assertEqual(self.typed("json",line.replace('"lot-81","jig":"jig-37"','"jig-37","jig":"lot-81"'))["status"],"pending_verification")
+        for values in ([*self.ids,"also-8"], self.ids):
+            source="Comparator result "+json.dumps(dict(links=values,decision="conforms"))
+            actual=self.typed("json",source,selectors=["/links/0","/links/1"])
+            self.assertEqual(actual["status"],"verified" if len(values)==2 else "pending_verification")
+
+    def test_controlled_decision_missing_rule_and_ordinary_delivery(self):
+        for required,status in ((True,"pending_verification"),(False,"not_applicable")):
+            result=assess_choice("Inspect two parts together.",self.options,[],"A",required=required)
+            self.assertEqual((result["status"],result["option"]),(status,None))
+
 
 if __name__=="__main__":
     unittest.main()

@@ -2,6 +2,8 @@
 from hashlib import sha256
 import json
 import re
+import csv
+from .claim_records import RecordFormat, endpoints, field
 
 
 TOKEN = re.compile(r"[\w]+(?:[-./#][\w]+)*")
@@ -23,7 +25,7 @@ def _validate(rule, options):
     if pending is not None and pending not in options or not isinstance(claims, list) or not 1 <= len(claims) <= 32:
         return False
     for claim in claims:
-        if not isinstance(claim, dict) or set(claim) != {
+        if not isinstance(claim, dict) or set(claim)-{"source_format"} != {
             "subjects","ordered","record_label","endpoint_fields","finding_field","outcomes","source_roots"
         }:
             return False
@@ -37,6 +39,11 @@ def _validate(rule, options):
         if (not isinstance(outcomes, dict) or not outcomes or any(k not in options or k == pending for k in outcomes)
                 or not _strings(list(outcomes.values())) or len(set(outcomes.values())) != len(outcomes)):
             return False
+        if "source_format" in claim:
+            try:
+                RecordFormat(claim)
+            except (ValueError,TypeError):
+                return False
     return True
 
 
@@ -94,7 +101,7 @@ def _pair(row, fields):
     return values if _strings(values) and len(values) == 2 and values[0] != values[1] else None
 
 
-def _state(row, label, as_of, known_at):
+def _state(row, label, as_of, known_at, *, final_class=False):
     for key, timepoint in (("known_at",known_at),("known_from",known_at),("known_until",known_at),("valid_from",as_of),("valid_until",as_of)):
         if key in row:
             if type(row[key]) is not int or type(timepoint) is not int:
@@ -107,7 +114,7 @@ def _state(row, label, as_of, known_at):
     if words.intersection({"draft","provisional","proposed","working","suggestion","unverified","unapproved",
                            "not","no","non","never","unconfirmed","pending","awaiting","tentative","rejected","denied"}):
         return "not_final"
-    if "status" not in row and not words.intersection(FINAL):
+    if not final_class and "status" not in row and not words.intersection(FINAL):
         return "not_final"
     status = row.get("status", "final")
     if not isinstance(status, str):
@@ -141,34 +148,47 @@ def _inspect(claim, documents, as_of, known_at):
     other_row = re.compile(r"^\s*([\w -]{1,80}?)(?:\s*:\s*|\s+)(\{.*)$")
     terminal_markers=WITHDRAWN | {"withdrawal","revocation","retraction"}
     category_words=set(re.findall(r"\w+",claim["record_label"].casefold()))-FINAL
+    schema=RecordFormat(claim) if "source_format" in claim else None
     for doc in selected:
         for number, text in enumerate(doc["text"].splitlines(), 1):
             match = label.fullmatch(text)
             lifecycle=False
-            if match:
-                body=match[1]
+            if schema is not None:
+                try:
+                    parsed=schema.read(text)
+                    if parsed is None or parsed[0]=="draft":
+                        continue
+                    category,row=parsed
+                    lifecycle=category=="withdrawn"
+                    pair=endpoints(row,claim["endpoint_fields"])
+                except (ValueError,KeyError,IndexError,RecursionError,csv.Error):
+                    issues.add("ambiguous")
+                    continue
             else:
-                other=other_row.fullmatch(text)
-                if not other:
+                if match:
+                    body=match[1]
+                else:
+                    other=other_row.fullmatch(text)
+                    if not other:
+                        continue
+                    words=set(other[1].casefold().split())
+                    if not terminal_markers.intersection(words) or not category_words.issubset(words):
+                        continue
+                    lifecycle=True
+                    body=other[2]
+                try:
+                    row = json.loads(body, object_pairs_hook=_unique)
+                except (ValueError, RecursionError):
+                    issues.add("ambiguous")
                     continue
-                words=set(other[1].casefold().split())
-                if not terminal_markers.intersection(words) or not category_words.issubset(words):
-                    continue
-                lifecycle=True
-                body=other[2]
-            try:
-                row = json.loads(body, object_pairs_hook=_unique)
-            except (ValueError, RecursionError):
-                issues.add("ambiguous")
-                continue
-            pair = _pair(row,claim["endpoint_fields"]) if isinstance(row,dict) else None
-            if pair is None:
+                pair = _pair(row,claim["endpoint_fields"]) if isinstance(row,dict) else None
+            if not _strings(pair) or len(pair)!=2 or pair[0]==pair[1]:
                 issues.add("ambiguous")
                 continue
             same = pair == claim["subjects"] if claim["ordered"] else set(pair)==set(claim["subjects"])
             if not same:
                 continue
-            state = _state(row,claim["record_label"],as_of,known_at)
+            state = _state(row,claim["record_label"],as_of,known_at,final_class=schema is not None)
             if lifecycle:
                 if state!="out_of_period":
                     issues.add("withdrawn")
@@ -177,7 +197,11 @@ def _inspect(claim, documents, as_of, known_at):
                 issues.add(state)
             if state != "final":
                 continue
-            finding = row.get(claim["finding_field"])
+            try:
+                finding=field(row,claim["finding_field"]) if schema else row.get(claim["finding_field"])
+            except (ValueError,KeyError,IndexError):
+                issues.add("unrecognized_finding")
+                continue
             if not isinstance(finding,str) or finding not in claim["outcomes"].values():
                 issues.add("unrecognized_finding")
                 continue
@@ -194,13 +218,13 @@ def _inspect(claim, documents, as_of, known_at):
     return dict(state="supported", option=next(k for k,v in claim["outcomes"].items() if v==value), witnesses=rows)
 
 
-def assess_choice(question, options, documents, raw_choice, *, rule=None, as_of=None, known_at=None):
+def assess_choice(question, options, documents, raw_choice, *, rule=None, as_of=None, known_at=None, required=False):
     """Validate the generated choice. A different supported choice is never substituted for it."""
-    if rule is None:
+    if rule is None and not required:
         rule, relevant = _text_rule(question,options,documents)
         if not relevant:
             return dict(status="not_applicable",option=None,reason="no_pair_claim",witnesses=[],claims=[])
-    elif not _validate(rule,options):
+    elif rule is not None and not _validate(rule,options):
         rule = None
     if rule is None:
         return dict(status="pending_verification",option=None,reason="missing_rule",witnesses=[],claims=[])
