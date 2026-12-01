@@ -82,3 +82,16 @@ def test_dependency_review_only_queries_the_public_registry(monkeypatch):
         ["example-advisory"],
     )
     assert requested == ["https://pypi.org/pypi/sample/1.0/json"]
+
+
+def test_sortedcontainers_review_is_release_specific(monkeypatch):
+    review = runpy.run_path(str(TOOLS / "review_dependencies.py"))["release"]
+    monkeypatch.setitem(
+        review.__globals__,
+        "urlopen",
+        lambda url, timeout: io.BytesIO(b'{"info": {"license": "Apache 2.0"}}'),
+    )
+    scoped = {"name": "sortedcontainers", "source": {"registry": "https://pypi.org/simple"}}
+    assert review({**scoped, "version": "2.4.0"})[2] == "Apache-2.0"
+    unknown = review({**scoped, "version": "0.0.0"})[2]
+    assert not review.__globals__["permitted"](unknown)

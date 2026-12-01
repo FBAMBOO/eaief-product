@@ -15,6 +15,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [colorama](https://pypi.org/project/colorama/0.4.6/) | 0.4.6 | BSD-3-Clause | Build / development | — |
 | [coverage](https://pypi.org/project/coverage/7.18.0/) | 7.18.0 | Apache-2.0 | Build / development | — |
 | [hatchling](https://pypi.org/project/hatchling/1.33.0/) | 1.33.0 | MIT | Build / development | — |
+| [hypothesis](https://pypi.org/project/hypothesis/6.170.27/) | 6.170.27 | MPL-2.0 | Build / development | [Architect decision](https://github.com/FBAMBOO/eaief-product/pull/2#issuecomment-7329674320) |
 | [idna](https://pypi.org/project/idna/3.20/) | 3.20 | BSD-3-Clause | Shipped | — |
 | [iniconfig](https://pypi.org/project/iniconfig/2.3.1/) | 2.3.1 | MIT | Build / development | — |
 | [jsonschema](https://pypi.org/project/jsonschema/4.26.0/) | 4.26.0 | MIT | Shipped | — |
@@ -37,6 +38,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [rfc8785](https://pypi.org/project/rfc8785/0.1.4/) | 0.1.4 | Apache-2.0 | Shipped | — |
 | [rpds-py](https://pypi.org/project/rpds-py/2026.9.1/) | 2026.9.1 | MIT | Shipped | — |
 | [ruff](https://pypi.org/project/ruff/0.17.6/) | 0.17.6 | MIT | Build / development | — |
+| [sortedcontainers](https://pypi.org/project/sortedcontainers/2.4.0/) | 2.4.0 | Apache-2.0 | Build / development | — |
 | [tomlkit](https://pypi.org/project/tomlkit/0.15.3/) | 0.15.3 | MIT | Build / development | — |
 | [trove-classifiers](https://pypi.org/project/trove-classifiers/2026.9.21.13/) | 2026.9.21.13 | Apache-2.0 | Build / development | — |
 | [types-jsonschema](https://pypi.org/project/types-jsonschema/4.26.0.20261006/) | 4.26.0.20261006 | Apache-2.0 | Build / development | — |
