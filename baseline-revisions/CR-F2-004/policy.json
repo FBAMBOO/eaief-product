@@ -1,0 +1,59 @@
+{
+  "revision": "CR-F2-004",
+  "track": {
+    "generic_reference": {
+      "accepted_data": [
+        "synthetic",
+        "licensed_public"
+      ],
+      "enterprise_data_mandatory": false,
+      "environment": "identified_isolated_reference_environment",
+      "synthetic_manifest": [
+        "dataset_id",
+        "generator_or_fixture",
+        "version_or_seed",
+        "content_digest",
+        "scope"
+      ],
+      "public_manifest": [
+        "dataset_id",
+        "version_or_snapshot",
+        "source",
+        "license_identifier_or_terms",
+        "permitted_use_and_attribution",
+        "redistribution_constraints",
+        "review_reference",
+        "content_digest"
+      ],
+      "acceptance_checks": [
+        "target_and_scope_bound",
+        "actual_execution",
+        "independent_oracle",
+        "independent_review",
+        "all_applicable_original_thresholds",
+        "raw_observations",
+        "reproducible_trace"
+      ],
+      "site_release_authority": false
+    },
+    "site_release": {
+      "semantics": "For D/F5, identify the original named site subject, effective permissions, environment and deployment qualifications, authorized window and responsible signatories.",
+      "site_release_authority": false
+    },
+    "historical": {
+      "semantics": "Verify existing inputs against the original bytes, identity, scope, validity period and revocation status."
+    }
+  },
+  "owner_instruction": "owner-message.txt",
+  "source_policy": "Use version-frozen, reproducible synthetic data or public data with verified licensing for task cards and F2–F4. Obtain separate authorization for actual enterprise content and its use.",
+  "inherited_subject_hashes": "Scope, decisions and input digests inherited from an earlier version identify the original artifacts. Before reusing eligible evidence, bind it to this revision's candidate version, scope, operation, original thresholds and independent review.",
+  "claims": "The reference implementation validates generic interfaces. A claim of support for a specific platform, hosted client, model or connector requires independent observation on its actual implementation, version and interface.",
+  "equivalence": "For reuse, match each case, operation, source and target, code or frozen dependencies, data watermark, independent criterion and observation point. Reassess deviations and changes individually. A previous PASS cannot establish a new gate result.",
+  "independent": "Separate the implementer, independent reviewer and authorized decision maker according to their original responsibilities. Apply the original requirements for two independent business ratings, dispute adjudication, conditional rollback and cost and quality thresholds.",
+  "f3": "Bind F3-SLICE, ENTRY-F3, RUN-F3 and F3 to the same read-only CAP01/02 reference slice, independent answer key, execution and receipts.",
+  "f4": "On one identified version of the complete generic product, verify all six capabilities, six scenarios, four integration forms, three control modes, three ontology configurations, 80 functional requirements, 54 system cases, 18 acceptance criteria, 14 proofs of concept, 32 findings and 24 × 14 × 3 actual system runs. Preserve the original P0/P1 closure criteria, all thresholds, independent answer keys, two business ratings with adjudication, applicable experiments for all four deployment modes and blockers for unverified conditions. Run representative adapters. Vendor-specific compatibility requires evidence from the actual implementation.",
+  "activation": "Independently review this exact candidate. Register the new manifest together with the owner's explicit revision authorization, scope, revocation status and effective time. The candidate file cannot activate itself.",
+  "rollback": "On withdrawal of this change request, disable dispatch and adoption under this revision. Recalculate the original rules from the two preceding packages and their historical references. Retain this round's originals, both ledgers and the affected receipts.",
+  "stage_acceptances": [],
+  "site_release_authority": false
+}

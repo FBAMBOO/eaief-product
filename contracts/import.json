@@ -1,0 +1,24 @@
+{
+  "archive": "EAIEF_F2_E3_zh.zip",
+  "extract": "ops/unpack.py",
+  "physical_directory": "F11/contracts",
+  "f1_subject_sha256": "d8a89993fa272f3bed6cf9a1547f29de3f0acd5038c31245f87c9c40a860d96b",
+  "e3_manifest_sha256": "6c9d44d596c3b2528002a59544db8753d9272ec29b275116072c604f89640afc",
+  "members": {
+    "F11/contracts/adapter_contracts.json": "d0094bf2c7b62031f8f4ac31f7ded5b7d60fecc0af9404eb392205e071ab4323",
+    "F11/contracts/command_permissions.json": "c3fedc17c26806c6f786e959fd896b2940295b28470a652527ed1f8e1ae0a7b9",
+    "F11/contracts/control_plane_operations.json": "2b5801f4162cba61f1e120d0df2c6679f83d31284a67ef946fd89326d95e25ee",
+    "F11/contracts/deployment_profile.example.json": "efcb5681e99bb41223377eec51612822c2c36f0786b1677af4248aa33a6f510d",
+    "F11/contracts/eaief.v2.schema.json": "7bbe5871d58556bbe292e715f7d66e6af60a1fab39b60f666261ea40bd38d6b7",
+    "F11/contracts/event_catalog.json": "173de40d60103de6c1818f525eee1600b2c62f415224d4137463ed264dcff03f",
+    "F11/contracts/examples.v2.json": "f9dfe9ca665f3a88b3a0eabd0ef7e007d802846199c0e9815c872025cb08ba29",
+    "F11/contracts/knowledge_guards.json": "f17f08b6159ec3cf431d156d50ecea03261aec9448b2f11fed4fbeee1048551e",
+    "F11/contracts/modules.json": "1d15641e4b33ada862bad54513bc990ff44ac94df8470efd5a33164ee9898f46",
+    "F11/contracts/openapi.v2.json": "77c995f88b4df5dea074d3da4565bbfea51cac74536849e1a0d5b2c457f6e1e2",
+    "F11/contracts/requirement_profiles.json": "6a60f6e3fdcbc50a2d62416b9897f284f43f3ad462c42f19a6d7556c96c4d048",
+    "F11/contracts/security_boundaries.json": "cbc458524ebb7f0a02f92ae455d0999445b8a5c932475f42ba00dda0f44f94e9",
+    "F11/contracts/state_machines.json": "3a8eea62d5801bc26b78cb3416b5d4edd42e9a15f2fbb484f4849d190baa6387",
+    "F11/contracts/trusted_producers.json": "91329a1832c4784b2763c2741a76971f2da1aa37954c239fa8aa2e827f89fbbd",
+    "F11/contracts/type_registry.json": "ab565493598b3a2eb271e125baa3062007081b16f751dfcb2fbb0ebef4e6982f"
+  }
+}

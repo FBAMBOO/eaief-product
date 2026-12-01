@@ -1,0 +1,37 @@
+{
+  "schema": "eaief-isolated-retest-protocol-v1",
+  "node_id": "W12-A12",
+  "producer_id": "Codex /root/core",
+  "product_node": "W12-T09",
+  "manifest_sha256": "57234239ffa0822e8c16c3cba01b18f25b30d770f172bd0f3916fa1e12dab8a5",
+  "driver_path": "integrations/20261126/W12-A12/retest.py",
+  "driver_sha256": "64ef10c5824f14290cf4936303a973892ea2d9e2e339891ef1325dfa4dc2e4e7",
+  "case_driver": {
+    "path": "integrations/20261126/W12-A12/case_driver.py",
+    "sha256": "162d28c23ab76d259e738827556b775e9d99c3b3c64fb1f4303c0a233bad9a68",
+    "location": "repository"
+  },
+  "case_driver_location": "repository",
+  "support": {
+    "integrations/20261126/W12-A12/case_driver.py": "162d28c23ab76d259e738827556b775e9d99c3b3c64fb1f4303c0a233bad9a68",
+    "integrations/20261126/W12-A12/action_support.py": "380c6e588390572f0f35e25dba9d7beffc5629a618c9bfaecc3a6d370fcb097e",
+    "integrations/20261126/W12-T09/runtime.py": "6a24643aa1a2d5378c1d853a9fbf9d4d3c2d0acb52595199e5251f8b8f9f8617"
+  },
+  "frozen_inputs": {
+    ".runtime/verified/plan/tasks/session_cards.json": "d00f9b3097337f1c942d023aa61941f0f0d4c363002940199328087c8ce319fe",
+    ".runtime/verified/plan/dispatch/dag.json": "ef9edd2e2c00130a31c26829197d5c2255f697b5b3d0db9298ac3a21cfd974a5"
+  },
+  "operation": "AC-12 · Business action approval. Block unapproved commits, bind each approval to its action and scope, recheck material state changes and distinguish the receipt from the observed effect",
+  "runner_args": [
+    "<verified inputs>",
+    "<isolated PostgreSQL bin>",
+    "<new evidence directory>"
+  ],
+  "original_case_ids": [
+    "T-AC12-P",
+    "T-AC12-N",
+    "T-AC12-R"
+  ],
+  "evidence": "Three independent fresh order databases, exact immutable source action bytes and readback, independent planner and native approval signatures, raw pre/post facts, deterministic report, live permit before and after.",
+  "limits": "Internal synthetic business orders only; this protocol has its own AC-12 version-bound execution permission. No site permission or acceptance is implied."
+}

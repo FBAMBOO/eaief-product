@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>EAIEF project development workbench</title>
+<!--STYLE-->
+</head>
+<body>
+<a id="workbench-skip" class="skip-link" href="#owner-title">Skip to the current item</a>
+<header class="mast">
+  <div class="mast-inner">
+    <div class="brand" aria-label="EAIEF development admission">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="wordmark">EAIEF</span><span class="brand-divider"></span><span class="brand-context">Development admission</span>
+    </div>
+    <div class="file-actions" id="legacy-actions" hidden>
+      <input type="file" accept=".json,application/json" id="import-file" hidden>
+      <button type="button" id="import-button" class="button button-alt"><span class="action-symbol" aria-hidden="true">↥</span>Import responses</button>
+      <button type="button" id="export-button" class="button button-primary"><span class="action-symbol" aria-hidden="true">↧</span>Export responses</button>
+    </div>
+    <button type="button" id="owner-export" class="button button-primary" disabled>Export current decisions</button>
+    <button type="button" id="scope-export" class="button button-primary" hidden disabled>Export selected scope decisions</button>
+    <button type="button" id="f4-export" class="button button-primary" hidden disabled>Export test admission materials</button>
+  </div>
+</header>
+<main class="surface" id="main">
+  <nav class="mode-nav" aria-label="Workbench views">
+    <!--FINAL_LINK-->
+    <button type="button" id="show-scope" aria-controls="scope-view" aria-pressed="false" hidden>Additional scope review</button>
+    <button type="button" id="show-owner" aria-controls="owner-view" aria-pressed="true">Project owner decisions</button>
+    <button type="button" id="show-f4" aria-controls="f4-view" aria-pressed="false" hidden>F4 test permits</button>
+    <button type="button" id="show-legacy" aria-controls="legacy-view" aria-pressed="false">Formal materials and previous responses</button>
+    <a class="button button-alt" href="../isolated-development/20261130/execution-and-consolidated-review.md">View this round's test results and materials awaiting sign-off</a>
+    <a id="sit-preparation" class="button button-alt" href="?materials=sit" hidden>View completed SIT preparation materials</a>
+  </nav>
+  <section id="f4-view" aria-labelledby="f4-title" hidden>
+    <header class="owner-intro"><div><h1 id="f4-title" tabindex="-1">F4 test permits</h1>
+      <p id="f4-total"></p>
+      <button type="button" id="decision-bundle" class="button button-primary" hidden disabled>Export selected decisions together</button>
+      <p id="decision-bundle-feedback" role="status"></p>
+      <p>When an internal candidate is ready, verify the test subject, select a decision and specify its validity period. Export the decision and return it for registration after the original evidence, approver identity and independent opinion have been checked.</p>
+      <p>Submit other materials in stages. For enterprise data, accounts or hosts, identify the relevant resources and authorization window. Enter only public identifiers and controlled record references.</p>
+    </div><div class="owner-selection"><strong id="f4-count" aria-live="polite">Completed this round: 0</strong>
+      <button type="button" id="f4-sites">View the eight categories of registered site applications</button></div></header>
+    <section id="ac-signoff" hidden aria-labelledby="ac-signoff-title">
+      <h2 id="ac-signoff-title">Individual results awaiting the acceptance owner's decision</h2>
+      <button type="button" id="ac-signoff-export" class="button button-primary" disabled>Export individual acceptance decisions</button>
+      <p id="ac-signoff-result" role="status"></p>
+    </section>
+    <section id="f4-repairs" hidden aria-labelledby="f4-repairs-title">
+      <h2 id="f4-repairs-title">Isolated remediation candidates awaiting a decision</h2>
+      <div id="f4-repair-items"></div>
+      <button type="button" id="f4-repair-export" class="button button-primary" disabled>Export remediation decisions</button>
+      <p id="f4-repair-result" role="status"></p>
+    </section>
+    <div class="toolbar">
+      <label><input type="checkbox" id="f4-eligible"> Show only isolated tests ready for a decision</label>
+      <button type="button" id="f4-decisions-export" class="button button-primary" disabled>Export test permit decisions (0)</button>
+    </div>
+    <div class="f4-layout">
+      <section class="f4-list-panel" aria-label="Test permit subjects">
+        <label for="f4-search">Search subjects, operations, roles or dependencies</label>
+        <input type="search" id="f4-search" placeholder="Example: W12-A12 or independent business ratings">
+        <label for="f4-category">Test category</label><select id="f4-category"><option value="">All categories</option></select>
+        <p id="f4-results" aria-live="polite"></p><div id="f4-list" class="item-list"></div>
+      </section>
+      <article id="f4-detail" class="detail" aria-label="Current test subject"></article>
+    </div>
+    <p id="f4-feedback" role="status" aria-live="polite"></p>
+  </section>
+  <section id="scope-view" aria-labelledby="scope-title" hidden>
+    <header class="owner-intro"><div>
+      <h1 id="scope-title" tabindex="-1">Additional scope review</h1>
+      <p id="scope-total"></p>
+      <p>Review the operations, tested conditions and outstanding items for each subject. Approval covers development of the specified subject in the isolated environment. Site authorization and stage acceptance follow their respective procedures.</p>
+      <details><summary>View the development record and target version</summary><p class="owner-sha" id="scope-binding"></p></details>
+    </div><div class="owner-selection"><strong id="scope-count" aria-live="polite">Selected this round: 0</strong><span>You can submit in batches. Return the exported JSON file to this conversation.</span></div></header>
+    <p id="scope-feedback" role="status" hidden></p>
+    <div id="scope-candidates"></div>
+  </section>
+  <section id="owner-view" aria-labelledby="owner-title">
+    <header class="owner-intro">
+      <div><h1 id="owner-title" tabindex="-1">Project owner development decisions</h1>
+        <p id="owner-registered"></p>
+        <p>Select only the operations that require a decision this round. Return the exported JSON file or state the candidate ID, operation and decision directly.</p>
+      </div>
+      <div class="owner-selection"><strong id="owner-count" aria-live="polite">Selected this round: 0</strong><span>The project owner decides internal development. A case number is optional.</span></div>
+    </header>
+    <p id="owner-feedback" role="status" aria-live="polite" hidden></p>
+    <div id="owner-candidates"></div>
+  </section>
+  <div id="legacy-view" hidden>
+  <section class="intro" aria-labelledby="page-title">
+    <div class="intro-copy"><h1 id="page-title">Formal materials and previous responses</h1>
+      <p>Use this section for historical responses and formal organizational records. Supply a case number and organizational evidence when submitting the applicable formal materials.</p>
+      <p>You can complete this form in stages. Export the JSON file and return it when ready.</p>
+      <p class="known-basis" id="known-basis">Record the applicable source packages, organizational ledger, site owner and authorization window as they become available.</p>
+    </div>
+    <section class="progress-summary" aria-label="Completion progress">
+      <div class="progress-dial" id="progress-dial" aria-hidden="true"><strong id="percent">0%</strong></div>
+      <div class="progress-text">
+        <div class="progress-heading"><strong id="progress-caption">Completion progress</strong><span id="total-count"></span></div>
+        <div class="stat-strip">
+          <span><i class="dot complete"></i>Complete <b id="complete-count">0</b></span>
+          <span><i class="dot draft"></i>Draft <b id="draft-count">0</b></span>
+          <span><i class="dot empty"></i>Unanswered this round <b id="empty-count">0</b></span>
+        </div>
+      </div>
+    </section>
+  </section>
+  <section class="receipt-overview" id="receipt-overview" aria-labelledby="receipt-title" hidden>
+    <h2 id="receipt-title">Received</h2>
+    <p id="receipt-total"></p>
+    <p id="receipt-effect"></p>
+  </section>
+  <div id="storage-warning" class="storage-warning" hidden>This environment cannot save a local draft. Export your responses before closing the page.</div>
+  <div id="notice" role="status" aria-live="polite" tabindex="-1" hidden></div>
+  <div class="workspace">
+    <aside class="rail" aria-labelledby="category-title">
+      <h2 id="category-title">Item categories</h2><nav id="group-nav" aria-label="Select an item category"></nav>
+      <div class="storage-line"><span class="storage-dot" aria-hidden="true"></span><span id="storage-state">Local draft</span></div>
+    </aside>
+    <section class="queue" aria-labelledby="review-title">
+      <div class="queue-top">
+        <div class="mobile-group"><label for="group-select">Item categories</label><select id="group-select"></select></div>
+        <div class="section-heading"><h2 id="review-title" tabindex="-1">Items for confirmation</h2><span id="visible-count"></span></div>
+        <div class="search-box"><span class="search-icon" aria-hidden="true"></span>
+          <input type="search" id="search" autocomplete="off" aria-label="Search items by ID or content" placeholder="Search ID or content">
+        </div>
+        <div id="filters" class="filters" role="group" aria-label="Filter by completion status"></div>
+      </div>
+      <div class="item-list" id="item-list" role="group" aria-label="Item list"></div>
+    </section>
+    <article class="detail" id="detail" aria-label="Complete the selected item"></article>
+  </div>
+  </div>
+  <noscript>Enable JavaScript to complete, save and export this offline form.</noscript>
+</main>
+<!--DATA-->
+<!--STATE-->
+<!--UI-->
+<!--OWNER-->
+<!--TEST_PERMITS-->
+<!--AC_OWNER-->
+<!--DECISION_BUNDLE-->
+</body>
+</html>

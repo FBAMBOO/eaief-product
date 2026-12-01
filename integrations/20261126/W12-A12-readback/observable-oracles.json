@@ -1,0 +1,87 @@
+{
+  "T-AC12-P": {
+    "new order source starts empty": 0,
+    "independent PostgreSQL cluster for each original case": true,
+    "fixture order revision 7": [
+      0,
+      7
+    ],
+    "unsigned source action": true,
+    "altered scope is refused": true,
+    "changed parameter has no matching independent validation": true,
+    "different requested revision lacks current matching approval": true,
+    "expired signed native approval denied at the source": "denied",
+    "source version change invalidates actual outstanding approval": "denied",
+    "no source effect from expiration or version change": [
+      0,
+      0
+    ],
+    "no unauthorized native receipt": {
+      "from_source": "initial"
+    },
+    "pre-registered source state": "prepared",
+    "transport acceptance": "accepted",
+    "source response alone does not upgrade state": "accepted",
+    "exact one signed effect and version": {
+      "from_source": "successful_pins"
+    },
+    "independent readback promotes to verified": "verified"
+  },
+  "T-AC12-N": {
+    "new order source starts empty": 0,
+    "independent PostgreSQL cluster for each original case": true,
+    "changed parameter cannot consume original approval": true,
+    "changed environment cannot consume original approval": true,
+    "ordinary edits have no source effect": {
+      "from_source": "initial"
+    },
+    "own immutable intent prepared": "prepared",
+    "own comparison order committed once": "accepted",
+    "own transport acceptance precedes verification": "accepted",
+    "own current independent readback": "verified",
+    "exact duplicate reads original": "verified",
+    "one source effect after the exact duplicate": {
+      "from_source": "successful_count"
+    },
+    "real source epoch changed following approval": "denied",
+    "changed epoch has zero orders": [
+      [],
+      2
+    ],
+    "current source clock refuses expired token": "denied",
+    "no effect from expired approval": [],
+    "actual loopback HTTP responder": 200,
+    "success transport with no effect": "accepted",
+    "no-effect transport receipt cannot become verified": "accepted",
+    "exactly one acknowledgement and no source mutation": {
+      "from_source": "ack_initial"
+    },
+    "fresh durable intent before timed response": "prepared",
+    "native committed before response timeout": "accepted",
+    "unknown following actual source mutation": "unknown_effect",
+    "indeterminate duplicate does not dispatch": "unknown_effect",
+    "new connection independently reconciles the receipt": "verified",
+    "one committed source effect across timeout and readback": [
+      true,
+      1,
+      [
+        7,
+        8
+      ]
+    ]
+  },
+  "T-AC12-R": {
+    "new order source starts empty": 0,
+    "independent PostgreSQL cluster for each original case": true,
+    "own immutable intent prepared": "prepared",
+    "own normal order accepted": "accepted",
+    "own normal order independently verified": "verified",
+    "revision after owner's sign-off does not submit old request": "denied",
+    "same key after denied request only reopens recorded result": "denied",
+    "same successful request returns its historical status": "verified",
+    "zero native effects on rolled revision": [],
+    "one original success after all exact replays": {
+      "from_source": "successful"
+    }
+  }
+}

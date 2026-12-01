@@ -1,0 +1,51 @@
+{
+  "task": "X-A06",
+  "operation": "Internal experiment on typed finite rule adapter and bounded stop only",
+  "source_pins": {
+    "F11/contracts/requirement_profiles.json": "6a60f6e3fdcbc50a2d62416b9897f284f43f3ad462c42f19a6d7556c96c4d048",
+    "E2/review/reasoning/inputs.json": "801de99aa5a1272d2c3ee5e7501aa9556ec996c93303360d2b55a6e355f49089",
+    "E2/review/reasoning/gold.json": "a5b6b997eb44ae7ac34f97354ef324658872a7ae87fd3482cdf6028b9ccafac5",
+    "E3/governance/G1/G1-subject.json": "21f8df8959508bc67a1ab298d6dd2aae62983b9611267e0def0a9042fe73af23"
+  },
+  "gold": {
+    "template_count": 48,
+    "variants": {
+      "complete": "established",
+      "missing_evidence": "insufficient",
+      "unknown": "insufficient",
+      "conflict": "insufficient",
+      "disproven": "disproven",
+      "empty_hard": "empty_hard",
+      "unknown_source": "unknown_source",
+      "wrong_tenant": "scope",
+      "revoked": "inactive",
+      "wrong_version": "revision",
+      "inverted_interval": "expired",
+      "expired": "expired",
+      "cycle": "cycle",
+      "budget": "budget",
+      "missing_atom": "incomplete",
+      "unverified_fact": "fact_authority",
+      "unknown_condition": "condition",
+      "delay": "deadline",
+      "reordered": "established"
+    },
+    "sealed_cases": "24 exact signed golds plus 2 mixed declaration cases; check forward and reversed order in experiment",
+    "clock": {
+      "observed": 100,
+      "effective_from": 50,
+      "valid_until": 150,
+      "deadline": 120,
+      "tick": 1,
+      "budget": 20
+    }
+  },
+  "comparison": "direct normalized input invocation vs independently sourced registry+guard; unsupplied activation metadata must fail closed",
+  "exclusions": [
+    "external discovery",
+    "enterprise authority",
+    "business release",
+    "formal AC",
+    "model gain"
+  ]
+}

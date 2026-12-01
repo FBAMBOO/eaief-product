@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>$NAME · EAIEF</title>
+<style>
+:root{font:16px/1.6 "Inter","Microsoft YaHei",sans-serif;color:#173440;background:#f5f8f6}main{max-width:54rem;margin:5vw auto;padding:1.5rem}h1{font-size:clamp(1.9rem,6vw,3rem);line-height:1.15;margin:.5rem 0}button,input{font:inherit;padding:.4rem .8rem;border:1px solid #9bb7ae;border-radius:4px}button{background:#e4f2ed;color:#134e40;cursor:pointer}section{background:#fff;border:1px solid #ccdcd5;border-radius:8px;padding:1.1rem;margin:1rem 0}dt{color:#49655b}dd{margin:0 0 .5rem;overflow-wrap:anywhere}label{display:block}p{color:#38554d}
+</style>
+<main><h1>$NAME</h1><label for="q">Search this view</label><input id="q" type="search"><button id="find">Search</button>
+<p id="state" role="status">Loading</p><section id="results" aria-label="Records of authorizations"></section><label for="operation">command</label><select id="operation">$OPTIONS</select><button id="submit" disabled>Submit Command</button>
+<button id="refresh">Reload</button></main>
+<script>
+const path="/api/$NODE", statusEl=document.getElementById("state"), results=document.getElementById("results"),
+      submit=document.getElementById("submit");
+let revision, generation=0;
+const operation=document.getElementById("operation");operation.value="$ACTION";
+const messages={loading:"Loading",empty:"No matching records",denied:"No access",stale:"Version changed, reload",error:"Service not available, please try again",partial:"Some fields to be verified",ready:"Loaded",accepted:"Operation accepted"};
+function show(state){statusEl.dataset.state=state;statusEl.textContent=messages[state];submit.disabled=state!=="ready";}
+async function load(){
+  const attempt=++generation;
+  show("loading");results.replaceChildren();
+  try{
+    const response=await fetch(path+"?q="+encodeURIComponent(document.getElementById("q").value));
+    const value=await response.json();if(attempt!==generation)return;
+    revision=value.version;
+    for(const row of value.items||[]){const list=document.createElement("dl");for(const [key,text] of Object.entries(row)){
+      const label=document.createElement("dt"),data=document.createElement("dd");label.textContent=key;data.textContent=text;list.append(label,data);}results.append(list);}
+    show(value.state);
+  }catch{if(attempt===generation)show("error");}
+}
+submit.onclick=async()=>{
+  show("loading");try{
+    const response=await fetch(path,{method:"POST",body:JSON.stringify({operation:operation.value,version:revision,key:crypto.randomUUID()})});
+    const value=await response.json();show(value.state);
+    if(value.operation)results.textContent=value.operation.operation_id || value.operation.code;
+  }catch{show("error");}
+};
+document.getElementById("refresh").onclick=load;document.getElementById("find").onclick=load;load();
+</script></html>

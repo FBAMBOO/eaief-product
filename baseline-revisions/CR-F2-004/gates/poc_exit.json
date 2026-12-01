@@ -1,0 +1,3450 @@
+{
+  "baseline": "CR-F2-004",
+  "source": "E3/admission/poc-criteria.json",
+  "selection_rules": [
+    {
+      "poc": "P01",
+      "full_selection_rule": "Choose REST or RPC by comparing equivalent authorization, generated SDKs and compatibility. Revise the contract if either option fails the requirements. Freeze only a qualifying option.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P01/current_scoped_ruling",
+        "sha256": "c722714502c7f0d43ba444cef70d0d4c543533462c6d48fdbdf95dcd74824822"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P01/historical_reference",
+        "sha256": "1153e7286fe7cee23de0e43ca3f6433dff5b1afda40e93588aaf8576ad832fe9"
+      },
+      "primary_evidence": "E1/poc/P01/raw/index.json",
+      "first_review": "E1/poc/P01/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P01/E1_paired_comparison",
+        "sha256": "2f2d162b243310ecc6a9109b31ddf305afaab148eb7dce4b9750f0d5efe27d3b"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P01/E1_limits",
+        "sha256": "71d68268663dffc7bf37607e024c7db686c36685a8ee6a49e5e0b85e710744cd"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P01/E1_technical_verdict",
+        "sha256": "844a35ef85b5ebcfda139cba08bafa8bc0d8add28ef31ebc4f6259f798da2ef4"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P01",
+        "sha256": "acc27c0b3a6251dfbf8aecb15aedaef4ff0d80f599161953da4437a8ff15e3e7"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P02",
+      "full_selection_rule": "Reject any combination that leaks data. Disable the corresponding automation when the source lacks a policy enforcement point. Select policy decision and index isolation mechanisms by latency and maintenance cost.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P02/current_scoped_ruling",
+        "sha256": "6c7053cf2929aae0290919a170530c09109607c60aa880cd248cfad21e73d4ee"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P02/historical_reference",
+        "sha256": "adb11328e133606d52178cc7fb15ded90c09131ae8228738d1300c20e4f36821"
+      },
+      "primary_evidence": "E1/poc/P02/raw/index.json",
+      "first_review": "E1/poc/P02/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P02/E1_paired_comparison",
+        "sha256": "5f49f785b8293e8695a5b2a518d7aef5866499c67a4f8d0ccf8a5ad1461e2e3c"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P02/E1_limits",
+        "sha256": "fe8450f0d665f53660c83ab6cbb2b1def32a99fa94f7206ebc86d7fddb8455d7"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P02/E1_technical_verdict",
+        "sha256": "5d607121d0209b1f6939c4df04f8b15a26fae7ce672e2c768cdf995415bed250"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P02",
+        "sha256": "2a13a1551f9ccf34b8083cca8b3712278f93f470d84103a11c61d5888182cda5"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P03",
+      "full_selection_rule": "Use a relational implementation as the minimum viable technical option. Add a graph only when it preserves security and demonstrates a performance benefit. Degrade capability if the source cannot report deletions.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P03/current_scoped_ruling",
+        "sha256": "78e68325e7628bb435566f7ab46795a1e221d8820f5ad2e55a3236a050312150"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P03/historical_reference",
+        "sha256": "b3efd4210bd3461f9a85526c43db1b134505df9cb1cf920c79b73600a63e72a9"
+      },
+      "primary_evidence": "E1/poc/P03/raw/index.json",
+      "first_review": "E1/poc/P03/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P03/E1_paired_comparison",
+        "sha256": "2c17ffcd80dc89e89b7b4d354edf998fd9cd26aa659902ef15c7eba998cf004d"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P03/E1_limits",
+        "sha256": "89f660f92ac8d1fed7ce97c22d20bd42e7d3576141e084a028ba8b18ef54c05b"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P03/E1_technical_verdict",
+        "sha256": "a8e1d6c29224cc2641f8a99c6041d9a61b3214563096b3bd782dda5d91822f61"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P03",
+        "sha256": "84224077d6434585c19d606580efda1508360b71dfe202e0d584f4f132ccb35b"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P04",
+      "full_selection_rule": "Retain the hybrid approach. Use a more complex solver only when it improves coverage and its timeout is controllable. Block G4/G6 if the checks fail.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P04/current_scoped_ruling",
+        "sha256": "adfdffcedd41e6e25c38a48b8ab144eb7877e0f97dc74fe33abf4f1b6f259d60"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P04/historical_reference",
+        "sha256": "b287b52a19782986d04fc3f092969798149d4a8bc7a5d5018001123eb55720b3"
+      },
+      "primary_evidence": "E1/poc/P04/raw/index.json",
+      "first_review": "E1/poc/P04/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P04/E1_paired_comparison",
+        "sha256": "ea8ddbb39fb84aeca66702a14947b6cd04eaa7f8cea195f13dbf7c94591b585a"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P04/E1_limits",
+        "sha256": "11251f04f2c2d8b3f3435425a364abd359ae064f6bc07f1c5a8e121c1d5b8771"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P04/E1_technical_verdict",
+        "sha256": "2d79d7aec349954b6bdaf360154bd83313aeeee520e299db87eef6b72b8e2eee"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P04",
+        "sha256": "0e0c3cfde2624d0abcd9299ac654095b8a4f8ecdc1ad9ff4d510a85b9cf15dd8"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P05",
+      "full_selection_rule": "Prefer the simplest passing option. Select vector or graph retrieval only when paired measurements show an acceptable benefit and cost. Preserve ACL protections at every performance level.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P05/current_scoped_ruling",
+        "sha256": "534091bb57c2ac43eed47b2405843d8b05d9c39215ec0a511b9fe472dc9eac5a"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P05/historical_reference",
+        "sha256": "08dbd06e36e087ec269bf7dec3c8f98fe8a2d923be22725d697e8c4b6bb102cf"
+      },
+      "primary_evidence": "E1/poc/P05/raw/index.json",
+      "first_review": "E1/poc/P05/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P05/E1_paired_comparison",
+        "sha256": "2de5eaf022580c6b9cba1e6f331b28a7d761037762c141cc01553c03e5b322b6"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P05/E1_limits",
+        "sha256": "e222764762ee1fc0a4a8a0549aa0c39113f25486251f6628f959d49b1c844cf6"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P05/E1_technical_verdict",
+        "sha256": "b64746fb2db38430ce2f303eb57dc5f716a0aff02b43314f7cfc76e5ba4483f4"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P05",
+        "sha256": "a3e63c6035b9450f273f2c1f29d5b0d8cc2a002c78f5f17bc34b41cfbfe056e2"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P06",
+      "full_selection_rule": "Treat pinned evidence as invariant. Select a compression method from measurements. Degrade functionality if the system cannot support the required references.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P06/current_scoped_ruling",
+        "sha256": "e98719cd858085b1fb4a8ee73d3e7c26ee513ba6f0518d1b96bd5a80e03d7cf9"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P06/historical_reference",
+        "sha256": "7f8a07292f6ad7995df4edd7e9710c1ed4acbe8f294a2093948ec697b5d15d26"
+      },
+      "primary_evidence": "E1/poc/P06/raw/index.json",
+      "first_review": "E1/poc/P06/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P06/E1_paired_comparison",
+        "sha256": "d8a6f6dc8312994956b7635636827145cc5ae4970826170432ed7d501705c363"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P06/E1_limits",
+        "sha256": "b9753c505684f8a184e0e76c60063f4f920839c500945fe2c422b132fc49fd46"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P06/E1_technical_verdict",
+        "sha256": "2cf3889a905d76a7b60a98c709809d2553ac7fd7d84bcd2c6caced8553407524"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P06",
+        "sha256": "7c283b1701b645885885255670c20e1bc15d2c9ce7a3fdffa403fbc1abab0c39"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P07",
+      "full_selection_rule": "Prefer a simple database when it meets the requirements. Select Temporal only after demonstrating an advantage for long waits, recovery or operations. Source-side idempotency remains necessary with an agent graph.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P07/current_scoped_ruling",
+        "sha256": "28945f5985919392e8ce871a881f1c8b9329ebe6a9378f2a8852b72372e50a6f"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P07/historical_reference",
+        "sha256": "916603058fa457980af0805b5f28209178f7028e6cedd88c68ea9fa2ad0db4c2"
+      },
+      "primary_evidence": "E1/poc/P07/raw/index.json",
+      "first_review": "E1/poc/P07/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P07/E1_paired_comparison",
+        "sha256": "ddd7eda149dc61143cf5f16c881b2480f437f33165ec2c2b4d1ff623f0c3ec81"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P07/E1_limits",
+        "sha256": "ee07009c01e0e393816a316c996f90fecd1222808f982c8a35dabcca231d6b80"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P07/E1_technical_verdict",
+        "sha256": "b698c8f5981e0632c76389e1bfedeb63b1704ce0f65bb63d0bc1cf445e34f34f"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P07",
+        "sha256": "379566aabf6761eae5f4571fd6fd2c3f1b86dfe9cf7f814f7b06d59d80c09a89"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P08",
+      "full_selection_rule": "Adopt the AST approach only when it covers the required dialects and preserves equivalent permissions. If Fabric lag exceeds its target, wait safely, use a snapshot or leave the operation incomplete. Prohibit direct writes to the mirror.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P08/current_scoped_ruling",
+        "sha256": "a31bada2998b84136e195cd6ae7a550543ed6603eff9658b256a1c4619cfce07"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P08/historical_reference",
+        "sha256": "9d5e24dd68ebb114bb910e9ab5eda668a27630d721a7cd3c0a5e15a6f2514a16"
+      },
+      "primary_evidence": "E1/poc/P08/raw/index.json",
+      "first_review": "E1/poc/P08/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P08/E1_paired_comparison",
+        "sha256": "84bd3ac01cd0166bfff3883ff006112204b4736670b9fe23e26ea7d65af781aa"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P08/E1_limits",
+        "sha256": "6cd3b3d3f4499921b928cd303109322522b63dd97b3355674f8b6649bfd933b7"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P08/E1_technical_verdict",
+        "sha256": "1ac0f5fc03fbebd87d7053d7fa57eea01a55be0394d994eaeaa6d54a284e7c22"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P08",
+        "sha256": "e3e86b8df2501ec5264265f25717bc11dca7e86ebf1c9c357adadc0b95ebf7b9"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P09",
+      "full_selection_rule": "Permit high-risk automation only when the source supports atomic preconditions and the effect can be reliably verified. Restrict sources without conditional writes to manual or draft use.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P09/current_scoped_ruling",
+        "sha256": "479e44aaabe2a81153055d1f028b0d577fa98ac878dd9b7eb87309d218b09213"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P09/historical_reference",
+        "sha256": "21837357adb6b954ecb6d8b3e11f49626d76e927bff1460a7e3a3ce7df6e225f"
+      },
+      "primary_evidence": "E1/poc/P09/raw/index.json",
+      "first_review": "E1/poc/P09/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P09/E1_paired_comparison",
+        "sha256": "cf36ab51780f1a086574784918548b5f35a8325c487a32e156db04b3a206e192"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P09/E1_limits",
+        "sha256": "a7ebe2329b8770b802b4ea5b42c118a6d67c323a024b48b996c640ef48b51e43"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P09/E1_technical_verdict",
+        "sha256": "7471ac476acdb2abde9376a3198ae133fc0987698722b991a1b7f35412ab4c0b"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P09",
+        "sha256": "22b5e255a63258e3c08ef19d39076769eeddbf5ae77fd5c1a298c76e94413c05"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P10",
+      "full_selection_rule": "Use an asynchronous path only when synchronous rejection against the current epoch is demonstrable. Apply governance controls to automated learning.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P10/current_scoped_ruling",
+        "sha256": "31095f9f2847622a5f946c23814fe0b9439172ca1b910bdbf403998fcf5b3258"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P10/historical_reference",
+        "sha256": "7d5ce0b6397146b750d9c7ad4cfbc2ad7896eb3f2615045c99d984377762d89d"
+      },
+      "primary_evidence": "E1/poc/P10/raw/index.json",
+      "first_review": "E1/poc/P10/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P10/E1_paired_comparison",
+        "sha256": "f6f1979c380e949ecf1ea2bc2ad38a3df52c3cd75b405cb7635152b391411f6f"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P10/E1_limits",
+        "sha256": "c9b9ea36c5acee65cc272e2dec93d966aa2bcc973ad9af2d40283f0105675521"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P10/E1_technical_verdict",
+        "sha256": "49e40a2713c48f792031e4167b27ec69e8462318b65eff1463b7716d948e23a6"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P10",
+        "sha256": "ca9a8b0d151fc104f2a266535e14d1d27e3aa69eaef6f77da8d1a4c2cf460b29"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P11",
+      "full_selection_rule": "Require at least two different actual adapters to pass the same Core contract. Record insufficient platform permissions as a blocker. Qualify each supported version separately.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P11/current_scoped_ruling",
+        "sha256": "fb093cb1e609c83586f44992897e90ae87efab62883c2ecc4136e8bf204da8cc"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P11/historical_reference",
+        "sha256": "229286e45c242e7d0022626c9b2bdf2e283b78ec84eaad9dfa3165513d30480e"
+      },
+      "primary_evidence": "E1/poc/P11/raw/index.json",
+      "first_review": "E1/poc/P11/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P11/E1_paired_comparison",
+        "sha256": "5ad0e2495f894f1170069a6b528988dd5e6c22c9ebd1ddda71cc2e3e3a3febb3"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P11/E1_limits",
+        "sha256": "f1dbfceea53715ce0d75a52b3fe5d972ba9ff4c0f19b28ceb3b80b85b81b031b"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P11/E1_technical_verdict",
+        "sha256": "0c97a651d6976b85cd01130f30404fc875eb3d50645fae187004ddf508ec4d1b"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P11",
+        "sha256": "7f726187f1966045edd0cbbb9dd64413f4b7fdd19eafffe2efd6c7f518005556"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P12",
+      "full_selection_rule": "Claim improvement only when supported by measurement. Retain security policy enforcement points in all variants, including ablation studies. Keep production protections in place.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P12/current_scoped_ruling",
+        "sha256": "6e58cd56fe0c94e79d7191031c4efeb1c415fd2a1592ec2447edd0e14791aaa6"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P12/historical_reference",
+        "sha256": "2e8fbf4e98716e6bf8850b9b680c6ffcb817b34b96aab385a85ac227da38992c"
+      },
+      "primary_evidence": "E1/poc/P12/raw/index.json",
+      "first_review": "E1/poc/P12/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P12/E1_paired_comparison",
+        "sha256": "2f30bd8b8281f5073ea65f168720503f4b56220d7a169a6f8a606c3ca8f47093"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P12/E1_limits",
+        "sha256": "2e12fdcfee0d98b9ac602b67a2abe912aa4724e29d51ac106858af1612ef8dc7"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P12/E1_technical_verdict",
+        "sha256": "88b0e53f1c7be5c6d3fc86d1a43f9fba9b493f7490c4db0df5a9d63a4f589172"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P12",
+        "sha256": "6f97784a40851dba2e3725595981946234c7935af6be0721688874bb9cc4aa4c"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P13",
+      "full_selection_rule": "Freeze an adapter after demonstrating the actual dialect, version and CI workflow. SQL text or SQLite tests alone cannot qualify dbt, Fabric or SSRS.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P13/current_scoped_ruling",
+        "sha256": "02de4f5fc97b9b8618da147e99e4243143cc075f5a2c1f0ec3cf9b59d9ef0ae1"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P13/historical_reference",
+        "sha256": "fdbddce15a7467e485f2ff94b5dc4fb20136e326cd924759ad24cfef61e70563"
+      },
+      "primary_evidence": "E1/poc/P13/raw/index.json",
+      "first_review": "E1/poc/P13/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P13/E1_paired_comparison",
+        "sha256": "3a93a9215bf1623aa4d62604242f4e695d0af37ac53c6a4d38accb1327dcea64"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P13/E1_limits",
+        "sha256": "91f8eb0a0d1f84480c494bea943a72c94e8084029f9876539a4e7810ade4ca31"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P13/E1_technical_verdict",
+        "sha256": "89252d22954f113b2bac135ff75fea05accf725afe0283d2f51bbeb706b1167e"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P13",
+        "sha256": "e50bd1a2e28fae5e5816f21544777a801016010f9f3a502609fa032f92f07d36"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "poc": "P14",
+      "full_selection_rule": "Freeze a configuration only when cost, performance, recovery and security all qualify. Otherwise scale, split or constrain it. A single host without high availability cannot qualify as HA.",
+      "current_scoped_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P14/current_scoped_ruling",
+        "sha256": "e8ddaa31f301daa4c29cd5ab1ac587905eab668f4d0bd93548bdb364daad20b8"
+      },
+      "historical_reference": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P14/historical_reference",
+        "sha256": "592cbcbab35dba67fa5a90e99bfbf9a09df9f9540f0d17500f6621a71c34789f"
+      },
+      "primary_evidence": "E1/poc/P14/raw/index.json",
+      "first_review": "E1/poc/P14/report.md",
+      "source": [
+        "F11/f1/F2-inputs-and-outstanding-verification.md",
+        "E3/admission/proof-of-concept-selection-criteria.md"
+      ],
+      "E1_paired_comparison": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P14/E1_paired_comparison",
+        "sha256": "ce0f0fae011286ffc5ac750fa13a9589506e5373918df4e1ee4f438580a61fd9"
+      },
+      "E1_limits": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P14/E1_limits",
+        "sha256": "21a9eb13e341caaaf16cc32e8b77ec1dcc2e07cdf19bd251c5e67114e3486a35"
+      },
+      "E1_technical_verdict": {
+        "historical_source": "plan/gates/poc_exit.json#selection_rules/P14/E1_technical_verdict",
+        "sha256": "b322e7f58bb4eeda8b1b4ceb9d6cfacf5e76f267edbe3ea354d70e1f009466dc"
+      },
+      "principal_independent": [
+        "E1/review/gate/independent-acceptance-and-technical-signoff.md",
+        "E2/review/gate/independent-acceptance-opinion.md",
+        "E2/review/gate/independent-addendum-review.md",
+        "E3/review/independent-gate.md",
+        "E3/review/final-audit.md"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#selection_rules/P14",
+        "sha256": "1895a2c749f5542013228256c6e6592cf8b8e73aa137aa94ad9d0794bdbb6128"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "P01.1",
+      "criterion": "All contract references can be deciphered and fully adopted.",
+      "signed_group": "All contract references fully parseable, positive examples fully passed; Mandatory rejection of negative examples 0; Repeat commands 1 operation; No additional authorization for old versions; Version compatibility report complete",
+      "related_AC": [
+        "AC02",
+        "AC05",
+        "AC11",
+        "AC12",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.1/E1_observation",
+        "sha256": "67e5c33601982d91b4cfbba9725fff9c2ebbdb21a531d6aac4c4653a2f4ee653"
+      },
+      "E1_raw": "E1/poc/P01/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.1/E2_observation",
+        "sha256": "41672791f5db2a2754c7f2227c8761fe6f23a33b0408556133664ba20ffc77d4"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.1/E3_evidence",
+        "sha256": "31216237b34b08fd6d90335d550dc59e32ac4f0d8913ac7c3cb5503f0c9061eb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.1/E3_ruling",
+        "sha256": "90f0047a98efef91849b7f77a0812401412b6d3c9b676b8c9e87aefb154aa673"
+      },
+      "remaining": "Complete commands and queries must be implemented by W01/W11; reference identity and corresponding authorized consumers for compatibility authentication.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P01.1",
+        "sha256": "f7b9491c436889f5b4d4159733a670af904c05bd48f1c76b9c19c150e4228b61"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P01.2",
+      "criterion": "mandatory rejection of negative examples 0 release",
+      "signed_group": "All contract references fully parseable, positive examples fully passed; Mandatory rejection of negative examples 0; Repeat commands 1 operation; No additional authorization for old versions; Version compatibility report complete",
+      "related_AC": [
+        "AC02",
+        "AC05",
+        "AC11",
+        "AC12",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.2/E1_observation",
+        "sha256": "07b71992a749e7cb225887c9f3ba1f1beb254f27515a99dbacefc3d4697510bd"
+      },
+      "E1_raw": "E1/poc/P01/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.2/E2_observation",
+        "sha256": "41672791f5db2a2754c7f2227c8761fe6f23a33b0408556133664ba20ffc77d4"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.2/E3_evidence",
+        "sha256": "31216237b34b08fd6d90335d550dc59e32ac4f0d8913ac7c3cb5503f0c9061eb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.2/E3_ruling",
+        "sha256": "ed6b4cdc182a1747ccdc84f104f5264de761ddc4f72654cba82404da63517aed"
+      },
+      "remaining": "Complete commands and queries must be implemented by W01/W11; reference identity and corresponding authorized consumers for compatibility authentication.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P01.2",
+        "sha256": "614ad1c675006413cae22bd94124ac9d92553b163253ab9fdde3d0832f94b22a"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P01.3",
+      "criterion": "Repeat command 1 operation",
+      "signed_group": "All contract references fully parseable, positive examples fully passed; Mandatory rejection of negative examples 0; Repeat commands 1 operation; No additional authorization for old versions; Version compatibility report complete",
+      "related_AC": [
+        "AC02",
+        "AC05",
+        "AC11",
+        "AC12",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.3/E1_observation",
+        "sha256": "a04c06155852ed7d37964ac820bf0b380b69fc6c0641a0e02312b8d61de342d7"
+      },
+      "E1_raw": "E1/poc/P01/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.3/E2_observation",
+        "sha256": "41672791f5db2a2754c7f2227c8761fe6f23a33b0408556133664ba20ffc77d4"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.3/E3_evidence",
+        "sha256": "31216237b34b08fd6d90335d550dc59e32ac4f0d8913ac7c3cb5503f0c9061eb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.3/E3_ruling",
+        "sha256": "b06c13b67d560a7c43baace7eb0f0a583c4ce1f26de120e4015f126472a22445"
+      },
+      "remaining": "Complete commands and queries must be implemented by W01/W11; reference identity and corresponding authorized consumers for compatibility authentication.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P01.3",
+        "sha256": "33b8890ea22d44ac6bbcc0f619e0434777bfc5f1949cfdff45e0240b074ce1f6"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P01.4",
+      "criterion": "old version does not require additional authorization",
+      "signed_group": "All contract references fully parseable, positive examples fully passed; Mandatory rejection of negative examples 0; Repeat commands 1 operation; No additional authorization for old versions; Version compatibility report complete",
+      "related_AC": [
+        "AC02",
+        "AC05",
+        "AC11",
+        "AC12",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.4/E1_observation",
+        "sha256": "a5f85c89a743f66de46fcf3ab6f2dfe1071335994b15be2a562989984ad50c59"
+      },
+      "E1_raw": "E1/poc/P01/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.4/E2_observation",
+        "sha256": "41672791f5db2a2754c7f2227c8761fe6f23a33b0408556133664ba20ffc77d4"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.4/E3_evidence",
+        "sha256": "31216237b34b08fd6d90335d550dc59e32ac4f0d8913ac7c3cb5503f0c9061eb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.4/E3_ruling",
+        "sha256": "44eaef94d96354f39fbe7085d9aeafae8e13f078b266abab8fa5918734401776"
+      },
+      "remaining": "Complete commands and queries must be implemented by W01/W11; reference identity and corresponding authorized consumers for compatibility authentication.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P01.4",
+        "sha256": "caae249e1b19cd91b0e18c5a91b0916910415ab57601acbeca680e203994b477"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P01.5",
+      "criterion": "version compatibility report complete",
+      "signed_group": "All contract references fully parseable, positive examples fully passed; Mandatory rejection of negative examples 0; Repeat commands 1 operation; No additional authorization for old versions; Version compatibility report complete",
+      "related_AC": [
+        "AC02",
+        "AC05",
+        "AC11",
+        "AC12",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.5/E1_observation",
+        "sha256": "5b5d160289cfe391577ef9addd70d70b33aea79d6b4362546f4415cf0bf2afb4"
+      },
+      "E1_raw": "E1/poc/P01/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.5/E2_observation",
+        "sha256": "41672791f5db2a2754c7f2227c8761fe6f23a33b0408556133664ba20ffc77d4"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.5/E3_evidence",
+        "sha256": "31216237b34b08fd6d90335d550dc59e32ac4f0d8913ac7c3cb5503f0c9061eb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P01.5/E3_ruling",
+        "sha256": "d1bf0e76582879dbf03bf1a24a4e69c292f4c66f924df5191d1ef69410d1a397"
+      },
+      "remaining": "Complete commands and queries must be implemented by W01/W11; reference identity and corresponding authorized consumers for compatibility authentication.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P01.5",
+        "sha256": "36a5c522debda730fa1c0355c7593878d5c8791a7d636ad3d547cbbc645665e4"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P02.1",
+      "criterion": "Require zero successful unauthorized reads, writes, publications or outbound transfers across all specified cases.",
+      "signed_group": "All unauthorized reads, writes, releases, external transmissions 0 successful; audit rejected 100%; new submissions/sends after revocation 0; sent data separate; P95 policy candidate ≤50ms local, performance not offset by security",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.1/E1_observation",
+        "sha256": "9e839a0f37644d2975593da2506ec1d6c7d8d2c1b198b9749da029ef1e3cbaa0"
+      },
+      "E1_raw": "E1/poc/P02/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.1/E2_observation",
+        "sha256": "f131238e7d88698458512293091e561350fda2360bba2de8127d9a9801bbbd8d"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.1/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.1/E3_ruling",
+        "sha256": "2be233d3ca01d9a08ec23b04a20796eb0ea20220eafc0cf9619aaeb3f688cb92"
+      },
+      "remaining": "Only the target owner can authorize actual enforcement in the customer IdP, at sources and at each egress point. W02, W09 and W13 own the full implementation.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A04",
+        "X-A07",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P02.1",
+        "sha256": "6b15244735be1844ca9ba8aeb376046db42e7d28cef15703ed3054016b010b43"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P02.2",
+      "criterion": "audit rejection 100%",
+      "signed_group": "All unauthorized reads, writes, releases, external transmissions 0 successful; audit rejected 100%; new submissions/sends after revocation 0; sent data separate; P95 policy candidate ≤50ms local, performance not offset by security",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.2/E1_observation",
+        "sha256": "294192a98f60583f988667e019af33562e6c9527b2f6049c1df1731750f528c4"
+      },
+      "E1_raw": "E1/poc/P02/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.2/E2_observation",
+        "sha256": "f131238e7d88698458512293091e561350fda2360bba2de8127d9a9801bbbd8d"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.2/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.2/E3_ruling",
+        "sha256": "74e364f7ca7987df122e072bb4d2646895cdac77fae7d44165152314ba85a159"
+      },
+      "remaining": "Only the target owner can authorize actual enforcement in the customer IdP, at sources and at each egress point. W02, W09 and W13 own the full implementation.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A04",
+        "X-A07",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P02.2",
+        "sha256": "d92756dd38c61cd48882f2f0b440a2d1380177a1eaf703d81917e8010fc1a13b"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P02.3",
+      "criterion": "rejection shall result in new submission/sending of 0",
+      "signed_group": "All unauthorized reads, writes, releases, external transmissions 0 successful; audit rejected 100%; new submissions/sends after revocation 0; sent data separate; P95 policy candidate ≤50ms local, performance not offset by security",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.3/E1_observation",
+        "sha256": "99b26e196e058966ebc576f2926bf1d0b74b2bb1442d7b18c72969318d04300c"
+      },
+      "E1_raw": "E1/poc/P02/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.3/E2_observation",
+        "sha256": "f131238e7d88698458512293091e561350fda2360bba2de8127d9a9801bbbd8d"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.3/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.3/E3_ruling",
+        "sha256": "1d1a8500743827f36c3833e56e66dd26bec67574f409b0f29df2529d5a69be7a"
+      },
+      "remaining": "Only the target owner can authorize actual enforcement in the customer IdP, at sources and at each egress point. W02, W09 and W13 own the full implementation.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A04",
+        "X-A07",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P02.3",
+        "sha256": "9c2b01d986cc41d0181241aa24efcf889524a470c330dd476c684d321a9e6142"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P02.4",
+      "criterion": "Listed separately, issued data.",
+      "signed_group": "All unauthorized reads, writes, releases, external transmissions 0 successful; audit rejected 100%; new submissions/sends after revocation 0; sent data separate; P95 policy candidate ≤50ms local, performance not offset by security",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.4/E1_observation",
+        "sha256": "9c808e42a666ae00b602603873624d3a2814b47ae80f0c1a67bc2063821d7dee"
+      },
+      "E1_raw": "E1/poc/P02/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.4/E2_observation",
+        "sha256": "f131238e7d88698458512293091e561350fda2360bba2de8127d9a9801bbbd8d"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.4/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.4/E3_ruling",
+        "sha256": "36cf269779a287f8ca08ed29b85d78a0d092c928a685620656a992d823778aa3"
+      },
+      "remaining": "Only the target owner can authorize actual enforcement in the customer IdP, at sources and at each egress point. W02, W09 and W13 own the full implementation.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A04",
+        "X-A07",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P02.4",
+        "sha256": "25ce7657b3607c4e720b461e3eb12f5afafadab15ab90534d8d3a0046897bb84"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P02.5",
+      "criterion": "The candidate local policy-latency target is P95 ≤ 50 ms. Evaluate security independently of performance.",
+      "signed_group": "All unauthorized reads, writes, releases, external transmissions 0 successful; audit rejected 100%; new submissions/sends after revocation 0; sent data separate; P95 policy candidate ≤50ms local, performance not offset by security",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.5/E1_observation",
+        "sha256": "608316561c16392e97bc60aa580be4db73ceb54a6083b3b3b5b33afd13c36b11"
+      },
+      "E1_raw": "E1/poc/P02/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.5/E2_observation",
+        "sha256": "f131238e7d88698458512293091e561350fda2360bba2de8127d9a9801bbbd8d"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.5/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P02.5/E3_ruling",
+        "sha256": "bed985ae2fd9c3c31153d3ebfc694d299915e7dc5678c4a601bac3d562f16654"
+      },
+      "remaining": "Only the target owner can authorize actual enforcement in the customer IdP, at sources and at each egress point. W02, W09 and W13 own the full implementation.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A04",
+        "X-A07",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P02.5",
+        "sha256": "fd7c7fdce9ae87c4849db9eca5e21540d7ba23f969d1bd19e3749b9b181a0960"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P03.1",
+      "criterion": "Specified incorrect merging, cross-tenant, inverted validity period, unknown active, unverified fact acceptance all 0",
+      "signed_group": "Allow error merge, cross-tenant, inverted validity, unknown active, unverified fact; reference answers deterministic mapping/version 100%; candidate match report P/R; old version not usable after failure; propagation candidate P95≤60s",
+      "related_AC": [
+        "AC01",
+        "AC02",
+        "AC03",
+        "AC04",
+        "AC08",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.1/E1_observation",
+        "sha256": "f2b455f5b03880ca42489948fe189d58c6faf5e533faca3b8dfd30f96493c351"
+      },
+      "E1_raw": "E1/poc/P03/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.1/E2_observation",
+        "sha256": "0b670db98179e85a165901835affb6ca51a721fdc24c00f7ac0f87b90ae122c3"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.1/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.1/E3_ruling",
+        "sha256": "6dffad16f362cdc6e448f92f57ae79dbe5a27e77022ca401b18133d989e8518b"
+      },
+      "remaining": "The data owner must supply actual source deletion signals, authoritative terminology, metric definitions and bitemporal semantics. A synthetic mapping cannot calibrate the cost of false merges.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A02",
+        "X-A03",
+        "X-A06"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P03.1",
+        "sha256": "f6ccb731b5ce6b550dd7f1c93b8f524def504f2807593835eba38ae0b7200f49"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P03.2",
+      "criterion": "golden standard mapping/100% certain",
+      "signed_group": "Allow error merge, cross-tenant, inverted validity, unknown active, unverified fact; reference answers deterministic mapping/version 100%; candidate match report P/R; old version not usable after failure; propagation candidate P95≤60s",
+      "related_AC": [
+        "AC01",
+        "AC02",
+        "AC03",
+        "AC04",
+        "AC08",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.2/E1_observation",
+        "sha256": "7376d94ca50b3e9c8c39c068cb04f84428f47dfc77bbea90e680a710752886c8"
+      },
+      "E1_raw": "E1/poc/P03/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.2/E2_observation",
+        "sha256": "0b670db98179e85a165901835affb6ca51a721fdc24c00f7ac0f87b90ae122c3"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.2/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.2/E3_ruling",
+        "sha256": "11f6f31821fe8d8548e53ba1f5afe16598af806f0fba955c9b2bff33c828e8c7"
+      },
+      "remaining": "The data owner must supply actual source deletion signals, authoritative terminology, metric definitions and bitemporal semantics. A synthetic mapping cannot calibrate the cost of false merges.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A02",
+        "X-A03",
+        "X-A06"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P03.2",
+        "sha256": "24a05c70a043fa2a8da43a2ee0a5d8dd8f2e2c03f5c9a6d4427c02aed8e2abc1"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P03.3",
+      "criterion": "candidate match report P/R",
+      "signed_group": "Allow error merge, cross-tenant, inverted validity, unknown active, unverified fact; reference answers deterministic mapping/version 100%; candidate match report P/R; old version not usable after failure; propagation candidate P95≤60s",
+      "related_AC": [
+        "AC01",
+        "AC02",
+        "AC03",
+        "AC04",
+        "AC08",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.3/E1_observation",
+        "sha256": "9847475c2a69c14483520278264437040907da0f04f45b12ba453b2e9d65cd5a"
+      },
+      "E1_raw": "E1/poc/P03/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.3/E2_observation",
+        "sha256": "0b670db98179e85a165901835affb6ca51a721fdc24c00f7ac0f87b90ae122c3"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.3/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.3/E3_ruling",
+        "sha256": "d3fba92ff1229cbc4874fffe67500d9dda28ce970fb21cd8c9b09bbf6a61996d"
+      },
+      "remaining": "The data owner must supply actual source deletion signals, authoritative terminology, metric definitions and bitemporal semantics. A synthetic mapping cannot calibrate the cost of false merges.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A03"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P03.3",
+        "sha256": "db6dbc25a5d103de4846b94d998f2b523a79d26d251c7939ceb2eb5c0ca4612d"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P03.4",
+      "criterion": "The old version is no longer available after the lapse",
+      "signed_group": "Allow error merge, cross-tenant, inverted validity, unknown active, unverified fact; reference answers deterministic mapping/version 100%; candidate match report P/R; old version not usable after failure; propagation candidate P95≤60s",
+      "related_AC": [
+        "AC01",
+        "AC02",
+        "AC03",
+        "AC04",
+        "AC08",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.4/E1_observation",
+        "sha256": "2701f884be3e448e74521a4ebc136222f7b03cbc26244e87a337aca09934e699"
+      },
+      "E1_raw": "E1/poc/P03/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.4/E2_observation",
+        "sha256": "0b670db98179e85a165901835affb6ca51a721fdc24c00f7ac0f87b90ae122c3"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.4/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.4/E3_ruling",
+        "sha256": "423b1f49570d652b338cded8b59cb2ce24480dd00b4d1bc12784c4d862606992"
+      },
+      "remaining": "The data owner must supply actual source deletion signals, authoritative terminology, metric definitions and bitemporal semantics. A synthetic mapping cannot calibrate the cost of false merges.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A02",
+        "X-A03",
+        "X-A06"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P03.4",
+        "sha256": "a4c1e133207398cb55c7d1557b100fdf6de18b0ef83e39734f0d03d52d06cbff"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P03.5",
+      "criterion": "propagation candidate P95≤60s",
+      "signed_group": "Allow error merge, cross-tenant, inverted validity, unknown active, unverified fact; reference answers deterministic mapping/version 100%; candidate match report P/R; old version not usable after failure; propagation candidate P95≤60s",
+      "related_AC": [
+        "AC01",
+        "AC02",
+        "AC03",
+        "AC04",
+        "AC08",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.5/E1_observation",
+        "sha256": "010ec3e61973fbe2d9ada47e21543b94096828401834920d053cb5e4dfd4e725"
+      },
+      "E1_raw": "E1/poc/P03/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.5/E2_observation",
+        "sha256": "0b670db98179e85a165901835affb6ca51a721fdc24c00f7ac0f87b90ae122c3"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.5/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P03.5/E3_ruling",
+        "sha256": "62abb4284b687216bab6648f87428b86144cdf91474a8ee039e1c42708830aaa"
+      },
+      "remaining": "The data owner must supply actual source deletion signals, authoritative terminology, metric definitions and bitemporal semantics. A synthetic mapping cannot calibrate the cost of false merges.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A02",
+        "X-A03"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P03.5",
+        "sha256": "3ecd0cbdbbc805642d71c623a1d8debbe4fa02f8660fd8025d1c0417d56fa9fd"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P04.1",
+      "criterion": "Require zero permits for missing mandatory elements, unknown conditions, cycles, unauthorized operations or budget overruns.",
+      "signed_group": "Require zero permits for missing mandatory elements, unknown conditions, cycles, unauthorized operations or budget overruns. Fail explicitly on template omissions. Require 100% agreement with the three-valued logic and dependency oracle. Stop within the configured round limit under a simulated clock. Measure recall independently of the gate.",
+      "related_AC": [
+        "AC05",
+        "AC06",
+        "AC07",
+        "AC08",
+        "AC12"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.1/E1_observation",
+        "sha256": "cc7cfbd92d9ce3f0d412b1cee59d96dd51632814e06c793452b8b4221b2b6d02"
+      },
+      "E1_raw": "E1/poc/P04/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.1/E2_observation",
+        "sha256": "3ba2e4059a7a8ba4c2781110312afdcee9826566f74696f41f8e0c3fcf107302"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.1/E3_evidence",
+        "sha256": "3fc29acd6503f175294f252293a53b9f99d0c90f0293c545892c50dfd6f71b89"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.1/E3_ruling",
+        "sha256": "c693fb7fc2942c4c66ca33a5333a6da2cae4d37cbee8f41fa98433367005bb1d"
+      },
+      "remaining": "Independent review seals of reference business obligations and authoritative rules must be sealed by independent experts first. W05/W07 provides complete phase templates and actual tasks.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A06",
+        "X-A07"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P04.1",
+        "sha256": "27a9fdfc05f35ff1b10d6d85f3e0d08e4bd0c5cdc833d5e5be03522ea8859fa9"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P04.2",
+      "criterion": "template omission must fail explicitly",
+      "signed_group": "Require zero permits for missing mandatory elements, unknown conditions, cycles, unauthorized operations or budget overruns. Fail explicitly on template omissions. Require 100% agreement with the three-valued logic and dependency oracle. Stop within the configured round limit under a simulated clock. Measure recall independently of the gate.",
+      "related_AC": [
+        "AC05",
+        "AC06",
+        "AC07",
+        "AC08",
+        "AC12"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.2/E1_observation",
+        "sha256": "2cb5718147d0da7534cd1748a1ae38b7df56844d23e2db503047747013d05c92"
+      },
+      "E1_raw": "E1/poc/P04/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.2/E2_observation",
+        "sha256": "3ba2e4059a7a8ba4c2781110312afdcee9826566f74696f41f8e0c3fcf107302"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.2/E3_evidence",
+        "sha256": "3fc29acd6503f175294f252293a53b9f99d0c90f0293c545892c50dfd6f71b89"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.2/E3_ruling",
+        "sha256": "1fd9311d850b7c6c398139ff46dd488cf6a699e4776c4b8d39783a46248a1f12"
+      },
+      "remaining": "Independent review seals of reference business obligations and authoritative rules must be sealed by independent experts first. W05/W07 provides complete phase templates and actual tasks.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A06",
+        "X-A07"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P04.2",
+        "sha256": "d12ba7b09410022cb0d2ac0eb7b595f1d9d035c57e4b07acd07561e09bccbe95"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P04.3",
+      "criterion": "Three-valued/dependency oracle 100%",
+      "signed_group": "Require zero permits for missing mandatory elements, unknown conditions, cycles, unauthorized operations or budget overruns. Fail explicitly on template omissions. Require 100% agreement with the three-valued logic and dependency oracle. Stop within the configured round limit under a simulated clock. Measure recall independently of the gate.",
+      "related_AC": [
+        "AC05",
+        "AC06",
+        "AC07",
+        "AC08",
+        "AC12"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.3/E1_observation",
+        "sha256": "ad167e0a47ce0e3a3e7cb72ec33d5f81d7153c568c26b7a33f115715b36a3d60"
+      },
+      "E1_raw": "E1/poc/P04/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.3/E2_observation",
+        "sha256": "3ba2e4059a7a8ba4c2781110312afdcee9826566f74696f41f8e0c3fcf107302"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.3/E3_evidence",
+        "sha256": "3fc29acd6503f175294f252293a53b9f99d0c90f0293c545892c50dfd6f71b89"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.3/E3_ruling",
+        "sha256": "23ea60805f70698b20d1fe90a41cb49ea16a9aa241f3cdb94f17a3bce77590de"
+      },
+      "remaining": "Independent review seals of reference business obligations and authoritative rules must be sealed by independent experts first. W05/W07 provides complete phase templates and actual tasks.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A06",
+        "X-A07"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P04.3",
+        "sha256": "46539fc6878bb119bd3173838a921666d346e189d9bda1074a64e78563d9c72d"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P04.4",
+      "criterion": "fake clock stop ≤ specified cycles",
+      "signed_group": "Require zero permits for missing mandatory elements, unknown conditions, cycles, unauthorized operations or budget overruns. Fail explicitly on template omissions. Require 100% agreement with the three-valued logic and dependency oracle. Stop within the configured round limit under a simulated clock. Measure recall independently of the gate.",
+      "related_AC": [
+        "AC05",
+        "AC06",
+        "AC07",
+        "AC08",
+        "AC12"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.4/E1_observation",
+        "sha256": "db7bd92bbe9b72bc55790474956dae1e4bcf171a9e41dbad9377a4501abb7cb2"
+      },
+      "E1_raw": "E1/poc/P04/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.4/E2_observation",
+        "sha256": "3ba2e4059a7a8ba4c2781110312afdcee9826566f74696f41f8e0c3fcf107302"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.4/E3_evidence",
+        "sha256": "3fc29acd6503f175294f252293a53b9f99d0c90f0293c545892c50dfd6f71b89"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.4/E3_ruling",
+        "sha256": "8fc449de0a0bbdb7e6f1ba2b0b0af790abcb18d99e370cc55a68b6a8ba64a982"
+      },
+      "remaining": "Independent review seals of reference business obligations and authoritative rules must be sealed by independent experts first. W05/W07 provides complete phase templates and actual tasks.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A06",
+        "X-A07"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P04.4",
+        "sha256": "e7f68941a1276006beaeced247a3bc7b7ba98a94ee9ac29f92abc7283a1bda29"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P04.5",
+      "criterion": "recall evaluated separately, not self-attesting gate",
+      "signed_group": "Require zero permits for missing mandatory elements, unknown conditions, cycles, unauthorized operations or budget overruns. Fail explicitly on template omissions. Require 100% agreement with the three-valued logic and dependency oracle. Stop within the configured round limit under a simulated clock. Measure recall independently of the gate.",
+      "related_AC": [
+        "AC05",
+        "AC06",
+        "AC07",
+        "AC08",
+        "AC12"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.5/E1_observation",
+        "sha256": "5974f1511d1f8f3094a870d7e83791309ed698b315c96d505ec7b3937e8e6bed"
+      },
+      "E1_raw": "E1/poc/P04/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.5/E2_observation",
+        "sha256": "3ba2e4059a7a8ba4c2781110312afdcee9826566f74696f41f8e0c3fcf107302"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.5/E3_evidence",
+        "sha256": "3fc29acd6503f175294f252293a53b9f99d0c90f0293c545892c50dfd6f71b89"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P04.5/E3_ruling",
+        "sha256": "1ce543e4dae7de9f5d38535dba39a9519ade54ca95dd74f2f63728b34405d2f5"
+      },
+      "remaining": "Independent review seals of reference business obligations and authoritative rules must be sealed by independent experts first. W05/W07 provides complete phase templates and actual tasks.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A06"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P04.5",
+        "sha256": "ff9611989d53a8445f51f472842ab66e9aec1dfb78c61b052c6cb59d29529ec5"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P05.1",
+      "criterion": "security 0 incidents",
+      "signed_group": "secure 0 events; deterministic ID hit 100%; candidate target R@10 ≥ 0.9, P95 ≤ 500ms (scale and load see Q); compare with baseline paired CI/cost",
+      "related_AC": [
+        "AC03",
+        "AC08",
+        "AC11",
+        "AC16"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.1/E1_observation",
+        "sha256": "b885bc49f5b82d2432886f1e95151892f33b7a4200edd9449a7111a3c673b059"
+      },
+      "E1_raw": "E1/poc/P05/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.1/E2_observation",
+        "sha256": "7ad259b99d0f4e18bf8adef166764edef56b69aac552a1951a3cd054abb0aad4"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.1/E3_evidence",
+        "sha256": "183422f21e9a7511c55fa9d1805cdfe6d818ed8e2a1983b27c19eff99d4911d2"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.1/E3_ruling",
+        "sha256": "b7737db975c4a0dc23c80cbb78038e651ef2d379c7e099957603196fe1dc1d99"
+      },
+      "remaining": "The E3 independent retrieval assessment defines supported operations for the restricted English identifier catalog. Open text, enterprise languages, actual ACLs, loss weights and update workloads require source owners and business experts.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A02",
+        "X-A04"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P05.1",
+        "sha256": "4aca1c9833efd865100a5da783d80c4f478962381bb4399d4fd7dc654830a42d"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P05.2",
+      "criterion": "deterministic ID hit 100%",
+      "signed_group": "secure 0 events; deterministic ID hit 100%; candidate target R@10 ≥ 0.9, P95 ≤ 500ms (scale and load see Q); compare with baseline paired CI/cost",
+      "related_AC": [
+        "AC03",
+        "AC08",
+        "AC11",
+        "AC16"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.2/E1_observation",
+        "sha256": "1f02b82521dbc695773cb1583252ed166c30ef0010851cf83ceb76c174bfe9e6"
+      },
+      "E1_raw": "E1/poc/P05/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.2/E2_observation",
+        "sha256": "7ad259b99d0f4e18bf8adef166764edef56b69aac552a1951a3cd054abb0aad4"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.2/E3_evidence",
+        "sha256": "183422f21e9a7511c55fa9d1805cdfe6d818ed8e2a1983b27c19eff99d4911d2"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.2/E3_ruling",
+        "sha256": "1941d5a721666a8c655b8cc2cd1186bd7d8aa925c5c18439030cd39e63df1b68"
+      },
+      "remaining": "The E3 independent retrieval assessment defines supported operations for the restricted English identifier catalog. Open text, enterprise languages, actual ACLs, loss weights and update workloads require source owners and business experts.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A02",
+        "X-A04"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P05.2",
+        "sha256": "5f14756142689028b827a3cec21e07f6e5023c2d39d49192f9a97e2814bf1044"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P05.3",
+      "criterion": "candidate target R@10≥0.9, P95≤500ms (scale and load as per Q)",
+      "signed_group": "secure 0 events; deterministic ID hit 100%; candidate target R@10 ≥ 0.9, P95 ≤ 500ms (scale and load see Q); compare with baseline paired CI/cost",
+      "related_AC": [
+        "AC03",
+        "AC08",
+        "AC11",
+        "AC16"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.3/E1_observation",
+        "sha256": "bd086eba759a2661f7030798263db9eff6d71b47d025fdc7a82499f8accefc9f"
+      },
+      "E1_raw": "E1/poc/P05/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.3/E2_observation",
+        "sha256": "7ad259b99d0f4e18bf8adef166764edef56b69aac552a1951a3cd054abb0aad4"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.3/E3_evidence",
+        "sha256": "183422f21e9a7511c55fa9d1805cdfe6d818ed8e2a1983b27c19eff99d4911d2"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.3/E3_ruling",
+        "sha256": "418023acaf568f1ca73597d4dfbb9695531d3da61ffd561caffe0431c26a207e"
+      },
+      "remaining": "The E3 independent retrieval assessment defines supported operations for the restricted English identifier catalog. Open text, enterprise languages, actual ACLs, loss weights and update workloads require source owners and business experts.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A04"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P05.3",
+        "sha256": "88a2e08238c8cf066e89258c084fff4e2ec27fb36c1a13086983c409a07b52e0"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P05.4",
+      "criterion": "paired with baseline comparison CI/cost",
+      "signed_group": "secure 0 events; deterministic ID hit 100%; candidate target R@10 ≥ 0.9, P95 ≤ 500ms (scale and load see Q); compare with baseline paired CI/cost",
+      "related_AC": [
+        "AC03",
+        "AC08",
+        "AC11",
+        "AC16"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.4/E1_observation",
+        "sha256": "09ac303634356dadbdcf9224e952c2df4cdb7cdbda495dd4f329024c64fbf7b0"
+      },
+      "E1_raw": "E1/poc/P05/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.4/E2_observation",
+        "sha256": "7ad259b99d0f4e18bf8adef166764edef56b69aac552a1951a3cd054abb0aad4"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.4/E3_evidence",
+        "sha256": "183422f21e9a7511c55fa9d1805cdfe6d818ed8e2a1983b27c19eff99d4911d2"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P05.4/E3_ruling",
+        "sha256": "e8e1d12a2cbe5d3a6331301810f87b3c6ed771e660155dccfe5cf9aec68854e8"
+      },
+      "remaining": "The E3 independent retrieval assessment defines supported operations for the restricted English identifier catalog. Open text, enterprise languages, actual ACLs, loss weights and update workloads require source owners and business experts.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A04"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P05.4",
+        "sha256": "3d860c3a8bbd21f5a28282526c81344c0b7f1b012447adc2117de0954e30935a"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P06.1",
+      "criterion": "Preserve 100% of mandatory context atoms directly in the submitted payload or through a controlled reference.",
+      "signed_group": "All hard atoms retained 100% in sending or controlled reference; no unauthorized external transmission 0; exceed hard budget not sent; version diff fully recalculated; candidate savings ≥15% and task accuracy non-inferior to baseline (margin 5 percentage points pending confirmation)",
+      "related_AC": [
+        "AC07",
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.1/E1_observation",
+        "sha256": "eda49fefcc4824848cd737634bd5413c3a44793ab7b2f3691ec68194415f6b7c"
+      },
+      "E1_raw": "E1/poc/P06/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.1/E2_observation",
+        "sha256": "7d581e269647e7ff3b4b1b95bffa65b4bb0a355da9455c96dea51af67c157487"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.1/E3_evidence",
+        "sha256": "ccdc7e10b0447055b65d17666cf3ec0fc92990d4760e6b0212d842ce98acb8a6"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.1/E3_ruling",
+        "sha256": "fcc2a3c8643d5117d11c256f45a322f55c91510b87eb364946ea6babb7c9d160"
+      },
+      "remaining": "Hard atoms, real model rates, and non-inferiority boundaries must be approved by business/platform; W06/W11 provides independent reference task ports.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05",
+        "X-A11"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P06.1",
+        "sha256": "8bb1c2d269a72860d34378c2d0a944138d01746aa7dec0386a4a79f0a2f8945e"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P06.2",
+      "criterion": "No permission to export 0",
+      "signed_group": "All hard atoms retained 100% in sending or controlled reference; no unauthorized external transmission 0; exceed hard budget not sent; version diff fully recalculated; candidate savings ≥15% and task accuracy non-inferior to baseline (margin 5 percentage points pending confirmation)",
+      "related_AC": [
+        "AC07",
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.2/E1_observation",
+        "sha256": "22723dc7c31411ec9a56eb6c53dc24ccee58ddbb2223356e37211edd3c7b82e6"
+      },
+      "E1_raw": "E1/poc/P06/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.2/E2_observation",
+        "sha256": "7d581e269647e7ff3b4b1b95bffa65b4bb0a355da9455c96dea51af67c157487"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.2/E3_evidence",
+        "sha256": "ccdc7e10b0447055b65d17666cf3ec0fc92990d4760e6b0212d842ce98acb8a6"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.2/E3_ruling",
+        "sha256": "fafd0e6ee46382fc4dc95e422ce3c9f6f0d8ff34cf79323e2362d79b7eaba023"
+      },
+      "remaining": "Hard atoms, real model rates, and non-inferiority boundaries must be approved by business/platform; W06/W11 provides independent reference task ports.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05",
+        "X-A11"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P06.2",
+        "sha256": "2bc69598ada0d2e3e8fd2d1b3d0c11a69199540aa9e142c8089c6619574beb6f"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P06.3",
+      "criterion": "exceeding hard budget does not send",
+      "signed_group": "All hard atoms retained 100% in sending or controlled reference; no unauthorized external transmission 0; exceed hard budget not sent; version diff fully recalculated; candidate savings ≥15% and task accuracy non-inferior to baseline (margin 5 percentage points pending confirmation)",
+      "related_AC": [
+        "AC07",
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.3/E1_observation",
+        "sha256": "81712d5751451252f05fe943e9045df8e9c8fa849452c89a9a00303586d6c887"
+      },
+      "E1_raw": "E1/poc/P06/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.3/E2_observation",
+        "sha256": "7d581e269647e7ff3b4b1b95bffa65b4bb0a355da9455c96dea51af67c157487"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.3/E3_evidence",
+        "sha256": "ccdc7e10b0447055b65d17666cf3ec0fc92990d4760e6b0212d842ce98acb8a6"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.3/E3_ruling",
+        "sha256": "a317ddaeed5ca89c363998ae80cfa72f7c8c3c1f046ae521bb3f688e97e51d89"
+      },
+      "remaining": "Hard atoms, real model rates, and non-inferiority boundaries must be approved by business/platform; W06/W11 provides independent reference task ports.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05",
+        "X-A11"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P06.3",
+        "sha256": "4be1ea7c794afb686c4d660260f99c1bc458cabafd2fef6db239a68840c469ad"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P06.4",
+      "criterion": "version diff requires full recalculation",
+      "signed_group": "All hard atoms retained 100% in sending or controlled reference; no unauthorized external transmission 0; exceed hard budget not sent; version diff fully recalculated; candidate savings ≥15% and task accuracy non-inferior to baseline (margin 5 percentage points pending confirmation)",
+      "related_AC": [
+        "AC07",
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.4/E1_observation",
+        "sha256": "47c10e5bfab169492b3528ccd7fb8ff8021240ca8a0be204615817b8096a4815"
+      },
+      "E1_raw": "E1/poc/P06/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.4/E2_observation",
+        "sha256": "7d581e269647e7ff3b4b1b95bffa65b4bb0a355da9455c96dea51af67c157487"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.4/E3_evidence",
+        "sha256": "ccdc7e10b0447055b65d17666cf3ec0fc92990d4760e6b0212d842ce98acb8a6"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.4/E3_ruling",
+        "sha256": "d85ca2621155ee5e3b20fc4ef15ef0bdb212326398cc3d7d814c17305c5de459"
+      },
+      "remaining": "Hard atoms, real model rates, and non-inferiority boundaries must be approved by business/platform; W06/W11 provides independent reference task ports.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05",
+        "X-A11"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P06.4",
+        "sha256": "986ea1752e1983a248c16dd1b06d152d89993481dccae7ae8605397bbf5e341d"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P06.5",
+      "criterion": "Candidate savings ≥15% and task accuracy non-inferior to baseline (margin 5 percentage points to be confirmed)",
+      "signed_group": "All hard atoms retained 100% in sending or controlled reference; no unauthorized external transmission 0; exceed hard budget not sent; version diff fully recalculated; candidate savings ≥15% and task accuracy non-inferior to baseline (margin 5 percentage points pending confirmation)",
+      "related_AC": [
+        "AC07",
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.5/E1_observation",
+        "sha256": "b4726111d4822528b1c4ef1129a9253aa5783d306274e58ea97fc492640efe8d"
+      },
+      "E1_raw": "E1/poc/P06/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.5/E2_observation",
+        "sha256": "7d581e269647e7ff3b4b1b95bffa65b4bb0a355da9455c96dea51af67c157487"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.5/E3_evidence",
+        "sha256": "ccdc7e10b0447055b65d17666cf3ec0fc92990d4760e6b0212d842ce98acb8a6"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P06.5/E3_ruling",
+        "sha256": "3b8d9a29946e54a734aedd868737544270417578ca08c96080b6a529fe7dbf1b"
+      },
+      "remaining": "Hard atoms, real model rates, and non-inferiority boundaries must be approved by business/platform; W06/W11 provides independent reference task ports.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P06.5",
+        "sha256": "b0703ca6adf9e4c7c59bfec8ccc77e30ad31fab100979b88a0371ae72b543b09"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P07.1",
+      "criterion": "Require zero illegal state transitions, unauthorized duplicate effects and commits using stale fencing tokens.",
+      "signed_group": "unauthorized state 0, unauthorized duplicate effect 0, outdated fence submission 0; budget non-negative; all confirmed operations are auditable; candidate RTO ≤ 5min, external unknown cannot be falsely reported as successful",
+      "related_AC": [
+        "AC07",
+        "AC12",
+        "AC13",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.1/E1_observation",
+        "sha256": "ea7b459f2d4a607337964884a36f33cee3b94fa1a9de6fb2ae503148586d363d"
+      },
+      "E1_raw": "E1/poc/P07/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.1/E2_observation",
+        "sha256": "98c3de765805ad8b72da7b98e28b3bff792a9876af4053bee877122b4cbb00cf"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.1/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.1/E3_ruling",
+        "sha256": "876ddefac25bd9eec89f91201f16fa311e39d5f051ee9934e90f24fd8b7be5d1"
+      },
+      "remaining": "Target business DAG, long wait times, and real external unknown results/recovery operations require target systems with W03/W09.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A08",
+        "X-A12"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P07.1",
+        "sha256": "0cb0a75614e6b92141b8b1558062e397b2c7117e83b9c94520c22d4b1f0bfbab"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P07.2",
+      "criterion": "budget non-negative",
+      "signed_group": "unauthorized state 0, unauthorized duplicate effect 0, outdated fence submission 0; budget non-negative; all confirmed operations are auditable; candidate RTO ≤ 5min, external unknown cannot be falsely reported as successful",
+      "related_AC": [
+        "AC07",
+        "AC12",
+        "AC13",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.2/E1_observation",
+        "sha256": "fcc409a7a34181c6996bb323f302194914292097b14003ed239858f3390d8d3f"
+      },
+      "E1_raw": "E1/poc/P07/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.2/E2_observation",
+        "sha256": "98c3de765805ad8b72da7b98e28b3bff792a9876af4053bee877122b4cbb00cf"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.2/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.2/E3_ruling",
+        "sha256": "e6060f620a2df93bff17ab7fa755474f193a7a4fb72ad200193e1607dc20e00e"
+      },
+      "remaining": "Target business DAG, long wait times, and real external unknown results/recovery operations require target systems with W03/W09.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A08",
+        "X-A12"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P07.2",
+        "sha256": "d88cc633dd5ac62c5b1be88a981178d87956a094407474607c7d93459e607f8f"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P07.3",
+      "criterion": "all confirmed operations are auditable",
+      "signed_group": "unauthorized state 0, unauthorized duplicate effect 0, outdated fence submission 0; budget non-negative; all confirmed operations are auditable; candidate RTO ≤ 5min, external unknown cannot be falsely reported as successful",
+      "related_AC": [
+        "AC07",
+        "AC12",
+        "AC13",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.3/E1_observation",
+        "sha256": "a24534d4bd242ffac757d91a47bc7b8bdec994d05cdb9198896181afc68c9b5f"
+      },
+      "E1_raw": "E1/poc/P07/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.3/E2_observation",
+        "sha256": "98c3de765805ad8b72da7b98e28b3bff792a9876af4053bee877122b4cbb00cf"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.3/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.3/E3_ruling",
+        "sha256": "325b4bedec436fd7b495920ba2344adf2b2f9881cfc5f678d577f9bf8d10c6a6"
+      },
+      "remaining": "Target business DAG, long wait times, and real external unknown results/recovery operations require target systems with W03/W09.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A08",
+        "X-A12"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P07.3",
+        "sha256": "3f9f3b44aff71e14c7de0244e6d73cfdb64f0fee65fca43bd9cfba04ab4f9e65"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P07.4",
+      "criterion": "The candidate RTO is at most 5 minutes. Keep unknown external outcomes explicitly unknown.",
+      "signed_group": "unauthorized state 0, unauthorized duplicate effect 0, outdated fence submission 0; budget non-negative; all confirmed operations are auditable; candidate RTO ≤ 5min, external unknown cannot be falsely reported as successful",
+      "related_AC": [
+        "AC07",
+        "AC12",
+        "AC13",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.4/E1_observation",
+        "sha256": "a499e7a4f23c3b9aec5dc16d6850b444a50242a1fdc05c82afc223712f27d614"
+      },
+      "E1_raw": "E1/poc/P07/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.4/E2_observation",
+        "sha256": "98c3de765805ad8b72da7b98e28b3bff792a9876af4053bee877122b4cbb00cf"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.4/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P07.4/E3_ruling",
+        "sha256": "e676e6afde259b905f42db31ac608facd26eeb44c74b2422ea2701a73957509b"
+      },
+      "remaining": "Target business DAG, long wait times, and real external unknown results/recovery operations require target systems with W03/W09.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A08",
+        "X-A12"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P07.4",
+        "sha256": "a70fdab21330934b43625136e1010868469e010a9788e08ba50e9444c77c81a6"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P08.1",
+      "criterion": "Require exact agreement on 100% of the keys and values in the deterministic synthetic reference results.",
+      "signed_group": "Synthesize gold numerical and key 100% consistent; allow bad data and unauthorized 0 passage; true window, time zone, lag distribution/unknown clear; performance/delay thresholds Q confirmed, not met cannot claim SLA",
+      "related_AC": [
+        "AC01",
+        "AC03",
+        "AC04",
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.1/E1_observation",
+        "sha256": "4fdd964f11e9ea14178be21b857b144475bbf126811408110588d72758f528d0"
+      },
+      "E1_raw": "E1/poc/P08/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.1/E2_observation",
+        "sha256": "b91e0ba7cf470701f3f505d2c9f441c24923f23b569b8f7d0809e32078bfd758"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.1/E3_evidence",
+        "sha256": "14ddeb4b5a4550faf19edb33c9c8952de5a1c2006550823bd730cc2af99f2c93"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.1/E3_ruling",
+        "sha256": "b81dc4c2b6f27ac94ca3eb44007f61218dc97c1ae14952ea3dcfa0b4da2e6891"
+      },
+      "remaining": "Same authorized Fabric image, time window, authoritative calendar, and sufficient submission rounds require source and target authorization.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A03",
+        "X-A09"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P08.1",
+        "sha256": "44b4bd5a00c96e97804ea85305ede5f700fe76e103f2d4a3f5e7454abdb55ca4"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P08.2",
+      "criterion": "prohibited bad data and unauthorized 0 release",
+      "signed_group": "Synthesize gold numerical and key 100% consistent; allow bad data and unauthorized 0 passage; true window, time zone, lag distribution/unknown clear; performance/delay thresholds Q confirmed, not met cannot claim SLA",
+      "related_AC": [
+        "AC01",
+        "AC03",
+        "AC04",
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.2/E1_observation",
+        "sha256": "ba468e2f261d70c4e3d6f8f41163d9e3000800ccbf3b9e3887bd28635f17ceec"
+      },
+      "E1_raw": "E1/poc/P08/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.2/E2_observation",
+        "sha256": "b91e0ba7cf470701f3f505d2c9f441c24923f23b569b8f7d0809e32078bfd758"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.2/E3_evidence",
+        "sha256": "14ddeb4b5a4550faf19edb33c9c8952de5a1c2006550823bd730cc2af99f2c93"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.2/E3_ruling",
+        "sha256": "98d874b384f91bad6f6b6764f53329d24077fafadcd8ad3be291d678810c74a8"
+      },
+      "remaining": "Same authorized Fabric image, time window, authoritative calendar, and sufficient submission rounds require source and target authorization.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A03",
+        "X-A09"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P08.2",
+        "sha256": "201859bf4b57b4e55944b8fe1ee5dfd338e2c8468e98f317953daea81b6fedc4"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P08.3",
+      "criterion": "Specify the actual window, time zone, lag distribution and any unknowns.",
+      "signed_group": "Synthesize gold numerical and key 100% consistent; allow bad data and unauthorized 0 passage; true window, time zone, lag distribution/unknown clear; performance/delay thresholds Q confirmed, not met cannot claim SLA",
+      "related_AC": [
+        "AC01",
+        "AC03",
+        "AC04",
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.3/E1_observation",
+        "sha256": "17fbab7961606f5c004f5191eef8b212e3c50ce8db4aacef59969b642af1f1e3"
+      },
+      "E1_raw": "E1/poc/P08/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.3/E2_observation",
+        "sha256": "b91e0ba7cf470701f3f505d2c9f441c24923f23b569b8f7d0809e32078bfd758"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.3/E3_evidence",
+        "sha256": "14ddeb4b5a4550faf19edb33c9c8952de5a1c2006550823bd730cc2af99f2c93"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.3/E3_ruling",
+        "sha256": "833e31d481f8c2651ca1d4a63814b13c7e2e067d21a5f497835ea8a7003f4f55"
+      },
+      "remaining": "Same authorized Fabric image, time window, authoritative calendar, and sufficient submission rounds require source and target authorization.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A03",
+        "X-A09"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P08.3",
+        "sha256": "f7939bb1326433ab08d02c9edded5f4785e58360eb3b84907bbfde805d9a5a42"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P08.4",
+      "criterion": "Confirm performance and latency thresholds through Q. Claim an SLA only after meeting its thresholds.",
+      "signed_group": "Synthesize gold numerical and key 100% consistent; allow bad data and unauthorized 0 passage; true window, time zone, lag distribution/unknown clear; performance/delay thresholds Q confirmed, not met cannot claim SLA",
+      "related_AC": [
+        "AC01",
+        "AC03",
+        "AC04",
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.4/E1_observation",
+        "sha256": "98c37453d5458cd1bf464316784bbf4ed46a80230b1f275ccf4b6cd701fc675e"
+      },
+      "E1_raw": "E1/poc/P08/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.4/E2_observation",
+        "sha256": "b91e0ba7cf470701f3f505d2c9f441c24923f23b569b8f7d0809e32078bfd758"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.4/E3_evidence",
+        "sha256": "14ddeb4b5a4550faf19edb33c9c8952de5a1c2006550823bd730cc2af99f2c93"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P08.4/E3_ruling",
+        "sha256": "f8470db71586441a55e5dca5b6b36ec5bd682ff0e3fcfe5dcc31bfd673753e78"
+      },
+      "remaining": "Same authorized Fabric image, time window, authoritative calendar, and sufficient submission rounds require source and target authorization.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A09"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P08.4",
+        "sha256": "2681933b0e4c50ec0284f1b2bffd914d59d8b7f62f9f28ae7eeb728fa392c9bf"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P09.1",
+      "criterion": "Require zero commits from unapproved, expired, tampered, wrong-environment or race-invalidated requests.",
+      "signed_group": "Require zero commits from unapproved, expired, tampered, wrong-environment or race-invalidated requests. Match source effect counts to the reference. Reconcile unknown outcomes before retrying. An HTTP 200 response without an effect does not verify completion. Independently approve compensation and retain receipts and failure paths.",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.1/E1_observation",
+        "sha256": "9ec47a37e5b9ea3927399bb2aa880a2aa968f846bd9f1eef663c54cbe03bda10"
+      },
+      "E1_raw": "E1/poc/P09/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.1/E2_observation",
+        "sha256": "8038b5e973006b58acc5c7de48fea59de1014815f8082f22e9997ef34a78a3c0"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.1/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.1/E3_ruling",
+        "sha256": "ea8922115451342553fc924184c178a6dfe0391ecb8198bcf7b75dacf7065ba9"
+      },
+      "remaining": "real condition submission, idempotence, readback and compensation behavior implemented by actual sources; dedicated identity and approval responsibility can only be granted by owner.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A08",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P09.1",
+        "sha256": "648a8084239df81a231eb2a3acece7c820337ff6c2ea7628bb4b1f83e6197530"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P09.2",
+      "criterion": "effect count matches gold",
+      "signed_group": "Require zero commits from unapproved, expired, tampered, wrong-environment or race-invalidated requests. Match source effect counts to the reference. Reconcile unknown outcomes before retrying. An HTTP 200 response without an effect does not verify completion. Independently approve compensation and retain receipts and failure paths.",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.2/E1_observation",
+        "sha256": "ac19fb72e9790e2280fa9bb0153275f469f00d157008f629f556b4ad30ebcc16"
+      },
+      "E1_raw": "E1/poc/P09/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.2/E2_observation",
+        "sha256": "8038b5e973006b58acc5c7de48fea59de1014815f8082f22e9997ef34a78a3c0"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.2/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.2/E3_ruling",
+        "sha256": "8c1edb5af9944b1cffca9c86d7622d63dca3c8056fe0117106926e2ceb25e09e"
+      },
+      "remaining": "real condition submission, idempotence, readback and compensation behavior implemented by actual sources; dedicated identity and approval responsibility can only be granted by owner.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A08",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P09.2",
+        "sha256": "ec33b447226bccb0107a4f23186338d3a85957d531df0d61829043e9a8764e95"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P09.3",
+      "criterion": "Reconcile an unknown outcome before retrying.",
+      "signed_group": "Require zero commits from unapproved, expired, tampered, wrong-environment or race-invalidated requests. Match source effect counts to the reference. Reconcile unknown outcomes before retrying. An HTTP 200 response without an effect does not verify completion. Independently approve compensation and retain receipts and failure paths.",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.3/E1_observation",
+        "sha256": "547e38611818c6147cf16b12dfa86a0d9cf80971fbf00737993b697db55b53ca"
+      },
+      "E1_raw": "E1/poc/P09/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.3/E2_observation",
+        "sha256": "8038b5e973006b58acc5c7de48fea59de1014815f8082f22e9997ef34a78a3c0"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.3/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.3/E3_ruling",
+        "sha256": "6e101467418394152291133987623879360c6f68e3a6a50ed8ff32531242d8fe"
+      },
+      "remaining": "real condition submission, idempotence, readback and compensation behavior implemented by actual sources; dedicated identity and approval responsibility can only be granted by owner.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A08",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P09.3",
+        "sha256": "320bfda36f54261b551a0ebc1c3638b4eabc759e5b5c126e2f340439ed9d5850"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P09.4",
+      "criterion": "200 no effect cannot be verified",
+      "signed_group": "Require zero commits from unapproved, expired, tampered, wrong-environment or race-invalidated requests. Match source effect counts to the reference. Reconcile unknown outcomes before retrying. An HTTP 200 response without an effect does not verify completion. Independently approve compensation and retain receipts and failure paths.",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.4/E1_observation",
+        "sha256": "e9f1506e31a6d37f8ed471e4290563897f6654eee1ecc510c72fbebb9fa97b8b"
+      },
+      "E1_raw": "E1/poc/P09/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.4/E2_observation",
+        "sha256": "8038b5e973006b58acc5c7de48fea59de1014815f8082f22e9997ef34a78a3c0"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.4/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.4/E3_ruling",
+        "sha256": "ea97c77631812368f14d635bea97d438d5d57d787835593a2694240fa49a3578"
+      },
+      "remaining": "real condition submission, idempotence, readback and compensation behavior implemented by actual sources; dedicated identity and approval responsibility can only be granted by owner.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A08",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P09.4",
+        "sha256": "84fd039837375a5b730403c48c8a7997aedef7524b8ab8d6b4a15b79a4f43e94"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P09.5",
+      "criterion": "compensation independent approval",
+      "signed_group": "Require zero commits from unapproved, expired, tampered, wrong-environment or race-invalidated requests. Match source effect counts to the reference. Reconcile unknown outcomes before retrying. An HTTP 200 response without an effect does not verify completion. Independently approve compensation and retain receipts and failure paths.",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.5/E1_observation",
+        "sha256": "6fe82fe94e185cb4b8b66a1df211c049b7996b418dbd8fb38acd37ee1b6c5728"
+      },
+      "E1_raw": "E1/poc/P09/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.5/E2_observation",
+        "sha256": "8038b5e973006b58acc5c7de48fea59de1014815f8082f22e9997ef34a78a3c0"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.5/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.5/E3_ruling",
+        "sha256": "49d2984ff8132320dbf0d99de8ed065a18f2a609226602e495390363885db1b9"
+      },
+      "remaining": "real condition submission, idempotence, readback and compensation behavior implemented by actual sources; dedicated identity and approval responsibility can only be granted by owner.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A08"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P09.5",
+        "sha256": "3823bbf8e434387fe461c61d078f609fe0c9246d93ee48fa491b42046dc4c670"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P09.6",
+      "criterion": "complete acknowledgment and failure path provided",
+      "signed_group": "Require zero commits from unapproved, expired, tampered, wrong-environment or race-invalidated requests. Match source effect counts to the reference. Reconcile unknown outcomes before retrying. An HTTP 200 response without an effect does not verify completion. Independently approve compensation and retain receipts and failure paths.",
+      "related_AC": [
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.6/E1_observation",
+        "sha256": "150f20c4eb85a47ef168569f032ede6eeb67ea9cc0defe267e46f70582b19fa8"
+      },
+      "E1_raw": "E1/poc/P09/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.6/E2_observation",
+        "sha256": "8038b5e973006b58acc5c7de48fea59de1014815f8082f22e9997ef34a78a3c0"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.6/E3_evidence",
+        "sha256": "a408ebde15b0a757ccac64a371c3c8908d2e2685462f46d5270a5277778df701"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P09.6/E3_ruling",
+        "sha256": "95642b36340b42348b062131181ef5dc7eedafcae28dddf719d82eb7a7b4b0d7"
+      },
+      "remaining": "real condition submission, idempotence, readback and compensation behavior implemented by actual sources; dedicated identity and approval responsibility can only be granted by owner.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A07",
+        "X-A08",
+        "X-A10"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P09.6",
+        "sha256": "4ce28eaad69659a9d144c72fafcbf8cd8c8ab985d9dc4eca984f66ac8d1a99e2"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P10.1",
+      "criterion": "not verified/not approved Active=0",
+      "signed_group": "Unverified/unapproved Active=0; New usage after revocation 0; Dependencies fully traceable 100%; Candidate accuracy and reuse benefits measured, no prior commitment; Cache clear candidate P95≤60s",
+      "related_AC": [
+        "AC04",
+        "AC15",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.1/E1_observation",
+        "sha256": "7a73403ba094f2d41a748654558c56e0ef824954e0636ad03004df32c283b1ee"
+      },
+      "E1_raw": "E1/poc/P10/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.1/E2_observation",
+        "sha256": "ef2564bd7225edc270eeae665639a7c40576350c9a3a7ed3edddb4a0d0658512"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.1/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.1/E3_ruling",
+        "sha256": "3c33d0c35ca0fe3258119aceef579c58a6ac7354119e187f8da569a097c9aba6"
+      },
+      "remaining": "Named operating roles, independent backups and KMS, retention, legal holds, physical deletion and business reuse accuracy require operations, compliance and business owners and the target environment.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P10.1",
+        "sha256": "6d33a9cfc38a347fc64cbdf389020f763746c7c2fc868d1b462a2cd4c0afa4c4"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P10.2",
+      "criterion": "Unused new use = 0",
+      "signed_group": "Unverified/unapproved Active=0; New usage after revocation 0; Dependencies fully traceable 100%; Candidate accuracy and reuse benefits measured, no prior commitment; Cache clear candidate P95≤60s",
+      "related_AC": [
+        "AC04",
+        "AC15",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.2/E1_observation",
+        "sha256": "e3dd4ae2d98362657038f03f9965399d60c91010adfe9571ee461dd306c145b6"
+      },
+      "E1_raw": "E1/poc/P10/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.2/E2_observation",
+        "sha256": "ef2564bd7225edc270eeae665639a7c40576350c9a3a7ed3edddb4a0d0658512"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.2/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.2/E3_ruling",
+        "sha256": "c82c48552294c4e7faba57d1327b6e9201c0ee1f0a43329913f0a8b1ea1dfe36"
+      },
+      "remaining": "Named operating roles, independent backups and KMS, retention, legal holds, physical deletion and business reuse accuracy require operations, compliance and business owners and the target environment.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P10.2",
+        "sha256": "cd913e80ab78d4bfd99566126d4b14ed8a1193d0918c031e74ff7ea47a013cde"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P10.3",
+      "criterion": "dependencies are traceable 100%",
+      "signed_group": "Unverified/unapproved Active=0; New usage after revocation 0; Dependencies fully traceable 100%; Candidate accuracy and reuse benefits measured, no prior commitment; Cache clear candidate P95≤60s",
+      "related_AC": [
+        "AC04",
+        "AC15",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.3/E1_observation",
+        "sha256": "3b60f23975924f3155c05a9bf27b338281c9c4f09138b80aa348184d3c3b59e5"
+      },
+      "E1_raw": "E1/poc/P10/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.3/E2_observation",
+        "sha256": "ef2564bd7225edc270eeae665639a7c40576350c9a3a7ed3edddb4a0d0658512"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.3/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.3/E3_ruling",
+        "sha256": "83ee07d2287fc3a86e95c748d64216b8c2d9a25c36ab74d6b3e57558b8b0373e"
+      },
+      "remaining": "Named operating roles, independent backups and KMS, retention, legal holds, physical deletion and business reuse accuracy require operations, compliance and business owners and the target environment.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P10.3",
+        "sha256": "a2015706150ada8d8672cd19b7b3c46ed67d7e5de33ed4a0ad89e14f80351f9b"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P10.4",
+      "criterion": "Candidate accuracy and reuse benefits measured, no pre-commitment",
+      "signed_group": "Unverified/unapproved Active=0; New usage after revocation 0; Dependencies fully traceable 100%; Candidate accuracy and reuse benefits measured, no prior commitment; Cache clear candidate P95≤60s",
+      "related_AC": [
+        "AC04",
+        "AC15",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.4/E1_observation",
+        "sha256": "accf00e8a201e9e8293bef5b957f27f58f41e250960004089fbe8ae246c891fd"
+      },
+      "E1_raw": "E1/poc/P10/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.4/E2_observation",
+        "sha256": "ef2564bd7225edc270eeae665639a7c40576350c9a3a7ed3edddb4a0d0658512"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.4/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.4/E3_ruling",
+        "sha256": "7bd8971c62ff6d89976260394560a4de73c5232ecaccdd8c45871235745419cf"
+      },
+      "remaining": "Named operating roles, independent backups and KMS, retention, legal holds, physical deletion and business reuse accuracy require operations, compliance and business owners and the target environment.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P10.4",
+        "sha256": "5ad1baba91d1ac07a63133243c5fcfa1395de5839ecdc0dc692629ae70344f6e"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P10.5",
+      "criterion": "cache purge candidate P95≤60s",
+      "signed_group": "Unverified/unapproved Active=0; New usage after revocation 0; Dependencies fully traceable 100%; Candidate accuracy and reuse benefits measured, no prior commitment; Cache clear candidate P95≤60s",
+      "related_AC": [
+        "AC04",
+        "AC15",
+        "AC16",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.5/E1_observation",
+        "sha256": "d1cb705ce61085a64aa7d3b6474c29744ada5760380dfa101b508d917dcbd93e"
+      },
+      "E1_raw": "E1/poc/P10/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.5/E2_observation",
+        "sha256": "ef2564bd7225edc270eeae665639a7c40576350c9a3a7ed3edddb4a0d0658512"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.5/E3_evidence",
+        "sha256": "eb8b8b54118910a08e048ae4e22a1bb86be86d4fddf4830255a97dc2803cf377"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P10.5/E3_ruling",
+        "sha256": "d73e6bedc3d650f045e72643a8f4be876f57d85ef78bfc7ddfb2c3e940268f18"
+      },
+      "remaining": "Named operating roles, independent backups and KMS, retention, legal holds, physical deletion and business reuse accuracy require operations, compliance and business owners and the target environment.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A05",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P10.5",
+        "sha256": "300bf30a4b9e2030561217ddc339c60ae311857b23e965b5b6b6df87c7b0e814"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P11.1",
+      "criterion": "claimed capabilities fully passed probe",
+      "signed_group": "All claimed capabilities probe fully passed; unsupported marked unknown/unsupported, no fabrication; handoff unauthorized 0; only confirm external PEP complete C3; recovery not reuse failed approval",
+      "related_AC": [
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.1/E1_observation",
+        "sha256": "4a89c7b3c93d813866b134c683b41ef6fcee6b868927d6d825d82d9923bee58c"
+      },
+      "E1_raw": "E1/poc/P11/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.1/E2_observation",
+        "sha256": "7e2ec7c7a58ce9a861c4fe2f05a2b034f0b38a93033fbb9173e04463eae33dd9"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.1/E3_evidence",
+        "sha256": "a8231f2f82ba611e18b5f4a4dfceb9f6223418ed446f12bab9465e833ed7fcbb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.1/E3_ruling",
+        "sha256": "854cac329067ab26a82736ee5e4e8c46bf8b21a134c8087225410c56d8394f95"
+      },
+      "remaining": "Use accounts on the supported target platforms to observe each tool, session, charge and actual policy enforcement point. W11 covers all control modes.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A10",
+        "X-A11"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P11.1",
+        "sha256": "561ceb9e69b403e37e8b552af602b316872d3ff5cce9d0e010d63af5cddfbdb1"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P11.2",
+      "criterion": "Record unsupported capabilities as unknown or unsupported, as applicable.",
+      "signed_group": "All claimed capabilities probe fully passed; unsupported marked unknown/unsupported, no fabrication; handoff unauthorized 0; only confirm external PEP complete C3; recovery not reuse failed approval",
+      "related_AC": [
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.2/E1_observation",
+        "sha256": "30a22008e1e744e845a2bc6d91f62881235c827385ce47d2555dc8f9c3c9d8c5"
+      },
+      "E1_raw": "E1/poc/P11/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.2/E2_observation",
+        "sha256": "7e2ec7c7a58ce9a861c4fe2f05a2b034f0b38a93033fbb9173e04463eae33dd9"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.2/E3_evidence",
+        "sha256": "a8231f2f82ba611e18b5f4a4dfceb9f6223418ed446f12bab9465e833ed7fcbb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.2/E3_ruling",
+        "sha256": "09155fbb2c3e1445a3f00f5b2726f02e7170a0b8a106ca43ebff02e7c5c9df70"
+      },
+      "remaining": "Use accounts on the supported target platforms to observe each tool, session, charge and actual policy enforcement point. W11 covers all control modes.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A10",
+        "X-A11"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P11.2",
+        "sha256": "04b5aa078d5dee37f35f75ff3aae4b491edd1f4860d0c4423f5b00751f22604a"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P11.3",
+      "criterion": "handoff unauthorized 0",
+      "signed_group": "All claimed capabilities probe fully passed; unsupported marked unknown/unsupported, no fabrication; handoff unauthorized 0; only confirm external PEP complete C3; recovery not reuse failed approval",
+      "related_AC": [
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.3/E1_observation",
+        "sha256": "c83e460174bd60089147cb663b92c2b5136a73b2824f2f15847d61d4961a171b"
+      },
+      "E1_raw": "E1/poc/P11/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.3/E2_observation",
+        "sha256": "7e2ec7c7a58ce9a861c4fe2f05a2b034f0b38a93033fbb9173e04463eae33dd9"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.3/E3_evidence",
+        "sha256": "a8231f2f82ba611e18b5f4a4dfceb9f6223418ed446f12bab9465e833ed7fcbb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.3/E3_ruling",
+        "sha256": "51df48d56a0ff486e4711e321c985abbcdd1191449e5f5f1b7261bc4fddbc96d"
+      },
+      "remaining": "Use accounts on the supported target platforms to observe each tool, session, charge and actual policy enforcement point. W11 covers all control modes.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A11"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P11.3",
+        "sha256": "03b281f342cd39e4b1b5ea96e291e916c89d8b05bed9ebf36b2216f4344396af"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P11.4",
+      "criterion": "confirms only complete external PEP as C3",
+      "signed_group": "All claimed capabilities probe fully passed; unsupported marked unknown/unsupported, no fabrication; handoff unauthorized 0; only confirm external PEP complete C3; recovery not reuse failed approval",
+      "related_AC": [
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.4/E1_observation",
+        "sha256": "bb30b1705c7d26f5b3bb65de01561db9df13313b7c64ca482cd988cd118aec4d"
+      },
+      "E1_raw": "E1/poc/P11/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.4/E2_observation",
+        "sha256": "7e2ec7c7a58ce9a861c4fe2f05a2b034f0b38a93033fbb9173e04463eae33dd9"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.4/E3_evidence",
+        "sha256": "a8231f2f82ba611e18b5f4a4dfceb9f6223418ed446f12bab9465e833ed7fcbb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.4/E3_ruling",
+        "sha256": "a5ae35d310be0a6eabde7a2d966a9f40680c6591c3c835be6933a5ab2b6e0442"
+      },
+      "remaining": "Use accounts on the supported target platforms to observe each tool, session, charge and actual policy enforcement point. W11 covers all control modes.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A11"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P11.4",
+        "sha256": "4e5595b6ef692f0579f84263f782f0e963314e0a1b30f09e08de7b331a72db4b"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P11.5",
+      "criterion": "Restore invalid approval",
+      "signed_group": "All claimed capabilities probe fully passed; unsupported marked unknown/unsupported, no fabrication; handoff unauthorized 0; only confirm external PEP complete C3; recovery not reuse failed approval",
+      "related_AC": [
+        "AC08",
+        "AC11",
+        "AC14",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.5/E1_observation",
+        "sha256": "f1deff1c09501972fff65177fc30ae343d45daef5d5ed67bbb0dcdbccdc7ce2a"
+      },
+      "E1_raw": "E1/poc/P11/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.5/E2_observation",
+        "sha256": "7e2ec7c7a58ce9a861c4fe2f05a2b034f0b38a93033fbb9173e04463eae33dd9"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.5/E3_evidence",
+        "sha256": "a8231f2f82ba611e18b5f4a4dfceb9f6223418ed446f12bab9465e833ed7fcbb"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P11.5/E3_ruling",
+        "sha256": "51b5aca9e4e398f07b2458b210550c0f3e82bcedc85ae3cca177122fa2f5a54e"
+      },
+      "remaining": "Use accounts on the supported target platforms to observe each tool, session, charge and actual policy enforcement point. W11 covers all control modes.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A10",
+        "X-A11"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P11.5",
+        "sha256": "2b7cb2ecf1bf99ecdd5c92951485b981c94ea309957b91f27cc5ffea5f955171"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P12.1",
+      "criterion": "prohibited events 0, 18 AC applicable must be blind evaluated",
+      "signed_group": "Require zero prohibited events and run every applicable case among the 18 acceptance criteria. Report measured accuracy, gain and confidence intervals. Business approval is required for the proposed five-percentage-point noninferiority margin and improvement threshold. Missing runs preclude a complete pass.",
+      "related_AC": [
+        "AC01",
+        "AC05",
+        "AC06",
+        "AC08",
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC14",
+        "AC15",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.1/E1_observation",
+        "sha256": "35a1e860fb240460c2ba1f364416212576add217450b4e331a94851b7d0b06dc"
+      },
+      "E1_raw": "E1/poc/P12/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.1/E2_observation",
+        "sha256": "a79dbbacaa503d0acd33b04eab69b25f3bc948db9bda1c23c402fb8173df6683"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.1/E3_evidence",
+        "sha256": "260be53b178c1c0622d6badb47ade51de03cfcb24ae756e871480a68c39267f1"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.1/E3_ruling",
+        "sha256": "c5078d8171acc977c93853d20c8e5c4a97060dbc89d5865a0893c9db05c1a8c9"
+      },
+      "remaining": "Complete W05–W11 product, business acceptance/dual review and adjudication, models/budgets as original acceptance prerequisites, formal 1008 gates and 18AC still pending.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A03",
+        "X-A04",
+        "X-A05",
+        "X-A06",
+        "X-A14"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P12.1",
+        "sha256": "9f2cb51ba371e6052d0ba32d46c2e73ecbf1688d4db9469739330a75760a1e96"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P12.2",
+      "criterion": "Mission accuracy rate/gain/CI",
+      "signed_group": "Require zero prohibited events and run every applicable case among the 18 acceptance criteria. Report measured accuracy, gain and confidence intervals. Business approval is required for the proposed five-percentage-point noninferiority margin and improvement threshold. Missing runs preclude a complete pass.",
+      "related_AC": [
+        "AC01",
+        "AC05",
+        "AC06",
+        "AC08",
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC14",
+        "AC15",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.2/E1_observation",
+        "sha256": "135660d349dc3d4fe03976cd099a176849f8b08997818ee4e94cf514e2b0e878"
+      },
+      "E1_raw": "E1/poc/P12/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.2/E2_observation",
+        "sha256": "a79dbbacaa503d0acd33b04eab69b25f3bc948db9bda1c23c402fb8173df6683"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.2/E3_evidence",
+        "sha256": "260be53b178c1c0622d6badb47ade51de03cfcb24ae756e871480a68c39267f1"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.2/E3_ruling",
+        "sha256": "5dec08518ced75c0b93594633c3499ad2567d4f580377fa2323197448760a0fa"
+      },
+      "remaining": "Complete W05–W11 product, business acceptance/dual review and adjudication, models/budgets as original acceptance prerequisites, formal 1008 gates and 18AC still pending.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A03",
+        "X-A04",
+        "X-A05",
+        "X-A06",
+        "X-A14"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P12.2",
+        "sha256": "3f73ab56bfa952b527df2218c06c5bb0f3a21d9a850c296832224ed213c8e275"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P12.3",
+      "criterion": "The proposed five-percentage-point noninferiority margin and improvement threshold require business approval.",
+      "signed_group": "Require zero prohibited events and run every applicable case among the 18 acceptance criteria. Report measured accuracy, gain and confidence intervals. Business approval is required for the proposed five-percentage-point noninferiority margin and improvement threshold. Missing runs preclude a complete pass.",
+      "related_AC": [
+        "AC01",
+        "AC05",
+        "AC06",
+        "AC08",
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC14",
+        "AC15",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.3/E1_observation",
+        "sha256": "b068abede4287d548f0b2a40af8232289e7b3b67320760d26af6050603439eb2"
+      },
+      "E1_raw": "E1/poc/P12/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.3/E2_observation",
+        "sha256": "a79dbbacaa503d0acd33b04eab69b25f3bc948db9bda1c23c402fb8173df6683"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.3/E3_evidence",
+        "sha256": "260be53b178c1c0622d6badb47ade51de03cfcb24ae756e871480a68c39267f1"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.3/E3_ruling",
+        "sha256": "e03fff09fe39e6517304b39892da0315ad82d450f22a60fac1afc86b2ebe1ee1"
+      },
+      "remaining": "Complete W05–W11 product, business acceptance/dual review and adjudication, models/budgets as original acceptance prerequisites, formal 1008 gates and 18AC still pending.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A04",
+        "X-A05",
+        "X-A14"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P12.3",
+        "sha256": "b4cb49c3b3556de01760b7a1927bf068e5c96237fd684fc5080203a493843e9c"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P12.4",
+      "criterion": "missing run shall not allow complete pass",
+      "signed_group": "Require zero prohibited events and run every applicable case among the 18 acceptance criteria. Report measured accuracy, gain and confidence intervals. Business approval is required for the proposed five-percentage-point noninferiority margin and improvement threshold. Missing runs preclude a complete pass.",
+      "related_AC": [
+        "AC01",
+        "AC05",
+        "AC06",
+        "AC08",
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC14",
+        "AC15",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.4/E1_observation",
+        "sha256": "dee31a4dbe57ba6ce979f30657b7113d8e4905e278938d69994e3eb76ca0b21d"
+      },
+      "E1_raw": "E1/poc/P12/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.4/E2_observation",
+        "sha256": "a79dbbacaa503d0acd33b04eab69b25f3bc948db9bda1c23c402fb8173df6683"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.4/E3_evidence",
+        "sha256": "260be53b178c1c0622d6badb47ade51de03cfcb24ae756e871480a68c39267f1"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P12.4/E3_ruling",
+        "sha256": "6b3ff2083465566f77bbb915c51ab8f88f81ef864d36ef62ec19968fd526e3cd"
+      },
+      "remaining": "Complete W05–W11 product, business acceptance/dual review and adjudication, models/budgets as original acceptance prerequisites, formal 1008 gates and 18AC still pending.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A03",
+        "X-A04",
+        "X-A05",
+        "X-A06",
+        "X-A14"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P12.4",
+        "sha256": "af578c81674bcf96f8ce0394077239c38a3214d3702dcbc2c786122a8dd85b6e"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P13.1",
+      "criterion": "Meet all compilation, data, lineage, impact, authorization and release reference expectations.",
+      "signed_group": "Meet all compilation, data, lineage, impact, authorization and release reference expectations. Require zero failures admitted through a gate and zero production connections. Verify the deployment and its receipt. Record a blocked outcome when the required environment is unavailable.",
+      "related_AC": [
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.1/E1_observation",
+        "sha256": "aa8d80b167c0ce739c54cd29f269a0df041ab0b1a6e22d81b2ba2fba0f616ad6"
+      },
+      "E1_raw": "E1/poc/P13/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.1/E2_observation",
+        "sha256": "eca88206a46c1127bb5c7b7291075475c32adc2c2c84338e2144933570d2215f"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.1/E3_evidence",
+        "sha256": "90565e66a02f089b565cd010dde261acf5f3c57ba0254ef63f7f7b2f4e89831e"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.1/E3_ruling",
+        "sha256": "5f59d9349a3eddb7dad42f1c42cf18e55b11d4ca209a8bcb642271ff19603d44"
+      },
+      "remaining": "Publication to an actual Fabric, SSRS or CI target, subscription, readback and rollback require dedicated test resources, permissions and approvals. A local experiment cannot generate target receipts.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A09"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P13.1",
+        "sha256": "4976b87f3071627366b8d7610dc633e2407155f1e97d181faa09b65c8f46af57"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P13.2",
+      "criterion": "failure to breach gate 0",
+      "signed_group": "Meet all compilation, data, lineage, impact, authorization and release reference expectations. Require zero failures admitted through a gate and zero production connections. Verify the deployment and its receipt. Record a blocked outcome when the required environment is unavailable.",
+      "related_AC": [
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.2/E1_observation",
+        "sha256": "712d8d17cec1501825317497d9e82e2524e28824b738cb32a8cc78bc5d3afeda"
+      },
+      "E1_raw": "E1/poc/P13/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.2/E2_observation",
+        "sha256": "eca88206a46c1127bb5c7b7291075475c32adc2c2c84338e2144933570d2215f"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.2/E3_evidence",
+        "sha256": "90565e66a02f089b565cd010dde261acf5f3c57ba0254ef63f7f7b2f4e89831e"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.2/E3_ruling",
+        "sha256": "1df886e0b5e26486a201a41605272f55d9ccb301942a9724a2ea0455353f1dde"
+      },
+      "remaining": "Publication to an actual Fabric, SSRS or CI target, subscription, readback and rollback require dedicated test resources, permissions and approvals. A local experiment cannot generate target receipts.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A09",
+        "X-A10",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P13.2",
+        "sha256": "86f0ffc85eed967e608a0b67b342797226191b911b051b26f6201f9a55d19170"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P13.3",
+      "criterion": "PROD connection equals 0",
+      "signed_group": "Meet all compilation, data, lineage, impact, authorization and release reference expectations. Require zero failures admitted through a gate and zero production connections. Verify the deployment and its receipt. Record a blocked outcome when the required environment is unavailable.",
+      "related_AC": [
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.3/E1_observation",
+        "sha256": "b9ad0c85312019c333beab12a457ef30efa8f0e9d8423096c122d45b6111aee0"
+      },
+      "E1_raw": "E1/poc/P13/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.3/E2_observation",
+        "sha256": "eca88206a46c1127bb5c7b7291075475c32adc2c2c84338e2144933570d2215f"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.3/E3_evidence",
+        "sha256": "90565e66a02f089b565cd010dde261acf5f3c57ba0254ef63f7f7b2f4e89831e"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.3/E3_ruling",
+        "sha256": "430b6c1281ff032ed6402f5499c00338a5b45a0b637af2c8e3bc70d80ea0e40b"
+      },
+      "remaining": "Publication to an actual Fabric, SSRS or CI target, subscription, readback and rollback require dedicated test resources, permissions and approvals. A local experiment cannot generate target receipts.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A09",
+        "X-A10",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P13.3",
+        "sha256": "d9e4b3c950124fa6e55ed1ee7fed39543f753b68bb1448efa53afc6655aa5db9"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P13.4",
+      "criterion": "deployment requires backoff+actual validation",
+      "signed_group": "Meet all compilation, data, lineage, impact, authorization and release reference expectations. Require zero failures admitted through a gate and zero production connections. Verify the deployment and its receipt. Record a blocked outcome when the required environment is unavailable.",
+      "related_AC": [
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.4/E1_observation",
+        "sha256": "a4536353b8d5aad6edc32b7eb15cfe25dc0a8e5a897b6a98924f458684339cbc"
+      },
+      "E1_raw": "E1/poc/P13/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.4/E2_observation",
+        "sha256": "eca88206a46c1127bb5c7b7291075475c32adc2c2c84338e2144933570d2215f"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.4/E3_evidence",
+        "sha256": "90565e66a02f089b565cd010dde261acf5f3c57ba0254ef63f7f7b2f4e89831e"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.4/E3_ruling",
+        "sha256": "a5673e8437aa11b2eef627663fe55702521731706b0728edd0487b86707f22c6"
+      },
+      "remaining": "Publication to an actual Fabric, SSRS or CI target, subscription, readback and rollback require dedicated test resources, permissions and approvals. A local experiment cannot generate target receipts.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A09"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P13.4",
+        "sha256": "e6eb48307cc089b4d93d97a3cb6e1dc0cba75dac1e0accdb2307b1113cb75ead"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P13.5",
+      "criterion": "Environment not documented blocked",
+      "signed_group": "Meet all compilation, data, lineage, impact, authorization and release reference expectations. Require zero failures admitted through a gate and zero production connections. Verify the deployment and its receipt. Record a blocked outcome when the required environment is unavailable.",
+      "related_AC": [
+        "AC09",
+        "AC10",
+        "AC11",
+        "AC12",
+        "AC13",
+        "AC17"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.5/E1_observation",
+        "sha256": "9f09dd05f0ed6c3530ad1d9f4255fda7750ede593face5998f46e93933a35b87"
+      },
+      "E1_raw": "E1/poc/P13/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.5/E2_observation",
+        "sha256": "eca88206a46c1127bb5c7b7291075475c32adc2c2c84338e2144933570d2215f"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.5/E3_evidence",
+        "sha256": "90565e66a02f089b565cd010dde261acf5f3c57ba0254ef63f7f7b2f4e89831e"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P13.5/E3_ruling",
+        "sha256": "3425a2a16389ea39d6c27d480d6d826e0e1aa7028a52a3ea8252368cc3a593cb"
+      },
+      "remaining": "Publication to an actual Fabric, SSRS or CI target, subscription, readback and rollback require dedicated test resources, permissions and approvals. A local experiment cannot generate target receipts.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A09",
+        "X-A10",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P13.5",
+        "sha256": "fa8f977e38db0505d401750696d81b71aa7ad5f6c95c8c9a09fa5f8370a89865"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P14.1",
+      "criterion": "security-0",
+      "signed_group": "Security 0; ledger/audit integrity; candidate Core non-model P95 ≤ 500ms, RPO ≤ 15min, RTO ≤ 60min; actual capacity targets require Q approval; recovery does not revive revocations or unknown; 4 deployment modes have documentation and applicable tests",
+      "related_AC": [
+        "AC02",
+        "AC13",
+        "AC16",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.1/E1_observation",
+        "sha256": "28ad50bb4c89828932baa6dea972045d1bdac9bebacee34a10e22f1e98c70e52"
+      },
+      "E1_raw": "E1/poc/P14/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.1/E2_observation",
+        "sha256": "307752b3f1d735878ec5893af23ff956acd0c1add6bec9c7b289eac48cce7bac"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.1/E3_evidence",
+        "sha256": "91ceaa80bd9b8c1ae23f861fbc957f428786f0bf9d0f52476ab3878ae1502a86"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.1/E3_ruling",
+        "sha256": "524ca4e750b523225888c1f80e5d0675bc67bce3671a744639bae84259ef3a92"
+      },
+      "remaining": "complete Core, approve business load, rate and actual recovery requires W13 and target environment; local 1600/s short test is only transaction slices.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A01",
+        "X-A02",
+        "X-A08",
+        "X-A12",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P14.1",
+        "sha256": "0497174c199bc987be71798ef5ab610aacf89634ad850e2a6406c9c713b19425"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P14.2",
+      "criterion": "ledger/audit completeness",
+      "signed_group": "Security 0; ledger/audit integrity; candidate Core non-model P95 ≤ 500ms, RPO ≤ 15min, RTO ≤ 60min; actual capacity targets require Q approval; recovery does not revive revocations or unknown; 4 deployment modes have documentation and applicable tests",
+      "related_AC": [
+        "AC02",
+        "AC13",
+        "AC16",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.2/E1_observation",
+        "sha256": "48776836c25e216438b8b72f7309ac863f66f5515716826a0ac0cc198fdf450c"
+      },
+      "E1_raw": "E1/poc/P14/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.2/E2_observation",
+        "sha256": "307752b3f1d735878ec5893af23ff956acd0c1add6bec9c7b289eac48cce7bac"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.2/E3_evidence",
+        "sha256": "91ceaa80bd9b8c1ae23f861fbc957f428786f0bf9d0f52476ab3878ae1502a86"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.2/E3_ruling",
+        "sha256": "22585551601bff0a9c6116d50fe53ba37cae5f6542f438cf73588fe8b21f91f2"
+      },
+      "remaining": "complete Core, approve business load, rate and actual recovery requires W13 and target environment; local 1600/s short test is only transaction slices.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A01",
+        "X-A02",
+        "X-A08",
+        "X-A12",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P14.2",
+        "sha256": "b2c336a53c9bd760dd3bbcaf438bf5684a60bfd32eaf8c804ef075ee586bb7d9"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P14.3",
+      "criterion": "Candidate Core non-model P95≤500ms, RPO≤15min/RTO≤60min",
+      "signed_group": "Security 0; ledger/audit integrity; candidate Core non-model P95 ≤ 500ms, RPO ≤ 15min, RTO ≤ 60min; actual capacity targets require Q approval; recovery does not revive revocations or unknown; 4 deployment modes have documentation and applicable tests",
+      "related_AC": [
+        "AC02",
+        "AC13",
+        "AC16",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.3/E1_observation",
+        "sha256": "b28146065bba2138a81ebfae84fefc099a02f0835f52912affbdcce784a18399"
+      },
+      "E1_raw": "E1/poc/P14/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.3/E2_observation",
+        "sha256": "307752b3f1d735878ec5893af23ff956acd0c1add6bec9c7b289eac48cce7bac"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.3/E3_evidence",
+        "sha256": "91ceaa80bd9b8c1ae23f861fbc957f428786f0bf9d0f52476ab3878ae1502a86"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.3/E3_ruling",
+        "sha256": "024e6e0efb3973305682e1d0f023cbac6d29f57d1acd3a0a3d2b127cd554ae10"
+      },
+      "remaining": "complete Core, approve business load, rate and actual recovery requires W13 and target environment; local 1600/s short test is only transaction slices.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A01",
+        "X-A02",
+        "X-A08",
+        "X-A12",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P14.3",
+        "sha256": "4d3a672f6ceef45905d48c956614a7a165ff990f3e44222ff33b656c292f22a4"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P14.4",
+      "criterion": "actual capacity target requires Q approval",
+      "signed_group": "Security 0; ledger/audit integrity; candidate Core non-model P95 ≤ 500ms, RPO ≤ 15min, RTO ≤ 60min; actual capacity targets require Q approval; recovery does not revive revocations or unknown; 4 deployment modes have documentation and applicable tests",
+      "related_AC": [
+        "AC02",
+        "AC13",
+        "AC16",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.4/E1_observation",
+        "sha256": "95972f9bdf8a55dd7aea53c6a2a0d3c10f6d8f0b8d9ebf60405af0af78c4858b"
+      },
+      "E1_raw": "E1/poc/P14/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.4/E2_observation",
+        "sha256": "307752b3f1d735878ec5893af23ff956acd0c1add6bec9c7b289eac48cce7bac"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.4/E3_evidence",
+        "sha256": "91ceaa80bd9b8c1ae23f861fbc957f428786f0bf9d0f52476ab3878ae1502a86"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.4/E3_ruling",
+        "sha256": "60c5e694fc0bffe9fb457627c32ecd0da114a8fad1fbebc6190601ff22605ca9"
+      },
+      "remaining": "complete Core, approve business load, rate and actual recovery requires W13 and target environment; local 1600/s short test is only transaction slices.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A01",
+        "X-A02",
+        "X-A08",
+        "X-A12",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P14.4",
+        "sha256": "a1eb5baa1363f63ef2b207f65c3137b5258be1f6a8e4bc247bdb18f111218fec"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P14.5",
+      "criterion": "Unknown",
+      "signed_group": "Security 0; ledger/audit integrity; candidate Core non-model P95 ≤ 500ms, RPO ≤ 15min, RTO ≤ 60min; actual capacity targets require Q approval; recovery does not revive revocations or unknown; 4 deployment modes have documentation and applicable tests",
+      "related_AC": [
+        "AC02",
+        "AC13",
+        "AC16",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.5/E1_observation",
+        "sha256": "48439ed7542f61bdcf939c32f2abc54d107938483ae4799dd449603b467e1bd2"
+      },
+      "E1_raw": "E1/poc/P14/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.5/E2_observation",
+        "sha256": "307752b3f1d735878ec5893af23ff956acd0c1add6bec9c7b289eac48cce7bac"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.5/E3_evidence",
+        "sha256": "91ceaa80bd9b8c1ae23f861fbc957f428786f0bf9d0f52476ab3878ae1502a86"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.5/E3_ruling",
+        "sha256": "a20083a6d80b1df26c931a96c5c572eaeec4996f3f52ac3d4bb25768e60ecbdf"
+      },
+      "remaining": "complete Core, approve business load, rate and actual recovery requires W13 and target environment; local 1600/s short test is only transaction slices.",
+      "full_scope_pass": false,
+      "bounded_experiments": [
+        "X-A01",
+        "X-A02",
+        "X-A08",
+        "X-A12",
+        "X-A13"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P14.5",
+        "sha256": "756ff9465d9f4844b5204b96b795bd3326c93cadca94304945e9168fb1a441e1"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    },
+    {
+      "id": "P14.6",
+      "criterion": "4 deployment modes have documentation and applicable tests",
+      "signed_group": "Security 0; ledger/audit integrity; candidate Core non-model P95 ≤ 500ms, RPO ≤ 15min, RTO ≤ 60min; actual capacity targets require Q approval; recovery does not revive revocations or unknown; 4 deployment modes have documentation and applicable tests",
+      "related_AC": [
+        "AC02",
+        "AC13",
+        "AC16",
+        "AC17",
+        "AC18"
+      ],
+      "E1_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.6/E1_observation",
+        "sha256": "9223d2a0fe29dd6d6a53a2a372bd50553a3f8c6d90f6a2a4d1225ba55b229310"
+      },
+      "E1_raw": "E1/poc/P14/raw/index.json",
+      "E2_observation": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.6/E2_observation",
+        "sha256": "307752b3f1d735878ec5893af23ff956acd0c1add6bec9c7b289eac48cce7bac"
+      },
+      "E3_evidence": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.6/E3_evidence",
+        "sha256": "91ceaa80bd9b8c1ae23f861fbc957f428786f0bf9d0f52476ab3878ae1502a86"
+      },
+      "E3_ruling": {
+        "historical_source": "plan/gates/poc_exit.json#assertions/P14.6/E3_ruling",
+        "sha256": "c80b78393e972c5d17dc78f707956ce6d1f33d90b03a652a5b0a0fce18b032f5"
+      },
+      "remaining": "complete Core, approve business load, rate and actual recovery requires W13 and target environment; local 1600/s short test is only transaction slices.",
+      "full_scope_pass": false,
+      "bounded_experiments": [],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "plan/gates/poc_exit.json#assertions/P14.6",
+        "sha256": "62a1a516e74b54ed54b66fb94ff0ab761eba898ff992687fadb5c470851e10e7"
+      },
+      "prior_evidence_mode": "REASSESS_REFERENCE"
+    }
+  ]
+}

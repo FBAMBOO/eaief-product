@@ -1,0 +1,10 @@
+{
+  "node_id": "W12-T08",
+  "oracle_id": "CASE-04/local-resource-allocation/1",
+  "registered_at": "2026-11-26T01:58:37.438104+00:00",
+  "registered_by": "Codex /root/platform",
+  "pins": {
+    "source.json": "f6fd27f7ade2c62577ebd6f1522277d6bedfef711ac0d4e36fb1d6ecc5f5afa1",
+    "expected.json": "c9751abf9c4a0b81124a0229654a9343d6ecf2716ed3fd3f6a8b0d2278f69382"
+  }
+}

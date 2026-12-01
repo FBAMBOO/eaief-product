@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "dataset": "TeamRows",
+  "filter": {"field":"Team","operator":"eq","parameter":"Team"},
+  "detail": ["Item","Units"],
+  "order": {"field":"Item","direction":"Ascending"},
+  "measures": [{"operation":"count_rows"},{"operation":"sum","field":"Units"}]
+}

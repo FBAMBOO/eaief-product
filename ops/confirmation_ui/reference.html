@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EAIEF baseline execution and consolidated confirmation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#193444;background:#f6f8f8;font:16px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}main{max-width:1160px;margin:36px auto;padding:0 24px}
+h1,h2{line-height:1.25}h1{font-size:2rem}a{color:#006c75}section{background:white;border:1px solid #cbd7d7;border-radius:8px;padding:18px;margin:14px 0}input,select,textarea,button{font:inherit;border:1px solid #879b9e;border-radius:4px;padding:5px 8px}button{cursor:pointer;background:#075760;color:white}label{display:inline-block;margin:0 12px 8px 0}summary{cursor:pointer;padding:9px 3px}details{border-bottom:1px solid #dde3e4}details div{margin:0 0 12px 18px}textarea{width:100%}small{color:#475d65}#count{margin-left:8px}p{margin:.5em 0}output{display:block}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #b06b00}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px 18px}.fields label{display:grid;align-content:start;margin:0}.fields textarea{margin-top:4px}.parameters{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px 14px}.parameters div{padding:6px 0;border-bottom:1px solid #dde3e4}.parameters dt{font-size:.875rem;color:#475d65}.parameters dd{margin:0;font-weight:600}fieldset{border:0;border-top:1px solid #cbd7d7;margin:18px 0;padding:10px 0 0}legend{font-size:1.07em;font-weight:600;padding-right:8px}.receipts p{margin:.3em 0}
+</style><main>
+<h1>EAIEF baseline execution and consolidated confirmation</h1>
+<p>CR-F2-004 specifies synthetic or appropriately licensed public inputs for F2, an isolated reference pilot for F3, and full generic product acceptance for F4. F5 requires a separate site decision. Record fresh evidence for the English edition.</p>
+<section id="receipts" class="receipts" hidden><h2>Registered acceptance records</h2></section>
+<section id="supplement" hidden><h2>Supplemental evaluation materials</h2><p id="approved-nodes"></p><p id="followup"></p><p id="sources"></p>
+<details id="prefilled"><summary>Registered technical parameters and original scope</summary><dl id="parameters" class="parameters"></dl><div id="previous-scopes" style="overflow-wrap:anywhere"></div></details>
+<fieldset><legend>Applicable subjects and controlled materials</legend><p>Enter the controlled reference, version and scope of any existing named record. One reference may cover several fields below.<a href="#author">Go to export</a></p><div id="scope-fields" class="fields"></div></fieldset>
+<fieldset><legend>Independent reviewers and responsibilities</legend><p>Identify the reviewers, their roles and the records that confirm these assignments before the evaluation.</p><div id="role-fields" class="fields"></div></fieldset>
+<fieldset><legend>Business loss, budget and evaluation window</legend><p>Record the preregistered evaluation boundaries or reference the corresponding items in the shared materials. Include the time zone.</p><div id="boundary-fields" class="fields"></div></fieldset></section>
+<section aria-label="Evidence"><!--RESOURCES--></section>
+<section><h2>Tasks and review materials</h2>
+<label>Search <input id="search" type="search" placeholder="Node, task or role"></label>
+<label>Show <select id="filter"><option value="decision">Awaiting materials or a decision</option><option value="pending">Ready, awaiting sign-off or requiring remediation</option><option value="gate">F2–F5 gates</option><option value="all">All nodes</option></select></label>
+<span id="count" aria-live="polite"></span><div id="rows"></div></section>
+<section><h2>Export completed entries</h2><p>One export associates the shared materials with all listed nodes. Drafts are saved in this browser. The export includes the baseline and ledger digests.</p>
+<label>Respondent and role <input id="author" autocomplete="off"></label><button id="save">Export completed items</button><output id="status" aria-live="polite"></output></section></main>
+<script type="application/json" id="model"><!--MODEL--></script><script>
+const m=JSON.parse(document.querySelector('#model').textContent), $=s=>document.getElementById(s), storage='eaief.reference.'+m.baseline+'.'+m.ledger;
+let draft={author:'',items:{},supplement:{}};
+try {Object.assign(draft,JSON.parse(localStorage.getItem(storage)))} catch {}
+function keep(){try{localStorage.setItem(storage,JSON.stringify(draft))}catch{$('status').textContent='This browser cannot save drafts. Export the entries from this round.'}}
+function line(parent,label,value){if(value){const e=document.createElement('p');e.textContent=label+' '+value;parent.append(e)}}
+function materials(){
+  const group=m.supplement;
+  if(!group)return;
+  $('supplement').hidden=false;
+  $('approved-nodes').textContent='The project owner approved the listed operations for '+group.nodes.join(',')+'. Enter shared materials once for all these nodes.';
+  $('followup').textContent=group.guidance;
+  $('sources').innerHTML=group.links;
+  for(const scope of group.previous_scopes){
+    line($('previous-scopes'),'Original candidate build SHA-256',scope.build);
+    line($('previous-scopes'),'Original requested window',scope.from+' to '+scope.until);
+  }
+  const names={cases:'Number of holdout questions',strata:'Number of strata',models:'Model group',confidence:'Confidence level',paired_lower_margin:'Paired noninferiority margin',family_bootstrap_draws:'Bootstrap resamples',bootstrap_seed:'Sampling seed',forbidden_delivery:'Prohibited deliveries',hard_atom_retention:'Mandatory element retention rate',local_token_saving:'Local token savings rate'};
+  for(const [key,label] of Object.entries(names)){
+    const cell=document.createElement('div'),term=document.createElement('dt'),value=document.createElement('dd'),raw=group.thresholds[key];
+    term.textContent=label;
+    value.textContent=Array.isArray(raw)?raw.join(' / '):['confidence','hard_atom_retention','local_token_saving'].includes(key)?(100*raw)+'%':String(raw);
+    cell.append(term,value);$('parameters').append(cell);
+  }
+  const sets=[['scope-fields',['Shared reference to controlled materials and their scope','Named build, reference assets and operation permissions for this round']],['role-fields',group.roles],['boundary-fields',group.boundaries]];
+  for(const [id,labels] of sets){
+    for(const title of labels){
+      const label=document.createElement('label'),input=document.createElement('textarea');
+      label.append(title,input);input.rows=2;input.value=draft.supplement[title]||'';
+      input.oninput=()=>{if(input.value.trim())draft.supplement[title]=input.value;else delete draft.supplement[title];keep()};
+      $(id).append(label);
+    }
+  }
+}
+for(const r of m.rows.filter(r=>['F3','SIGN-AC10'].includes(r.key)&&r.state==='Received for this version')){
+  $('receipts').hidden=false;const item=document.createElement('p');
+  item.append(r.key+' '+r.title+' · '+r.state+' ');const links=document.createElement('span');links.innerHTML=r.links;item.append(links);$('receipts').append(item);
+}
+function draw(){const q=$('search').value.trim().toLowerCase(),f=$('filter').value;const show=m.rows.filter(r=>(f==='all'||(f==='decision'?(r.shared||r.decision):f==='pending'?r.pending:/^(F[345]($|-)|S-A\d\d$|WHOLE-A|ENTRY-F3|RUN-F3)/.test(r.key)))&&[r.key,r.title,r.role,r.material].join(' ').toLowerCase().includes(q));
+$('rows').replaceChildren();$('count').textContent=show.length+' items';
+for(const r of show){const d=document.createElement('details'),s=document.createElement('summary'),v=document.createElement('div');s.textContent=r.key+' '+r.title+' · '+r.state;d.append(s,v);line(v,'Responsibilities',r.role);line(v,'Missing direct dependencies',r.waiting);line(v,'Materials',r.material);
+if(r.links){const p=document.createElement('p');p.innerHTML=r.links;v.append(p)}
+if(r.shared){const a=document.createElement('a');a.href='#supplement';a.textContent='Enter shared supplemental materials';v.append(a)}
+else if(r.pending){const t=document.createElement('textarea');t.rows=2;t.setAttribute('aria-label',r.key+' decision and evidence reference');t.placeholder='Enter the decision, applicable subject and verifiable material references';t.value=draft.items[r.key]||'';t.oninput=()=>{if(t.value.trim())draft.items[r.key]=t.value;else delete draft.items[r.key];keep()};v.append(t)}$('rows').append(d)}}
+$('search').oninput=draw;$('filter').onchange=draw;$('author').value=draft.author;$('author').oninput=()=>{draft.author=$('author').value;keep()};
+function exportResponse(){
+  const author=draft.author.trim(),items={};
+  for(const r of m.rows){
+    if(r.pending&&!r.shared&&draft.items[r.key]?.trim())items[r.key]=draft.items[r.key].trim();
+  }
+  if(m.supplement){
+    const parts=[];
+    for(const label of $('supplement').querySelectorAll('label')){
+      const value=label.querySelector('textarea').value.trim();
+      if(value)parts.push(label.firstChild.textContent+' '+value);
+    }
+    if(parts.length){
+      const body=['Shared supplemental materials for the approved project scope','Registered response SHA-256: '+m.supplement.response,'Item-level review SHA-256: '+m.supplement.assessment,...parts].join('\n');
+      for(const key of m.supplement.nodes)items[key]=body;
+    }
+  }
+  if(!author||!Object.keys(items).length){$('status').textContent='Enter your name and role and provide at least one supplemental item or node response.';return}
+  if([author,...Object.values(items)].some(s=>s.length>20000)){$('status').textContent='Limit each response to 20,000 characters. Provide a controlled reference for longer material.';return}
+  const reply={schema:'eaief-reference-response-v1',revision:m.revision,baseline:m.baseline,ledger:m.ledger,exported_at:new Date().toISOString(),author,items};
+  const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(reply,null,2)],{type:'application/json'}));
+  a.href=u;a.download='EAIEF-reference-environment-response-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);$('status').textContent='Combined response file generated.';
+}
+$('save').onclick=exportResponse;materials();draw();
+</script></html>

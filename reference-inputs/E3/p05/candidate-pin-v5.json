@@ -1,0 +1,13 @@
+{
+ "candidate": "E3-P05-v5",
+ "parent_pin": "1453556bcecd1bf99641009d7b47bbf4aece3e930936baa9b7d22bd3d900b55c",
+ "files_sha256": {
+  "engine_v5.py": "1f11cb5151466e22988156c8e7a831239c748c66c7c15391e61e6e6a29d72777",
+  "build_technical.py": "6cb0d84602126e67aff7196c69e3d242b9f44422ae1cec586a3ba52c7d22a239",
+  "technical-nouns.json": "c7ec0d70701cfdbd16bac400c52c9685010f4f2e1807c160cd3091b42af89530",
+  "candidate-pin.json": "1453556bcecd1bf99641009d7b47bbf4aece3e930936baa9b7d22bd3d900b55c"
+ },
+ "panel5_input": "c573df0eeb4ed7f1e014d305e3fa758a295bd68b60dd9400ed24f60e25250d06",
+ "panel5_gold": "9f52d38cf504a8bcca9eba065f66c211c8c68a348df06956b1957cd9771dc14d",
+ "relations": "E2 protocol all original gates retained; same intake contract; no panel5 read by author"
+}

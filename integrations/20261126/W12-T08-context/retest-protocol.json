@@ -1,0 +1,41 @@
+{
+  "schema": "eaief-isolated-retest-protocol-v1",
+  "node_id": "W12-T08",
+  "manifest_sha256": "6df4108ab020c6f01c939c7f84ddfbab2a80ba186cf26f46e97ff01e971b25f9",
+  "driver_path": "integrations/20261126/W12-T08-context/retest.py",
+  "driver_sha256": "bd4a20534afaf1295193a0757f8b9bbc8c32921b9cf3115bb631e98b68d1cb84",
+  "case_driver": {
+    "path": "integrations/20261126/W12-T08-context/retest.py",
+    "sha256": "bd4a20534afaf1295193a0757f8b9bbc8c32921b9cf3115bb631e98b68d1cb84",
+    "location": "repository"
+  },
+  "frozen_inputs": {
+    ".runtime/verified/plan/dispatch/dag.json": "ef9edd2e2c00130a31c26829197d5c2255f697b5b3d0db9298ac3a21cfd974a5",
+    ".runtime/verified/F11/contracts/eaief.v2.schema.json": "7bbe5871d58556bbe292e715f7d66e6af60a1fab39b60f666261ea40bd38d6b7",
+    "tests/system/cases/CASE-04/oracle/preregistration.json": "3e204e2447fba3cbc35dc1eab11dbf5a58155a614c551c73252984278d7dc7bc",
+    "tests/system/cases/CASE-04/oracle/source.json": "f6fd27f7ade2c62577ebd6f1522277d6bedfef711ac0d4e36fb1d6ecc5f5afa1",
+    "tests/system/cases/CASE-04/oracle/expected.json": "c9751abf9c4a0b81124a0229654a9343d6ecf2716ed3fd3f6a8b0d2278f69382"
+  },
+  "operation": "Under a new permit for the exact build and this exact driver, retest the 21-step isolated read-only CASE-04",
+  "runner_args": [
+    "<system Python>",
+    "<fresh output directory>"
+  ],
+  "observations": [
+    "Authenticated U01 goal, typed operator submission, original tenant and source, four independent native SIM resource rows.",
+    "Stage-specific M04 descriptor, initial open obligations, qualified descriptive gate and withheld staffing permission.",
+    "Same-task M05 V1 and V2 with real token receipts, revision lineage, source references, read-only tool description, scoped budget and authorization recheck.",
+    "Separate M09 plan, native output and SQL probability-free keyed readback, independent frozen numeric gold and Ed25519 witnesses.",
+    "Short budget, missing budget, counterevidence, denied execution, unchanged source, withdrawn source, and a genuine U01 request for a human decision."
+  ],
+  "missing_measurements": [
+    "Record any difference between the observed native epoch and the frozen CASE-04 V1 epoch string.",
+    "M05 records descriptive outstanding limits in content. Inspect the returned native unresolved_gap_refs separately.",
+    "The validation target is synthetic and read-only. Actual staffing approval, model inference, enterprise acceptance and allocation are outside the target."
+  ],
+  "producer_id": "Codex /root/platform",
+  "live_gate": "tests/system/permit_guard.py; verify active same-build authorization and the registered protocol at the start and finish",
+  "support": {
+    "integrations/20261126/W12-T08-context/observations.py": "632ac54fc2e340c56e7b9e15af4a64d773dc40af57edfb60a39d3ff6fb9eba2c"
+  }
+}

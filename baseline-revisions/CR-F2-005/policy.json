@@ -1,0 +1,96 @@
+{
+  "revision": "CR-F2-005",
+  "track": {
+    "generic_reference": {
+      "accepted_data": [
+        "synthetic",
+        "licensed_public"
+      ],
+      "enterprise_data_mandatory": false,
+      "environment": "identified_isolated_reference_environment",
+      "synthetic_manifest": [
+        "dataset_id",
+        "generator_or_fixture",
+        "version_or_seed",
+        "content_digest",
+        "scope"
+      ],
+      "public_manifest": [
+        "dataset_id",
+        "version_or_snapshot",
+        "source",
+        "license_identifier_or_terms",
+        "permitted_use_and_attribution",
+        "redistribution_constraints",
+        "review_reference",
+        "content_digest"
+      ],
+      "acceptance_checks": [
+        "target_and_scope_bound",
+        "actual_execution",
+        "independent_oracle",
+        "independent_review",
+        "all_applicable_original_thresholds",
+        "raw_observations",
+        "reproducible_trace"
+      ],
+      "site_release_authority": false
+    },
+    "site_release": {
+      "semantics": "For D/F5, identify the original named site subject, effective permissions, environment and deployment qualifications, authorized window and responsible signatories.",
+      "site_release_authority": false
+    },
+    "historical": {
+      "semantics": "Verify existing inputs against the original bytes, identity, scope, validity period and revocation status."
+    }
+  },
+  "owner_instruction": "owner-message.txt",
+  "source_policy": "Use version-frozen, reproducible synthetic data or public data with verified licensing for task cards and F2–F4. Obtain separate authorization for actual enterprise content and its use.",
+  "inherited_subject_hashes": "Scope, decisions and input digests inherited from an earlier version identify the original artifacts. Before reusing eligible evidence, bind it to this revision's candidate version, scope, operation, original thresholds and independent review.",
+  "claims": "The reference implementation validates generic interfaces. A claim of support for a specific platform, hosted client, model or connector requires independent observation on its actual implementation, version and interface.",
+  "equivalence": "For reuse, match each case, operation, source and target, code or frozen dependencies, data watermark, independent criterion and observation point. Reassess deviations and changes individually. A previous PASS cannot establish a new gate result.",
+  "independent": "An independent verifier recalculates the result from raw inputs, sources and product outputs. It checks the result against answers frozen in advance or the preregistered rule for paired comparisons under identical conditions.",
+  "f3": "Bind F3-SLICE, ENTRY-F3, RUN-F3 and F3 to the same read-only CAP01/02 reference slice, independent answer key, execution and receipts.",
+  "f4": "On one identified version of the complete generic product, verify all six capabilities, six scenarios, four integration forms, three control modes, three ontology configurations, 80 functional requirements, 54 system cases, 18 acceptance criteria, 14 proofs of concept, 32 findings and 24 × 14 × 3 actual system runs. Preserve the original P0/P1 closure criteria, all thresholds, independent answer keys, independent programmatic scoring and recalculation, applicable experiments for all four deployment modes and blockers for unverified conditions. Run representative adapters. Vendor-specific compatibility requires evidence from the actual implementation.",
+  "activation": "Determine activation time from the owner's change instruction, revision manifest, independent recalculation and central activation record.",
+  "rollback": "On withdrawal, stop new dispatches, restore CR-F2-004 and its effective ledger, and retain both revisions' original records.",
+  "stage_acceptances": [],
+  "site_release_authority": false,
+  "system_control": {
+    "applies_to": "generic_reference",
+    "manual_item_approval": false,
+    "named_human_scoring": false,
+    "manual_window": false,
+    "allowed_data": [
+      "synthetic",
+      "licensed_public"
+    ],
+    "scope": "F2–F4 and generic task cards",
+    "admission": "The scheduler checks direct dependencies, the operation under review, the isolated instance, the source of the data and available permissions. It binds the candidate digest, inputs, limits and recorded execution window.",
+    "recalculation": "An independent verifier recalculates the result from raw inputs, sources and product outputs. It checks the result against answers frozen in advance or the preregistered rule for paired comparisons under identical conditions.",
+    "adoption": "Verify each original mandatory threshold, every required observation and the independent recalculation receipt. Record acceptance, failure or insufficient evidence.",
+    "precedence": "Apply this control consistently to the revision's generic subjects and inherited criteria. In the generic project workflow, carry out sign-off and named approval as system admission or adoption, independent review as independent programmatic verification, and named windows as automatic time records. Test the product's approval, authorization, audit, denial, revocation, separation of duties and conflict handling as delivered to its users.",
+    "oracles": {
+      "fixed_answer": "Before prediction, freeze the tasks, strata, independent answer key or deterministic source, matching rules, thresholds and digests. Compare raw outputs with expectations by key. The independent recalculation program must read the raw records separately.",
+      "paired_comparison": "Before running, freeze the candidate and control, identical tasks and seeds, cost and safety limits, metric direction, scope, weights, difference threshold, interval, tie rule and missing-data treatment. Adopt a winner only when paired observations under identical conditions meet the preregistered winning rule and original mandatory gates. Where differences are insignificant, tied or unsupported, record no winner under the preregistered rule."
+    },
+    "hard_conditions": "Apply each original business, quality, cost, safety and licensing threshold. Score failed strata, missing cells, budget overruns and prohibited events under the original rules. A program's own declaration or an answer key filled in from predictions cannot establish acceptance.",
+    "registration": [
+      "baseline_sha256",
+      "candidate_sha256",
+      "operation",
+      "reference_instance",
+      "dataset_manifest",
+      "protocol_or_answer_digest",
+      "runner_and_verifier_versions",
+      "scope_limits",
+      "opening_utc",
+      "observed_start_utc",
+      "observed_end_utc",
+      "raw_evidence_digests",
+      "result"
+    ],
+    "window_rule": "Before execution, register effective resources, permitted operations, budget and start time against the run manifest and candidate version. Record the end on completion, revocation, resource expiration or limit exhaustion. Start a new attempt after expiration and assess previous receipts within their original windows.",
+    "lifecycle": "Retain commands, inputs, raw observations by key, outputs, discrepancies, costs, latency and independent recalculations. Record missing prerequisites explicitly. Distinguish failure, unexecuted work, insufficient evidence and pass. External access or vendor-specific claims require a corresponding actual instance. Handle F5 at the site."
+  }
+}

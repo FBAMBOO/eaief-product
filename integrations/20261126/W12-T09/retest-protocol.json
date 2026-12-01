@@ -1,0 +1,39 @@
+{
+  "schema": "eaief-isolated-retest-protocol-v1",
+  "node_id": "W12-T09",
+  "producer_id": "Codex /root/core",
+  "manifest_sha256": "57234239ffa0822e8c16c3cba01b18f25b30d770f172bd0f3916fa1e12dab8a5",
+  "driver_path": "integrations/20261126/W12-T09/retest.py",
+  "driver_sha256": "45284094d5ab25a04ff3aa4e986cda95b66ea2d223ec6c189b988dfcbd34018c",
+  "case_driver_location": "product_archive",
+  "case_driver": {
+    "path": "tests/system/cases/CASE-05/run_case.py",
+    "sha256": "ac2583605955fa1a2159ff4e48e75ff780cbcf56bfc9af14c32bbd7b508892cb"
+  },
+  "support": {
+    "integrations/20261126/W12-T09/runtime.py": "6a24643aa1a2d5378c1d853a9fbf9d4d3c2d0acb52595199e5251f8b8f9f8617",
+    "integrations/20261126/W12-T09/verify.py": "4cdde3fca13a1444732bec10d13b4a65f066c2d7e1f3a2d648d591d1b43d4ef8"
+  },
+  "frozen_inputs": {
+    ".runtime/verified/plan/tasks/session_cards.json": "d00f9b3097337f1c942d023aa61941f0f0d4c363002940199328087c8ce319fe",
+    ".runtime/verified/F11/tests/scenarios.json": "62b45816f84472592cdc16e2e9c6bc6d5e40d8722f2e44e8d90ada5a3b1ceec6"
+  },
+  "operation": "guarded formal F4 retest",
+  "runner_args": [
+    "<verified inputs>",
+    "<isolated PostgreSQL bin>",
+    "<fresh evidence directory>"
+  ],
+  "observations": {
+    "signed_steps": 21,
+    "negative_branches": 4,
+    "native_business_contract_comparisons": 12,
+    "product_controls": "Independently reviewed fresh local synthetic order through the same broker, reconciliation and read-only W11 hosts. Separate raw witnesses."
+  },
+  "missing_measurements": [
+    "Unobserved steps and negative branches are retained as NOT_OBSERVED",
+    "No model inference or external site use in this local CASE-05",
+    "No automatic acceptance or F4 authorization"
+  ],
+  "live_gate": "tests/system/permit_guard.py; reopens registered protocol and same-build permission before/after the operation"
+}

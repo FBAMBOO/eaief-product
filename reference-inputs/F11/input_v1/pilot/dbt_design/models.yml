@@ -1,0 +1,22 @@
+version: 2
+sources:
+  - name: approved
+    schema: approved
+    tables:
+      - name: work_fact
+      - name: time_fact
+      - name: employee_dim
+models:
+  - name: fct_employee_productivity_daily
+    description: 'SIM design; metric v2; employee-day grain; production only, temporal team; restricted PII access'
+    columns:
+      - name: employee_id
+        data_tests: [not_null]
+      - name: work_date
+        data_tests: [not_null]
+      - name: team
+        data_tests: [not_null]
+      - name: units
+        data_tests: [not_null]
+      - name: hours
+        data_tests: [not_null]

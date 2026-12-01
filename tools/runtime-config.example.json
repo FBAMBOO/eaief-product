@@ -1,0 +1,10 @@
+{
+  "service_python": "local/service/python.exe",
+  "validator_python": "local/validator/python.exe",
+  "query_python": "local/query/python.exe",
+  "dbt_python": "local/dbt/python.exe",
+  "pg_bin": "local/postgresql/bin",
+  "inputs": "local/reference-inputs",
+  "packages": "local/reporting-packages",
+  "schemas": "local/report-schemas"
+}

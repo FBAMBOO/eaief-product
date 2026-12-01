@@ -1,0 +1,11 @@
+{
+ "candidate": "E3-P05-v7",
+ "parent_pin": "7a9071c9e51e21a613eaaf553cf200b2cadb5ac98d1bcb49e56c91f3ef6dd6c1",
+ "files_sha256": {
+  "engine_v7.py": "08756c6f18a473f6970b55f47bc8c09c4ca0445130add6da664de99843b19dba",
+  "candidate-pin-v6.json": "7a9071c9e51e21a613eaaf553cf200b2cadb5ac98d1bcb49e56c91f3ef6dd6c1"
+ },
+ "panel7_input": "9fc6f3ae2c53b8ac84aa8aadca4144381263890a319aadee2f64d4bd95966432",
+ "panel7_gold": "1268c7a2d366ac76f97f346e460b07c152478bb210c27df23d0cef5913a9559a",
+ "contract": "Renewed ID frame holdout plus prior revealed hard gates, all E2 gates retained."
+}

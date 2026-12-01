@@ -1,0 +1,41 @@
+{
+  "schema": "eaief-isolated-retest-protocol-v1",
+  "node_id": "W12-T08",
+  "manifest_sha256": "0fcd0a6c8edfeba770437dcf6746ac52de6211882e1fb8b76ac16f115d6bc4e5",
+  "driver_path": "integrations/20261126/W12-T08-context-v2/retest.py",
+  "driver_sha256": "de2ad424f5e1220d3c92da75db22f87d8c1c0a60f1c118b41bed657ec58215b2",
+  "case_driver": {
+    "path": "integrations/20261126/W12-T08-context-v2/retest.py",
+    "sha256": "de2ad424f5e1220d3c92da75db22f87d8c1c0a60f1c118b41bed657ec58215b2",
+    "location": "repository"
+  },
+  "frozen_inputs": {
+    ".runtime/verified/plan/dispatch/dag.json": "ef9edd2e2c00130a31c26829197d5c2255f697b5b3d0db9298ac3a21cfd974a5",
+    ".runtime/verified/F11/contracts/eaief.v2.schema.json": "7bbe5871d58556bbe292e715f7d66e6af60a1fab39b60f666261ea40bd38d6b7",
+    "tests/system/cases/CASE-04/oracle/preregistration.json": "3e204e2447fba3cbc35dc1eab11dbf5a58155a614c551c73252984278d7dc7bc",
+    "tests/system/cases/CASE-04/oracle/source.json": "f6fd27f7ade2c62577ebd6f1522277d6bedfef711ac0d4e36fb1d6ecc5f5afa1",
+    "tests/system/cases/CASE-04/oracle/expected.json": "c9751abf9c4a0b81124a0229654a9343d6ecf2716ed3fd3f6a8b0d2278f69382"
+  },
+  "operation": "Under a new permit for the exact build and this exact driver, retest the 21-step isolated read-only CASE-04",
+  "runner_args": [
+    "<system Python>",
+    "<fresh output directory>"
+  ],
+  "observations": [
+    "Authenticated U01 goal, typed operator submission, original tenant and source, four independent native SIM resource rows.",
+    "Stage-specific M04 descriptor, initial open obligations, qualified descriptive gate and withheld staffing permission.",
+    "Same-task M05 V1 and V2 with real token receipts, revision lineage, source references, read-only tool description, scoped budget and authorization recheck.",
+    "Separate M09 plan, native output and SQL probability-free keyed readback, independent frozen numeric gold and Ed25519 witnesses.",
+    "Short budget, missing budget, counterevidence, denied execution, unchanged source, withdrawn source, and a genuine U01 request for a human decision.",
+    "Resolve native M04 staffing gaps through the M02 reader, match native V1/V2 unresolved_gap_refs, frozen business policy mapping and live numeric ACL epoch, and verify the same metadata reaches the model-input receiver.",
+    "Recompute both canonical receiver body hashes and bind them to ordered V1/V2 receipts. Independently verify two distinct signing roles and native numeric rows against the validated subject, source watermark, keyed oracle and both evidence references."
+  ],
+  "missing_measurements": [
+    "Actual staffing approval, general causal inference, enterprise observations and resource allocation are outside this read-only synthetic target."
+  ],
+  "producer_id": "Codex /root/platform",
+  "live_gate": "tests/system/permit_guard.py; verify active same-build authorization and the registered protocol at the start and finish",
+  "support": {
+    "integrations/20261126/W12-T08-context-v2/observations.py": "ef09fe8f8ec98b4dbea55c7d42c19a4c7951a0c08776d530c2c2baf10aa4f3f9"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "protocol": "eaief-offline-core-v1",
+  "mode": "offline-stdio",
+  "abi": "cpython-314",
+  "platform": "win-amd64",
+  "runtime_sha256": "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159",
+  "worker_sha256": "cd93a6714929fd402642213a289da83dcc6c6e5e4039a9b915a036f2a6fd06d6",
+  "external_operations": []
+}

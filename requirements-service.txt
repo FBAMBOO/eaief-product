@@ -1,0 +1,7 @@
+# Install in the isolated service environment for the reference implementation.
+cryptography==50.0.2
+jsonschema==4.26.0
+psycopg[binary]==3.2.13
+rfc8785==0.1.4
+rfc3339-validator==0.1.4
+temporalio==1.25.0

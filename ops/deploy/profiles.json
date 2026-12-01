@@ -1,0 +1,254 @@
+{
+  "local": {
+    "status": "isolated_candidate",
+    "environment": "SIM",
+    "deployment_mode": "local",
+    "tenant_isolation": "dedicated_or_rls_plus_PEP",
+    "egress_default": "deny",
+    "allowed_destinations": [
+      "sim-local"
+    ],
+    "secret_refs": [
+      "vault:sim/key"
+    ],
+    "data_residency": "onprem",
+    "retention": "SIM-local",
+    "slo_candidates": {
+      "core_p95_ms": 500,
+      "policy_p95_ms": 50,
+      "invalidation_cleanup_p95_seconds": 60,
+      "rpo_minutes": 15,
+      "rto_minutes": 60
+    },
+    "budget_policy": "fixture-bounded",
+    "audit_mode": "fail_closed_for_high_risk",
+    "enabled_capabilities": [
+      "CAP-01",
+      "CAP-02",
+      "CAP-03",
+      "CAP-04",
+      "CAP-05",
+      "CAP-06"
+    ],
+    "network": {
+      "listener": "127.0.0.1",
+      "source_zone": "onprem",
+      "core_zone": "onprem"
+    },
+    "identity": {
+      "issuer": "sim-local",
+      "audience": "eaief-deployment"
+    },
+    "model_egress": {
+      "logical_zone": "onprem",
+      "route": "sim-local"
+    },
+    "roles": {
+      "ingress": "api",
+      "policy": "pdp",
+      "workflow": "worker",
+      "source": "source_pep",
+      "registry": "core_store",
+      "execution": "broker",
+      "validation": "validator",
+      "egress": "egress_pep",
+      "model": "model",
+      "index": "indexer",
+      "operations": "ops",
+      "audit": "audit"
+    },
+    "key_epoch": 1,
+    "schema_version": 1,
+    "application_version": "1",
+    "rolls_back_revision": null
+  },
+  "private": {
+    "status": "isolated_candidate",
+    "environment": "SIM",
+    "deployment_mode": "private",
+    "tenant_isolation": "dedicated_or_rls_plus_PEP",
+    "egress_default": "deny",
+    "allowed_destinations": [
+      "sim-local"
+    ],
+    "secret_refs": [
+      "vault:sim/key"
+    ],
+    "data_residency": "private-a",
+    "retention": "SIM-local",
+    "slo_candidates": {
+      "core_p95_ms": 500,
+      "policy_p95_ms": 50,
+      "invalidation_cleanup_p95_seconds": 60,
+      "rpo_minutes": 15,
+      "rto_minutes": 60
+    },
+    "budget_policy": "fixture-bounded",
+    "audit_mode": "fail_closed_for_high_risk",
+    "enabled_capabilities": [
+      "CAP-01",
+      "CAP-02",
+      "CAP-03",
+      "CAP-04",
+      "CAP-05",
+      "CAP-06"
+    ],
+    "network": {
+      "listener": "127.0.0.1",
+      "source_zone": "private-a",
+      "core_zone": "private-a"
+    },
+    "identity": {
+      "issuer": "sim-local",
+      "audience": "eaief-deployment"
+    },
+    "model_egress": {
+      "logical_zone": "private-a",
+      "route": "sim-local"
+    },
+    "roles": {
+      "ingress": "api",
+      "policy": "pdp",
+      "workflow": "worker",
+      "source": "source_pep",
+      "registry": "core_store",
+      "execution": "broker",
+      "validation": "validator",
+      "egress": "egress_pep",
+      "model": "model",
+      "index": "indexer",
+      "operations": "ops",
+      "audit": "audit"
+    },
+    "key_epoch": 1,
+    "schema_version": 1,
+    "application_version": "1",
+    "rolls_back_revision": null
+  },
+  "public": {
+    "status": "isolated_candidate",
+    "environment": "SIM",
+    "deployment_mode": "public",
+    "tenant_isolation": "dedicated_or_rls_plus_PEP",
+    "egress_default": "deny",
+    "allowed_destinations": [
+      "sim-local"
+    ],
+    "secret_refs": [
+      "vault:sim/key"
+    ],
+    "data_residency": "vpc-a",
+    "retention": "SIM-local",
+    "slo_candidates": {
+      "core_p95_ms": 500,
+      "policy_p95_ms": 50,
+      "invalidation_cleanup_p95_seconds": 60,
+      "rpo_minutes": 15,
+      "rto_minutes": 60
+    },
+    "budget_policy": "fixture-bounded",
+    "audit_mode": "fail_closed_for_high_risk",
+    "enabled_capabilities": [
+      "CAP-01",
+      "CAP-02",
+      "CAP-03",
+      "CAP-04",
+      "CAP-05",
+      "CAP-06"
+    ],
+    "network": {
+      "listener": "127.0.0.1",
+      "source_zone": "vpc-a",
+      "core_zone": "vpc-a"
+    },
+    "identity": {
+      "issuer": "sim-local",
+      "audience": "eaief-deployment"
+    },
+    "model_egress": {
+      "logical_zone": "vpc-a",
+      "route": "sim-local"
+    },
+    "roles": {
+      "ingress": "api",
+      "policy": "pdp",
+      "workflow": "worker",
+      "source": "source_pep",
+      "registry": "core_store",
+      "execution": "broker",
+      "validation": "validator",
+      "egress": "egress_pep",
+      "model": "model",
+      "index": "indexer",
+      "operations": "ops",
+      "audit": "audit"
+    },
+    "key_epoch": 1,
+    "schema_version": 1,
+    "application_version": "1",
+    "rolls_back_revision": null
+  },
+  "hybrid": {
+    "status": "isolated_candidate",
+    "environment": "SIM",
+    "deployment_mode": "hybrid",
+    "tenant_isolation": "dedicated_or_rls_plus_PEP",
+    "egress_default": "deny",
+    "allowed_destinations": [
+      "sim-local"
+    ],
+    "secret_refs": [
+      "vault:sim/key"
+    ],
+    "data_residency": "private-a",
+    "retention": "SIM-local",
+    "slo_candidates": {
+      "core_p95_ms": 500,
+      "policy_p95_ms": 50,
+      "invalidation_cleanup_p95_seconds": 60,
+      "rpo_minutes": 15,
+      "rto_minutes": 60
+    },
+    "budget_policy": "fixture-bounded",
+    "audit_mode": "fail_closed_for_high_risk",
+    "enabled_capabilities": [
+      "CAP-01",
+      "CAP-02",
+      "CAP-03",
+      "CAP-04",
+      "CAP-05",
+      "CAP-06"
+    ],
+    "network": {
+      "listener": "127.0.0.1",
+      "source_zone": "onprem",
+      "core_zone": "private-a"
+    },
+    "identity": {
+      "issuer": "sim-local",
+      "audience": "eaief-deployment"
+    },
+    "model_egress": {
+      "logical_zone": "vpc-a",
+      "route": "sim-local"
+    },
+    "roles": {
+      "ingress": "api",
+      "policy": "pdp",
+      "workflow": "worker",
+      "source": "source_pep",
+      "registry": "core_store",
+      "execution": "broker",
+      "validation": "validator",
+      "egress": "egress_pep",
+      "model": "model",
+      "index": "indexer",
+      "operations": "ops",
+      "audit": "audit"
+    },
+    "key_epoch": 1,
+    "schema_version": 1,
+    "application_version": "1",
+    "rolls_back_revision": null
+  }
+}

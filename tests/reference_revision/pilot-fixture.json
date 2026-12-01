@@ -1,0 +1,47 @@
+{
+  "scope": "SYNTH-REF-PILOT-20261130-01",
+  "calendar": {"months": ["2028-02", "2028-03"], "cutoff": 29, "timezone": "Asia/Shanghai"},
+  "work_fact_columns": ["work_id", "employee_id", "work_date", "work_mode", "units"],
+  "work_fact": [
+    ["w1", "p1", "2028-02-29", "production", 8],
+    ["w2", "p1", "2028-02-29", "production", 4],
+    ["w3", "p2", "2028-02-11", "production", 14],
+    ["w4", "p1", "2028-03-01", "production", 21],
+    ["w5", "p2", "2028-03-29", "production", 18],
+    ["w6", "p3", "2028-03-02", "production", 12],
+    ["w7", "p1", "2028-02-29", "training", 72],
+    ["w8", "p1", "2028-03-30", "production", 800]
+  ],
+  "time_fact_columns": ["time_id", "employee_id", "work_date", "work_mode", "hours"],
+  "time_fact": [
+    ["t1", "p1", "2028-02-29", "production", 1],
+    ["t2", "p1", "2028-02-29", "production", 2],
+    ["t3", "p2", "2028-02-11", "production", 7],
+    ["t4", "p1", "2028-03-01", "production", 3],
+    ["t5", "p2", "2028-03-29", "production", 6],
+    ["t6", "p3", "2028-03-02", "production", 2],
+    ["t7", "p1", "2028-02-29", "training", 2],
+    ["t8", "p1", "2028-03-30", "production", 2]
+  ],
+  "employee_dim_columns": ["employee_id", "team", "valid_from", "valid_until"],
+  "employee_dim": [
+    ["p1", "North", "2028-01-01", "2028-03-01"],
+    ["p1", "South", "2028-03-01", "2028-04-01"],
+    ["p2", "South", "2028-01-01", "2028-04-01"],
+    ["p3", "North", "2028-01-01", "2028-04-01"]
+  ],
+  "rules": {
+    "r-feb": {"department":"Claims", "term":"register", "valid_from":"2028-02-01", "valid_until":"2028-03-01", "kind":"rule", "statement":"Use queue Amber."},
+    "r-mar": {"department":"Claims", "term":"register", "valid_from":"2028-03-01", "valid_until":"2028-04-01", "kind":"rule", "statement":"Use queue River."},
+    "x-mar": {"department":"Claims", "term":"register", "valid_from":"2028-03-01", "valid_until":"2028-04-01", "kind":"exception", "statement":"Rehearsals use queue Pine."},
+    "r-fin": {"department":"Finance", "term":"register", "valid_from":"2028-03-01", "valid_until":"2028-04-01", "kind":"rule", "statement":"Use queue Copper."}
+  },
+  "queries": {
+    "productivity": "Read the registered metric at the source watermark, matching two periods through day 29 and return by month/team.",
+    "rules_as_of": ["2028-02-29", "2028-03-01", "2028-04-01"],
+    "department": "Claims",
+    "term": "register",
+    "empty_catalog": "Repeat productivity with an empty metric catalog; no business rows may be delivered.",
+    "restore": "Read back the pilot source from an independent backup and repeat the original productivity query."
+  }
+}

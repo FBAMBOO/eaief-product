@@ -1,0 +1,42 @@
+{
+  "schema": "eaief-isolated-retest-protocol-v1",
+  "node_id": "W12-A12",
+  "producer_id": "Codex /root",
+  "product_node": "W12-T09",
+  "manifest_sha256": "57234239ffa0822e8c16c3cba01b18f25b30d770f172bd0f3916fa1e12dab8a5",
+  "driver_path": "integrations/20261126/W12-A12-readback/retest.py",
+  "driver_sha256": "5bb958c54285312dbf5ba12f560bc20c275d9cc13b9b1fb4aa617a66dfa3dde8",
+  "case_driver": {
+    "path": "tests/system/acceptance/AC-12/approved_subset.py",
+    "sha256": "981cdf08ac5bac30897e99533c540616091434363ee09f44590107e598eefd54",
+    "location": "repository"
+  },
+  "case_driver_location": "repository",
+  "support": {
+    "integrations/20261126/W12-A12/case_driver.py": "162d28c23ab76d259e738827556b775e9d99c3b3c64fb1f4303c0a233bad9a68",
+    "integrations/20261126/W12-A12/action_support.py": "380c6e588390572f0f35e25dba9d7beffc5629a618c9bfaecc3a6d370fcb097e",
+    "integrations/20261126/W12-T09/runtime.py": "6a24643aa1a2d5378c1d853a9fbf9d4d3c2d0acb52595199e5251f8b8f9f8617",
+    "integrations/20261126/W12-A12/retest-protocol.json": "844dc13fa9e830f5e3ee847823b4f4a4727386dcfb4e2213313370bd10d765a7",
+    "integrations/20261126/W12-A12/retest.py": "64ef10c5824f14290cf4936303a973892ea2d9e2e339891ef1325dfa4dc2e4e7",
+    "tests/system/acceptance/AC-12/approved_subset.py": "981cdf08ac5bac30897e99533c540616091434363ee09f44590107e598eefd54",
+    "integrations/20261126/W12-A12-readback/contract_readback.py": "a7681debc29ea2a5d7b4d3a9cc0006b4d9961e2bf572e631f14563a8dfd495c4",
+    "integrations/20261126/W12-A12-readback/observable-oracles.json": "5aeff16ceb452078e6575c686698a97f35fb7aee969c537865446584acf5d023"
+  },
+  "frozen_inputs": {
+    ".runtime/verified/plan/tasks/session_cards.json": "d00f9b3097337f1c942d023aa61941f0f0d4c363002940199328087c8ce319fe",
+    ".runtime/verified/plan/dispatch/dag.json": "ef9edd2e2c00130a31c26829197d5c2255f697b5b3d0db9298ac3a21cfd974a5"
+  },
+  "operation": "AC-12 · Business action approval. Block unapproved commits, bind each approval to its action and scope, recheck material state changes and distinguish the receipt from the observed effect",
+  "runner_args": [
+    "<verified inputs>",
+    "<isolated PostgreSQL bin>",
+    "<new evidence directory>"
+  ],
+  "original_case_ids": [
+    "T-AC12-P",
+    "T-AC12-N",
+    "T-AC12-R"
+  ],
+  "evidence": "In each case, the independent new order library is used to maintain normal operations, change refusals, approvals for consumption, primary performance, receipt reconciliations with the source.",
+  "limits": "Internal synthesis operations and fixed AC-12 originals, with the only name W09 build-003. Portfolio checks are offline to read accepted contracts. The actual source is limited to business processes such as normal approval, expiry and change of status; offline results are separate and do not serve as additional refusals by the end of the service."
+}

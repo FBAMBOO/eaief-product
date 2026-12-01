@@ -1,0 +1,25 @@
+{
+  "initial_unmet": 22,
+  "options": {
+    "cross_train": {
+      "cost": 18,
+      "extra_capacity": 15,
+      "remaining_unmet": 7,
+      "feasible": true
+    },
+    "extra_shift": {
+      "cost": 24,
+      "extra_capacity": 20,
+      "remaining_unmet": 2,
+      "feasible": true
+    }
+  },
+  "short_budget": {
+    "cross_train": false,
+    "extra_shift": false
+  },
+  "counterevidence_unmet": 0,
+  "causal_claim": "unsupported",
+  "action_effects": 0,
+  "final": "two alternatives, observed constraints and risks retained, pending human decision"
+}

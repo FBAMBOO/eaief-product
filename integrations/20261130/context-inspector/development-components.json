@@ -1,0 +1,123 @@
+{
+  "base_sha256": "0fcd0a6c8edfeba770437dcf6746ac52de6211882e1fb8b76ac16f115d6bc4e5",
+  "environment": "isolated synthetic development",
+  "replacements": {
+    "src/eaief/context/_package.py": {
+      "module": "eaief.context._package",
+      "reviewed_file": "../../../src/eaief/context/reviewed_package.py",
+      "reviewed_sha256": "4dee09de6f851cb33fcba4f6d0ec5a4d410fc7f99a9fa7c87aaf66c8834f8144",
+      "development_sha256": "094e60a2b02e66ed4653add8e73f61cdf0789646b2bb999008b0181917962b3a"
+    },
+    "src/eaief/gates/profiles/__init__.py": {
+      "module": "eaief.gates.profiles",
+      "reviewed_file": "reviewed_profile_gate.py",
+      "reviewed_sha256": "6c0e7311a86e05a63b4d0f51fada2416235d3913a3bb4a8580ccb0a309cd09de",
+      "development_sha256": "cd7c352515afd2ed240eab5fb41651638035bc91d8910326462fc2fd0eb1e410"
+    },
+    "src/eaief/knowledge/invalidation/__init__.py": {
+      "module": "eaief.knowledge.invalidation",
+      "reviewed_file": "reviewed_knowledge_invalidation.py",
+      "reviewed_sha256": "1abc100378c071669f015cf26949123399c70ef543b913445f1ba4e005782150",
+      "development_sha256": "424819411f86f78dee046869cb4dbb6b1d964d07967e4c0a0263e469d0966353"
+    },
+    "adapters/engineering/__init__.py": {
+      "reviewed_file": "reviewed_engineering/__init__.py",
+      "reviewed_sha256": "f1083723c8809216d491271a307b6e57de54b79b5696ba338af8858f161c9522",
+      "development_sha256": "140a63c12e86c800ee033ca3e4042a6a744e2486ea301990889cd0370ba73ab4",
+      "module": "adapters.engineering"
+    },
+    "adapters/engineering/build.py": {
+      "reviewed_file": "reviewed_engineering/build.py",
+      "reviewed_sha256": "662fab6379c574b496630d0f831dc6944ddf53ce527427d68b9a448e9acc8cfc",
+      "development_sha256": "06918034a929c7ffa115596cc202b2cf6d457c5e8863df55af3695cdc7cdec39"
+    },
+    "adapters/engineering/verify.py": {
+      "reviewed_file": "reviewed_engineering/verify.py",
+      "reviewed_sha256": "e8b5ca7628bcaeee7dd5a14e39640d046d0e51fc2f40bad3d892468317e8eecb",
+      "development_sha256": "561c77f5cec75c7ed0e97517a42b49139b6df9da0fd8b31ff3c77091aaa185a0"
+    },
+    "adapters/engineering/policy.sql": {
+      "reviewed_file": "reviewed_engineering/policy.sql",
+      "reviewed_sha256": "a5ce9f0b34f77872be04a294b0f6ae6833d11f0ff27bfe806bbc0af69f2e8644",
+      "development_sha256": "bb37a88c9da43516bc6fd57f3b94197d93fcff0c9e72e35bd4736baf45542739"
+    },
+    "adapters/source/_source_port.py": {
+      "module": "adapters.source._source_port",
+      "reviewed_file": "../../../adapters/source/reviewed__source_port.py",
+      "reviewed_sha256": "3a22f967ffde496e3a1bcd7277d68010c13a3635ffcece525cfd5d4b312ccc7d",
+      "development_sha256": "44ae63ee8b7aad9f5bf400e9a1449abb122ecdd50f7b637788c3ad7fa927d0e4"
+    },
+    "adapters/source/scoped.py": {
+      "module": "adapters.source.scoped",
+      "reviewed_file": "../../../adapters/source/reviewed_scoped.py",
+      "reviewed_sha256": "54bf5447eda9d8d98c5a84ba6183ae87f414e0def38f476b8da19974e65a93d7",
+      "development_sha256": "d28b2ccb8b16f802f8521b49f9d85225e4721a2bf1d071c93aef33475b02e237"
+    },
+    "tests/catalog/source_fixture.py": {
+      "module": "source_fixture",
+      "reviewed_file": "../../../tests/catalog/reviewed_source_fixture.py",
+      "reviewed_sha256": "2f5b819519f147c1fe03a0118a94ff447ad265ec773e823caf19d6bd6f1e29ea",
+      "development_sha256": "156eaccc5ab6166a8b9f5e54e592732e46a8f2b18490daf7760c447221d642d6"
+    },
+    "tests/sources/scoped_fixture.py": {
+      "module": "scoped_fixture",
+      "reviewed_file": "../../../tests/sources/reviewed_scoped_fixture.py",
+      "reviewed_sha256": "466378297a8b2d8fabaa8c2806e6a4952b301460aee3b961aaef74f9612c233a",
+      "development_sha256": "790a06c1da1a150a7f34681927ba9b8a1892d5ed49935f52dd23a966b3e8f71e"
+    },
+    "adapters/source/class_13/__init__.py": {
+      "module": "adapters.source.class_13",
+      "reviewed_file": "../../../adapters/source/class_13/reviewed_source.py",
+      "reviewed_sha256": "87ed6f60b1e9ea15d68ec25760f202f768851819b4afbad1d96a81958102c41f",
+      "development_sha256": "be2e6800427a88ab90469e07030883da4fb88c9c52a9d811a05cd5a002367c3c"
+    },
+    "ops/deploy/manager.py": {
+      "module": "ops.deploy.manager",
+      "reviewed_file": "../../../ops/deploy/reviewed_manager.py",
+      "reviewed_sha256": "2026455d94b7850c184c327a61e38bf449bdab318ad87bd24bef31dfda5f6132",
+      "development_sha256": "4b9718cf634fced9357ae3caecfa665a33b79ad1beb12deb39422e1df54f5dd0"
+    },
+    "src/eaief/context/__init__.py": {
+      "module": "eaief.context",
+      "reviewed_file": "../../../src/eaief/context/reviewed_context.py",
+      "reviewed_sha256": "c02c5ad4397a7fb41cd3ee5779cac59c9d8652a5c482d76f30638176ea6b426f",
+      "development_sha256": "bb76ae91ae834b863eeaef0231426185bf44b370c4b456189bc6c13b8ed5addf"
+    },
+    "src/eaief/relations/__init__.py": {
+      "module": "eaief.relations",
+      "reviewed_file": "../../../src/eaief/relations/reviewed_relations.py",
+      "reviewed_sha256": "b0e6a9b4c5465769f6a6450a471801e64426691d6cac137c894819e9cac0b1f7",
+      "development_sha256": "d85719b9036358c37f36ee9cac4713505a94ecbf0fbaf904925a614f9bf65063"
+    },
+    "src/eaief/observability/__init__.py": {
+      "module": "eaief.observability",
+      "reviewed_file": "../../../src/eaief/observability/reviewed_ledger.py",
+      "reviewed_sha256": "51252107af38dbd53a07f5c156f012cfa73b4865466d636cdcc3e9e63f85057d",
+      "development_sha256": "6dd84b10e460e18f07f4c3e917eef0a9e2d0a27fbb0c80fd8e5d34bbd844f345"
+    },
+    "src/eaief/audit/001_transactional_events.sql": {
+      "reviewed_file": "../../../src/eaief/audit/reviewed_transactional_events.sql",
+      "reviewed_sha256": "ad0bd56c6597e62dec58d95865acbec48aa9a6912b2d5c2914bea1de5c4d1e98",
+      "development_sha256": "a731c7eeca7b23ddc86e75e6804cce45f0701f659f186021ae951119620f0988"
+    },
+    "tests/engineering/reports.py": {
+      "reviewed_file": "reviewed_reports.py",
+      "reviewed_sha256": "dbb1230cda5cc8f2a42bf3d4aa043c0ead2e1497f79fc2e9856018965c745cc3",
+      "development_sha256": "56db2553194f5fbe2227b03ef8602760efe06ee93417143b1a56bed12d978efc"
+    }
+  },
+  "added": {
+    "src/eaief/gates/profiles/wallet.py": "1f761b881655e73dcc332978857b1993bcf04c7f78ab1eaaefc405da3ce9f4f0",
+    "integrations/20261130/context-inspector/reviewed_engineering/inputs.json": "f6f373ee5170d32d7be19c45db589acb811346de0b08dd459feea5cb9407ed54",
+    "adapters/analytics/periods.py": "8986bcbca94919b9419698277941cb75e09b1eba1c2b36a69aed885459c98ccb",
+    "adapters/engineering/subscription.sql": "3c5dd04382469f4a5fe7452718e6511f7eb4fde9f816f76684621457a47ccc8d",
+    "src/eaief/context/quantity.py": "c30aa767415e2592f9b1720e1cdedfd739e2a010110511bd557052f2b6f065f1",
+    "src/eaief/audit/retention.py": "7cbf9167571b7262bfaa3a636a6fea50e017d665dea4fce29ba83346c975aae2",
+    "src/eaief/context/policy.py": "654d464d44856b3ba895d14230e8bf729725b060d5edde5ef181a843152b837f",
+    "integrations/20261130/context-inspector/reviewed_workflow.py": "e727f3360724a872fa227ee58c8e4349080c18a20ebe88f1b3df2cb5b07513d9",
+    "src/eaief/context/choices.py": "9e515576a7f2b32dd408c47f609008c7dc659991cf256931e52af8e8ad1942e5",
+    "src/eaief/context/rate_comparison.py": "2c4aa9e8abe1821f1f163a384592ea8da689558b45c2aa9f2a076e82294144d7",
+    "src/eaief/context/disposition.py": "06b6f40acd6847c158d0b935b8b811ab8f434968904134f69737353ede415464",
+    "src/eaief/context/framed_choice.py": "aa01cab2e85813d9a199174cd65ace68cfdd4fda50181c965ec45797a7d69c08"
+  }
+}

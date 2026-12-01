@@ -1,0 +1,83 @@
+{
+  "W12-T08-context-v2/overlay.zip": {
+    "bindings.py": "integrations/20261126/W12-T08-context-v2/bindings.py",
+    "context_service.py": "integrations/20261126/W12-T08-context-v2/context_service.py",
+    "overlay.py": "integrations/20261126/W12-T08-context-v2/overlay.py",
+    "policy-definition.json": "integrations/20261126/W12-T08-context-v2/bundle-sources/policy-definition.json",
+    "prior_overlay.py": "integrations/20261126/W12-T08/overlay.py",
+    "resource_candidate.py": "integrations/20261126/W12-T08/resource_candidate.py",
+    "resource_context.py": "experiments/W07/resource_context/candidate.py",
+    "sample-gold.json": "integrations/20261126/W12-T08-context-v2/sample-gold.json",
+    "sample.json": "integrations/20261126/W12-T08-context-v2/sample.json"
+  },
+  "W12-T08-context/overlay.zip": {
+    "context_service.py": "integrations/20261126/W12-T08-context/context_service.py",
+    "overlay.py": "integrations/20261126/W12-T08-context/overlay.py",
+    "prior_overlay.py": "integrations/20261126/W12-T08/overlay.py",
+    "resource_candidate.py": "integrations/20261126/W12-T08/resource_candidate.py",
+    "resource_context.py": "experiments/W07/resource_context/candidate.py",
+    "sample-gold.json": "integrations/20261126/W12-T08-context/sample-gold.json",
+    "sample.json": "integrations/20261126/W12-T08-context/sample.json"
+  },
+  "W12-T08/overlay.zip": {
+    "overlay.py": "integrations/20261126/W12-T08/overlay.py",
+    "resource_candidate.py": "integrations/20261126/W12-T08/resource_candidate.py",
+    "sample.json": "integrations/20261126/W12-T08/sample.json"
+  },
+  "W12-T09/build-001/product.zip": {
+    "adapters/agent/modes/__init__.py": "adapters/agent/modes/__init__.py",
+    "adapters/agent/modes/transports.py": "adapters/agent/modes/transports.py",
+    "adapters/agent/reference/__init__.py": "adapters/agent/reference/__init__.py",
+    "adapters/agent/reference/__main__.py": "adapters/agent/reference/__main__.py",
+    "adapters/agent/reference/authority.sql": "adapters/agent/reference/authority.sql",
+    "adapters/agent/reference/demo.py": "adapters/agent/reference/demo.py",
+    "adapters/agent/reference/http.py": "adapters/agent/reference/http.py",
+    "adapters/agent/reference/mcp_server.py": "adapters/agent/reference/mcp_server.py",
+    "adapters/agent/reference/sdk.py": "adapters/agent/reference/sdk.py",
+    "adapters/agent/reference/session_store.py": "adapters/agent/reference/session_store.py",
+    "adapters/agent/reference/source_constraint.sql": "adapters/agent/reference/source_constraint.sql",
+    "eaief/execution/__init__.py": "integrations/20261126/W12-T09/build-001/bundle-sources/eaief/execution/__init__.py",
+    "eaief/execution/_contract.py": "integrations/20261126/W12-T09/build-001/bundle-sources/eaief/execution/_contract.py",
+    "eaief/execution/_native.py": "src/eaief/execution/__init__.py",
+    "eaief/execution/source.sql": "src/eaief/execution/source.sql",
+    "eaief/reconciliation/__init__.py": "src/eaief/reconciliation/__init__.py"
+  },
+  "W12-T09/build-002/product.zip": {
+    "adapters/agent/modes/__init__.py": "adapters/agent/modes/__init__.py",
+    "adapters/agent/modes/transports.py": "adapters/agent/modes/transports.py",
+    "adapters/agent/reference/__init__.py": "adapters/agent/reference/__init__.py",
+    "adapters/agent/reference/__main__.py": "adapters/agent/reference/__main__.py",
+    "adapters/agent/reference/authority.sql": "adapters/agent/reference/authority.sql",
+    "adapters/agent/reference/demo.py": "integrations/20261126/W12-T09/build-002/bundle-sources/adapters/agent/reference/demo.py",
+    "adapters/agent/reference/http.py": "adapters/agent/reference/http.py",
+    "adapters/agent/reference/mcp_server.py": "adapters/agent/reference/mcp_server.py",
+    "adapters/agent/reference/sdk.py": "adapters/agent/reference/sdk.py",
+    "adapters/agent/reference/session_store.py": "adapters/agent/reference/session_store.py",
+    "adapters/agent/reference/source_constraint.sql": "adapters/agent/reference/source_constraint.sql",
+    "eaief/execution/__init__.py": "integrations/20261126/W12-T09/wiring.py",
+    "eaief/execution/_contract.py": "integrations/20261126/W12-T09/build-001/bundle-sources/eaief/execution/_contract.py",
+    "eaief/execution/_native.py": "src/eaief/execution/__init__.py",
+    "eaief/execution/source.sql": "src/eaief/execution/source.sql",
+    "eaief/reconciliation/__init__.py": "src/eaief/reconciliation/__init__.py",
+    "tests/system/cases/CASE-05/run_case.py": "integrations/20261126/W12-T09/build-002/bundle-sources/tests/system/cases/CASE-05/run_case.py"
+  },
+  "W12-T09/build-003/product.zip": {
+    "adapters/agent/modes/__init__.py": "adapters/agent/modes/__init__.py",
+    "adapters/agent/modes/transports.py": "adapters/agent/modes/transports.py",
+    "adapters/agent/reference/__init__.py": "adapters/agent/reference/__init__.py",
+    "adapters/agent/reference/__main__.py": "adapters/agent/reference/__main__.py",
+    "adapters/agent/reference/authority.sql": "adapters/agent/reference/authority.sql",
+    "adapters/agent/reference/demo.py": "integrations/20261126/W12-T09/build-002/bundle-sources/adapters/agent/reference/demo.py",
+    "adapters/agent/reference/http.py": "adapters/agent/reference/http.py",
+    "adapters/agent/reference/mcp_server.py": "adapters/agent/reference/mcp_server.py",
+    "adapters/agent/reference/sdk.py": "adapters/agent/reference/sdk.py",
+    "adapters/agent/reference/session_store.py": "adapters/agent/reference/session_store.py",
+    "adapters/agent/reference/source_constraint.sql": "adapters/agent/reference/source_constraint.sql",
+    "eaief/execution/__init__.py": "integrations/20261126/W12-T09/wiring.py",
+    "eaief/execution/_contract.py": "integrations/20261126/W12-T09/build-001/bundle-sources/eaief/execution/_contract.py",
+    "eaief/execution/_native.py": "src/eaief/execution/__init__.py",
+    "eaief/execution/source.sql": "src/eaief/execution/source.sql",
+    "eaief/reconciliation/__init__.py": "src/eaief/reconciliation/__init__.py",
+    "tests/system/cases/CASE-05/run_case.py": "integrations/20261126/W12-T09/build-002/bundle-sources/tests/system/cases/CASE-05/run_case.py"
+  }
+}

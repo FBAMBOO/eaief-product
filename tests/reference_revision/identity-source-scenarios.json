@@ -1,0 +1,18 @@
+{
+  "id": "REF-IDENTITY-SOURCE-007",
+  "origin": "Locally authored deterministic synthetic fixture",
+  "version": 1,
+  "tenants": ["site_east", "site_west"],
+  "actor": "analyst",
+  "initial_events": [
+    {"cursor": 1, "tenant": "site_east", "id": "shared", "version": 1, "kind": "upsert", "value": "east-007"},
+    {"cursor": 2, "tenant": "site_west", "id": "shared", "version": 1, "kind": "upsert", "value": "west-007"}
+  ],
+  "subsequent_events": [
+    {"cursor": 3, "tenant": "site_east", "id": "shared", "version": 2, "kind": "delete", "value": null},
+    {"cursor": 4, "tenant": "site_west", "id": "west-new", "version": 1, "kind": "upsert", "value": "west-fresh-007"}
+  ],
+  "source_channels": {"site_east": "registered 127.0.0.1 /changes only", "site_west": "source-owner local event file only"},
+  "receipt_observer": {"tenant": "site_east", "principal": "analyst", "transport": "CLI", "tool": "read", "key": "tool-CLI", "audience": "fixture-port", "receipt": "r-CLI", "dataset": "synthetic-reader-007"},
+  "limits": {"product_observations": 24, "physical_tool_reads": 1, "native_source_edits": 2, "source_grant_revocations": 1, "external_endpoints": 0, "external_cost": 0}
+}

@@ -1,0 +1,32 @@
+{
+  "tenant": "site_east",
+  "scenario": "isolated staffing comparison",
+  "unit": "Synthetic shift hours",
+  "baseline": {
+    "demand": 81,
+    "capacity": 62
+  },
+  "budget": 16,
+  "options": [
+    {
+      "id": "Cross-training",
+      "units": 3,
+      "unit_cost": 4,
+      "unit_capacity": 5
+    },
+    {
+      "id": "Additional shifts",
+      "units": 2,
+      "unit_cost": 9,
+      "unit_capacity": 10
+    }
+  ],
+  "counterevidence": {
+    "demand": 66,
+    "capacity": 70
+  },
+  "policy": {
+    "allowed": "read-only comparison",
+    "role": "requester"
+  }
+}

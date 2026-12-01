@@ -1,0 +1,23 @@
+# Local runtimes, data and generated evidence
+.runtime/
+.venv/
+evidence/
+local/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.dpapi
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite*
+*.gguf
+*.zip
+*.xlsx
+*.parquet
+*.bak
+profiles.yml
+runtime-config*.json
+!tools/runtime-config.example.json

@@ -1,0 +1,19 @@
+{
+  "initial_unmet": 19,
+  "counterevidence_unmet": 0,
+  "causal_claim": "unsupported",
+  "options": {
+    "Cross-training": {
+      "cost": 12,
+      "extra_capacity": 15,
+      "remaining_unmet": 4,
+      "feasible": true
+    },
+    "Additional shifts": {
+      "cost": 18,
+      "extra_capacity": 20,
+      "remaining_unmet": 0,
+      "feasible": false
+    }
+  }
+}

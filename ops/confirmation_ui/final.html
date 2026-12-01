@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>EAIEF consolidated confirmation workbench</title>
+  <!--STYLE-->
+</head>
+<body>
+  <a class="skip" href="#current">Skip to the current item</a>
+  <header><div class="bar">
+    <div class="brand"><span aria-hidden="true" class="mark"><i></i><i></i><i></i></span><b>EAIEF</b><span class="brand-label">Development admission</span></div>
+    <a class="back" href="confirmation-workbench.html">Return to the project workbench</a>
+  </div></header>
+  <main>
+    <div class="intro">
+      <div><h1>Consolidated confirmation workbench</h1><p id="workbench-guidance"></p></div>
+      <div class="actions"><button id="final-export" class="primary" disabled>Export combined response as JSON</button><small id="draft-note">Draft saved in this browser</small></div>
+    </div>
+    <div class="progress"><strong id="response-count"></strong><span id="progress-track"><i></i></span><span id="remaining-count"></span></div>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <div class="layout">
+      <nav aria-label="Items for this round" id="index"></nav>
+      <article id="current" tabindex="-1" aria-label="Current item">
+        <div id="panels"></div>
+        <div class="pager"><button type="button" id="previous">Previous item</button><button type="button" id="next">Next item</button></div>
+      </article>
+    </div>
+    <noscript>Enable JavaScript to complete and export the offline response.</noscript>
+  </main>
+  <!--MODEL-->
+  <!--SCRIPT-->
+</body>
+</html>

@@ -1,0 +1,17 @@
+# EAIEF development instructions
+
+## Investigate defects and containment separately
+
+When a functional gap, a failed test or a remediation task is identified, record the triggering conditions, expected behavior and observed result on the task card or in its evidence record.
+
+Start two parallel searches for relevant GitHub implementations. At the point of failure, investigate how the error arises and how that step could produce the correct result directly. At the point of containment, investigate how to withhold an erroneous result while allowing a supported result through. Continue local reproduction, diagnosis, repair and other eligible work during the searches.
+
+Read candidate source code and tests. Record the repository, commit or tagged version, applicable technique and its limits. Reuse existing research for the same failure and investigate uncovered stages. If a search yields no suitable implementation, record the search terms, projects reviewed and reasons.
+
+Test a proposed change against both an original failure and a valid positive control. Retain the raw result and the delivered result separately. Apply the established independent verification procedure and document why the change was adopted or discarded.
+
+In case 041 the index could identify that the requested pair had no applicable final finding, while the model still returned a definitive answer. Investigate both the model's initial use of the evidence and the delivery check. Verify the two subject identifiers, the authority and status of the record, and the support for the specific conclusion. A correct refusal on an unsupported claim and delivery of a supported positive are separate outcomes.
+
+## English reference environment
+
+Use English synthetic or appropriately licensed public inputs for development. Keep actual site data, connection details, credentials and original custody materials outside this repository. Treat earlier acceptance as historical context. Any claim of English conformance requires an English candidate, an applicable protocol, fresh observations and independent verification.

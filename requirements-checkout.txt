@@ -1,0 +1,5 @@
+# The catalog unit tests import Psycopg; they do not connect to a database.
+psycopg[binary]==3.2.13
+jsonschema==4.26.0
+rfc8785==0.1.4
+rfc3339-validator==0.1.4

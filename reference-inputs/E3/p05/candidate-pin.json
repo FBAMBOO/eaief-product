@@ -1,0 +1,23 @@
+{
+  "candidate": "E3-P05-v4",
+  "files_sha256": {
+    "engine_v4.py": "5c347eb7dd31a4a4c0a5f6a53dbcba9cd02010c13a9dea7accca4e5b47c1dcdb",
+    "types.json": "6f6e56ef62d14a09711fac278c798b1ffe596f282b3d153c12cd39a99e20a853",
+    "build_types.py": "3d024a8f81425b9f06999fc8d23583a1ec250d3dca1ff04dc35eb784fc6fb52c",
+    "e2/build_wordnet.py": "1dfd2da7456a4ffa069cd5791036893e1075c19142fdace64bb2b2c622c1b1ba",
+    "e2/catalog_schema.json": "42a2d3042e4f0c166c8401ba3851f4ba9ef15429270f9f29f62925a26f6e5681",
+    "e2/engine.py": "366248810523cde2aa754eb7d02ec0e7cda5dd2e2c5578fa7dee349338688a0b",
+    "e2/engine_v2.py": "4eec6c3685d1764bc9177468e03cd943f303e0524b5e4958183d1b9ee1df6542",
+    "e2/engine_v3.py": "538fc6092a8cc3bcbbd0193bb079bcf6325afd2c2d958a1b1e30334cc54681d4",
+    "e2/fetch_model.py": "579f603495d8bc7d442563ad424e74a296a8378b65ecd17499a8636674142658",
+    "e2/lexicon/noun-classes.json": "8ebfe119dd8dc27847fc9ce5495a2ca860a19381892548efea48bf83dba1482a",
+    "e2/lexicon/place-nouns.json": "b0437eec4b110143852216db3cd89fed62a4268b8af002692e9dfa5b66c425a4",
+    "e2/lexicon/wordnet-LICENSE.txt": "bc5fd73f1c675214ed550cd8328ac6bd10653fc82338c3b6efd7abd68bc7e24f",
+    "e2/windows-cp312-vector.lock": "eae043f80ad17aeb3eb82a18465ed7bf22ac8f45c8e8453f3fabed6c4954872e"
+  },
+  "baseline": "E2 v3",
+  "panel4_inputs_commitment": "5142b4ce4efd1c52e1cf3afdb22fa35673989c9aabebb97d916ba02f00fb97db",
+  "panel4_gold_commitment": "674036838993b6af43a300883ad42e1220a276ca9b313aceee69d56c00d10f4c",
+  "candidate_author_read_panel4": false,
+  "release_gate": "E2 preregistration applies per scale; separately report weakest stratum, interval bounds, all false matches, exploratory cohorts and organization approvals."
+}

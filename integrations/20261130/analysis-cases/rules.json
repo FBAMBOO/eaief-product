@@ -1,0 +1,49 @@
+{
+  "query": {
+    "department": "Operations",
+    "term": "case-review",
+    "as_of": "2026-11-15"
+  },
+  "documents": {
+    "current-policy": {
+      "kind": "rule",
+      "department": "Operations",
+      "term": "case-review",
+      "valid_from": "2026-01-01",
+      "valid_until": "2027-01-01",
+      "statement": "Two independent reviewers are required."
+    },
+    "training-exception": {
+      "kind": "exception",
+      "department": "Operations",
+      "term": "case-review",
+      "valid_from": "2026-03-01",
+      "valid_until": "2026-12-01",
+      "statement": "Training-only examples may use one reviewer."
+    },
+    "old-decision": {
+      "kind": "decision",
+      "department": "Operations",
+      "term": "case-review",
+      "valid_from": "2025-02-01",
+      "valid_until": "2025-03-01",
+      "statement": "Prior pilot authorization permitted a single reviewer for its named batch."
+    },
+    "finance-homonym": {
+      "kind": "rule",
+      "department": "Finance",
+      "term": "case-review",
+      "valid_from": "2026-01-01",
+      "valid_until": "2027-01-01",
+      "statement": "Finance requires a controller."
+    },
+    "2025-policy": {
+      "kind": "rule",
+      "department": "Operations",
+      "term": "case-review",
+      "valid_from": "2025-01-01",
+      "valid_until": "2026-01-01",
+      "statement": "One reviewer is sufficient for routine cases."
+    }
+  }
+}

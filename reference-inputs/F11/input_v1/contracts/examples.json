@@ -1,0 +1,159 @@
+{
+  "InformationObject": {
+    "id": "demo:metric:productivity",
+    "tenant": "demo",
+    "type": "metric",
+    "schema_version": "1.0",
+    "revision": 2,
+    "subject_ref": "demo:metric:productivity",
+    "content": {
+      "formula": "sum(units)/sum(hours)",
+      "grain": "team-month",
+      "unit": "units/hour",
+      "exclusions": [
+        "training"
+      ]
+    },
+    "epistemic_status": "fact",
+    "source": {
+      "source_id": "demo:source:metric-registry",
+      "locator": "fixture://metric/v2",
+      "version": "2",
+      "synthetic": true
+    },
+    "evidence_refs": [
+      {
+        "id": "demo:evidence:approved-v2",
+        "tenant": "demo",
+        "revision": 1
+      }
+    ],
+    "relationships": [],
+    "dependencies": [],
+    "provenance": [],
+    "authority_scope": {
+      "domain": "operations",
+      "environment": "SIT-demo"
+    },
+    "trust_assessment": {
+      "status": "verified",
+      "rationale": "SIM fixture approval, not real enterprise",
+      "method": "fixture",
+      "independent_sources": 1
+    },
+    "temporal": {
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_until": null,
+      "observed_at": "2026-11-24T00:00:00Z",
+      "ingested_at": "2026-11-24T00:00:00Z",
+      "validity": "interval"
+    },
+    "access_policy_ref": "demo:policy:read-v1",
+    "sensitivity": "internal",
+    "owner": "demo:role:business-owner",
+    "quality": {
+      "status": "valid"
+    },
+    "lifecycle_state": "active",
+    "retention": {
+      "ttl_seconds": 3600
+    }
+  },
+  "Evidence": {
+    "id": "demo:evidence:approved-v2",
+    "tenant": "demo",
+    "revision": 1,
+    "source": {
+      "source_id": "demo:source:metric-registry",
+      "locator": "fixture://metric/v2",
+      "version": "2",
+      "synthetic": true
+    },
+    "claim_ref": {
+      "id": "demo:metric:productivity",
+      "tenant": "demo",
+      "revision": 2
+    },
+    "polarity": "supports",
+    "digest": "fixture-placeholder-not-cryptographic",
+    "method": "fixture",
+    "observed_at": "2026-11-24T00:00:00Z",
+    "access_policy_ref": "demo:policy:read-v1",
+    "independence_group": "demo:metric-register"
+  },
+  "RequestEnvelope": {
+    "task_id": "demo:t1",
+    "tenant": "demo",
+    "principal_ref": "demo:analyst",
+    "role_refs": [
+      "analyst"
+    ],
+    "environment": "SIT-demo",
+    "session_ref": "demo:s1",
+    "request_at": "2026-11-24T00:00:00Z",
+    "original_prompt": "Analyze why production efficiency declined this month.",
+    "authorization_context_ref": "demo:auth1",
+    "trace_id": "demo:trace1"
+  },
+  "ContextPackage": {
+    "task_id": "demo:t1",
+    "tenant": "demo",
+    "revision": 2,
+    "scope": {
+      "month": "2026-11",
+      "through_day": 20
+    },
+    "role": "analyst",
+    "information_refs": [
+      {
+        "id": "demo:metric:productivity",
+        "tenant": "demo",
+        "revision": 2
+      }
+    ],
+    "evidence_refs": [
+      {
+        "id": "demo:evidence:approved-v2",
+        "tenant": "demo",
+        "revision": 1
+      }
+    ],
+    "assumptions": [],
+    "unresolved_gap_refs": [],
+    "conflict_refs": [],
+    "policy_decision_refs": [
+      "demo:p1"
+    ],
+    "selection_log": [
+      {
+        "ref": {
+          "id": "demo:metric:productivity",
+          "tenant": "demo",
+          "revision": 2
+        },
+        "reason": "approved active metric"
+      }
+    ],
+    "compression": {
+      "mode": "structured projection",
+      "pinned": [
+        "metric",
+        "policy"
+      ]
+    },
+    "valid_until": "2026-11-24T01:00:00Z",
+    "invalidators": [
+      "metric_revision",
+      "policy_epoch",
+      "snapshot_change"
+    ],
+    "budget": {
+      "max_tokens": 4000,
+      "measurement": "design allocation, not measured"
+    },
+    "visibility": {
+      "allow_model": true,
+      "pii": false
+    }
+  }
+}

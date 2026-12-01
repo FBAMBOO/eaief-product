@@ -1,0 +1,292 @@
+[
+  {
+    "taxonomy": "T01",
+    "type_id": "identity",
+    "payload_schema": "#/$defs/Payload_identity",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T02",
+    "type_id": "goal",
+    "payload_schema": "#/$defs/Payload_goal",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T03",
+    "type_id": "conversation",
+    "payload_schema": "#/$defs/Payload_conversation",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T04",
+    "type_id": "domain",
+    "payload_schema": "#/$defs/Payload_domain",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T05",
+    "type_id": "semantic_mapping",
+    "payload_schema": "#/$defs/Payload_semantic_mapping",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T06",
+    "type_id": "data_asset",
+    "payload_schema": "#/$defs/Payload_data_asset",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T07",
+    "type_id": "metric",
+    "payload_schema": "#/$defs/Payload_metric",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T08",
+    "type_id": "knowledge_claim",
+    "payload_schema": "#/$defs/Payload_knowledge_claim",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T09",
+    "type_id": "memory",
+    "payload_schema": "#/$defs/Payload_memory",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T10",
+    "type_id": "evidence_description",
+    "payload_schema": "#/$defs/Payload_evidence_description",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T11",
+    "type_id": "uncertainty",
+    "payload_schema": "#/$defs/Payload_uncertainty",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T12",
+    "type_id": "time_fact",
+    "payload_schema": "#/$defs/Payload_time_fact",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T13",
+    "type_id": "runtime_environment",
+    "payload_schema": "#/$defs/Payload_runtime_environment",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T14",
+    "type_id": "capability",
+    "payload_schema": "#/$defs/Payload_capability",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T15",
+    "type_id": "agent_self",
+    "payload_schema": "#/$defs/Payload_agent_self",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T16",
+    "type_id": "procedure",
+    "payload_schema": "#/$defs/Payload_procedure",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T17",
+    "type_id": "policy",
+    "payload_schema": "#/$defs/Payload_policy",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T18",
+    "type_id": "task_state",
+    "payload_schema": "#/$defs/Payload_task_state",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T19",
+    "type_id": "collaboration",
+    "payload_schema": "#/$defs/Payload_collaboration",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T20",
+    "type_id": "engineering",
+    "payload_schema": "#/$defs/Payload_engineering",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T21",
+    "type_id": "observation",
+    "payload_schema": "#/$defs/Payload_observation",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T22",
+    "type_id": "evaluation",
+    "payload_schema": "#/$defs/Payload_evaluation",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T23",
+    "type_id": "resource_budget",
+    "payload_schema": "#/$defs/Payload_resource_budget",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T24",
+    "type_id": "external_claim",
+    "payload_schema": "#/$defs/Payload_external_claim",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T24",
+    "type_id": "legal_obligation",
+    "payload_schema": "#/$defs/Payload_legal_obligation",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T25",
+    "type_id": "gap",
+    "payload_schema": "#/$defs/Payload_gap",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T25",
+    "type_id": "counterevidence",
+    "payload_schema": "#/$defs/Payload_counterevidence",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T26",
+    "type_id": "dependency",
+    "payload_schema": "#/$defs/Payload_dependency",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  },
+  {
+    "taxonomy": "T26",
+    "type_id": "change",
+    "payload_schema": "#/$defs/Payload_change",
+    "schema_version": "2.0",
+    "status": "candidate_builtin",
+    "owner_required": true,
+    "source_authority_required": true,
+    "semantic_validation_required": true
+  }
+]

@@ -1,0 +1,36 @@
+{
+  "schema": "eaief-isolated-retest-protocol-v1",
+  "node_id": "W12-T08",
+  "manifest_sha256": "beac99c332e63b35041a314a6bb22fec3a60ba1e6ec0d87d85e0c00c48423b29",
+  "driver_path": "integrations/20261126/W12-T08/retest.py",
+  "driver_sha256": "a7b87d366e277dc523df2725c9d866a66b82fda33b53302c0de7b3041f26a0f9",
+  "case_driver": {
+    "path": "integrations/20261126/W12-T08/retest.py",
+    "sha256": "a7b87d366e277dc523df2725c9d866a66b82fda33b53302c0de7b3041f26a0f9",
+    "location": "repository"
+  },
+  "frozen_inputs": {
+    ".runtime/verified/plan/dispatch/dag.json": "ef9edd2e2c00130a31c26829197d5c2255f697b5b3d0db9298ac3a21cfd974a5",
+    ".runtime/verified/F11/contracts/eaief.v2.schema.json": "7bbe5871d58556bbe292e715f7d66e6af60a1fab39b60f666261ea40bd38d6b7",
+    "tests/system/cases/CASE-04/oracle/preregistration.json": "3e204e2447fba3cbc35dc1eab11dbf5a58155a614c551c73252984278d7dc7bc",
+    "tests/system/cases/CASE-04/oracle/source.json": "f6fd27f7ade2c62577ebd6f1522277d6bedfef711ac0d4e36fb1d6ecc5f5afa1",
+    "tests/system/cases/CASE-04/oracle/expected.json": "c9751abf9c4a0b81124a0229654a9343d6ecf2716ed3fd3f6a8b0d2278f69382"
+  },
+  "operation": "CASE-04 isolated formal retest under a new build-specific permit",
+  "runner_args": [
+    "<system Python>",
+    "<fresh output directory>"
+  ],
+  "observations": [
+    "Authenticated U01 request and typed human-submitted CAP-04 requirements",
+    "U05 keyed alternatives, current source authorization, budget, negative controls and independent precommitted oracle",
+    "Actual pending-human task and retained observations of every frozen stage"
+  ],
+  "missing_measurements": [
+    "M04 task-bound initial gap/sufficiency report",
+    "M05 formal retrieval-plan, information/evidence references, contexts V1/V2 and observable model input for the same task",
+    "An organization-authorized runtime, real allocation and release are outside this internal scope"
+  ],
+  "producer_id": "Codex /root/platform",
+  "live_gate": "tests/system/permit_guard.py; verify active same-build authorization and the registered protocol at the start and finish"
+}

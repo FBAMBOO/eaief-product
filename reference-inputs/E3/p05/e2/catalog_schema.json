@@ -1,0 +1,7 @@
+{
+  "id": {"label":"document identifier","descriptions":["document","record","identifier for a single published document","catalog record number","document reference"]},
+  "unit": {"label":"operating location","descriptions":["location","physical facility","work site","business unit","office branch","warehouse","facility location identifier","operational location or organizational division"]},
+  "cap": {"label":"upper bound","descriptions":["ceiling","upper limit","maximum permitted amount","cap","monetary threshold"]},
+  "campaign": {"label":"promotional activity","descriptions":["marketing campaign","promotion","outreach initiative","advertising program","campaign reference"]},
+  "outside": {"label":"not a catalog key","descriptions":["date and year","elapsed time","number of individual employees","street address or postal code","customer account","product serial number","temperature measurement","invoice or purchase order","currency amount"]}
+}

@@ -1,0 +1,28 @@
+{
+  "version": "F1.1",
+  "authority": "M10",
+  "decision_fields": ["authenticated_subject", "authenticated_workload", "issuer", "audience", "tenant", "resource_revision", "operation", "purpose", "environment", "fields", "classification", "policy_epoch", "source_epoch", "expires_at"],
+  "default": "deny",
+  "deny_overrides": true,
+  "boundaries": {
+    "api_read_list_ref": "Authorize before existence response, row count, projection or dereference. Compare source ACL, tenant and revision.",
+    "sse_page": "Bind cursor to tenant, actor, purpose, route, filter, field projection, snapshot and policy/source generations. Reauthorize every page and every delivered event.",
+    "search": "Restrict corpus before FTS, similarity, ranking and counts. Post-filtering a shared unrestricted top-k is insufficient.",
+    "cache": "Bind key to tenant, subject, purpose, fields, policy/source epochs, reference and revision. Reauthorize hits.",
+    "embedding_model": "Destination-specific positive grant for the projected fields, purpose and recipient. No unrestricted text, secret, automatic redirect or implicit cloud fallback. Pin the vetted address at connection time.",
+    "source_commit": "Check delegated scope, broker identity, policy/source generations, approved operation, unconsumed permit and target version at the source linearization point. Missing atomic capability disables high-risk automation.",
+    "result_release": "Draft, validated business release and active knowledge have distinct permissions and prerequisites.",
+    "knowledge_publish": "Release only the verified and accepted revision. For high risk require distinct author, verifier, approving owner and publisher.",
+    "logs": "Persist a minimal decision record and opaque trace, no raw prompt/receipt payload, token or inaccessible existence detail. Evidence dereference is a new authorized operation.",
+    "restore": "Quarantine first, replay current authoritative revocations and deletion ledger, then build permitted projections before admitting traffic.",
+    "pool": "Bind identity inside each unit of work and clear on success, error or cancellation. Disallow owner, BYPASSRLS and equivalent elevated data-plane credentials."
+  },
+  "linearization": {
+    "revoke": "Effective once the authoritative fence excludes subsequent source commit and first-byte egress. Async invalidation alone is insufficient.",
+    "uncoordinated_source": "If commit and revoke cannot share an enforceable fencing protocol, disable high-risk automatic submission.",
+    "egress": "Close admission and serialize first possible disclosure with revocation. Bound in-flight sends, record pre-revocation disclosures and classify uncertain sends. Do not promise recall.",
+    "audit_unavailable": "Deny effects before source/egress when durable intent cannot be recorded. Use an independent minimal denial journal or keep traffic closed during loss of all sinks."
+  },
+  "deployment_configuration": ["issuer_and_audience", "domain_acl", "source_and_destination_grants", "residency", "retention_and_legal_hold", "keys", "risk_and_approver_roles"],
+  "reference_experiment": "f1/p02/README.md"
+}

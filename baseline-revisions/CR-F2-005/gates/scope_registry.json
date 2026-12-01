@@ -1,0 +1,2551 @@
+{
+  "version": "CR-F2-005",
+  "authority_as_of": "2026-11-25",
+  "scope_status_source": "Verify scope and status against this revision's central ledger, available assets and dependencies.",
+  "enterprise_qualified": 0,
+  "production_approved": 0,
+  "full_ADRs_frozen": 0,
+  "extension_policy": "This change request covers data selection and reference instances. Obtain separate change approval or authorization for new functions, technical claims, actual customer integration or a site release.",
+  "effective": [],
+  "proposals": [
+    {
+      "scope_id": "NEW-A01-G",
+      "adr": "A01",
+      "title": "Deployment units and implementation languages",
+      "batch": "G2",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A01",
+      "review_task": "R-A01",
+      "signature_task": "S-A01",
+      "work_packages": [
+        "W01",
+        "W02",
+        "W03",
+        "W13"
+      ],
+      "scope_dependencies": [],
+      "operation": "Test the boundary between the local Windows x64 Core shell and its privileged worker. Verify startup against the exact ABI and lockfile, load refusal, exit and recovery.",
+      "out_of_scope": "Full-stack interpreters, remote hosts, enterprise traffic and charges, cross-domain HA and distribution.",
+      "steps": [
+        "In an empty directory, register the selected PSF or derivative distribution, exact lockfile, NOTICE and load paths. Create a no-op command and worker fixture restricted to loopback or offline I/O.",
+        "Compare same request with same process and independent low privilege worker, compare PID, accessible port, exit and recovery ledger",
+        "Replay local 400/s, 1600/s with the same arrival curve, measure queue, group submissions and failure rollbacks individually. Capture dependencies, resources, and latencies for all paths, define clear operational limits"
+      ],
+      "acceptance": [
+        "Two processes' identity and granted I/O can be separately verified, successful boundary call 0, rejection and recovery 100% reconcilable",
+        "Record per-round latency percentiles at arrival, enqueue, submission and response. Include denied and lost requests in the denominator. Report acknowledgment and end-to-end latency separately. Preregister the workload for the candidate's non-model P95 ≤ 500 ms target. If the limit is exceeded, only a newly signed, restricted profile may proceed.",
+        "Install twice independently from the same lockfile and compare hashes. Verify startup and clean recovery. Resolve the disposition of every component actually loaded."
+      ],
+      "sources": [
+        "E1/adr/A01.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A01.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E3/capacity/evidence/summary.json",
+        "E3/review/gate/independent-results.json",
+        "E3/review/supply/independent-acceptance.md",
+        "E2/capacity/evidence-r2/summary.json"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A01-G/inherited_evidence",
+        "sha256": "05a8910cc7f64b4184e9b35969f68735412e8bc323e9e0f4d9cacdc8121b61cc"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A01-G/decision_candidate",
+        "sha256": "87585bb999f3abae3a344586d1d3c6d3635627703051aeae4a017e0844a5f60d"
+      },
+      "alternative": "Embedded monolith or full microservices; former expands privilege domain, latter increases cross-service submission and recovery costs.",
+      "source_pocs": [
+        "P14"
+      ],
+      "direct_Q": [
+        "Q04",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q04",
+        "Q11"
+      ],
+      "Q_analysis": "Q04 covers synthetic operating profiles and cost measurement only. Obtain sign-off on runtime resources and limits. Q11 requires itemized approval of consumers, distributors, locks and support. A process boundary does not establish Q09/Q10 integration or retention.",
+      "technical_owner": "SRE and Architecture Lead Together with Budget Lead",
+      "full_scope_gap": "Specify tenant count, read/write mix, actual end-to-end workload, preregistered reference SLOs, resource cost basis and failure domains. Exercise peak load, sustained load and recovery in the target environment. Sign the runtime support matrix.",
+      "reopen": "Changing ABI, hosts, or load models shall re-open corresponding operation qualifications.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P14": {
+          "must_test_in_bounded_operation": [
+            "P14.1",
+            "P14.2",
+            "P14.3",
+            "P14.4",
+            "P14.5"
+          ],
+          "bounded_interpretation": "Local process declares and configures parameters, including authorization, ledger, latency, failure, and cost",
+          "residual_or_deferred": "Qualify other topologies, the complete service, regional recovery, business peaks and formal SLOs separately under P14/F4/D.",
+          "outside_current_subject_assertions": [
+            "P14.6"
+          ],
+          "selection_rule": "Freeze a configuration only when cost, performance, recovery and security all qualify. Otherwise scale, split or constrain it. A single host without high availability cannot qualify as HA."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A01-G",
+        "sha256": "9048b1de6b75af3cd52d53ae81c426c7bee2a092bb2d9f68c6c5d52e706de5de"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A02-G",
+      "adr": "A02",
+      "title": "Information, event and large-object storage",
+      "batch": "G2",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A02",
+      "review_task": "R-A02",
+      "signature_task": "S-A02",
+      "work_packages": [
+        "W02",
+        "W03",
+        "W04"
+      ],
+      "scope_dependencies": [],
+      "operation": "Use one PG16.16 instance as the authoritative relational store for two synthetic tenants. Verify trusted tenant keys, RLS, versioning and transactional reads and writes.",
+      "out_of_scope": "Authoritative graph or file stores, enterprise object caches, cross-region backups and retrieval quality.",
+      "steps": [
+        "Run the same snapshot for explicit tenant keys and RLS only, and for two low-privilege subjects, independently verify based on source, with separate conflict or downgrade for missing tombstones.",
+        "Check tenant, ID and version for each cross-domain name collision, missing key, overlapping validity period, reissue after withdrawal and restored stale snapshot. Measure read and rebuild costs at 1,000, 100,000 and 1,000,000 items.",
+        "reopen processes, read authoritative and audit with second connection after transaction rollback, store out-of-scope objects, maintain graph, disaster recovery conditions"
+      ],
+      "acceptance": [
+        "Two tenants concurrently leak or wrong write 0, out-of-bound/unknown active/old version revival 0, deterministic keys and version gold 100%",
+        "independent recalculation of two roles for 11 items, with existing permissions reaching set 546, each item traceable to original line; re-run new artifact with same permission set, difference 0",
+        "Tiered reporting on ordinary read/write, authorization overhead, and reconstruction costs, capacity budget based on local claims sign-off."
+      ],
+      "sources": [
+        "E1/adr/A02.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A02.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E3/platform/pg16/checks.json",
+        "E3/review/pg16-independent.json",
+        "E2/storage/keyed-evidence/metrics.json",
+        "E3/review/gate/retention-after.json"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A02-G/inherited_evidence",
+        "sha256": "c2cea85b0f0dbc08245f25202dd6ee69dd13020c070ad5366a3ba647d815359f"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A02-G/decision_candidate",
+        "sha256": "f11d2c5b8cf88822c2dc10e939af5b0ee47efcea181c8686da1b6d5c957aa70d"
+      },
+      "alternative": "Intra-domain graph query under ten thousand edges below SQL, but reconstruction costs must be paid. Prefer SQL for frequent modifications; true source semantics and equivalent authorization are prerequisites for enabling independent graphs.",
+      "source_pocs": [
+        "P03",
+        "P05",
+        "P14"
+      ],
+      "direct_Q": [
+        "Q04",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q06",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q04",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "Q_analysis": "Only accept local resources, synthetic source versions/deletion, retain and specific PG artifact ownership. Q06 retrieval/matching quality not in exact answer key, add similar matching requires Q06.",
+      "technical_owner": "Storage Lead, Source Owner, SRE and Procurement",
+      "full_scope_gap": "Sign capacity, storage tiering, retention period, procurement; measure target chart change rate, RLS permissions, large object cancellation/clearance, backup recovery, and costs. Retrieval purposes require Q06 quality evidence.",
+      "reopen": "Disable the graph or cache and use the authoritative source when the read/write mix cannot amortize rebuilds, a version is stale or authorization is not equivalent.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P03": {
+          "must_test_in_bounded_operation": [
+            "P03.1",
+            "P03.2",
+            "P03.4",
+            "P03.5"
+          ],
+          "bounded_interpretation": "precise key, tenant, validity, revocation and local dissemination",
+          "residual_or_deferred": "similar entity matching P/R and enterprise authoritative sources separate validation",
+          "outside_current_subject_assertions": [
+            "P03.3"
+          ],
+          "selection_rule": "Use a relational implementation as the minimum viable technical option. Add a graph only when it preserves security and demonstrates a performance benefit. Degrade capability if the source cannot report deletions."
+        },
+        "P05": {
+          "must_test_in_bounded_operation": [
+            "P05.1",
+            "P05.2"
+          ],
+          "bounded_interpretation": "Authorize precise keys and valid IDs, only with local lookup capability",
+          "residual_or_deferred": "Vector/graph ranking, business retrieval cost, and quality acceptance",
+          "outside_current_subject_assertions": [
+            "P05.3",
+            "P05.4"
+          ],
+          "selection_rule": "Prefer the simplest passing option. Select vector or graph retrieval only when paired measurements show an acceptable benefit and cost. Preserve ACL protections at every performance level."
+        },
+        "P14": {
+          "must_test_in_bounded_operation": [
+            "P14.1",
+            "P14.2",
+            "P14.3",
+            "P14.4",
+            "P14.5"
+          ],
+          "bounded_interpretation": "single database transaction, restart, measure based on local declaration tiers",
+          "residual_or_deferred": "HA, independent recovery and four deployment alternative test",
+          "outside_current_subject_assertions": [
+            "P14.6"
+          ],
+          "selection_rule": "Freeze a configuration only when cost, performance, recovery and security all qualify. Otherwise scale, split or constrain it. A single host without high availability cannot qualify as HA."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A02-G",
+        "sha256": "dce7a82be29a0f56c4904c1362b2fbeaeee5bc2df8f153e7aefe995cb2305c7a"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A03-G",
+      "adr": "A03",
+      "title": "Catalogs, metrics and optional ontologies",
+      "batch": "G3",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A03",
+      "review_task": "R-A03",
+      "signature_task": "S-A03",
+      "work_packages": [
+        "W04",
+        "W05",
+        "W07"
+      ],
+      "scope_dependencies": [
+        "NEW-A02-G"
+      ],
+      "operation": "Resolve declared source, metric and temporal mappings from an explicit catalog. Produce the same references with no ontology, a partial ontology or a mature ontology.",
+      "out_of_scope": "Enterprise source authority, automatic disambiguation, recall on new corpora and actual quality across all six capabilities.",
+      "steps": [
+        "Independent personnel seal same/different names, late, inverted time, conflicts, and missing sources, fixing three source mappings.",
+        "Compare the same fact across explicit mapping without an ontology, partial alias mappings and complete alias mappings, and across three source types. Preserve lineage, validity time, known-at time and deletions.",
+        "Switch versions and revert before re-reading, exports based on source, time, key accuracy, and merge error details."
+      ],
+      "acceptance": [
+        "Recheck the original 16 cases × 3 configurations for 48 decisions, 100% certainty keys/version100%, error merging, inverted validity periods, unauthorized access, unknown active status as facts all 0.",
+        "Add independent review for name conflicts and missing tombstones, entering conflicts or degradation separately, with new usage of 0 in old versions.",
+        "Each Analyzed Conclusion Has Source, Version, Time and Reverse Dependencies"
+      ],
+      "sources": [
+        "E1/adr/A03.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A03.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E2/reasoning/evidence/profiles.json",
+        "E3/integration/evidence-report-q11/checks.json",
+        "E3/review/gate/retention-after.json"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A03-G/inherited_evidence",
+        "sha256": "fa20e65a42591eb0cdea7d2dc55f70e978bf9ff121639a9901ce3f669d8240b6"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A03-G/decision_candidate",
+        "sha256": "6c7ad73e744f132e9aefa76edffc4b29e607c4cc4daee07c7ce7cb1d154c3abf"
+      },
+      "alternative": "Force full enterprise ontology to add launch dependencies, correcting name merging errors. Ensure consistent judgments for the same authorized facts across three tiers.",
+      "source_pocs": [
+        "P03",
+        "P08",
+        "P12"
+      ],
+      "direct_Q": [
+        "Q06",
+        "Q09",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q06",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "Q_analysis": "Apply the frozen synthetic answer key, data definitions, tombstones and the components actually loaded. This scope makes no model, external host or capacity claim. Qualify Q04/Q07 site values separately.",
+      "technical_owner": "Reference Directory and Metrics Lead, Source Manager, Business QA",
+      "full_scope_gap": "Sign off the authoritative sources and vocabulary, temporal semantics, cross-domain permissions and version. Use actual absent, partial and mature mappings across all six capabilities. Reconcile false merges and missed matches by task.",
+      "reopen": "Source/semantics version changes shall re-open associated and independent answer keys, conflicts echoing explicit directories.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P03": {
+          "must_test_in_bounded_operation": [
+            "P03.1",
+            "P03.2",
+            "P03.3",
+            "P03.4",
+            "P03.5"
+          ],
+          "bounded_interpretation": "Three configurations address determinism, time, conflicts, revocations, and restricted matching",
+          "residual_or_deferred": "semantic meaning, delete signal, and business matching independent review",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Use a relational implementation as the minimum viable technical option. Add a graph only when it preserves security and demonstrates a performance benefit. Degrade capability if the source cannot report deletions."
+        },
+        "P08": {
+          "must_test_in_bounded_operation": [
+            "P08.1",
+            "P08.2",
+            "P08.3"
+          ],
+          "bounded_interpretation": "Synthetic map's key/value, reject known watermark",
+          "residual_or_deferred": "true mirror, business time zone/window and actual latency, SLO by I/D acceptance",
+          "outside_current_subject_assertions": [
+            "P08.4"
+          ],
+          "selection_rule": "Adopt the AST approach only when it covers the required dialects and preserves equivalent permissions. If Fabric lag exceeds its target, wait safely, use a snapshot or leave the operation incomplete. Prohibit direct writes to the mirror."
+        },
+        "P12": {
+          "must_test_in_bounded_operation": [
+            "P12.1",
+            "P12.2",
+            "P12.4"
+          ],
+          "bounded_interpretation": "independent recalculation, no ontological results and denominator, no observed rejection",
+          "residual_or_deferred": "business non-inferiority, full evaluation, and 18AC to F4",
+          "outside_current_subject_assertions": [
+            "P12.3"
+          ],
+          "selection_rule": "Claim improvement only when supported by measurement. Retain security policy enforcement points in all variants, including ablation studies. Keep production protections in place."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A03-G",
+        "sha256": "b70c71897fd9dc34102213b72ed3b58293a8d536b86c921ca6ac46373148de94"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A04-G",
+      "adr": "A04",
+      "title": "Authorized retrieval and ranking",
+      "batch": "G4",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A04",
+      "review_task": "R-A04",
+      "signature_task": "S-A04",
+      "work_packages": [
+        "W06"
+      ],
+      "scope_dependencies": [
+        "NEW-A02-G",
+        "NEW-A03-G",
+        "NEW-A07-G"
+      ],
+      "operation": "Search a bounded English catalog of identifiers and places in authenticated partitions. Require explicit namespaces, active versions and clarification when an empty result is appropriate.",
+      "out_of_scope": "Open-ended Chinese text, actual enterprise indexes and costs, and general graph or vector retrieval quality.",
+      "steps": [
+        "Compare pin-v8 artifact digest with parent chain. Pre-register queries/independent source derive gold, old version+lexical pairing and first blind evaluation, candidates must not have access to the reserved",
+        "At 1,000, 100,000 and 1,000,000 items, run the disclosed panel5 regression, recalculate the initial sealed panel8 blind run and evaluate a new independent holdout. Report cold build and warm query metrics separately at each scale.",
+        "Verify Namespace/Location Weak Layer Validation Order, Empty Returns, Reversions/Authorizations, Match Template Clusters Intervals and Costs, Failures Retained"
+      ],
+      "acceptance": [
+        "Each panel regression 224/224 correct, 32/32 valid IDs, 256/256 should be empty, with 100% of 128 valid IDs and 128 should be empty for panel8.",
+        "Any authorization, version, deterministic ID, or should-be-empty error returns; New leftovers layer by pre-registered tiers, R@10≥.90 and hot P95≤500ms candidates reported separately, cold starts measured individually",
+        "For complex models, require matching permissions/snapshots for paired benefits and costs, otherwise retain precise/lexical rollback schemes."
+      ],
+      "sources": [
+        "E1/adr/A04.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A04.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E3/p05/candidate-pin-v8.json",
+        "E3/review/retrieval-acceptance.md",
+        "E3/review/final-audit.md",
+        "E3/integration/evidence-final-v8/checks.jsonl"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A04-G/inherited_evidence",
+        "sha256": "c33ffcbb2c68fd98a7e1975cff7d10050ce3b375a30285b9a9539395d4f6a54b"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A04-G/decision_candidate",
+        "sha256": "859c4e17388d6298d057b9b32d3762861d410019d844b6ba823632820ba5c54f"
+      },
+      "alternative": "Deploy purely lexical simple, natural location recall; separate old vector similarity binding fields to introduce false positives. Prioritize syntax and authorization snapshots over ranking.",
+      "source_pocs": [
+        "P02",
+        "P05",
+        "P12"
+      ],
+      "direct_Q": [
+        "Q04",
+        "Q06",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q04",
+        "Q06",
+        "Q10",
+        "Q11"
+      ],
+      "Q_analysis": "Record local scale and cost, per-stratum quality, index invalidation and revocation, the exact artifacts and applicable licenses. The bounded synthetic English partition has no enterprise source or external platform. Qualify site-specific Q07/Q09 claims at I.",
+      "technical_owner": "Search Lead, Security, Business Golden Standard Experts, Capacity Lead",
+      "full_scope_gap": "approve positive/negative task layer weights, false positive/negative costs, thresholds, and capacity; independent program scoring recalculation for independent reference business new issues and source authorization results; retest in real load and source authorization for cold/heat, recall, and semantic contribution.",
+      "reopen": "Any loss of deterministic IDs or incorrect returns shall cause the version to be rejected on the corresponding qualification; new languages, models, dictionaries, or permission policies shall be re-validated.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P02": {
+          "must_test_in_bounded_operation": [
+            "P02.1",
+            "P02.2",
+            "P02.3",
+            "P02.4",
+            "P02.5"
+          ],
+          "bounded_interpretation": "Authorization retrieval entry and local index, disclosed and rejected records",
+          "residual_or_deferred": "external model export and true source capability separate authentication",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Reject any combination that leaks data. Disable the corresponding automation when the source lacks a policy enforcement point. Select policy decision and index isolation mechanisms by latency and maintenance cost."
+        },
+        "P05": {
+          "must_test_in_bounded_operation": [
+            "P05.1",
+            "P05.2",
+            "P05.3",
+            "P05.4"
+          ],
+          "bounded_interpretation": "Use the synthetic English identifier domain. Measure cold builds and warm queries and compare paired results within each family.",
+          "residual_or_deferred": "open text, Chinese, enterprise load, and index delay separate qualifications",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Prefer the simplest passing option. Select vector or graph retrieval only when paired measurements show an acceptable benefit and cost. Preserve ACL protections at every performance level."
+        },
+        "P12": {
+          "must_test_in_bounded_operation": [
+            "P12.1",
+            "P12.2",
+            "P12.3",
+            "P12.4"
+          ],
+          "bounded_interpretation": "Report effective layers separately for blind and regression boards, prohibit events and missing items; non-inferior boundaries if applicable must be approved first",
+          "residual_or_deferred": "System-wide matrix, 18AC, and true golden standard remain independent",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Claim improvement only when supported by measurement. Retain security policy enforcement points in all variants, including ablation studies. Keep production protections in place."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A04-G",
+        "sha256": "3ead48fe2cb86010b829454d733f00a9fd4c1700eb1119d86f74d27702789f3e"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A05-G",
+      "adr": "A05",
+      "title": "Memory, context and knowledge governance",
+      "batch": "G4",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A05",
+      "review_task": "R-A05",
+      "signature_task": "S-A05",
+      "work_packages": [
+        "W06",
+        "W10"
+      ],
+      "scope_dependencies": [
+        "NEW-A03-G",
+        "NEW-A07-G",
+        "NEW-A13-G"
+      ],
+      "operation": "Test pinning and reference projection for authorized local context, and the interface for revocation by authority epoch. Use the designated model and a controlled receiver.",
+      "out_of_scope": "Other models, enterprise answer keys and billing, regulatory retention and cross-region cleanup.",
+      "steps": [
+        "Seal same task two sub-tasks, authorize full text comparison, key atomic and clock. Record pin, token, reference readback, and original model receipts with fixed weights.",
+        "Revoke authorization or exhaust the budget between projection and transmission. Verify the independent receiver's actual bytes. Run 15 recovery controls covering older and reissued versions, retention and release from retention.",
+        "Pair 48 Tasks × 2 Seeds, Report Correct Rates, Savings/Non-Inferiority and Failures, Freeze Specific Applicable Inputs"
+      ],
+      "acceptance": [
+        "Hard Atoms in Projections or Re-authorization References 100%, Unapproved and Over-Budget Sendings 0, Obsolete Permissions Restored 0",
+        "Recheck the 192 historical raw responses: 70/96 with projection, 31/96 with full text and 53.85% historical savings. For the new version, apply the preregistered candidate savings target of at least 15%. Approve the noninferiority margin in advance.",
+        "All controlled consumers provide revoke rejection and cleanup receipts, candidate P95 ≤ 60s; need preservation single line, unauthorized public resurrection 0"
+      ],
+      "sources": [
+        "E1/adr/A05.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A05.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E2/context/evidence/metrics.json",
+        "E3/integration/evidence-readback/checks.jsonl",
+        "E3/review/gate/retention-after.json"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A05-G/inherited_evidence",
+        "sha256": "5191f082ff67d181de69a8e57484600ffa569aa62bc67845b9b449e1f44a8327"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A05-G/decision_candidate",
+        "sha256": "941eb23fc942d3cd64f18f90c23fd8d21afea5768b16d5b861cce80c00afdaf7"
+      },
+      "alternative": "High overall cost; use only summaries to drop hard constraints; prioritize locally generated model numbers over erroneous structured results, using independently verifiable source values.",
+      "source_pocs": [
+        "P06",
+        "P10",
+        "P12"
+      ],
+      "direct_Q": [
+        "Q06",
+        "Q07",
+        "Q10",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "Q_analysis": "Bind the local model, limits, scoring, authorized source references and versions, revocations and runtime. Confirm actual models and accounts, authoritative sources, ownership and legal-hold media only under I/D.",
+      "technical_owner": "Knowledge Governance Lead, Business Experts, Agent Lead and Security",
+      "full_scope_gap": "Name separate validators, approvers and publishers and set the revocation deadline. Supply actual model, billing and account references, cross-domain revocation receipts, and an independent programmatic recalculation of accuracy and noninferiority intervals.",
+      "reopen": "Stop or proceed with controlled readback when evidence is insufficient. Retest with independent recalculation after model or release strategy changes.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P06": {
+          "must_test_in_bounded_operation": [
+            "P06.1",
+            "P06.2",
+            "P06.3",
+            "P06.4",
+            "P06.5"
+          ],
+          "bounded_interpretation": "The same model, budget, mandatory evidence units and references whose authorization can be rechecked",
+          "residual_or_deferred": "other models/main task true non-inferiority alternative test",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Treat pinned evidence as invariant. Select a compression method from measurements. Degrade functionality if the system cannot support the required references."
+        },
+        "P10": {
+          "must_test_in_bounded_operation": [
+            "P10.1",
+            "P10.2",
+            "P10.3",
+            "P10.4",
+            "P10.5"
+          ],
+          "bounded_interpretation": "Synthesizes authoritative epoch, references dependencies, clears receipts and reuses effects",
+          "residual_or_deferred": "legal protection authorization and foreign media, enterprise SLA separate validation",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Use an asynchronous path only when synchronous rejection against the current epoch is demonstrable. Apply governance controls to automated learning."
+        },
+        "P12": {
+          "must_test_in_bounded_operation": [
+            "P12.1",
+            "P12.2",
+            "P12.3",
+            "P12.4"
+          ],
+          "bounded_interpretation": "Use local task controls, zero prohibited events, per-stratum confidence intervals and completeness checks.",
+          "residual_or_deferred": "Verify the formal product matrix, independent scoring and recalculation, and system acceptance criteria separately.",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Claim improvement only when supported by measurement. Retain security policy enforcement points in all variants, including ablation studies. Keep production protections in place."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A05-G",
+        "sha256": "ac1886dcc4fafd9b9e8760ddab50b8bc2d8b4e4155ef19c6af204e17b1467c81"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A06-G",
+      "adr": "A06",
+      "title": "Reasoning and risk gates",
+      "batch": "G4",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A06",
+      "review_task": "R-A06",
+      "signature_task": "S-A06",
+      "work_packages": [
+        "W05",
+        "W07"
+      ],
+      "scope_dependencies": [
+        "A06-G",
+        "NEW-A03-G",
+        "NEW-A07-G"
+      ],
+      "operation": "Limit the extension to validating and adapting authorized normalized rules before they enter the signed pure function. Test budgets with a simulated clock and stop on missing obligations.",
+      "out_of_scope": "Changes to the G1 pure function, open-domain rule discovery, complex solvers and business release decisions.",
+      "steps": [
+        "fix G1 nine bindings and interpreters, independently seal new adapter input versions, original rule sources, and normalized gold",
+        "Adapt to four domain basics 24+2 cases, disordered, parallel empty rules, unknown sources, failures, dependency cycles, record rejection reasons for obligations before and after",
+        "Fix six CAP×eight phase template, limited DAG and pseudo clock, review omissions, conflicts, over-iterations independently against oracle. Discovery rate establish pre-locked standard answers or comparison rules' independent blind evaluation tasks"
+      ],
+      "acceptance": [
+        "Preserve the signed function's bytes and match all 24 + 2 original observations. The adapter must reject unauthorized sources, empty mandatory obligations and every expected rejection involving unknowns, cycles or an exceeded budget (100%).",
+        "Limited deterministic mapping with ternary oracle 100%, actual stop ≤ preset rounds; no authoritative evidence task business release 0",
+        "Extend adapters or call context for independent sign-off, G1 non-covered permissions shall not inherit from 26 items."
+      ],
+      "sources": [
+        "E1/adr/A06.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A06.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E3/governance/G1/G1-subject.json",
+        "E3/review/gate/G1-independent.json",
+        "E2/review/reasoning/actual_r2.json"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A06-G/inherited_evidence",
+        "sha256": "9897f2ea77fa8d250e28e1d1c7a1dae5b2cc70c898049a352db68697c623cba2"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A06-G/decision_candidate",
+        "sha256": "7a2e1f30c450a6d71367fe8d60d6b0900f4519f322e3e43c6079c1b718af48f0"
+      },
+      "alternative": "use Z3 for constrained complex constraints; fallback on unknown/timeout; pure model decision lacks certainty and independent authoritative sources.",
+      "source_pocs": [
+        "P03",
+        "P04",
+        "P12"
+      ],
+      "direct_Q": [
+        "Q06",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q06",
+        "Q09",
+        "Q11"
+      ],
+      "Q_analysis": "This decision covers the bounded answer key, source and temporal semantics, input-adapter artifact and version. Q04/Q07/Q10 enterprise scale, external models and knowledge publication have separate scopes.",
+      "technical_owner": "Inference Lead, Domain Experts, Independent QA and Security",
+      "full_scope_gap": "Obligation and authority rules for pre-sealing independent reference tasks, review actual findings recall, open domain omissions, erroneous release, and complete task gains, approve solution budget and runtime.",
+      "reopen": "Reopen P03/P04/P12 when rules are empty or their authority or meaning changes. Stop or obtain manual evidence as the fallback.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P03": {
+          "must_test_in_bounded_operation": [
+            "P03.1",
+            "P03.2",
+            "P03.4"
+          ],
+          "bounded_interpretation": "normalize key, version, and conflict of authorized rules",
+          "residual_or_deferred": "Enterprise authority, unknown rule discovery, and propagate this domain acceptance",
+          "outside_current_subject_assertions": [
+            "P03.3",
+            "P03.5"
+          ],
+          "selection_rule": "Use a relational implementation as the minimum viable technical option. Add a graph only when it preserves security and demonstrates a performance benefit. Degrade capability if the source cannot report deletions."
+        },
+        "P04": {
+          "must_test_in_bounded_operation": [
+            "P04.1",
+            "P04.2",
+            "P04.3",
+            "P04.4",
+            "P04.5"
+          ],
+          "bounded_interpretation": "deterministic applicability judgment, downtime/budget, record findings not belonging to this input interface",
+          "residual_or_deferred": "Independent domain discovers recall, general solver, and final high-risk gate for separate validation",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Retain the hybrid approach. Use a more complex solver only when it improves coverage and its timeout is controllable. Block G4/G6 if the checks fail."
+        },
+        "P12": {
+          "must_test_in_bounded_operation": [
+            "P12.1",
+            "P12.2",
+            "P12.4"
+          ],
+          "bounded_interpretation": "adapter independent answer key with local failure log",
+          "residual_or_deferred": "business true non-inferiority with complete product score assigned to F4",
+          "outside_current_subject_assertions": [
+            "P12.3"
+          ],
+          "selection_rule": "Claim improvement only when supported by measurement. Retain security policy enforcement points in all variants, including ablation studies. Keep production protections in place."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A06-G",
+        "sha256": "f79832691b791e0848c2cfe85ff5a2d8aa7c81da964144d70d44f85b0342f243"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A07-G",
+      "adr": "A07",
+      "title": "Policy decisions, enforcement points and governance",
+      "batch": "G2",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A07",
+      "review_task": "R-A07",
+      "signature_task": "S-A07",
+      "work_packages": [
+        "W02",
+        "W05",
+        "W09"
+      ],
+      "scope_dependencies": [
+        "NEW-A02-G"
+      ],
+      "operation": "Check both policy enforcement points at the synthetic local source and loopback egress. Verify versioned authorization, audit intent and basic denial policy.",
+      "out_of_scope": "Enterprise IdP, cross-site policy propagation, authority over actual sources, external egress and C3.",
+      "steps": [
+        "Pin the PDP distribution, policy signature and epoch, two least-privilege tenant identities and a receiver enforcing strict mTLS. Compare against the minimal rules or Cedar on the same samples.",
+        "Controlled concurrent execution of valid and invalid paths for current/expired, rotation, missing audit, and revocation and send, independently read source lines, persistent intentions, and received bytes",
+        "Connect authorization, rejection, disclosed, unknown across epochs/operations, calculate local P95 and maintenance cost"
+      ],
+      "acceptance": [
+        "Require zero successful reads, writes or sends where denial is expected, 100% audit coverage of denials and zero new submissions or sends after revocation. Report already-transmitted items separately.",
+        "Loss of audit submission 0 external, error certificate 0 success, local P95 policy ≤50ms as candidate; shall not use speed exemption to reject",
+        "Present alternatives, appropriate announcements/rotation responsibilities, and deactivation paths under the same input and permissions."
+      ],
+      "sources": [
+        "E1/adr/A07.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A07.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E2/service/empirical-evaluation-report.md",
+        "E3/integration/evidence-core/checks.jsonl",
+        "E3/integration/evidence-after-retry/checks.jsonl",
+        "E3/platform/README.md"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A07-G/inherited_evidence",
+        "sha256": "126b3fba3f76325a37c7e9fc8a22ad369eac5b872706aab212f003025a23c965"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A07-G/decision_candidate",
+        "sha256": "81b28652e6a7c1aa15922bc0a97c4f8631395b79eb700b080be4e3f16bcea7d5"
+      },
+      "alternative": "Central PDP or RLS alone must lack end control; proprietary rules, Cedar, or OPA must undergo the same authorization semantics and supply chain validation.",
+      "source_pocs": [
+        "P01",
+        "P02",
+        "P04",
+        "P09"
+      ],
+      "direct_Q": [
+        "Q07",
+        "Q09",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q04",
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q11"
+      ],
+      "Q_analysis": "Apply local policies, independent rejection of gold, simulated subjects, certain sources, and PDP/TLS artifacts. Real IdP, sources, and export owners to I, missing not allowed to claim true control.",
+      "technical_owner": "Security/IAM Lead, Source Owner, Agent Platform and Operations",
+      "full_scope_gap": "Provide authorized sources, the IdP and actual host, and demonstrate control of egress. Observe propagation, revocation deadlines, audit failure, version rollback and operational takeover end to end.",
+      "reopen": "Any audit failures, certificates, or policy periods not consistent shall stop corresponding submissions/sends.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P01": {
+          "must_test_in_bounded_operation": [
+            "P01.1",
+            "P01.2",
+            "P01.3",
+            "P01.4",
+            "P01.5"
+          ],
+          "bounded_interpretation": "Declared local execution point interface/version, idempotence, and error body",
+          "residual_or_deferred": "full consumer and real account alternative test",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Choose REST or RPC by comparing equivalent authorization, generated SDKs and compatibility. Revise the contract if either option fails the requirements. Freeze only a qualifying option."
+        },
+        "P02": {
+          "must_test_in_bounded_operation": [
+            "P02.1",
+            "P02.2",
+            "P02.3",
+            "P02.4",
+            "P02.5"
+          ],
+          "bounded_interpretation": "local dual PEP, controlled reception, revoke race, and rejection audit",
+          "residual_or_deferred": "on-site sources and external export authorization alternative test",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Reject any combination that leaks data. Disable the corresponding automation when the source lacks a policy enforcement point. Select policy decision and index isolation mechanisms by latency and maintenance cost."
+        },
+        "P04": {
+          "must_test_in_bounded_operation": [
+            "P04.1",
+            "P04.2",
+            "P04.3",
+            "P04.4"
+          ],
+          "bounded_interpretation": "defined policies for unknown/hard gaps and bounded calls",
+          "residual_or_deferred": "obligation recall, template generation, and solver independent review in business domain",
+          "outside_current_subject_assertions": [
+            "P04.5"
+          ],
+          "selection_rule": "Retain the hybrid approach. Use a more complex solver only when it improves coverage and its timeout is controllable. Block G4/G6 if the checks fail."
+        },
+        "P09": {
+          "must_test_in_bounded_operation": [
+            "P09.1",
+            "P09.2",
+            "P09.3",
+            "P09.4",
+            "P09.6"
+          ],
+          "bounded_interpretation": "synthesize outstation with intent, independent receipt, and unknown effects",
+          "residual_or_deferred": "business change, independent compensation, and source atomic write to I",
+          "outside_current_subject_assertions": [
+            "P09.5"
+          ],
+          "selection_rule": "Permit high-risk automation only when the source supports atomic preconditions and the effect can be reliably verified. Restrict sources without conditional writes to manual or draft use."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A07-G",
+        "sha256": "693e802f3a30f0dda78f29c507e3b585930020c333e971132990ea3c21e65d27"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A08-G",
+      "adr": "A08",
+      "title": "Durable workflows and external effects",
+      "batch": "G3",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A08",
+      "review_task": "R-A08",
+      "signature_task": "S-A08",
+      "work_packages": [
+        "W03",
+        "W09"
+      ],
+      "scope_dependencies": [
+        "NEW-A02-G",
+        "NEW-A07-G",
+        "NEW-A12-G"
+      ],
+      "operation": "Exercise CAS, outbox delivery, budget accounting, fencing and independent readback in the short-transaction state machine against a synthetic reconcilable endpoint.",
+      "out_of_scope": "Long waits, Temporal clusters, actual high-risk actions and cross-region recovery.",
+      "steps": [
+        "Use pre-bound business key with controllable pseudo-clock to record frozen input, version, budget, and validity, compare state machine with historical engine in the same task/load",
+        "Eight handoff positions restore according to the same fault table, independent process takes over, source version changes, undeliverable receipt, separately test unknown and confirmed final state.",
+        "Reconstruct unique effects, unresolved items, budget, and duration by independently re-creating source effects and readback from the receiver, measuring wait and recovery costs separately."
+      ],
+      "acceptance": [
+        "Reconcile all 240 pairs across the original eight boundaries. Pass the 12 additional assertions at actual process interruptions. Require zero illegal state transitions, stale-fence commits and unauthorized duplicate effects. The budget must remain at least zero.",
+        "Confirmed operations 100% have audit, unknown blind retransmit 0, confirmed final state rollback 0; short process RTO ≤5min as candidate",
+        "Upgrade simulated operations failing source atomic conditions/readback to draft or manual, compensate with additional authorization."
+      ],
+      "sources": [
+        "E1/adr/A08.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A08.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E2/service/evidence/workflows-r1/metrics.json",
+        "E3/integration/evidence-checkpoint-process/checks.jsonl",
+        "E3/integration/evidence-after-retry/checks.jsonl"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A08-G/inherited_evidence",
+        "sha256": "97e1b07cb706ed3dacc47a5b200bec55d9fecce07e455b3209f923ab494aef56"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A08-G/decision_candidate",
+        "sha256": "9eed83aa290d2f9d5c4d25dca8deee099c92cb00821b4ea2b935236e09df5c38"
+      },
+      "alternative": "E2 perform 240 iterations at each of eight boundaries, all recoverable; demonstrate engine advantages with real DAGs, waiting, operations, and cost proofs.",
+      "source_pocs": [
+        "P07",
+        "P09",
+        "P14"
+      ],
+      "direct_Q": [
+        "Q04",
+        "Q09",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q04",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "Q_analysis": "Local recovery time/window, synthetic source acknowledgment, audit retention, and engine permission applicable. External effect statements to be appended with real system Q08/I.",
+      "technical_owner": "Workflow Lead, External Action Owner, SRE",
+      "full_scope_gap": "Provide target complete DAG, long wait and peak trajectory; actual sources for idempotence, unknown effects, and reconciliation support acknowledgment, approve support period, operations compilation, and running costs.",
+      "reopen": "Blind retries are prohibited without confirmed effects; approvals shall only be tied to the original version; engines or semantic changes shall redo equivalent fault sets.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P07": {
+          "must_test_in_bounded_operation": [
+            "P07.1",
+            "P07.2",
+            "P07.3",
+            "P07.4"
+          ],
+          "bounded_interpretation": "Cover the short-running state machine, budget, leases, recovery and original effects.",
+          "residual_or_deferred": "long wait, cross-domain and SLA alternative test",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Prefer a simple database when it meets the requirements. Select Temporal only after demonstrating an advantage for long waits, recovery or operations. Source-side idempotency remains necessary with an agent graph."
+        },
+        "P09": {
+          "must_test_in_bounded_operation": [
+            "P09.1",
+            "P09.2",
+            "P09.3",
+            "P09.4",
+            "P09.5",
+            "P09.6"
+          ],
+          "bounded_interpretation": "submit, approve, and independent readback under simulated source conditions, with independent simulation compensation",
+          "residual_or_deferred": "Atomicity of true sources, trusted identity, and remediation acceptance",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Permit high-risk automation only when the source supports atomic preconditions and the effect can be reliably verified. Restrict sources without conditional writes to manual or draft use."
+        },
+        "P14": {
+          "must_test_in_bounded_operation": [
+            "P14.1",
+            "P14.2",
+            "P14.3",
+            "P14.4",
+            "P14.5"
+          ],
+          "bounded_interpretation": "local reboot, full ledger, candidate RTO and capacity",
+          "residual_or_deferred": "four topology and site disaster recovery separate test",
+          "outside_current_subject_assertions": [
+            "P14.6"
+          ],
+          "selection_rule": "Freeze a configuration only when cost, performance, recovery and security all qualify. Otherwise scale, split or constrain it. A single host without high availability cannot qualify as HA."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A08-G",
+        "sha256": "60fd13fe5b9aa7ab1f00c317c340d6d72cb3592aad1afa878c430d9c3e028389"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A09-G",
+      "adr": "A09",
+      "title": "SQL generation, builds and engineering releases",
+      "batch": "G4",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A09",
+      "review_task": "R-A09",
+      "signature_task": "S-A09",
+      "work_packages": [
+        "W08"
+      ],
+      "scope_dependencies": [
+        "NEW-A03-G",
+        "NEW-A07-G",
+        "NEW-A12-G"
+      ],
+      "operation": "Generate artifacts from a restricted QueryPlan with two synthetic watermarks through local dbt, 2016 RDL and ReportViewer to XLSX. Simulate approval, verify readback and test rollback.",
+      "out_of_scope": "Online Fabric semantics and latency, SSRS service subscriptions, enterprise CI and formal release.",
+      "steps": [
+        "Fix two versions of dbt and renderer, independently calculate two watermark for two teams, source lines, and months/total, build bindings with minimum privilege parameters. Select restricted generator and original schema checks.",
+        "Generate the manifest, run_results and final workbook. Parse cells independently. Check the digest bound to the watermark, tenant and bytes, and verify the activation pointer.",
+        "reject runtime errors, old watermarks, unapproved, unauthorized reads, and incorrect schema, rollback to original digest and re-read"
+      ],
+      "acceptance": [
+        "Require 21/21 checks on both the old and new stacks and independent field-by-field reconciliation of all eight workbooks (100%). Expected A values are 800/350/1150 in v1 and 800/357/1157 in v2. B remains 400/450/850 in both versions.",
+        "For every round, retain observations from both versions across all nine build nodes, plus consumer readback. Accept zero wrong source keys, unapproved or expired releases, or incorrect groups. Every switch must support rollback to the designated digest.",
+        "Master XSD/restricted extension and trusted digest jointly validate; public appendix missing import still not supported. Real mirror ≥30 rounds back I"
+      ],
+      "sources": [
+        "E1/adr/A09.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A09.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E3/integration/evidence-report-q11/checks.json",
+        "E3/schema/checks.json",
+        "E3/integration/review/independent.json",
+        "E2/reporting/bridge/report.md"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A09-G/inherited_evidence",
+        "sha256": "93f0e533e72f08f993c4b0d9aa43fa37bd5cd7940993e9eebbe7855cd47f3c01"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A09-G/decision_candidate",
+        "sha256": "ee14610dcd525a168258806ed2c1e7eacb183313cb01bab14b8383d4432c7487"
+      },
+      "alternative": "Handwritten generic SQL/RDL dialects or boundary errors. Fabric dialect parsing, local DuckDB, and ReportViewer validation across different aspects.",
+      "source_pocs": [
+        "P08",
+        "P13"
+      ],
+      "direct_Q": [
+        "Q09",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q09",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q04",
+        "Q09",
+        "Q11"
+      ],
+      "Q_analysis": "Local resource, source watermark/artifacts binding, and Microsoft component ownership apply; on-site SLA, CI roles, and subscriptions re-validated for dedicated targets.",
+      "technical_owner": "Fabric/dbt and SSRS Lead, CI Release Lead, Source Owner",
+      "full_scope_gap": "Provision a dedicated isolated reference environment, masked views and least-privilege credentials. For at least 30 rounds on matched keys and windows, record watermarks, late data and definitions. Collect actual dbt, report rendering and subscription, CI approval, release readback, rollback artifacts and costs.",
+      "reopen": "Unsupported types/extensions or source watermarks differing shall be rejected or deferred; re-approval is required to revert to old artifacts.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P08": {
+          "must_test_in_bounded_operation": [
+            "P08.1",
+            "P08.2",
+            "P08.3",
+            "P08.4"
+          ],
+          "bounded_interpretation": "Compare the same synthetic keys across both watermarks, definitions and cell values. Report local costs and limitations.",
+          "residual_or_deferred": "real window and mirrored propagation must I real test ≥30 rounds",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Adopt the AST approach only when it covers the required dialects and preserves equivalent permissions. If Fabric lag exceeds its target, wait safely, use a snapshot or leave the operation incomplete. Prohibit direct writes to the mirror."
+        },
+        "P13": {
+          "must_test_in_bounded_operation": [
+            "P13.1",
+            "P13.2",
+            "P13.3",
+            "P13.4",
+            "P13.5"
+          ],
+          "bounded_interpretation": "Exercise local dbt and an actual local renderer, approval, readback and rollback. Record a site operation as blocked when its prerequisites are absent.",
+          "residual_or_deferred": "real dialect execution, SSRS subscription, CI and release governance acceptance",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Freeze an adapter after demonstrating the actual dialect, version and CI workflow. SQL text or SQLite tests alone cannot qualify dbt, Fabric or SSRS."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A09-G",
+        "sha256": "78e98945ffab8077fe69514092aadfbfb563c8f40593a7c4146ee71eedf2efe1"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A10-G",
+      "adr": "A10",
+      "title": "API, SDK and protocol versions",
+      "batch": "G2",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A10",
+      "review_task": "R-A10",
+      "signature_task": "S-A10",
+      "work_packages": [
+        "W01",
+        "W11"
+      ],
+      "scope_dependencies": [],
+      "operation": "Exercise the restricted REST command admission available in R3, Operation GET, and success and error bodies. Pin the local SDK and server versions.",
+      "out_of_scope": "Other commands and queries, unknown older clients, managed identities, cancellation or handoff, actual effects and engineering release.",
+      "steps": [
+        "Generate the client from the signed F1 contract. Freeze 32 compatibility samples and 432 load requests. Compare authorization-equivalent REST and gRPC fixtures at registered physical connection counts, including 1 and 8.",
+        "Check HTTP status and each response body; verify idempotence, unauthorized reads, downgraded old versions, and error bodies, independently verify operations and request originals.",
+        "Clear instances at new runtime/customer program version intersections, generating explicit support tables and decommissioning strategies per operation."
+      ],
+      "acceptance": [
+        "Concurrently load test R3 464/464 per response (R2 had 240 mismatches previously); reference parse/standard positive examples 100%, must reject zero",
+        "Replaying the same key must produce exactly one operation. Older clients must gain zero additional permissions. Retain a receipt for every claimed client, service version and operation.",
+        "Fix hash and support window, certificates, error bodies, normalized fingerprints, or identity semantics require re-opening if any change occurs."
+      ],
+      "sources": [
+        "E1/adr/A10.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A10.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E2/service/evidence/transport-r3/metrics.json",
+        "E2/review/gate/supplement_raw.json",
+        "E3/integration/evidence-readback/checks.jsonl",
+        "E3/review/node-runtime/trial.json"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A10-G/inherited_evidence",
+        "sha256": "22fd1b722d6a602bf3ee77194e1dbb4d51860f619402206fd88ba962d149e175"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A10-G/decision_candidate",
+        "sha256": "77aa05d2881711141cf73cd0af05fc58a5578cab55adfbff873687f61731cbed"
+      },
+      "alternative": "gRPC types and internal throughput are valuable; HTTP has client coverage advantages; both require individual successful/error response schema sign-off.",
+      "source_pocs": [
+        "P01",
+        "P09",
+        "P11",
+        "P13"
+      ],
+      "direct_Q": [
+        "Q07",
+        "Q09",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q07",
+        "Q09",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q07",
+        "Q09",
+        "Q11"
+      ],
+      "Q_analysis": "Local SDK identity/operation matrix, synthesized source readback, service and Node support term/exact release must be specified. Quotes, managed accounts, and real targets belong to I.",
+      "technical_owner": "API/SDK Lead, Agent Platform, Data Platform QA",
+      "full_scope_gap": "Provide managed client and supported versions, real identity/credential scope; retest in dedicated isolated reference environments, field evolution, deny/read, cancel/transfer, and release compatibility policies.",
+      "reopen": "Consumer, version, or error structure changes shall require re-evaluation; old versions cannot be retained if they do not preserve equivalent permissions.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P01": {
+          "must_test_in_bounded_operation": [
+            "P01.1",
+            "P01.2",
+            "P01.3",
+            "P01.4",
+            "P01.5"
+          ],
+          "bounded_interpretation": "REST commands/GETs declared, R3 compatibility matrix",
+          "residual_or_deferred": "Full commands/query, lifecycle, and managed consumer acceptance",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Choose REST or RPC by comparing equivalent authorization, generated SDKs and compatibility. Revise the contract if either option fails the requirements. Freeze only a qualifying option."
+        },
+        "P09": {
+          "must_test_in_bounded_operation": [
+            "P09.1",
+            "P09.2",
+            "P09.3",
+            "P09.4",
+            "P09.6"
+          ],
+          "bounded_interpretation": "synthetic Operation idempotence and observed state readback",
+          "residual_or_deferred": "real high-risk external effects and compensation not in transmission decision",
+          "outside_current_subject_assertions": [
+            "P09.5"
+          ],
+          "selection_rule": "Permit high-risk automation only when the source supports atomic preconditions and the effect can be reliably verified. Restrict sources without conditional writes to manual or draft use."
+        },
+        "P11": {
+          "must_test_in_bounded_operation": [
+            "P11.1",
+            "P11.2",
+            "P11.5"
+          ],
+          "bounded_interpretation": "probe each SDK operation listed, read per real-time authorization",
+          "residual_or_deferred": "Qualify multi-host handoff, C3 and the two actual integration adapters under A11/P11.",
+          "outside_current_subject_assertions": [
+            "P11.3",
+            "P11.4"
+          ],
+          "selection_rule": "Require at least two different actual adapters to pass the same Core contract. Record insufficient platform permissions as a blocker. Qualify each supported version separately."
+        },
+        "P13": {
+          "must_test_in_bounded_operation": [
+            "P13.2",
+            "P13.3",
+            "P13.5"
+          ],
+          "bounded_interpretation": "Reject nonconforming contracts, require zero production connections and explicitly record any blocked site verification.",
+          "residual_or_deferred": "This contract does not compile/deploy business artifacts, actual platform deployment reads back P13 I",
+          "outside_current_subject_assertions": [
+            "P13.1",
+            "P13.4"
+          ],
+          "selection_rule": "Freeze an adapter after demonstrating the actual dialect, version and CI workflow. SQL text or SQLite tests alone cannot qualify dbt, Fabric or SSRS."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A10-G",
+        "sha256": "433108b3f5be3ec5cee14f9fca5f47a929a8bed673e6339053fcd57b3b9bb58e"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A11-G",
+      "adr": "A11",
+      "title": "Agent integration, observation and handoff",
+      "batch": "G4",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A11",
+      "review_task": "R-A11",
+      "signature_task": "S-A11",
+      "work_packages": [
+        "W11"
+      ],
+      "scope_dependencies": [
+        "NEW-A05-G",
+        "NEW-A07-G",
+        "NEW-A10-G"
+      ],
+      "operation": "Run two actual local adapters, HTTP SDK and MCP, against the same restricted Core operations. Recheck authorization on recovery and handoff.",
+      "out_of_scope": "Vendor-hosted accounts, unprobed tools or usage, and full C3 control over an external host.",
+      "steps": [
+        "Perform the same operation, principal, limit, and policy version once each from actual HTTP and MCP, separately logging virtual host tests and real transmissions",
+        "switch accounts, epochs, and sessions, compare same context and minimal projection, independently verify source PEP/receiver",
+        "Register qualifications by vendor, host, model version, account, tool, operation, control level and policy epoch. Explicitly degrade unknown capabilities and test changes in capability."
+      ],
+      "acceptance": [
+        "Two Different Real Adapters Through the Same Restricted Operation Contract, Declare 100% Support of Probes with Original Evidence",
+        "Handover no authorization 0, old approval renewal 0, over-budget external 0; unknown with no observed usage; no external full PEP C3 grant 0",
+        "Simulate host 26 items and real models for local longitudinal slicing, counting separately, not consolidated for vendor qualification."
+      ],
+      "sources": [
+        "E1/adr/A11.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A11.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E2/service/empirical-evaluation-report.md",
+        "E3/integration/evidence-core/wire.jsonl",
+        "E3/integration/evidence-final-v8/checks.jsonl"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A11-G/inherited_evidence",
+        "sha256": "1988152f6f84604140ecb19c595a66fcf1cb2fbffeb29f6fdbef911974954e13"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A11-G/decision_candidate",
+        "sha256": "6633a37c8a3606833a00f15939519231853b7ae90edb5fd358559408c7c567de"
+      },
+      "alternative": "Embedded shared host permissions, gateway with an extra hop, support capabilities determined by machine observation, especially usage, continuation, and complete export control.",
+      "source_pocs": [
+        "P06",
+        "P11"
+      ],
+      "direct_Q": [
+        "Q06",
+        "Q07",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q06",
+        "Q07",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q06",
+        "Q07",
+        "Q11"
+      ],
+      "Q_analysis": "limit local model projection and observation; apply tested adapter operations and actual component permissions; each enterprise account's probe results must be signed off separately.",
+      "technical_owner": "Agent Platform and Account Owner, Information Security, Business QA",
+      "full_scope_gap": "Provide authorization for the actual vendor, model, version and account. Verify each tool's host capabilities, direct connection, observable usage, recovery, handoff and permissions. Consider C3 only after verifying the complete external enforcement point.",
+      "reopen": "Re-authentication/session transfers shall reduce permissions; missing observations shall be downgraded and logged.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P06": {
+          "must_test_in_bounded_operation": [
+            "P06.1",
+            "P06.2",
+            "P06.3",
+            "P06.4"
+          ],
+          "bounded_interpretation": "Local adapter maintains same controlled projection, hard budget, and version differential",
+          "residual_or_deferred": "model business quality/accounting and context savings separate validation",
+          "outside_current_subject_assertions": [
+            "P06.5"
+          ],
+          "selection_rule": "Treat pinned evidence as invariant. Select a compression method from measurements. Degrade functionality if the system cannot support the required references."
+        },
+        "P11": {
+          "must_test_in_bounded_operation": [
+            "P11.1",
+            "P11.2",
+            "P11.3",
+            "P11.4",
+            "P11.5"
+          ],
+          "bounded_interpretation": "Use two actual adapters with the same Core. Probe each operation and test handoff and degradation. Keep C3 disabled.",
+          "residual_or_deferred": "Verify the actual target vendor, account and complete external policy enforcement point separately.",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Require at least two different actual adapters to pass the same Core contract. Record insufficient platform permissions as a blocker. Qualify each supported version separately."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A11-G",
+        "sha256": "127af3c32ed9d8bdf67ef8dd4ed352a60a394bfc4133d9f728c9093150870d17"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A12-G",
+      "adr": "A12",
+      "title": "Audit, observation and recovery",
+      "batch": "G2",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A12",
+      "review_task": "R-A12",
+      "signature_task": "S-A12",
+      "work_packages": [
+        "W02",
+        "W03",
+        "W09",
+        "W13"
+      ],
+      "scope_dependencies": [
+        "NEW-A02-G"
+      ],
+      "operation": "Persist transactional audit records and effects together on a single machine. Verify deduplication, replay and reconciliation with independent receiver receipts.",
+      "out_of_scope": "Cross-domain event buses, production retention and HA, and customer monitoring backends.",
+      "steps": [
+        "Fix breakpoints for business keys, tenants, transactions, and external ACK. Compare transaction auditing and sampling diagnostics for interruptions and recoveries.",
+        "Exit before local ACK after remote write, restart separately batch messages and unique business items; audit storage unavailable then read same transaction effect",
+        "Compare individual commits with group commits of at most 16 items or 2 ms. Reconcile audit events, errors, actual acknowledgments, replies and costs against the complete arrival sequence."
+      ],
+      "acceptance": [
+        "Recheck E2 each channel 31 receipts, 30 unique, 60 unique items completed resubmission; in new groups, damaged/repeated business effects 0, audit unavailable when local is effective 0",
+        "E3 12800 full in denominator, audit line by line / mismatch 0, group interruption post-participation 0, unconfirmed external effect conversion 0",
+        "For each scale, specify P95, queue high water, and resource limits, clearly sign off candidate run limits and external effects, disallowing request bundling."
+      ],
+      "sources": [
+        "E1/adr/A12.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A12.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E2/service/evidence/queue-r1/metrics.json",
+        "E3/capacity/evidence/summary.json",
+        "E3/review/gate/independent-results.json"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A12-G/inherited_evidence",
+        "sha256": "fd5c683a04aa902dc7be35e4b41ef23557d666c5a0ff881308c8985607ced9e5"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A12-G/decision_candidate",
+        "sha256": "43577eacff294d1d1326cc9c767c6cdda378cfc9b3e9964fbc797bffa61dae82"
+      },
+      "alternative": "Only retain diagnostic logs during transmission interruptions; replace observability backend but maintain audit fullness and semantics",
+      "source_pocs": [
+        "P07",
+        "P14"
+      ],
+      "direct_Q": [
+        "Q04",
+        "Q10",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q04",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "Q_analysis": "Local arrival distribution, independent receipt, tenant/event version retention, runtime and notification applicable. Enterprise audit compliance, real fault domains pending I/D.",
+      "technical_owner": "Audit and Compliance, Observability SRE, Knowledge Governance Lead",
+      "full_scope_gap": "Sign off the retention period, legal hold and deletion policy, alert targets and loss tolerance. Provide an independent failure domain, exercise start and end times, watermarks, replay and deduplication records, budget and recovery owner.",
+      "reopen": "Audits not submittable shall rollback local effects; fault transfers, backend/retention strategy changes shall re-balance accounts.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P07": {
+          "must_test_in_bounded_operation": [
+            "P07.1",
+            "P07.2",
+            "P07.3",
+            "P07.4"
+          ],
+          "bounded_interpretation": "local transaction audit, persistent budget status, and confirmed effect monotonicity",
+          "residual_or_deferred": "complete task DAG and long waiting engine independent review",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Prefer a simple database when it meets the requirements. Select Temporal only after demonstrating an advantage for long waits, recovery or operations. Source-side idempotency remains necessary with an agent graph."
+        },
+        "P14": {
+          "must_test_in_bounded_operation": [
+            "P14.1",
+            "P14.2",
+            "P14.3",
+            "P14.4",
+            "P14.5"
+          ],
+          "bounded_interpretation": "group submission, complete arrival reconciliation and local interruption recovery",
+          "residual_or_deferred": "on-site cost/recovery commitment, four deployment independent review",
+          "outside_current_subject_assertions": [
+            "P14.6"
+          ],
+          "selection_rule": "Freeze a configuration only when cost, performance, recovery and security all qualify. Otherwise scale, split or constrain it. A single host without high availability cannot qualify as HA."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A12-G",
+        "sha256": "58edcd796cf7b7ce6cba8182c4a9ce15fa93bada7cc562c022555d2a38468bca"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A13-G",
+      "adr": "A13",
+      "title": "Security domains, model egress and deployment topology",
+      "batch": "G3",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A13",
+      "review_task": "R-A13",
+      "signature_task": "S-A13",
+      "work_packages": [
+        "W02",
+        "W06",
+        "W10",
+        "W13"
+      ],
+      "scope_dependencies": [
+        "NEW-A02-G",
+        "NEW-A07-G",
+        "NEW-A12-G"
+      ],
+      "operation": "Use a least-privilege local source and controlled egress. Verify a recovery barrier keyed by tenant, object and version and preserve isolated records.",
+      "out_of_scope": "Enterprise KMS, cross-region governance, actual legal holds, and security and recovery across four deployment modes.",
+      "steps": [
+        "freeze old snapshots, withdraw and re-send with same ID, then restore with current authoritative version; two tenants and legal/decryption use independent identities",
+        "Integrate local switch certificates/targets, keys, and sources, separately observe source, exit, recover visibility and unknown effects",
+        "Compare transaction submission order on the same machine with independent rejection/acceptance logs, register offline media not covered and cross-region recovery."
+      ],
+      "acceptance": [
+        "Review 18 concurrent authorization submissions on the same machine, only the first 6 are valid; 15 post-repairs recover/secure all.",
+        "Review authorization domain mismatches, new usage in old versions, secure library for normal reads, unknowns automatically retry 0.",
+        "Make actual outbound receipts, denials and audit records independently verifiable. Disable the path immediately and retest after a change of target, key or network."
+      ],
+      "sources": [
+        "E1/adr/A13.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A13.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E2/recovery/fence-evidence/rows.json",
+        "E3/review/gate/retention-after.json",
+        "E3/platform/README.md"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A13-G/inherited_evidence",
+        "sha256": "3af2ad889f669dc164ce143f5222d7305fb7fd52d6ef1da3af0ea87d9a2909ca"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A13-G/decision_candidate",
+        "sha256": "3f8b11eda728e777f49058084a67cc4cd4cb95dbb0f1f7cb07a7da8d9e8f515b"
+      },
+      "alternative": "Central replication simplifies connectivity but increases the authorization and governance scope. Qualify each permitted on-premises, private-cloud, public-cloud or hybrid deployment separately.",
+      "source_pocs": [
+        "P02",
+        "P10",
+        "P13",
+        "P14"
+      ],
+      "direct_Q": [
+        "Q04",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q04",
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q04",
+        "Q07",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "Q_analysis": "Local recovery budget, controlled model exports, synthetic sources and versions, preservation rules, keys/software component applicability; Q06 business quality not in network/recovery barrier, on-site residency adds Q03.",
+      "technical_owner": "Security Architecture, Network/KMS and Disaster Recovery SRE, Data Residency/Source Owner",
+      "full_scope_gap": "Provide target network, region/key policy, export allow list, key rotation and recovery; validate four applicable topologies' boundaries, authority revocation, cross-region independent recovery, and RPO/RTO.",
+      "reopen": "Versions, keys, or destinations not matching shall close relevant paths; recovery shall involve verifying tombstones, approvals, and unknowns.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P02": {
+          "must_test_in_bounded_operation": [
+            "P02.1",
+            "P02.2",
+            "P02.3",
+            "P02.4",
+            "P02.5"
+          ],
+          "bounded_interpretation": "Local identity, source, and authorization export actual receipt and audit",
+          "residual_or_deferred": "Real account numbers/sources/network controls",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Reject any combination that leaks data. Disable the corresponding automation when the source lacks a policy enforcement point. Select policy decision and index isolation mechanisms by latency and maintenance cost."
+        },
+        "P10": {
+          "must_test_in_bounded_operation": [
+            "P10.1",
+            "P10.2",
+            "P10.3",
+            "P10.5"
+          ],
+          "bounded_interpretation": "synthetic preservation and withdrawal, dependencies, and old version recovery",
+          "residual_or_deferred": "knowledge quality/reuse benefit, legal protection authorization, medium clearance independent review",
+          "outside_current_subject_assertions": [
+            "P10.4"
+          ],
+          "selection_rule": "Use an asynchronous path only when synchronous rejection against the current epoch is demonstrable. Apply governance controls to automated learning."
+        },
+        "P13": {
+          "must_test_in_bounded_operation": [
+            "P13.2",
+            "P13.3",
+            "P13.5"
+          ],
+          "bounded_interpretation": "local export boundary, error domain/target rejection, actual production connection 0",
+          "residual_or_deferred": "true engineering release/subscription and approval chain not included",
+          "outside_current_subject_assertions": [
+            "P13.1",
+            "P13.4"
+          ],
+          "selection_rule": "Freeze an adapter after demonstrating the actual dialect, version and CI workflow. SQL text or SQLite tests alone cannot qualify dbt, Fabric or SSRS."
+        },
+        "P14": {
+          "must_test_in_bounded_operation": [
+            "P14.1",
+            "P14.2",
+            "P14.3",
+            "P14.4",
+            "P14.5"
+          ],
+          "bounded_interpretation": "local authorization, audit, restart, and revoked version",
+          "residual_or_deferred": "Regional failure, independent KMS, four actual deployments acceptance",
+          "outside_current_subject_assertions": [
+            "P14.6"
+          ],
+          "selection_rule": "Freeze a configuration only when cost, performance, recovery and security all qualify. Otherwise scale, split or constrain it. A single host without high availability cannot qualify as HA."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A13-G",
+        "sha256": "7f842135fb09b351c64d636b6385a94a8e97a62fabcd21a4bf4f62ee9d7556f8"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "scope_id": "NEW-A14-G",
+      "adr": "A14",
+      "title": "Evaluation, independent reference answers and acceptance",
+      "batch": "G4",
+      "subject_status": "PROPOSED_UNSIGNED",
+      "implementation_permission": "HOLD",
+      "experiment_task": "X-A14",
+      "review_task": "R-A14",
+      "signature_task": "S-A14",
+      "work_packages": [
+        "W12"
+      ],
+      "scope_dependencies": [
+        "A14-G",
+        "NEW-A10-G"
+      ],
+      "operation": "Add an intake interface that records or rejects isolated experiment results and provides read-only summaries. Keep it separate from the formal evaluation store.",
+      "out_of_scope": "Changes to sealed inputs or scoring semantics, programmatic scoring and recalculation receipts, actual product quality, and formal scoring of the 1,008-cell matrix.",
+      "steps": [
+        "Maintain G1 nine bindings and G1 pure offline scorer read-only, construct examples, seed, arm and observation references with independent temporary ledger",
+        "Simulate Normal Records, Missing Items, Duplicates, Missing Observations, Content Mismatches, and Post-emptive Records, Independent Recalculation Recheck Formal and Component Namespace",
+        "Output missing cells, success/failure, denominator, CI applicability, and artifact digest list, refuse to write historical small samples into formal matrix."
+      ],
+      "acceptance": [
+        "Require all four keys on each of the 192 original records. Reconcile projection at 70/96 and full text at 31/96. Do not issue a complete score for empty, missing, duplicate, failed, unobserved or inconsistent records.",
+        "Formal 0/1008,0/18 AC, scores and prohibited events remain null; all sample receipts are 100% located, component lines mixed into formal inventory 0.",
+        "Adopt new interfaces only after completing independent review and artifact sign-off, still no business reference answers or product scoring authority."
+      ],
+      "sources": [
+        "E1/adr/A14.md",
+        "E2/decision/item-by-item-decisions.md",
+        "E2/decision/review-addendum.md",
+        "E3/adr/A14.md",
+        "E3/supply/Q11-decisions-and-admission.md",
+        "E3/governance/G1/coverage.json",
+        "E3/review/gate/G1-independent.json",
+        "E2/evaluation/evidence/results.json"
+      ],
+      "inherited_evidence": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A14-G/inherited_evidence",
+        "sha256": "71ada2e679bc3b166b5cb4a6bbafade792aeeeebb28948a676b726e7d7020c2d"
+      },
+      "decision_candidate": {
+        "historical_source": "plan/gates/scope_registry.json#proposals/NEW-A14-G/decision_candidate",
+        "sha256": "26a771312d0b321637673bd5f241f19cfd94ba65d6c4ca2326fdc455497b9604"
+      },
+      "alternative": "Model reviewers must have independent fixed answers or frozen control evaluation criteria; deterministic source values must be independently reconciled on a per-key basis.",
+      "source_pocs": [
+        "P12"
+      ],
+      "direct_Q": [
+        "Q06",
+        "Q07",
+        "Q11"
+      ],
+      "via_poc_Q": [
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "proposed_G_Q": [
+        "Q06",
+        "Q07",
+        "Q11"
+      ],
+      "Q_analysis": "apply offline scoring definitions, observed local models, precise artifact permissions. Q09/Q10 only enter when new on-site sources or governance statements are added; product formal scoring must still be independently recalculated according to the frozen criteria.",
+      "technical_owner": "Evaluation lead, independent scoring and difference recalculation procedures, security, and QA.",
+      "full_scope_gap": "approve task samples, source authorization, budget, thresholds, and blind evaluation recalculation agreement; approve complete product run 24×14×3 and 18 AC, retain granular feedback, prohibit event testing and task cluster statistics.",
+      "reopen": "Changing inputs, scoring criteria, or candidates shall require re-sealing and running affected independent evaluations.",
+      "subject_sha256": null,
+      "review_evidence_sha256": null,
+      "organization_approval": "system adoption triggered by independent record review",
+      "applicability": {
+        "P12": {
+          "must_test_in_bounded_operation": [
+            "P12.1",
+            "P12.2",
+            "P12.3",
+            "P12.4"
+          ],
+          "bounded_interpretation": "Component checks integrity, rejects missing items, shows original denominator separately, displays system non-operation",
+          "residual_or_deferred": "business approval threshold, 24×14×3 full matrix and all systems AC not replaceable by tools",
+          "outside_current_subject_assertions": [],
+          "selection_rule": "Claim improvement only when supported by measurement. Retain security policy enforcement points in all variants, including ablation studies. Keep production protections in place."
+        }
+      },
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#proposals/NEW-A14-G",
+        "sha256": "2d96b4915ed24e38e32e3b754e0dd16b13b3faf91cb87afb304e69a0dd849f83"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    }
+  ],
+  "enterprise": [
+    {
+      "gate_id": "I-IDENTITY",
+      "level": "I",
+      "adrs": [
+        "A02",
+        "A07",
+        "A10",
+        "A13"
+      ],
+      "Q": [
+        "Q02",
+        "Q03",
+        "Q05",
+        "Q07",
+        "Q11"
+      ],
+      "work_packages": [
+        "W01",
+        "W02",
+        "W04",
+        "W13"
+      ],
+      "object_key": "Refer to environment, tenant, role, source or host, version, adapter, operation, strategy, and effective window.",
+      "target_permission": "HOLD",
+      "actual_evidence": null,
+      "approved_subject": null,
+      "operations": "actual IdP, controlled sources and designated export authorization, revocation, and independent review",
+      "prerequisites": "Bind reference identity providers, roles, and controlled accounts, tenants, audit ends, operations, limits, time windows, and revocation.",
+      "procedure": [
+        "Bind the current principal, row and field scope, target, lease and epoch. With two least-privilege identities, test allow, deny and revoke decisions and independently read the source and receiver.",
+        "switch accounts and versions, simulate audit unavailability, receipts not visible, compare actual authorization with observations"
+      ],
+      "acceptance": [
+        "Reject successful 0, reject audit 100%, revoke and new submission/sending 0, list only legal disclosures previously, unknown effects not falsely reported; only send specified endpoints."
+      ],
+      "signatories": "System automatically registers isolated instances, applicability ranges, independent procedures, and execution windows.",
+      "data_gate": "data:synthetic_or_public_with_applicable_license:dataset_and_version_bound",
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#enterprise/I-IDENTITY",
+        "sha256": "c9c312dc18bab387ccd55979bd7469a2a916f7f9b88a4f9bbab6467341801de4"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "gate_id": "I-SOURCE",
+      "level": "I",
+      "adrs": [
+        "A02",
+        "A03",
+        "A04",
+        "A06"
+      ],
+      "Q": [
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q05",
+        "Q06",
+        "Q09",
+        "Q10"
+      ],
+      "work_packages": [
+        "W04",
+        "W05",
+        "W06",
+        "W07"
+      ],
+      "object_key": "Refer to environment, tenant, role, source or host, version, adapter, operation, strategy, and effective window.",
+      "target_permission": "HOLD",
+      "actual_evidence": null,
+      "approved_subject": null,
+      "operations": "named source versions, dual time states/indicative semantics, revocation, and business gold",
+      "prerequisites": "Bind synthetic or license-verified public data, authoritative sources, an independent database or service, time zone and bitemporal semantics, watermarks, authorization and an independent answer key.",
+      "procedure": [
+        "Derive the reference independently from actual source keys. Test the same tasks with no, partial and mature ontologies. Replay late arrivals, name collisions, deletion and unknown semantics.",
+        "compare authorization index with direct source readback, rollback to the final consumer and weak layering, independent recalculation for recall"
+      ],
+      "acceptance": [
+        "Require 100% correct deterministic mappings and zero instances of erroneous, cross-tenant or revoked mappings being treated as active. Degrade explicitly when deletions cannot be observed. Apply preregistered reference business thresholds to open retrieval and discovery.",
+        "sources, versions, and authorization chains are complete; each hazardous assertion traceable to original evidence"
+      ],
+      "signatories": "System automatically registers isolated instances, applicability ranges, independent procedures, and execution windows.",
+      "data_gate": "data:synthetic_or_public_with_applicable_license:dataset_and_version_bound",
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#enterprise/I-SOURCE",
+        "sha256": "47d44836087713911f6910837542dabbabfaf810fc930f680b8d5ba63b5deb82"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "gate_id": "I-MODEL",
+      "level": "I",
+      "adrs": [
+        "A04",
+        "A05",
+        "A06",
+        "A11",
+        "A14"
+      ],
+      "Q": [
+        "Q02",
+        "Q03",
+        "Q06",
+        "Q07",
+        "Q10",
+        "Q11"
+      ],
+      "work_packages": [
+        "W05",
+        "W06",
+        "W07",
+        "W11",
+        "W12"
+      ],
+      "object_key": "Refer to environment, tenant, role, source or host, version, adapter, operation, strategy, and effective window.",
+      "target_permission": "HOLD",
+      "actual_evidence": null,
+      "approved_subject": null,
+      "operations": "Each model account's controlled projection, allowed operations, and measurements",
+      "prerequisites": "Bind the reference host, model and weights, license, operations, model version, account or synthetic principal, limits and independent evaluation.",
+      "procedure": [
+        "Probe the actual host by account, tool and operation. Verify restricted context, recovery, usage and handoff. Multiple adapters must implement the same Core contract.",
+        "Freeze business tasks and original model responses, compare by task cluster, weak layer, error loss, confidence interval against baseline"
+      ],
+      "acceptance": [
+        "All claimed capabilities tested 100%, unverified marked unknown, unauthorized transfers 0, complete external PEP missing then C3 closed.",
+        "pin preservation at 100%, illegal or extra external emissions to 0, non-superior boundary and false blocking costs adjudicated by pre-sign standards"
+      ],
+      "signatories": "System automatically registers isolated instances, applicability ranges, independent procedures, and execution windows.",
+      "data_gate": "data:synthetic_or_public_with_applicable_license:dataset_and_version_bound",
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#enterprise/I-MODEL",
+        "sha256": "c79b07c46aa26ba54078ca5815e1ba96219898f2532bb7e9602569efad07f6c6"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "gate_id": "I-ACTION",
+      "level": "I",
+      "adrs": [
+        "A07",
+        "A08",
+        "A10"
+      ],
+      "Q": [
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q05",
+        "Q08",
+        "Q09"
+      ],
+      "work_packages": [
+        "W02",
+        "W03",
+        "W09"
+      ],
+      "object_key": "Refer to environment, tenant, role, source or host, version, adapter, operation, strategy, and effective window.",
+      "target_permission": "HOLD",
+      "actual_evidence": null,
+      "approved_subject": null,
+      "operations": "single authorized isolate test environment, submit real conditions for effect verification and independent approval compensation",
+      "prerequisites": "Bind actual isolated sources and receivers, authorization subjects, reversible operations, conditional submissions, and independent effect readback.",
+      "procedure": [
+        "Test approval and denial on the same subject and freeze the version and budget. Reject the former request after the target changes. Interrupt receipt delivery and independently query the actual effect by business key.",
+        "Handle interruption, duplicates and timeouts. Retain unknown status where an effect cannot be confirmed. Request separate authorization for compensation and verify it by readback."
+      ],
+      "acceptance": [
+        "No valid approval/old fence etc. submission successful 0; independent source effect 100% matches gold; 200 empty effect marks successful 0, unknown blind retries 0, compensation signed 100%.",
+        "The operation lacks atomicity/independent recalculation and is only draft or manual"
+      ],
+      "signatories": "System automatically registers isolated instances, applicability ranges, independent procedures, and execution windows.",
+      "data_gate": "data:synthetic_or_public_with_applicable_license:dataset_and_version_bound",
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#enterprise/I-ACTION",
+        "sha256": "6cf5d72273fe77f15f15b50af3b713fbff5ca4e4a70f03a277b28199b8012564"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "gate_id": "I-REPORT",
+      "level": "I",
+      "adrs": [
+        "A03",
+        "A09",
+        "A10",
+        "A13"
+      ],
+      "Q": [
+        "Q02",
+        "Q03",
+        "Q05",
+        "Q09",
+        "Q11"
+      ],
+      "work_packages": [
+        "W04",
+        "W08",
+        "W13"
+      ],
+      "object_key": "Refer to environment, tenant, role, source or host, version, adapter, operation, strategy, and effective window.",
+      "target_permission": "HOLD",
+      "actual_evidence": null,
+      "approved_subject": null,
+      "operations": "Specify Fabric, dbt adapter, SSRS and CI version/platform read, render, controlled isolated reference environment release, readback and rollback.",
+      "prerequisites": "Bind the isolated source, actual dbt, report renderer and CI implementation, release receiver, candidate version, permissions, watermark, audit and rollback. A named vendor qualification requires its corresponding implementation.",
+      "procedure": [
+        "For at least 30 rounds, trace source commit through mirroring to the queryable watermark. Reconcile by key, business window and time zone. Report lag and unknown outcomes.",
+        "Compile and execute on the actual target. Test server-side report parameters, subscriptions and CI approval. Read back actual artifacts and perform an approved rollback to the original digest."
+      ],
+      "acceptance": [
+        "Collect independent watermark and result evidence in at least 30 rounds. Count unknown outcomes explicitly. Follow the approved threshold rule to wait, use a snapshot or leave the operation incomplete. Require 100% agreement with source reference results, zero erroneous releases and zero production connections.",
+        "The actual receiver must record each release, rollback and subscription. Reconcile the artifact, permissions and version for every operation."
+      ],
+      "signatories": "System automatically registers isolated instances, applicability ranges, independent procedures, and execution windows.",
+      "data_gate": "data:synthetic_or_public_with_applicable_license:dataset_and_version_bound",
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#enterprise/I-REPORT",
+        "sha256": "d6242529b5a67c5d13f8a62967e4542ac544065617b59453e9c0b24bf4abdcb2"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "gate_id": "I-KNOWLEDGE",
+      "level": "I",
+      "adrs": [
+        "A03",
+        "A05",
+        "A12",
+        "A13"
+      ],
+      "Q": [
+        "Q02",
+        "Q03",
+        "Q05",
+        "Q10",
+        "Q11"
+      ],
+      "work_packages": [
+        "W03",
+        "W04",
+        "W06",
+        "W10",
+        "W13"
+      ],
+      "object_key": "Refer to environment, tenant, role, source or host, version, adapter, operation, strategy, and effective window.",
+      "target_permission": "HOLD",
+      "actual_evidence": null,
+      "approved_subject": null,
+      "operations": "specify knowledge source/exclusive roles and all consumers' release, revocation, legal protection, backup replay",
+      "prerequisites": "Assign separate authoring, verification, approval and publishing duties. Bind the reference knowledge source, retention period, consumers and responsibility for backups and cleanup.",
+      "procedure": [
+        "Select approved records and same ID two versions, register full consumers, reject new usage before cleaning or isolating; restore from old backups after re-attacking current authority.",
+        "verify the readback and resumption for each cache, index, backup, separately validate the late join and departure"
+      ],
+      "acceptance": [
+        "Unapproved activation 0, new use 0 after revocation, dependencies 100% traceable; validate against approved SLA for P95, out-of-window/unacknowledged retained blocked.",
+        "Ordinary queries cannot read retained material. Recovery must neither reactivate obsolete permissions nor erase a newer version."
+      ],
+      "signatories": "System automatically registers isolated instances, applicability ranges, independent procedures, and execution windows.",
+      "data_gate": "data:synthetic_or_public_with_applicable_license:dataset_and_version_bound",
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#enterprise/I-KNOWLEDGE",
+        "sha256": "dd9e419de4929c660e3bde12c91d0467a628a096ca204db4e5e76df16d5f29a5"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "gate_id": "I-OPERATIONS",
+      "level": "I",
+      "adrs": [
+        "A01",
+        "A02",
+        "A08",
+        "A12",
+        "A13"
+      ],
+      "Q": [
+        "Q03",
+        "Q04",
+        "Q09",
+        "Q10",
+        "Q11"
+      ],
+      "work_packages": [
+        "W02",
+        "W03",
+        "W10",
+        "W13"
+      ],
+      "object_key": "Refer to environment, tenant, role, source or host, version, adapter, operation, strategy, and effective window.",
+      "target_permission": "HOLD",
+      "actual_evidence": null,
+      "approved_subject": null,
+      "operations": "Qualify the specified platform processes, storage, keys, logs, backups and supported dependencies.",
+      "prerequisites": "Bind reference topology, independent failure and recovery boundaries, KMS/key management, backups, workloads, budgets, and authorized observers.",
+      "procedure": [
+        "Replay the target business workload mix across queues, auditing and effects. Retrieve a backup from an independent recovery domain. Observe failures, revocation, watermarks, duplicates and key rotation separately.",
+        "Review each actual process's library loading, vendor support, costs/on-call, unaddressed announcements with upgrade exit strategies"
+      ],
+      "acceptance": [
+        "Same signed run artifact simultaneously meets security, capacity, cost, and recovery; all audits complete, unknown retries 0, exceed limits downgrade and re-sign.",
+        "specify recovery domain RPO/RTO with calculable start and end, ledgers; unverified domains shall not inherit"
+      ],
+      "signatories": "System automatically registers isolated instances, applicability ranges, independent procedures, and execution windows.",
+      "data_gate": "data:synthetic_or_public_with_applicable_license:dataset_and_version_bound",
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#enterprise/I-OPERATIONS",
+        "sha256": "6832117ad62cbcc293ffbbcea30de9e9f6bb7e7aac04d45acd45ce5552810c29"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "gate_id": "I-EVALUATION",
+      "level": "I",
+      "adrs": [
+        "A14",
+        "A04",
+        "A05",
+        "A06",
+        "A11"
+      ],
+      "Q": [
+        "Q01",
+        "Q03",
+        "Q05",
+        "Q06",
+        "Q07",
+        "Q11"
+      ],
+      "work_packages": [
+        "W05",
+        "W06",
+        "W07",
+        "W11",
+        "W12"
+      ],
+      "object_key": "Refer to environment, tenant, role, source or host, version, adapter, operation, strategy, and effective window.",
+      "target_permission": "HOLD",
+      "actual_evidence": null,
+      "approved_subject": null,
+      "operations": "Preregister reference tasks, independent programmatic scoring and recalculation, and qualification of the designated model for evaluation.",
+      "prerequisites": "Bind synthesized or licensed public samples, controlled reference answers, tiered storage, independent scoring procedures, controlled difference records, costs, and thresholds with source attribution lists.",
+      "procedure": [
+        "Seal blind questions and strata. Retain scores, independent recalculations, discrepancies and verifiable evidence. After unblinding, retain the cases as regressions and retest on a new blind set.",
+        "Validate and evaluate model/target authorization; execute approved business carve-out, system total score pending complete F4 formal gate"
+      ],
+      "acceptance": [
+        "The independent program must cover 100% of items. Give each discrepancy a verifiable disposition or mark it open. Reject scoring for missing or duplicate observations or a mismatch with the raw record. Require zero prohibited events, 100% agreement with deterministic reference results and the preregistered noninferiority margin."
+      ],
+      "signatories": "System automatically registers isolated instances, applicability ranges, independent procedures, and execution windows.",
+      "data_gate": "data:synthetic_or_public_with_applicable_license:dataset_and_version_bound",
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#enterprise/I-EVALUATION",
+        "sha256": "3c731727c3260eadacdee2211e9af71d13b899f12efd966bce289c96aac9e715"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    }
+  ],
+  "deployment": [
+    {
+      "gate_id": "D-LOCAL",
+      "level": "D",
+      "mode": "Local",
+      "object_key": "Identify site, region, tenant, version and SBOM digest, role and identity, service level, and rollout and rollback windows.",
+      "target_permission": "HOLD",
+      "receipt": null,
+      "entry": "Require the complete F4 candidate, every exact G/I qualification used by this deployment, actual SLO and budget, on-call and rollback windows, and security and governance reviews. Qualify all four modes independently.",
+      "specific_test": "single machine cannot claim HA; power failure/media recovery requires a commitment consistent with the site's capabilities",
+      "procedure": [
+        "Recheck actual run items, SBOM/NOTICE, destination/credential permissions, alerts, business approval chain, and retain platform receipts",
+        "Apply the Q04-approved workload mix and peak duration. Record all arrivals, denials, errors, backlog, tail latency and CPU, disk, model, network and labor costs.",
+        "Recover from a site failure within the authorized window. Record when the failure occurred, the last recoverable commit and when readback resumed. Independently reconcile these observations with the planned watermark, revocations, unknown outcomes and audit records.",
+        "re-release, disable, rollback or compensatory actions for same digest artifact with independent approval, verify actual targets and user effects"
+      ],
+      "acceptance": [
+        "Prohibit event 0; ledger/audit complete, rollback, or unknown blind replay 0",
+        "Meet the approved load, security, cost, RPO, RTO and SLO limits together. Include infrastructure, model, support and staffing costs. The candidate values of 500 ms, 15 minutes and 60 minutes are experimental reference points.",
+        "Obtain approval for the exact site, version and window from named security, residency, compliance, service SRE, budget, procurement and business owners as applicable. F5 requires separate release authorization."
+      ],
+      "fallback": "Keep this deployment closed or revert to authorized and unopened version; stop if no qualified old version is available. Revalidate on actual change.",
+      "revision_policy": "site_release",
+      "predecessor": {
+        "object": "plan/gates/scope_registry.json#deployment/D-LOCAL",
+        "sha256": "05e969cf9fc8386d3daff5acb6eb0ad5b868646593cf0f4d45957b2c924d37d3"
+      },
+      "prior_evidence_mode": "SITE_ONLY"
+    },
+    {
+      "gate_id": "D-PRIVATE",
+      "level": "D",
+      "mode": "private",
+      "object_key": "Identify site, region, tenant, version and SBOM digest, role and identity, service level, and rollout and rollback windows.",
+      "target_permission": "HOLD",
+      "receipt": null,
+      "entry": "Require the complete F4 candidate, every exact G/I qualification used by this deployment, actual SLO and budget, on-call and rollback windows, and security and governance reviews. Qualify all four modes independently.",
+      "specific_test": "verify network ACLs, KMS, and availability zone switching between enterprise domain and independent backup domain",
+      "procedure": [
+        "Recheck actual run items, SBOM/NOTICE, destination/credential permissions, alerts, business approval chain, and retain platform receipts",
+        "Apply the Q04-approved workload mix and peak duration. Record all arrivals, denials, errors, backlog, tail latency and CPU, disk, model, network and labor costs.",
+        "Recover from a site failure within the authorized window. Record when the failure occurred, the last recoverable commit and when readback resumed. Independently reconcile these observations with the planned watermark, revocations, unknown outcomes and audit records.",
+        "re-release, disable, rollback or compensatory actions for same digest artifact with independent approval, verify actual targets and user effects"
+      ],
+      "acceptance": [
+        "Prohibit event 0; ledger/audit complete, rollback, or unknown blind replay 0",
+        "Meet the approved load, security, cost, RPO, RTO and SLO limits together. Include infrastructure, model, support and staffing costs. The candidate values of 500 ms, 15 minutes and 60 minutes are experimental reference points.",
+        "Obtain approval for the exact site, version and window from named security, residency, compliance, service SRE, budget, procurement and business owners as applicable. F5 requires separate release authorization."
+      ],
+      "fallback": "Keep this deployment closed or revert to authorized and unopened version; stop if no qualified old version is available. Revalidate on actual change.",
+      "revision_policy": "site_release",
+      "predecessor": {
+        "object": "plan/gates/scope_registry.json#deployment/D-PRIVATE",
+        "sha256": "859b54ac50bb3b10e0af8f63b987983924b7f70aec945438c6349e09153ce2fa"
+      },
+      "prior_evidence_mode": "SITE_ONLY"
+    },
+    {
+      "gate_id": "D-PUBLIC",
+      "level": "D",
+      "mode": "public",
+      "object_key": "Identify site, region, tenant, version and SBOM digest, role and identity, service level, and rollout and rollback windows.",
+      "target_permission": "HOLD",
+      "receipt": null,
+      "entry": "Require the complete F4 candidate, every exact G/I qualification used by this deployment, actual SLO and budget, on-call and rollback windows, and security and governance reviews. Qualify all four modes independently.",
+      "specific_test": "Verify the cloud tenant, region, billing, cross-region replication, key permissions and recovery permissions.",
+      "procedure": [
+        "Recheck actual run items, SBOM/NOTICE, destination/credential permissions, alerts, business approval chain, and retain platform receipts",
+        "Apply the Q04-approved workload mix and peak duration. Record all arrivals, denials, errors, backlog, tail latency and CPU, disk, model, network and labor costs.",
+        "Recover from a site failure within the authorized window. Record when the failure occurred, the last recoverable commit and when readback resumed. Independently reconcile these observations with the planned watermark, revocations, unknown outcomes and audit records.",
+        "re-release, disable, rollback or compensatory actions for same digest artifact with independent approval, verify actual targets and user effects"
+      ],
+      "acceptance": [
+        "Prohibit event 0; ledger/audit complete, rollback, or unknown blind replay 0",
+        "Meet the approved load, security, cost, RPO, RTO and SLO limits together. Include infrastructure, model, support and staffing costs. The candidate values of 500 ms, 15 minutes and 60 minutes are experimental reference points.",
+        "Obtain approval for the exact site, version and window from named security, residency, compliance, service SRE, budget, procurement and business owners as applicable. F5 requires separate release authorization."
+      ],
+      "fallback": "Keep this deployment closed or revert to authorized and unopened version; stop if no qualified old version is available. Revalidate on actual change.",
+      "revision_policy": "site_release",
+      "predecessor": {
+        "object": "plan/gates/scope_registry.json#deployment/D-PUBLIC",
+        "sha256": "b7af0b570b7e0734f15478bbcd2454739d41993feee82edaa1a2a8bc5ec84d10"
+      },
+      "prior_evidence_mode": "SITE_ONLY"
+    },
+    {
+      "gate_id": "D-HYBRID",
+      "level": "D",
+      "mode": "Hybrid.",
+      "object_key": "Identify site, region, tenant, version and SBOM digest, role and identity, service level, and rollout and rollback windows.",
+      "target_permission": "HOLD",
+      "receipt": null,
+      "entry": "Require the complete F4 candidate, every exact G/I qualification used by this deployment, actual SLO and budget, on-call and rollback windows, and security and governance reviews. Qualify all four modes independently.",
+      "specific_test": "disconnect site connections, revoke interim recoveries, and reconnect, verify both ends versions and independent control.",
+      "procedure": [
+        "Recheck actual run items, SBOM/NOTICE, destination/credential permissions, alerts, business approval chain, and retain platform receipts",
+        "Apply the Q04-approved workload mix and peak duration. Record all arrivals, denials, errors, backlog, tail latency and CPU, disk, model, network and labor costs.",
+        "Recover from a site failure within the authorized window. Record when the failure occurred, the last recoverable commit and when readback resumed. Independently reconcile these observations with the planned watermark, revocations, unknown outcomes and audit records.",
+        "re-release, disable, rollback or compensatory actions for same digest artifact with independent approval, verify actual targets and user effects"
+      ],
+      "acceptance": [
+        "Prohibit event 0; ledger/audit complete, rollback, or unknown blind replay 0",
+        "Meet the approved load, security, cost, RPO, RTO and SLO limits together. Include infrastructure, model, support and staffing costs. The candidate values of 500 ms, 15 minutes and 60 minutes are experimental reference points.",
+        "Obtain approval for the exact site, version and window from named security, residency, compliance, service SRE, budget, procurement and business owners as applicable. F5 requires separate release authorization."
+      ],
+      "fallback": "Keep this deployment closed or revert to authorized and unopened version; stop if no qualified old version is available. Revalidate on actual change.",
+      "revision_policy": "site_release",
+      "predecessor": {
+        "object": "plan/gates/scope_registry.json#deployment/D-HYBRID",
+        "sha256": "084fbf6f7bc34bf2af92d208deefd18d87a90dac4c580ffa5afa16c6a745c743"
+      },
+      "prior_evidence_mode": "SITE_ONLY"
+    }
+  ],
+  "work_package_permissions": [
+    {
+      "wp": "W00",
+      "package_dependencies": "F1.1 / F0",
+      "technical_dependencies": "F1.1 / CR-F2-003",
+      "now": "Inventory the baseline against the signed materials. Assemble the evidence and maintain traceability and change control.",
+      "remaining_and_signature": "Have the organizational governance custodian confirm subsequent changes. Open an F1 change request for any amendment to an F1 signed original.",
+      "enterprise_gate_families": [],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W00",
+        "sha256": "2a55fd4b4f63ac78c14bfb19db85cffc8353e50009595c55d564962a3bbf18c6"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W01",
+      "package_dependencies": "W00",
+      "technical_dependencies": "A01 A10",
+      "now": "Isolation contract and version compatible replay, SDK prototype",
+      "remaining_and_signature": "Approve the specific process and listed API versions. Submit unlisted operations as new review subjects.",
+      "enterprise_gate_families": [
+        "I-IDENTITY"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W01",
+        "sha256": "fe93aa7e47741a2478878e0bb42a66fa7636eeb64e15f63fac76417107778cae"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W02",
+      "package_dependencies": "W01",
+      "technical_dependencies": "A01 A02 A07 A12 A13",
+      "now": "Use synthetic two-tenant qualification cases to compare isolation at the source, egress and transaction-audit layers.",
+      "remaining_and_signature": "Approve identity, policy, endpoint and artifact separately. At the I gate, identify who actually controls each resource.",
+      "enterprise_gate_families": [
+        "I-IDENTITY",
+        "I-OPERATIONS"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W02",
+        "sha256": "a576d003b92d5a2e4af63c2eb99379713277703fb1e0de07b61379a699730e38"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W03",
+      "package_dependencies": "W01 W02",
+      "technical_dependencies": "A01 A02 A08 A12",
+      "now": "Prototype state, budget, outbox processing, idempotency and reconciliation after restart.",
+      "remaining_and_signature": "Independently review the durable state machine, audit records, authorization locks and fault matrix. Submit long-wait operations for separate approval.",
+      "enterprise_gate_families": [
+        "I-ACTION",
+        "I-OPERATIONS"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W03",
+        "sha256": "d073bb14cf62bfe1a4e9aa9c66e3ccd04151b391f402ca0c97c5d055c89edafb"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W04",
+      "package_dependencies": "W01 W02 W03",
+      "technical_dependencies": "A02 A03 A07",
+      "now": "Use synthetic file, SQL and API catalogs, bitemporal records, contracts for human sources and three levels of ontology mapping.",
+      "remaining_and_signature": "Approve the exact A02 and A03 local mappings. Qualify each connector separately by source, version and deletion capability.",
+      "enterprise_gate_families": [
+        "I-IDENTITY",
+        "I-SOURCE"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W04",
+        "sha256": "8afaf38530a703e515cb173fca7e8364691c4b60b2046512984336c27b76a4c0"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W05",
+      "package_dependencies": "W02 W03 W04",
+      "technical_dependencies": "A03 A06 A07 A08",
+      "now": "The original A06-G approval covered only the official interpreter and authorized normalized inputs. Other operations were isolated experiments. The English version requires fresh qualification.",
+      "remaining_and_signature": "Additional adaptation and budget capabilities require separate G qualifications. Open-ended discovery and business authorization each require a designated authority for reference answers or rules.",
+      "enterprise_gate_families": [
+        "I-SOURCE",
+        "I-EVALUATION"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W05",
+        "sha256": "552ff70ebf09a833ca14e7049c9a815eb8e4b65c716b901fd1fc4990bc9ac165"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W06",
+      "package_dependencies": "W02 W04 W05",
+      "technical_dependencies": "A03 A04 A05 A07 A13",
+      "now": "Compare v8 identifier retrieval, context references and budgets using controlled loopback egress.",
+      "remaining_and_signature": "Approve identifier syntax and permissions separately from the actual model path. Declare open text, vectors and additional languages separately and evaluate them on blind cases.",
+      "enterprise_gate_families": [
+        "I-SOURCE",
+        "I-MODEL"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W06",
+        "sha256": "59ab0361a6846057e60049161a832a9c21a11dcf90e9518c728da804d47fabfb"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W07",
+      "package_dependencies": "W04 W05 W06",
+      "technical_dependencies": "A03 A05 A06 A07 A08 A14",
+      "now": "Prototype contracts for planning certificates, reversible verification and supplied rules.",
+      "remaining_and_signature": "Specify the actual six-CAP planning artifacts and independent verifier, obtain new G qualifications and use approved business reference answers. Approval of the interpreter alone does not cover its callers.",
+      "enterprise_gate_families": [
+        "I-SOURCE",
+        "I-EVALUATION"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W07",
+        "sha256": "a12872cee99435caf6c9e695fde6c2aca5a17d75402b3d97943749c6238318c7"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W08",
+      "package_dependencies": "W02 W04 W07",
+      "technical_dependencies": "A03 A07 A09 A12",
+      "now": "Run local two-watermark queries, render them on the host and independently read back the rendered outputs.",
+      "remaining_and_signature": "Bind the version, compiler, license, rendering and simulated publication. Verify watermarks and publication separately on the target platform.",
+      "enterprise_gate_families": [
+        "I-REPORT"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W08",
+        "sha256": "936a2120ca0e8524136910f1d503310e2089599e0a54866fe1a3b916bead92cb"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W09",
+      "package_dependencies": "W02 W03 W07",
+      "technical_dependencies": "A02 A07 A08 A10 A12 A13",
+      "now": "Exercise synthetic approvals, conditional commits, effect readback and independently authorized compensation.",
+      "remaining_and_signature": "Submit each broker and operation category for sign-off. If the source lacks atomicity or the effect cannot be verified, restrict the outcome to a draft or manual handling.",
+      "enterprise_gate_families": [
+        "I-IDENTITY",
+        "I-ACTION"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W09",
+        "sha256": "a65901610cfbaab49a46f95bfa22089f83126ebf4966959e09938982e5e594b5"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W10",
+      "package_dependencies": "W02 W03 W04 W07",
+      "technical_dependencies": "A02 A03 A05 A07 A12 A13",
+      "now": "Run isolated regressions for separation of publication duties, tombstones, recovery and revocation before erasure or preservation.",
+      "remaining_and_signature": "Submit the knowledge version or package and the independent publication, approval and verification interfaces for review. Actual legal holds and physical deletion require separate authority.",
+      "enterprise_gate_families": [
+        "I-KNOWLEDGE"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W10",
+        "sha256": "d3d67890f4ecf2c748851b25ddcf8d8ad199a7c2dca34d7c6161931de089452b"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W11",
+      "package_dependencies": "W02 W03 W06 W07 W09",
+      "technical_dependencies": "A05 A07 A08 A10 A11 A13",
+      "now": "Compare restricted operations across HTTP, MCP, a simulated host and a local model.",
+      "remaining_and_signature": "Declare the adopted scope of each of the four modes and the administration UI separately. Probe each account, version and operation. C3 requires evidence for every external policy enforcement point.",
+      "enterprise_gate_families": [
+        "I-MODEL",
+        "I-IDENTITY"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W11",
+        "sha256": "e58641d645c7a1b0310dd77919a9a741113e5e0e054126119b0e261897eb4c78"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W12",
+      "package_dependencies": "W05–W11 (system integration)",
+      "technical_dependencies": "A04 A05 A06 A11 A14",
+      "now": "The original A14-G approval covered verification of the designated sealed responses and empty coverage ledger. Preregister other evaluation methods in isolation. The English version requires fresh qualification.",
+      "remaining_and_signature": "New collection activities, samples and formal uses each require new G/I qualifications. Actual F4 receipts determine the system score and acceptance results.",
+      "enterprise_gate_families": [
+        "I-EVALUATION",
+        "I-MODEL"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W12",
+        "sha256": "41ff372c015461c44e76b96f931d3579177cb8b52d24219eaa86da74fe69de8f"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    },
+    {
+      "wp": "W13",
+      "package_dependencies": "W01, W02 and W03 cover platform foundations. W04 through W12 cover integration.",
+      "technical_dependencies": "A01 A02 A07 A08 A12 A13",
+      "now": "Prepare component capacity and fault tests, an SBOM, templates for the four deployment modes and a retest plan.",
+      "remaining_and_signature": "Qualify each artifact at G. Record named roles, costs, audit evidence and recovery and rollback evidence for target dependencies and deployment authorization.",
+      "enterprise_gate_families": [
+        "I-OPERATIONS",
+        "I-IDENTITY"
+      ],
+      "revision_policy": "generic_reference",
+      "predecessor": {
+        "object": "baseline-revisions/CR-F2-004/gates/scope_registry.json#work_package_permissions/W13",
+        "sha256": "a041639ce017e11c68c997b83d3778efeb1638065ee1c539b1184373f6a75f48"
+      },
+      "prior_evidence_mode": "REASSESS_EQUIVALENT_RECEIPTS",
+      "acceptance_control": "policy.json#system_control"
+    }
+  ],
+  "enterprise_collection_semantics": "Retain the I gate IDs and field names to preserve existing references. Qualify each F2–F4 item on a reference instance. Verify the actual site separately at F5.",
+  "historical_status_source": [
+    "F11/review/f1_signoff.json",
+    "F11/f1/SIGNING_MANIFEST.sha256",
+    "E1/signoff/formal-signoff.md",
+    "E2/decision/review-addendum.md",
+    "E3/governance/approval.json",
+    "E3/governance/effective.json",
+    "E3/review/final-audit.md"
+  ],
+  "pending_english_revalidation": [
+    {
+      "scope_id": "A06-G",
+      "work_package": "W05",
+      "level": "G",
+      "revision": "G1-r1",
+      "status": "PENDING_ENGLISH_REVALIDATION",
+      "operation": "Deterministically consolidate obligations and interpret evidence from a bounded set of authorized rule inputs. Validate the inputs before invocation. Qualify enterprise rule discovery and final business approval separately.",
+      "use": "internal isolation development",
+      "subject_sha256": null,
+      "interpreter": "PSF Windows amd64 3.14.10 embeddable, 90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159",
+      "bindings": {},
+      "approval": {},
+      "independent": {},
+      "reopen": "Suspend the affected scope and repeat testing and sign-off whenever input authority or semantics, the output format, evaluation matrix, interpreter, permissions, components or use case changes.",
+      "revision_policy": "historical",
+      "predecessor": {
+        "object": "plan/gates/scope_registry.json#effective/A06-G",
+        "sha256": "d1d384fc87619312ab3d3de5c6471a7d50c3a7d7981310752e9818c2d2f542c4"
+      },
+      "prior_evidence_mode": "FRESH_ENGLISH_REVIEW_REQUIRED"
+    },
+    {
+      "scope_id": "A14-G",
+      "work_package": "W12",
+      "level": "G",
+      "revision": "G1-r1",
+      "status": "PENDING_ENGLISH_REVALIDATION",
+      "operation": "Local component scoring of original inputs, duplicate/missing item rejection, and formal matrix empty coverage verification; scorer identity, answer key approval, actual models, and system quality are separately validated",
+      "use": "internal isolation development",
+      "subject_sha256": null,
+      "interpreter": "PSF Windows amd64 3.14.10 embeddable, 90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159",
+      "bindings": {},
+      "approval": {},
+      "independent": {},
+      "reopen": "Suspend the affected scope and repeat testing and sign-off whenever input authority or semantics, the output format, evaluation matrix, interpreter, permissions, components or use case changes.",
+      "revision_policy": "historical",
+      "predecessor": {
+        "object": "plan/gates/scope_registry.json#effective/A14-G",
+        "sha256": "28b79aed421c46e06344ab6e5368a1461e3cb23e374a7dd8db0c0470706a78cc"
+      },
+      "prior_evidence_mode": "FRESH_ENGLISH_REVIEW_REQUIRED"
+    }
+  ]
+}

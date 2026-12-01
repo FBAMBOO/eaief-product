@@ -1,0 +1,13 @@
+{
+  "E2/reporting/bridge/BridgeRenderer.cs": "23dea116cefd97868975f87b6e6376314d06071cc050418e57ada9c6e8e85f9b",
+  "E2/reporting/bridge/generate.py": "6f15ee66b1e26952c0ae4f4995c37f8fbb961f73d7dc3dbefdfef7cde95d25c0",
+  "E2/reporting/bridge/spec.json": "6f65724c862b16a8f0af52ea411a1cf9c0ce34306e164f99580a1b9269db729a",
+  "E3/schema/trial.py": "d507889d841ec55e73f52de250588e9894e78dd576e5a5bdd844d5204e9c04db",
+  "E1/labs/integration/p08.py": "09a1eb847231939598dcd9fa64a69a8697566dd5fd2db545d4a41c38a637a36b",
+  "E1/labs/integration/common.py": "7a4cff63521a279ee6139777e51d1671ca05ec71630fd9452d2e86876ed060c8",
+  "F11/input_v1/pilot/dbt_design/fct_employee_productivity_daily.sql": "038cb9657203e25bb8b07b36678837cdb8fa6348d2bd2623261997f244839db8",
+  "F11/input_v1/pilot/dbt_design/models.yml": "82d41c825becc5e4cc56a8b9f4fedf05759052207829061c7cc6edb46f43d063",
+  "F11/input_v1/pilot/dbt_design/test_reconciliation.sql": "37f24ba42d20cc44f46594fe68bcde960f8e7f20c50e2ea9dbb4421a3327658f",
+  "F11/input_v1/pilot/dbt_design/test_temporal_match.sql": "b0327c35f8c238e19f93fb87bf8ff1121e8338a56d4862dd03082a9a850aee18",
+  "F11/input_v1/pilot/dbt_design/test_unique_daily.sql": "82985d89c5b0f7e72e578e6e2dcca39d89a73601f6f31449d34639287f8415a5"
+}

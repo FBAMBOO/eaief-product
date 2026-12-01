@@ -1,0 +1,3370 @@
+{
+ "abattoir": [
+  "02666943"
+ ],
+ "abbey": [
+  "02667576",
+  "02667478"
+ ],
+ "academic department": [
+  "08115204"
+ ],
+ "admiralty": [
+  "08349548"
+ ],
+ "adobe house": [
+  "04255899"
+ ],
+ "advertising department": [
+  "08118260"
+ ],
+ "advertising division": [
+  "08118260"
+ ],
+ "aerodrome": [
+  "02692232"
+ ],
+ "agora": [
+  "08492461"
+ ],
+ "agriculture department": [
+  "08128964"
+ ],
+ "aid station": [
+  "03238407"
+ ],
+ "air base": [
+  "02685585"
+ ],
+ "air station": [
+  "02685585"
+ ],
+ "air terminal": [
+  "02693246"
+ ],
+ "air transportation system": [
+  "02693709"
+ ],
+ "airdrome": [
+  "02692232"
+ ],
+ "airfield": [
+  "02687992"
+ ],
+ "airport": [
+  "02692232"
+ ],
+ "airport terminal": [
+  "02693246"
+ ],
+ "airstrip": [
+  "02693070"
+ ],
+ "alcazar": [
+  "02695627"
+ ],
+ "alehouse": [
+  "02696165"
+ ],
+ "alhambra": [
+  "02696669"
+ ],
+ "american stock exchange": [
+  "02701871"
+ ],
+ "amex": [
+  "02701871"
+ ],
+ "anthropology department": [
+  "08115602"
+ ],
+ "apartment building": [
+  "02726681"
+ ],
+ "apartment house": [
+  "02726681"
+ ],
+ "apiary": [
+  "02727426"
+ ],
+ "apron": [
+  "08496334"
+ ],
+ "arboretum": [
+  "02733075"
+ ],
+ "archeological site": [
+  "08550076"
+ ],
+ "architecture": [
+  "02734725"
+ ],
+ "archive": [
+  "02735086"
+ ],
+ "arena theater": [
+  "02736645"
+ ],
+ "army base": [
+  "02741587"
+ ],
+ "arsenal": [
+  "02743207"
+ ],
+ "art department": [
+  "08115778"
+ ],
+ "art school": [
+  "02746978"
+ ],
+ "artemision at ephesus": [
+  "02744077"
+ ],
+ "asylum": [
+  "03746574"
+ ],
+ "atelier": [
+  "02746841"
+ ],
+ "athenaeum": [
+  "02752199"
+ ],
+ "atheneum": [
+  "02752199"
+ ],
+ "athletic facility": [
+  "02752311"
+ ],
+ "auberge": [
+  "03541696"
+ ],
+ "augean stables": [
+  "02758270"
+ ],
+ "automat": [
+  "02760099"
+ ],
+ "auxiliary airfield": [
+  "02762609"
+ ],
+ "aviary": [
+  "02763604"
+ ],
+ "babel": [
+  "04460634"
+ ],
+ "backroom": [
+  "02770441"
+ ],
+ "bagnio": [
+  "04581595",
+  "02806875"
+ ],
+ "bakehouse": [
+  "02776631"
+ ],
+ "bakery": [
+  "02776631"
+ ],
+ "bakeshop": [
+  "02776631"
+ ],
+ "bank building": [
+  "02787772"
+ ],
+ "barbershop": [
+  "02791270"
+ ],
+ "barn": [
+  "02793495"
+ ],
+ "base": [
+  "02798290"
+ ],
+ "base of operations": [
+  "02798290"
+ ],
+ "basilica": [
+  "02801184",
+  "02801047"
+ ],
+ "bathhouse": [
+  "02806992",
+  "02806875"
+ ],
+ "bathing machine": [
+  "02806992"
+ ],
+ "bawdyhouse": [
+  "04581595"
+ ],
+ "bazaar": [
+  "02813544",
+  "02813645"
+ ],
+ "bazar": [
+  "02813645",
+  "02813544"
+ ],
+ "beach house": [
+  "02814338"
+ ],
+ "beacon": [
+  "04041930"
+ ],
+ "beauty parlor": [
+  "04131208"
+ ],
+ "beauty parlour": [
+  "04131208"
+ ],
+ "beauty salon": [
+  "04131208"
+ ],
+ "beauty shop": [
+  "04131208"
+ ],
+ "bed and breakfast": [
+  "02820085"
+ ],
+ "bedlam": [
+  "02820798"
+ ],
+ "bee house": [
+  "02727426"
+ ],
+ "beehive": [
+  "02823030"
+ ],
+ "beer garden": [
+  "02823586"
+ ],
+ "belmont": [
+  "02827289"
+ ],
+ "belmont park": [
+  "02827289"
+ ],
+ "belvedere": [
+  "02828555"
+ ],
+ "bethel": [
+  "02833040"
+ ],
+ "betting shop": [
+  "02833140"
+ ],
+ "big board": [
+  "03822951"
+ ],
+ "bindery": [
+  "02840515"
+ ],
+ "bio lab": [
+  "02842008"
+ ],
+ "biology department": [
+  "08115912"
+ ],
+ "biology lab": [
+  "02842008"
+ ],
+ "biology laboratory": [
+  "02842008"
+ ],
+ "bioscope": [
+  "02842219"
+ ],
+ "bird sanctuary": [
+  "02763604"
+ ],
+ "bistro": [
+  "02844214"
+ ],
+ "bivouac": [
+  "08518171"
+ ],
+ "boarding house": [
+  "02857477"
+ ],
+ "boardinghouse": [
+  "02857477"
+ ],
+ "boathouse": [
+  "02859443"
+ ],
+ "bodega": [
+  "02861286"
+ ],
+ "bomb site": [
+  "08516431"
+ ],
+ "booby hatch": [
+  "02820798"
+ ],
+ "bookbindery": [
+  "02870772"
+ ],
+ "bookshop": [
+  "02871525"
+ ],
+ "bookstall": [
+  "02871525"
+ ],
+ "bookstore": [
+  "02871525"
+ ],
+ "bordello": [
+  "04581595"
+ ],
+ "botanical garden": [
+  "02733075"
+ ],
+ "bourse": [
+  "02879228"
+ ],
+ "boutique": [
+  "02879309"
+ ],
+ "bowling alley": [
+  "02882190"
+ ],
+ "box office": [
+  "02885882"
+ ],
+ "branch": [
+  "08401248"
+ ],
+ "brasserie": [
+  "02892499"
+ ],
+ "brewpub": [
+  "02897389"
+ ],
+ "brickfield": [
+  "02898478"
+ ],
+ "brickyard": [
+  "02898478"
+ ],
+ "broadcast station": [
+  "02903405"
+ ],
+ "broadcasting station": [
+  "02903405"
+ ],
+ "broadcasting studio": [
+  "02903588"
+ ],
+ "brokerage house": [
+  "02905288"
+ ],
+ "brothel": [
+  "04581595"
+ ],
+ "brownstone": [
+  "02907873"
+ ],
+ "bucket shop": [
+  "02910241"
+ ],
+ "buckingham palace": [
+  "08875843"
+ ],
+ "building": [
+  "02913152"
+ ],
+ "building department": [
+  "08119226"
+ ],
+ "building supply house": [
+  "02915199"
+ ],
+ "building supply store": [
+  "02915199"
+ ],
+ "bungalow": [
+  "02919792"
+ ],
+ "burial ground": [
+  "08521623"
+ ],
+ "burial site": [
+  "08521623"
+ ],
+ "burn center": [
+  "02922996"
+ ],
+ "burying ground": [
+  "08521623"
+ ],
+ "bus depot": [
+  "02926288"
+ ],
+ "bus station": [
+  "02926288"
+ ],
+ "bus terminal": [
+  "02926288"
+ ],
+ "business department": [
+  "08118039"
+ ],
+ "business establishment": [
+  "03953020"
+ ],
+ "business office": [
+  "03841666"
+ ],
+ "butcher shop": [
+  "02927161"
+ ],
+ "butchery": [
+  "02666943"
+ ],
+ "buttery": [
+  "02928172"
+ ],
+ "byblos": [
+  "08958535"
+ ],
+ "byre": [
+  "03123809"
+ ],
+ "caaba": [
+  "03606719"
+ ],
+ "cabaret": [
+  "02931417"
+ ],
+ "cabin": [
+  "02932400"
+ ],
+ "cafe": [
+  "02935658"
+ ],
+ "cafeteria": [
+  "02935891"
+ ],
+ "cafeteria facility": [
+  "02936020"
+ ],
+ "caff": [
+  "02936281"
+ ],
+ "call center": [
+  "02940385"
+ ],
+ "call centre": [
+  "02940385"
+ ],
+ "campground": [
+  "08518171"
+ ],
+ "camping area": [
+  "08518171"
+ ],
+ "camping ground": [
+  "08518171"
+ ],
+ "camping site": [
+  "08518171"
+ ],
+ "campsite": [
+  "08518171"
+ ],
+ "candy store": [
+  "03089624"
+ ],
+ "canteen": [
+  "02952798"
+ ],
+ "capitol": [
+  "02956699",
+  "02956500"
+ ],
+ "capitol building": [
+  "02956500"
+ ],
+ "car port": [
+  "02968074"
+ ],
+ "caravan inn": [
+  "02961035"
+ ],
+ "caravansary": [
+  "02961035"
+ ],
+ "caravanserai": [
+  "02961035"
+ ],
+ "carport": [
+  "02968074"
+ ],
+ "carriage house": [
+  "03055857"
+ ],
+ "casino": [
+  "02977936"
+ ],
+ "castle": [
+  "03878066"
+ ],
+ "cathedral": [
+  "02984061",
+  "02984203"
+ ],
+ "cathode": [
+  "02984937"
+ ],
+ "cathouse": [
+  "04581595"
+ ],
+ "cattle farm": [
+  "04052442"
+ ],
+ "cattle ranch": [
+  "04052442"
+ ],
+ "cemetery": [
+  "08521623"
+ ],
+ "central": [
+  "02994858"
+ ],
+ "central heating": [
+  "02995151"
+ ],
+ "central office": [
+  "03504723"
+ ],
+ "centrex": [
+  "02995770"
+ ],
+ "chain store": [
+  "03001115"
+ ],
+ "chalet": [
+  "03002816"
+ ],
+ "chancellery": [
+  "03005033"
+ ],
+ "chancery": [
+  "03005147"
+ ],
+ "chantry": [
+  "03006788"
+ ],
+ "chapel": [
+  "03007130"
+ ],
+ "chapterhouse": [
+  "03007444",
+  "03007297"
+ ],
+ "charcuterie": [
+  "03008177"
+ ],
+ "charlestown navy yard": [
+  "03009477"
+ ],
+ "charterhouse": [
+  "03010057"
+ ],
+ "chartres cathedral": [
+  "03010138"
+ ],
+ "chateau": [
+  "03010915"
+ ],
+ "chem lab": [
+  "03013718"
+ ],
+ "chemistry department": [
+  "08116073"
+ ],
+ "chemistry lab": [
+  "03013718"
+ ],
+ "chemistry laboratory": [
+  "03013718"
+ ],
+ "chicken coop": [
+  "03016389"
+ ],
+ "chicken farm": [
+  "03016511"
+ ],
+ "chop shop": [
+  "03025641"
+ ],
+ "chophouse": [
+  "04307878"
+ ],
+ "church": [
+  "03028079"
+ ],
+ "church building": [
+  "03028079"
+ ],
+ "churchill downs": [
+  "03028907"
+ ],
+ "cinder track": [
+  "03032158"
+ ],
+ "cinema": [
+  "03032252"
+ ],
+ "circulating library": [
+  "03656091"
+ ],
+ "city desk": [
+  "08118592"
+ ],
+ "city hall": [
+  "03036022"
+ ],
+ "city room": [
+  "08118592"
+ ],
+ "civic center": [
+  "03078506"
+ ],
+ "cleaners": [
+  "03039827"
+ ],
+ "clip joint": [
+  "03044537"
+ ],
+ "cloister": [
+  "04073948"
+ ],
+ "clothing store": [
+  "03052464"
+ ],
+ "clubhouse": [
+  "03054311"
+ ],
+ "coach house": [
+  "03055857"
+ ],
+ "coach station": [
+  "02926288"
+ ],
+ "coal house": [
+  "03056288"
+ ],
+ "coffee bar": [
+  "02935658"
+ ],
+ "coffee shop": [
+  "02935658"
+ ],
+ "coffee stall": [
+  "03063834"
+ ],
+ "coffeehouse": [
+  "02935658"
+ ],
+ "colliery": [
+  "03070396"
+ ],
+ "command post": [
+  "03076104"
+ ],
+ "commerce": [
+  "08129268"
+ ],
+ "commerce department": [
+  "08129268"
+ ],
+ "commissary": [
+  "03076411"
+ ],
+ "commodities exchange": [
+  "03077074"
+ ],
+ "commodities market": [
+  "03077074"
+ ],
+ "commodity exchange": [
+  "03077074"
+ ],
+ "communication equipment": [
+  "03077958"
+ ],
+ "communication system": [
+  "03077958"
+ ],
+ "community center": [
+  "03078506"
+ ],
+ "computer store": [
+  "03085781"
+ ],
+ "confectionary": [
+  "03089624"
+ ],
+ "confectionery": [
+  "03089624"
+ ],
+ "conference center": [
+  "03089753"
+ ],
+ "conference house": [
+  "03089753"
+ ],
+ "conservatoire": [
+  "03092314"
+ ],
+ "conservatory": [
+  "03092314"
+ ],
+ "consulate": [
+  "03093427"
+ ],
+ "control center": [
+  "03097362"
+ ],
+ "convenience store": [
+  "03099274"
+ ],
+ "convent": [
+  "03099454"
+ ],
+ "conventicle": [
+  "03099622"
+ ],
+ "coop": [
+  "03016389"
+ ],
+ "corn exchange": [
+  "03110937"
+ ],
+ "corncrib": [
+  "03109253"
+ ],
+ "corrections": [
+  "08120624"
+ ],
+ "cottage": [
+  "02919792"
+ ],
+ "countinghouse": [
+  "03118846"
+ ],
+ "country house": [
+  "03118969"
+ ],
+ "country store": [
+  "03119203"
+ ],
+ "courthouse": [
+  "03121431",
+  "03121298"
+ ],
+ "cow barn": [
+  "03123809"
+ ],
+ "cowbarn": [
+  "03123809"
+ ],
+ "cowhouse": [
+  "03123809"
+ ],
+ "cowshed": [
+  "03123809"
+ ],
+ "crazy house": [
+  "02820798"
+ ],
+ "creamery": [
+  "03128868"
+ ],
+ "creche": [
+  "03129471"
+ ],
+ "crematorium": [
+  "03130233"
+ ],
+ "crematory": [
+  "03130233"
+ ],
+ "croft": [
+  "03134015"
+ ],
+ "curb market": [
+  "03149261"
+ ],
+ "customhouse": [
+  "03152303"
+ ],
+ "customshouse": [
+  "03152303"
+ ],
+ "cybercafe": [
+  "03155178"
+ ],
+ "dacha": [
+  "03158186"
+ ],
+ "dairy": [
+  "03159535"
+ ],
+ "dairy farm": [
+  "03159535"
+ ],
+ "day camp": [
+  "03165343"
+ ],
+ "dead room": [
+  "03785499"
+ ],
+ "deanery": [
+  "03166514"
+ ],
+ "defense department": [
+  "08131530"
+ ],
+ "defense laboratory": [
+  "03171094"
+ ],
+ "deli": [
+  "03173387"
+ ],
+ "delicatessen": [
+  "03173387"
+ ],
+ "delphic oracle": [
+  "04407844"
+ ],
+ "department": [
+  "08114861"
+ ],
+ "department of agriculture": [
+  "08128964"
+ ],
+ "department of anthropology": [
+  "08115602"
+ ],
+ "department of biology": [
+  "08115912"
+ ],
+ "department of chemistry": [
+  "08116073"
+ ],
+ "department of commerce": [
+  "08129268"
+ ],
+ "department of computer science": [
+  "08116240"
+ ],
+ "department of corrections": [
+  "08120624"
+ ],
+ "department of defense": [
+  "08131530"
+ ],
+ "department of economics": [
+  "08116398"
+ ],
+ "department of education": [
+  "08132637"
+ ],
+ "department of energy": [
+  "08132955"
+ ],
+ "department of english": [
+  "08116565"
+ ],
+ "department of history": [
+  "08116734"
+ ],
+ "department of homeland security": [
+  "08134807"
+ ],
+ "department of justice": [
+  "08135342"
+ ],
+ "department of labor": [
+  "08137495"
+ ],
+ "department of linguistics": [
+  "08116879"
+ ],
+ "department of local government": [
+  "08120384"
+ ],
+ "department of mathematics": [
+  "08117052"
+ ],
+ "department of music": [
+  "08117540"
+ ],
+ "department of philosophy": [
+  "08117225"
+ ],
+ "department of physics": [
+  "08117379"
+ ],
+ "department of psychology": [
+  "08117702"
+ ],
+ "department of sociology": [
+  "08117872"
+ ],
+ "department of state": [
+  "08137738"
+ ],
+ "department of the interior": [
+  "08139000"
+ ],
+ "department of the treasury": [
+  "08139795"
+ ],
+ "department of transportation": [
+  "08143653"
+ ],
+ "department of veterans affairs": [
+  "08144122"
+ ],
+ "department store": [
+  "03176763"
+ ],
+ "depositary": [
+  "03177349"
+ ],
+ "depository": [
+  "03177349"
+ ],
+ "depository library": [
+  "03660664"
+ ],
+ "depot": [
+  "04412901",
+  "04329190"
+ ],
+ "detached house": [
+  "03180865"
+ ],
+ "dig": [
+  "08550076"
+ ],
+ "dinner theater": [
+  "03202481"
+ ],
+ "dinner theatre": [
+  "03202481"
+ ],
+ "diplomatic building": [
+  "03203806"
+ ],
+ "dirt track": [
+  "03205760"
+ ],
+ "discount house": [
+  "03206405"
+ ],
+ "discount store": [
+  "03206405"
+ ],
+ "discounter": [
+  "03206405"
+ ],
+ "dispensary": [
+  "03210552"
+ ],
+ "dive": [
+  "03530803"
+ ],
+ "doc": [
+  "08129268"
+ ],
+ "dod": [
+  "08131530"
+ ],
+ "doe": [
+  "08132955"
+ ],
+ "dog house": [
+  "03610524"
+ ],
+ "doghouse": [
+  "03610524"
+ ],
+ "doi": [
+  "08139000"
+ ],
+ "doj": [
+  "08135342"
+ ],
+ "dol": [
+  "08137495"
+ ],
+ "dollhouse": [
+  "03219483"
+ ],
+ "dorm": [
+  "03224893"
+ ],
+ "dormitory": [
+  "03224893"
+ ],
+ "dos": [
+  "08137738"
+ ],
+ "dosshouse": [
+  "03367321"
+ ],
+ "dot": [
+  "08143653"
+ ],
+ "dress shop": [
+  "02879309"
+ ],
+ "dressing station": [
+  "03238407"
+ ],
+ "drill site": [
+  "03241236"
+ ],
+ "driving range": [
+  "03447224"
+ ],
+ "drome": [
+  "02692232"
+ ],
+ "drugstore": [
+  "03249342"
+ ],
+ "dry cleaners": [
+  "03039827"
+ ],
+ "dude ranch": [
+  "08560295"
+ ],
+ "dump": [
+  "08560027"
+ ],
+ "dumpsite": [
+  "08560027"
+ ],
+ "duomo": [
+  "02984203"
+ ],
+ "duplex": [
+  "03257210"
+ ],
+ "duplex house": [
+  "03257210"
+ ],
+ "eatery": [
+  "04081281"
+ ],
+ "eating house": [
+  "04081281"
+ ],
+ "eating place": [
+  "04081281"
+ ],
+ "economics department": [
+  "08116398"
+ ],
+ "edifice": [
+  "02913152"
+ ],
+ "editorial department": [
+  "08118414"
+ ],
+ "education department": [
+  "08132637"
+ ],
+ "eitchen midden": [
+  "08560560"
+ ],
+ "electrical plant": [
+  "03270579"
+ ],
+ "electrical system": [
+  "03270579"
+ ],
+ "embassy": [
+  "03282295"
+ ],
+ "empire state building": [
+  "03283973"
+ ],
+ "emplacement": [
+  "03284120"
+ ],
+ "emporium": [
+  "03176763"
+ ],
+ "encampment": [
+  "08518171"
+ ],
+ "energy department": [
+  "08132955"
+ ],
+ "english department": [
+  "08116565"
+ ],
+ "entrepot": [
+  "04329190"
+ ],
+ "espresso shop": [
+  "03297644"
+ ],
+ "estaminet": [
+  "03298089"
+ ],
+ "excavation": [
+  "08550076"
+ ],
+ "exec": [
+  "08128837"
+ ],
+ "executive branch": [
+  "08356074"
+ ],
+ "executive department": [
+  "08123167"
+ ],
+ "facility": [
+  "03315023"
+ ],
+ "fairway": [
+  "08569319"
+ ],
+ "farm": [
+  "03322099"
+ ],
+ "farm building": [
+  "03322570"
+ ],
+ "farmhouse": [
+  "03322836"
+ ],
+ "farmplace": [
+  "03323096"
+ ],
+ "farmstead": [
+  "03323096"
+ ],
+ "fat farm": [
+  "03324814"
+ ],
+ "federal department": [
+  "08122141"
+ ],
+ "federal office": [
+  "08122141"
+ ],
+ "feedlot": [
+  "03326371"
+ ],
+ "field hospital": [
+  "03333349"
+ ],
+ "field house": [
+  "03333610",
+  "03333480"
+ ],
+ "filling station": [
+  "03425092"
+ ],
+ "fire brigade": [
+  "08121301"
+ ],
+ "fire department": [
+  "08121117"
+ ],
+ "fire station": [
+  "03347338"
+ ],
+ "firebase": [
+  "03344205"
+ ],
+ "firehouse": [
+  "03347338"
+ ],
+ "firetrap": [
+  "03347731"
+ ],
+ "firing range": [
+  "03349150"
+ ],
+ "fish farm": [
+  "03351036"
+ ],
+ "fishery": [
+  "03350880"
+ ],
+ "flag stop": [
+  "04579795"
+ ],
+ "flare path": [
+  "03358046"
+ ],
+ "flea market": [
+  "08571898"
+ ],
+ "fleabag": [
+  "03362223"
+ ],
+ "fleapit": [
+  "03362293"
+ ],
+ "flight strip": [
+  "02693070"
+ ],
+ "flophouse": [
+  "03367321"
+ ],
+ "florist": [
+  "03367410"
+ ],
+ "florist shop": [
+  "03367410"
+ ],
+ "flower store": [
+  "03367410"
+ ],
+ "flying field": [
+  "02687992"
+ ],
+ "foggy bottom": [
+  "08138079"
+ ],
+ "food market": [
+  "03461385"
+ ],
+ "food shop": [
+  "03173387"
+ ],
+ "football stadium": [
+  "03379204"
+ ],
+ "foreign office": [
+  "08114152"
+ ],
+ "forge": [
+  "03383646"
+ ],
+ "fort": [
+  "03420559"
+ ],
+ "fort george gordon meade": [
+  "09094581"
+ ],
+ "fort meade": [
+  "09094581"
+ ],
+ "forum": [
+  "03386420"
+ ],
+ "forward market": [
+  "03408918"
+ ],
+ "fots": [
+  "03331820"
+ ],
+ "foundling hospital": [
+  "03129471"
+ ],
+ "frat house": [
+  "03007297"
+ ],
+ "fraternity house": [
+  "03007297"
+ ],
+ "free house": [
+  "03393017"
+ ],
+ "french foreign office": [
+  "08114400"
+ ],
+ "friary": [
+  "03396580"
+ ],
+ "funeral chapel": [
+  "03402941"
+ ],
+ "funeral church": [
+  "03402941"
+ ],
+ "funeral home": [
+  "03402941"
+ ],
+ "funeral parlor": [
+  "03402941"
+ ],
+ "funeral parlour": [
+  "03402941"
+ ],
+ "funny farm": [
+  "02820798"
+ ],
+ "funny house": [
+  "02820798"
+ ],
+ "futures exchange": [
+  "03408918"
+ ],
+ "futures market": [
+  "03408918"
+ ],
+ "gambling casino": [
+  "02977936"
+ ],
+ "gambling den": [
+  "03413428"
+ ],
+ "gambling hell": [
+  "03413428"
+ ],
+ "gambling house": [
+  "03413428"
+ ],
+ "gaming house": [
+  "03413428"
+ ],
+ "garage": [
+  "03416489",
+  "03416640"
+ ],
+ "garbage dump": [
+  "08560027"
+ ],
+ "garbage heap": [
+  "08573842"
+ ],
+ "garner": [
+  "03452449"
+ ],
+ "garrison": [
+  "03420559"
+ ],
+ "gas heat": [
+  "03423387"
+ ],
+ "gas station": [
+  "03425092"
+ ],
+ "gas system": [
+  "03425956"
+ ],
+ "gasoline station": [
+  "03425092"
+ ],
+ "gasworks": [
+  "03427084"
+ ],
+ "gatehouse": [
+  "03428090"
+ ],
+ "gazebo": [
+  "03430418"
+ ],
+ "general headquarters": [
+  "03076104"
+ ],
+ "general store": [
+  "03119203"
+ ],
+ "ghq": [
+  "03076104"
+ ],
+ "gift shop": [
+  "03436417"
+ ],
+ "gildhall": [
+  "03437184"
+ ],
+ "gin mill": [
+  "04018399"
+ ],
+ "glasshouse": [
+  "03457902"
+ ],
+ "glassworks": [
+  "03439260"
+ ],
+ "glebe house": [
+  "03439348"
+ ],
+ "godown": [
+  "03443543"
+ ],
+ "golconda": [
+  "03444169"
+ ],
+ "gold mine": [
+  "03445217"
+ ],
+ "goldmine": [
+  "03445217"
+ ],
+ "golf course": [
+  "03446528"
+ ],
+ "golf links": [
+  "03674591"
+ ],
+ "golf range": [
+  "03447224"
+ ],
+ "government building": [
+  "03449564"
+ ],
+ "government department": [
+  "08119821"
+ ],
+ "government office": [
+  "03449858"
+ ],
+ "granary": [
+  "03452449"
+ ],
+ "grange": [
+  "03453162"
+ ],
+ "graveyard": [
+  "08521623"
+ ],
+ "greasy spoon": [
+  "03456548"
+ ],
+ "green market": [
+  "03322704"
+ ],
+ "greengrocery": [
+  "03457686"
+ ],
+ "greenhouse": [
+  "03457902"
+ ],
+ "greenmarket": [
+  "03322704"
+ ],
+ "grid": [
+  "03997027"
+ ],
+ "grill": [
+  "03459914"
+ ],
+ "grillroom": [
+  "03459914"
+ ],
+ "grocery": [
+  "03461385"
+ ],
+ "grocery store": [
+  "03461385"
+ ],
+ "ground zero": [
+  "08580447"
+ ],
+ "guardhouse": [
+  "03464757"
+ ],
+ "guesthouse": [
+  "03465605"
+ ],
+ "guildhall": [
+  "03466839"
+ ],
+ "gun emplacement": [
+  "03469031"
+ ],
+ "gym": [
+  "03472112"
+ ],
+ "gymnasium": [
+  "03472112"
+ ],
+ "haberdashery": [
+  "03052464"
+ ],
+ "haberdashery store": [
+  "03052464"
+ ],
+ "hacienda": [
+  "03474352"
+ ],
+ "hagia sofia": [
+  "03475118"
+ ],
+ "hagia sophia": [
+  "03475118"
+ ],
+ "hall of fame": [
+  "03479266"
+ ],
+ "hall of residence": [
+  "03479397"
+ ],
+ "hardware store": [
+  "03493911"
+ ],
+ "hash house": [
+  "03497100"
+ ],
+ "hat shop": [
+  "03766508"
+ ],
+ "head shop": [
+  "03505764"
+ ],
+ "headquarters": [
+  "03504723",
+  "03504420"
+ ],
+ "health and human services": [
+  "08133536"
+ ],
+ "health club": [
+  "03506370"
+ ],
+ "health facility": [
+  "03739518"
+ ],
+ "health spa": [
+  "03506370"
+ ],
+ "healthcare facility": [
+  "03739518"
+ ],
+ "heating": [
+  "03509025"
+ ],
+ "heating plant": [
+  "03509025"
+ ],
+ "heating system": [
+  "03509025"
+ ],
+ "heliport": [
+  "03512830"
+ ],
+ "hencoop": [
+  "03016389"
+ ],
+ "henhouse": [
+  "03016389"
+ ],
+ "hhs": [
+  "08133536"
+ ],
+ "highway system": [
+  "03520275"
+ ],
+ "history department": [
+  "08116734"
+ ],
+ "holiday resort": [
+  "08640531"
+ ],
+ "home base": [
+  "03504723"
+ ],
+ "home office": [
+  "08114287",
+  "03504723"
+ ],
+ "home theater": [
+  "03529860"
+ ],
+ "home theatre": [
+  "03529860"
+ ],
+ "homeland security": [
+  "08134807"
+ ],
+ "honeymoon resort": [
+  "08560415"
+ ],
+ "honkytonk": [
+  "03530803"
+ ],
+ "horse barn": [
+  "04294879"
+ ],
+ "hospital": [
+  "03540595"
+ ],
+ "hostel": [
+  "03541696"
+ ],
+ "hostelry": [
+  "03541696"
+ ],
+ "hotel": [
+  "03542333"
+ ],
+ "hothouse": [
+  "03092166"
+ ],
+ "house": [
+  "03544360"
+ ],
+ "house of god": [
+  "03953416"
+ ],
+ "house of ill repute": [
+  "04581595"
+ ],
+ "house of prayer": [
+  "03953416"
+ ],
+ "house of prostitution": [
+  "04581595"
+ ],
+ "house of worship": [
+  "03953416"
+ ],
+ "houses of parliament": [
+  "08876278"
+ ],
+ "housing and urban development": [
+  "08135062"
+ ],
+ "hq": [
+  "03504420"
+ ],
+ "hud": [
+  "08135062"
+ ],
+ "hunting lodge": [
+  "03685486"
+ ],
+ "hypermarket": [
+  "03555426"
+ ],
+ "ice hockey rink": [
+  "03557360"
+ ],
+ "ice rink": [
+  "03558176"
+ ],
+ "icehouse": [
+  "03557512"
+ ],
+ "imaret": [
+  "03561573"
+ ],
+ "independence hall": [
+  "03567474"
+ ],
+ "indoor garden": [
+  "03092166"
+ ],
+ "infirmary": [
+  "03540595"
+ ],
+ "inn": [
+  "03541696"
+ ],
+ "insane asylum": [
+  "03746574"
+ ],
+ "installation": [
+  "03315023"
+ ],
+ "interior department": [
+  "08139000"
+ ],
+ "ironmonger": [
+  "03493911"
+ ],
+ "ironworks": [
+  "03586911"
+ ],
+ "jakes": [
+  "03860404"
+ ],
+ "jobcentre": [
+  "03599964"
+ ],
+ "joint": [
+  "03601335"
+ ],
+ "jook": [
+  "03603199"
+ ],
+ "jook house": [
+  "03603199"
+ ],
+ "jook joint": [
+  "03603199"
+ ],
+ "joss house": [
+  "03602365"
+ ],
+ "judicial branch": [
+  "08356903"
+ ],
+ "juke": [
+  "03603199"
+ ],
+ "juke house": [
+  "03603199"
+ ],
+ "juke joint": [
+  "03603199"
+ ],
+ "junk heap": [
+  "08573842"
+ ],
+ "junk pile": [
+  "08573842"
+ ],
+ "junk shop": [
+  "03606251"
+ ],
+ "justice department": [
+  "08135342"
+ ],
+ "kaaba": [
+  "03606719"
+ ],
+ "kennedy": [
+  "09124399"
+ ],
+ "kennedy international airport": [
+  "09124399"
+ ],
+ "kennedy interrnational": [
+  "09124399"
+ ],
+ "kennel": [
+  "03610524"
+ ],
+ "khan": [
+  "02961035"
+ ],
+ "kirk": [
+  "03618982"
+ ],
+ "kitchen midden": [
+  "08560560"
+ ],
+ "lab": [
+  "03629986"
+ ],
+ "labor department": [
+  "08137495"
+ ],
+ "laboratory": [
+  "03629986"
+ ],
+ "lady chapel": [
+  "03633341"
+ ],
+ "lamasery": [
+  "03635032"
+ ],
+ "land office": [
+  "03639880"
+ ],
+ "land site": [
+  "08651247"
+ ],
+ "landing field": [
+  "02687992"
+ ],
+ "landing strip": [
+  "02693070"
+ ],
+ "lateran": [
+  "08807554"
+ ],
+ "lateran palace": [
+  "03645866"
+ ],
+ "launching site": [
+  "08591486"
+ ],
+ "launderette": [
+  "03647872"
+ ],
+ "laundromat": [
+  "03647872"
+ ],
+ "laundry": [
+  "03648066"
+ ],
+ "lazar house": [
+  "03650803"
+ ],
+ "lazaret": [
+  "03650803"
+ ],
+ "lazarette": [
+  "03650803"
+ ],
+ "lazaretto": [
+  "03650803"
+ ],
+ "legislative branch": [
+  "08356375"
+ ],
+ "lending library": [
+  "03656091"
+ ],
+ "letter box": [
+  "03989074"
+ ],
+ "lido": [
+  "03661861"
+ ],
+ "life office": [
+  "03663433"
+ ],
+ "linguistics department": [
+  "08116879"
+ ],
+ "links": [
+  "03674591"
+ ],
+ "links course": [
+  "03446528"
+ ],
+ "liquor store": [
+  "03871371"
+ ],
+ "little theater": [
+  "03678729"
+ ],
+ "little theatre": [
+  "03678729"
+ ],
+ "livery stable": [
+  "03679274"
+ ],
+ "loan office": [
+  "03901974",
+  "03680629"
+ ],
+ "local department": [
+  "08120384"
+ ],
+ "local post office": [
+  "08145553"
+ ],
+ "lodging house": [
+  "03685820"
+ ],
+ "log cabin": [
+  "03686924"
+ ],
+ "loony bin": [
+  "02820798"
+ ],
+ "louvre": [
+  "03692942"
+ ],
+ "louvre museum": [
+  "03692942"
+ ],
+ "lumberyard": [
+  "03697265"
+ ],
+ "lunchroom": [
+  "03697552"
+ ],
+ "lyceum": [
+  "03698723"
+ ],
+ "machine shop": [
+  "03701947"
+ ],
+ "madhouse": [
+  "02820798"
+ ],
+ "mailbox": [
+  "03989074"
+ ],
+ "maildrop": [
+  "03710421"
+ ],
+ "main office": [
+  "03504723"
+ ],
+ "maisonette": [
+  "03713151"
+ ],
+ "maisonnette": [
+  "03713151"
+ ],
+ "mall": [
+  "03965456"
+ ],
+ "manor": [
+  "03718458"
+ ],
+ "manor house": [
+  "03718458"
+ ],
+ "manse": [
+  "03719053",
+  "03718935"
+ ],
+ "mansion": [
+  "03719053"
+ ],
+ "mansion house": [
+  "03719053"
+ ],
+ "market cross": [
+  "08597973"
+ ],
+ "market place": [
+  "03722288"
+ ],
+ "market square": [
+  "03847823"
+ ],
+ "marketplace": [
+  "03722288"
+ ],
+ "mart": [
+  "03722288"
+ ],
+ "masjid": [
+  "03724756"
+ ],
+ "mass rapid transit": [
+  "04054213"
+ ],
+ "massage parlor": [
+  "03726233",
+  "03726116"
+ ],
+ "maternity hospital": [
+  "03730334"
+ ],
+ "mathematics department": [
+  "08117052"
+ ],
+ "meat house": [
+  "04246731",
+  "03736269"
+ ],
+ "meat market": [
+  "02927161"
+ ],
+ "medical building": [
+  "03739518"
+ ],
+ "meeting place": [
+  "03386420"
+ ],
+ "meetinghouse": [
+  "03099622"
+ ],
+ "memorial park": [
+  "08521623"
+ ],
+ "menagerie": [
+  "03745146"
+ ],
+ "mens store": [
+  "03052464"
+ ],
+ "mental home": [
+  "03746574"
+ ],
+ "mental hospital": [
+  "03746574"
+ ],
+ "mental institution": [
+  "03746574"
+ ],
+ "mercantile establishment": [
+  "03748162"
+ ],
+ "midden": [
+  "08560560"
+ ],
+ "military headquarters": [
+  "03504420"
+ ],
+ "military hospital": [
+  "03762982"
+ ],
+ "military installation": [
+  "03763133"
+ ],
+ "military post": [
+  "03763403"
+ ],
+ "millinery": [
+  "03766508"
+ ],
+ "ministry": [
+  "03770316"
+ ],
+ "minster": [
+  "03772077"
+ ],
+ "mobile canteen": [
+  "02952674"
+ ],
+ "monastery": [
+  "03781244"
+ ],
+ "monument": [
+  "08600443"
+ ],
+ "morgue": [
+  "03785499"
+ ],
+ "mormon tabernacle": [
+  "04378842"
+ ],
+ "mortuary": [
+  "03785499"
+ ],
+ "mosque": [
+  "03788195"
+ ],
+ "motel": [
+  "03788498"
+ ],
+ "motor hotel": [
+  "03790755"
+ ],
+ "motor inn": [
+  "03790755"
+ ],
+ "motor lodge": [
+  "03790755"
+ ],
+ "mount vernon": [
+  "09152769"
+ ],
+ "movie house": [
+  "03032252"
+ ],
+ "movie theater": [
+  "03032252"
+ ],
+ "movie theatre": [
+  "03032252"
+ ],
+ "mukataa": [
+  "03797703"
+ ],
+ "multiplex": [
+  "03798982"
+ ],
+ "museum": [
+  "03800563"
+ ],
+ "music department": [
+  "08117540"
+ ],
+ "music hall": [
+  "03801533"
+ ],
+ "music school": [
+  "03801671"
+ ],
+ "musjid": [
+  "03724756"
+ ],
+ "natatorium": [
+  "04371225"
+ ],
+ "national library of medicine": [
+  "03810741"
+ ],
+ "naval installation": [
+  "03812119"
+ ],
+ "naval shipyard": [
+  "03813704"
+ ],
+ "navy base": [
+  "03813612"
+ ],
+ "navy department": [
+  "08144907"
+ ],
+ "navy yard": [
+  "03813704"
+ ],
+ "necropolis": [
+  "08521623"
+ ],
+ "nest": [
+  "03819217"
+ ],
+ "network": [
+  "03820474"
+ ],
+ "new york stock exchange": [
+  "03822951"
+ ],
+ "newsroom": [
+  "03822504"
+ ],
+ "newsstand": [
+  "03822656"
+ ],
+ "night club": [
+  "02931417"
+ ],
+ "nightclub": [
+  "02931417"
+ ],
+ "nightspot": [
+  "02931417"
+ ],
+ "novelty shop": [
+  "03436417"
+ ],
+ "nunnery": [
+  "03835853"
+ ],
+ "nursery": [
+  "03457902"
+ ],
+ "nut house": [
+  "02820798"
+ ],
+ "nuthouse": [
+  "02820798"
+ ],
+ "nyse": [
+  "03822951"
+ ],
+ "oast house": [
+  "03837698"
+ ],
+ "observation station": [
+  "03839534"
+ ],
+ "observatory": [
+  "03839671"
+ ],
+ "office": [
+  "03841666"
+ ],
+ "office block": [
+  "03842012"
+ ],
+ "office building": [
+  "03842012"
+ ],
+ "opera house": [
+  "03849814"
+ ],
+ "opium den": [
+  "03851124"
+ ],
+ "oracle of apollo": [
+  "04407844"
+ ],
+ "oracle of delphi": [
+  "04407844"
+ ],
+ "orangery": [
+  "13252672"
+ ],
+ "orphan site": [
+  "08661697"
+ ],
+ "otc market": [
+  "03866350"
+ ],
+ "outbuilding": [
+  "03859280"
+ ],
+ "outfitter": [
+  "03860234"
+ ],
+ "outhouse": [
+  "03860404"
+ ],
+ "outlet": [
+  "03748162"
+ ],
+ "oval office": [
+  "03862531"
+ ],
+ "oyster bank": [
+  "03869976"
+ ],
+ "oyster bed": [
+  "03869976"
+ ],
+ "oyster park": [
+  "03869976"
+ ],
+ "package store": [
+  "03871371"
+ ],
+ "packinghouse": [
+  "03872016"
+ ],
+ "pagoda": [
+  "03874965"
+ ],
+ "palace": [
+  "03878066"
+ ],
+ "palace of versailles": [
+  "04529486"
+ ],
+ "panel heating": [
+  "03882430"
+ ],
+ "parsonage": [
+  "03892557"
+ ],
+ "parthenon": [
+  "03893732"
+ ],
+ "parts department": [
+  "08118849"
+ ],
+ "patchboard": [
+  "04373264"
+ ],
+ "patisserie": [
+  "03899933"
+ ],
+ "pawnshop": [
+  "03901974"
+ ],
+ "payroll department": [
+  "08120079"
+ ],
+ "pearl fishery": [
+  "03902869"
+ ],
+ "pentagon": [
+  "03912496"
+ ],
+ "perfumery": [
+  "03916385"
+ ],
+ "personnel": [
+  "08118991"
+ ],
+ "personnel department": [
+  "08118991"
+ ],
+ "personnel office": [
+  "08118991"
+ ],
+ "pesthouse": [
+  "03650803"
+ ],
+ "pet shop": [
+  "03920641"
+ ],
+ "petrol station": [
+  "03425092"
+ ],
+ "petronas towers": [
+  "03920497"
+ ],
+ "pharmacy": [
+  "03249342"
+ ],
+ "philosophy department": [
+  "08117225"
+ ],
+ "physics department": [
+  "08117379"
+ ],
+ "physics lab": [
+  "03928001"
+ ],
+ "physics laboratory": [
+  "03928001"
+ ],
+ "picture palace": [
+  "03032252"
+ ],
+ "pig farm": [
+  "03935234"
+ ],
+ "piggery": [
+  "03935234"
+ ],
+ "pillar box": [
+  "03937437"
+ ],
+ "pimlico": [
+  "03940022"
+ ],
+ "piscary": [
+  "03350880"
+ ],
+ "pizza parlor": [
+  "03952576"
+ ],
+ "pizza shop": [
+  "03952576"
+ ],
+ "pizzeria": [
+  "03952576"
+ ],
+ "place of business": [
+  "03953020"
+ ],
+ "place of worship": [
+  "03953416"
+ ],
+ "planetarium": [
+  "03956157"
+ ],
+ "plant department": [
+  "08119226"
+ ],
+ "plaza": [
+  "03965456"
+ ],
+ "plugboard": [
+  "04373264"
+ ],
+ "plumbing": [
+  "03969041"
+ ],
+ "plumbing system": [
+  "03969041"
+ ],
+ "police department": [
+  "08121542"
+ ],
+ "police headquarters": [
+  "03977678"
+ ],
+ "police station": [
+  "03977678"
+ ],
+ "post": [
+  "03763403"
+ ],
+ "post exchange": [
+  "03989447"
+ ],
+ "post house": [
+  "03989898"
+ ],
+ "post office": [
+  "08145553"
+ ],
+ "postbox": [
+  "03989074"
+ ],
+ "posthouse": [
+  "03989898"
+ ],
+ "pothouse": [
+  "04018399"
+ ],
+ "powder magazine": [
+  "03704038"
+ ],
+ "powder store": [
+  "03704038"
+ ],
+ "power grid": [
+  "03997027"
+ ],
+ "power plant": [
+  "03996655"
+ ],
+ "power station": [
+  "03996655"
+ ],
+ "power system": [
+  "03997027"
+ ],
+ "practice range": [
+  "03997745"
+ ],
+ "premises": [
+  "08627161"
+ ],
+ "presbytery": [
+  "03999160"
+ ],
+ "print shop": [
+  "04005090"
+ ],
+ "printing shop": [
+  "04005090"
+ ],
+ "priory": [
+  "04005197"
+ ],
+ "privy": [
+  "03860404"
+ ],
+ "proving ground": [
+  "04016133"
+ ],
+ "psychiatric hospital": [
+  "03746574"
+ ],
+ "psychology department": [
+  "08117702"
+ ],
+ "pub": [
+  "04018399"
+ ],
+ "public house": [
+  "04018399"
+ ],
+ "public square": [
+  "02684962"
+ ],
+ "public transit": [
+  "04018951"
+ ],
+ "pump house": [
+  "04022708"
+ ],
+ "pump room": [
+  "04022866"
+ ],
+ "pumping station": [
+  "04022708"
+ ],
+ "purchasing department": [
+  "08119397"
+ ],
+ "putting green": [
+  "08579780"
+ ],
+ "putting surface": [
+  "08579780"
+ ],
+ "px": [
+  "03989447"
+ ],
+ "racecourse": [
+  "04037625"
+ ],
+ "racetrack": [
+  "04037625"
+ ],
+ "raceway": [
+  "04037625"
+ ],
+ "racing circuit": [
+  "04038109"
+ ],
+ "radio beacon": [
+  "04041930"
+ ],
+ "radio station": [
+  "04044119"
+ ],
+ "railhead": [
+  "04047139"
+ ],
+ "railroad station": [
+  "04049098"
+ ],
+ "railroad terminal": [
+  "04049098"
+ ],
+ "railway station": [
+  "04049098"
+ ],
+ "ranch": [
+  "04052442"
+ ],
+ "ranch house": [
+  "04052658"
+ ],
+ "rapid transit": [
+  "04054213"
+ ],
+ "rathskeller": [
+  "04055700"
+ ],
+ "recording studio": [
+  "04064107"
+ ],
+ "recreation facility": [
+  "04065132"
+ ],
+ "recreational facility": [
+  "04065132"
+ ],
+ "rectory": [
+  "03892557"
+ ],
+ "refuse heap": [
+  "08573842"
+ ],
+ "religious residence": [
+  "04073948"
+ ],
+ "remise": [
+  "03055857"
+ ],
+ "repair shop": [
+  "04075916"
+ ],
+ "repertory": [
+  "04076433"
+ ],
+ "repository": [
+  "03177349"
+ ],
+ "research center": [
+  "04077889"
+ ],
+ "research facility": [
+  "04077889"
+ ],
+ "research lab": [
+  "03629986"
+ ],
+ "research laboratory": [
+  "03629986"
+ ],
+ "residence": [
+  "04079244"
+ ],
+ "residence hall": [
+  "03224893"
+ ],
+ "resort": [
+  "08640531"
+ ],
+ "resort hotel": [
+  "08640531",
+  "04080705"
+ ],
+ "rest house": [
+  "04081699"
+ ],
+ "restaurant": [
+  "04081281"
+ ],
+ "retail store": [
+  "03748162"
+ ],
+ "rifle range": [
+  "04090923"
+ ],
+ "rink": [
+  "04093625"
+ ],
+ "roadhouse": [
+  "04097085"
+ ],
+ "rocket base": [
+  "04099649"
+ ],
+ "rocket range": [
+  "04099761"
+ ],
+ "roman basilica": [
+  "02801047"
+ ],
+ "roman building": [
+  "04104500"
+ ],
+ "rooming house": [
+  "03685820"
+ ],
+ "rope yard": [
+  "04109104"
+ ],
+ "ropewalk": [
+  "04109104"
+ ],
+ "rotisserie": [
+  "04111414"
+ ],
+ "rotunda": [
+  "04112654"
+ ],
+ "rough": [
+  "08640962"
+ ],
+ "roundhouse": [
+  "04114428"
+ ],
+ "row house": [
+  "04115256"
+ ],
+ "rubbish dump": [
+  "08560027"
+ ],
+ "rubbish heap": [
+  "08573842"
+ ],
+ "ruin": [
+  "04118635"
+ ],
+ "saddlery": [
+  "04124488"
+ ],
+ "safe house": [
+  "04125541"
+ ],
+ "sales booth": [
+  "04299215"
+ ],
+ "sales department": [
+  "08119525"
+ ],
+ "sales division": [
+  "08119525"
+ ],
+ "sales force": [
+  "08119525"
+ ],
+ "sales outlet": [
+  "03748162"
+ ],
+ "salon": [
+  "04131208"
+ ],
+ "saloon": [
+  "04018399"
+ ],
+ "saltbox": [
+  "04131368"
+ ],
+ "sampler": [
+  "04133346"
+ ],
+ "sampling station": [
+  "04133346"
+ ],
+ "sanatarium": [
+  "04133497"
+ ],
+ "sanatorium": [
+  "04133497",
+  "02820798"
+ ],
+ "sanitarium": [
+  "04133497"
+ ],
+ "sanitation department": [
+  "08121694"
+ ],
+ "santa sofia": [
+  "03475118"
+ ],
+ "santa sophia": [
+  "03475118"
+ ],
+ "school": [
+  "04146050"
+ ],
+ "schoolhouse": [
+  "04146050"
+ ],
+ "science lab": [
+  "03629986"
+ ],
+ "science laboratory": [
+  "03629986"
+ ],
+ "science museum": [
+  "04147364"
+ ],
+ "scrapheap": [
+  "08573842"
+ ],
+ "sears tower": [
+  "04161102"
+ ],
+ "securities market": [
+  "04323026"
+ ],
+ "security department": [
+  "08120910"
+ ],
+ "semidetached house": [
+  "03257210"
+ ],
+ "service club": [
+  "04175574"
+ ],
+ "service department": [
+  "08119698",
+  "03416640"
+ ],
+ "service station": [
+  "04175859"
+ ],
+ "settlement house": [
+  "04177931"
+ ],
+ "sewage farm": [
+  "04178784"
+ ],
+ "sewage system": [
+  "04178897"
+ ],
+ "sewage works": [
+  "04178897"
+ ],
+ "sewer system": [
+  "04178897"
+ ],
+ "shambles": [
+  "02666943"
+ ],
+ "shebeen": [
+  "07888378"
+ ],
+ "shed": [
+  "04187547"
+ ],
+ "sheeprun": [
+  "04188064"
+ ],
+ "sheepwalk": [
+  "04188064"
+ ],
+ "sheltered workshop": [
+  "04192361"
+ ],
+ "shipping office": [
+  "04196677"
+ ],
+ "shipyard": [
+  "04197235"
+ ],
+ "shoe shop": [
+  "04200800"
+ ],
+ "shoe store": [
+  "04200800"
+ ],
+ "shooting box": [
+  "04202142"
+ ],
+ "shooting gallery": [
+  "04201992",
+  "04201845"
+ ],
+ "shooting lodge": [
+  "04202142"
+ ],
+ "shooting range": [
+  "04201845"
+ ],
+ "shop": [
+  "04202417",
+  "04603081"
+ ],
+ "shop floor": [
+  "04203514"
+ ],
+ "shopping center": [
+  "03965456"
+ ],
+ "shopping centre": [
+  "03965456"
+ ],
+ "shopping mall": [
+  "03965456"
+ ],
+ "shore station": [
+  "03812119"
+ ],
+ "short line": [
+  "04205192"
+ ],
+ "shrine": [
+  "04210390"
+ ],
+ "side chapel": [
+  "04214413"
+ ],
+ "signal box": [
+  "04217546"
+ ],
+ "signal tower": [
+  "04217546"
+ ],
+ "silo": [
+  "04220344"
+ ],
+ "single dwelling": [
+  "03180865"
+ ],
+ "sistine chapel": [
+  "04224671"
+ ],
+ "site": [
+  "08651247"
+ ],
+ "skating rink": [
+  "04093625"
+ ],
+ "ski lodge": [
+  "04229737"
+ ],
+ "ski resort": [
+  "08652376"
+ ],
+ "skyscraper": [
+  "04233124"
+ ],
+ "slaughterhouse": [
+  "02666943"
+ ],
+ "slave market": [
+  "04234969"
+ ],
+ "slop chest": [
+  "04242871"
+ ],
+ "slopshop": [
+  "04243251"
+ ],
+ "small stores": [
+  "04245508"
+ ],
+ "smithy": [
+  "03383646"
+ ],
+ "smokehouse": [
+  "04246731"
+ ],
+ "snake pit": [
+  "02820798"
+ ],
+ "sociology department": [
+  "08117872"
+ ],
+ "sod house": [
+  "04255899"
+ ],
+ "soddy": [
+  "04255899"
+ ],
+ "solar house": [
+  "04258438"
+ ],
+ "souk": [
+  "04261281"
+ ],
+ "spa": [
+  "04080705"
+ ],
+ "special branch": [
+  "08121867"
+ ],
+ "specialty store": [
+  "04271531"
+ ],
+ "speedway": [
+  "04274110"
+ ],
+ "sperm bank": [
+  "04274309"
+ ],
+ "sporting house": [
+  "04581595"
+ ],
+ "sports arena": [
+  "03333610"
+ ],
+ "sports desk": [
+  "08118725"
+ ],
+ "spot market": [
+  "04286796"
+ ],
+ "stable": [
+  "04294879"
+ ],
+ "staff office": [
+  "08118991"
+ ],
+ "stalls": [
+  "04294879"
+ ],
+ "stash house": [
+  "04304812"
+ ],
+ "state department": [
+  "08137738",
+  "08122009"
+ ],
+ "statehouse": [
+  "04305210"
+ ],
+ "stately home": [
+  "04305323"
+ ],
+ "station": [
+  "04306080"
+ ],
+ "station house": [
+  "03977678"
+ ],
+ "steakhouse": [
+  "04307878"
+ ],
+ "steam heat": [
+  "04309682"
+ ],
+ "steam heating": [
+  "04309682"
+ ],
+ "stock exchange": [
+  "04323026"
+ ],
+ "stock market": [
+  "04323026"
+ ],
+ "stonehenge": [
+  "08656750"
+ ],
+ "storage": [
+  "04329190"
+ ],
+ "storage warehouse": [
+  "04551055"
+ ],
+ "store": [
+  "04202417"
+ ],
+ "storehouse": [
+  "04329190"
+ ],
+ "strip mall": [
+  "04340019"
+ ],
+ "stud farm": [
+  "04343919"
+ ],
+ "student center": [
+  "04343511"
+ ],
+ "student residence": [
+  "03224893"
+ ],
+ "student union": [
+  "04343740"
+ ],
+ "studio": [
+  "04344246"
+ ],
+ "stupa": [
+  "04346328"
+ ],
+ "substation": [
+  "04348702"
+ ],
+ "subway station": [
+  "04349077"
+ ],
+ "sudatorium": [
+  "04350235"
+ ],
+ "sudatory": [
+  "04350235"
+ ],
+ "summer camp": [
+  "02945594"
+ ],
+ "summer house": [
+  "04354026"
+ ],
+ "summerhouse": [
+  "03430418"
+ ],
+ "superfund site": [
+  "08661467"
+ ],
+ "supermarket": [
+  "04358707"
+ ],
+ "supper club": [
+  "04359124"
+ ],
+ "swimming bath": [
+  "04371225"
+ ],
+ "swimming pool": [
+  "04371225"
+ ],
+ "switchboard": [
+  "04373264"
+ ],
+ "synagogue": [
+  "04374735"
+ ],
+ "tabernacle": [
+  "04378842"
+ ],
+ "tannery": [
+  "04390759"
+ ],
+ "tap house": [
+  "04395875"
+ ],
+ "taphouse": [
+  "04018399"
+ ],
+ "target range": [
+  "03349150"
+ ],
+ "tavern": [
+  "04395875"
+ ],
+ "tea parlor": [
+  "04398497"
+ ],
+ "tea parlour": [
+  "04398497"
+ ],
+ "teahouse": [
+  "04398497"
+ ],
+ "tearoom": [
+  "04398497"
+ ],
+ "teashop": [
+  "04398497"
+ ],
+ "tee": [
+  "08661277"
+ ],
+ "teeing ground": [
+  "08661277"
+ ],
+ "telco building": [
+  "04400109"
+ ],
+ "telecom hotel": [
+  "04400109"
+ ],
+ "telephone exchange": [
+  "02994858"
+ ],
+ "television channel": [
+  "03006398"
+ ],
+ "television station": [
+  "04406350"
+ ],
+ "telferage": [
+  "04406817"
+ ],
+ "telpherage": [
+  "04406817"
+ ],
+ "temple": [
+  "04407435"
+ ],
+ "temple of apollo": [
+  "04407844"
+ ],
+ "temple of artemis": [
+  "04408174"
+ ],
+ "temple of jerusalem": [
+  "04408330"
+ ],
+ "temple of solomon": [
+  "04408330"
+ ],
+ "tenement": [
+  "04409384"
+ ],
+ "tenement house": [
+  "04409384"
+ ],
+ "terminal": [
+  "04412901"
+ ],
+ "terraced house": [
+  "04413969"
+ ],
+ "test bed": [
+  "04415078"
+ ],
+ "test range": [
+  "04415578"
+ ],
+ "theater": [
+  "04417809"
+ ],
+ "theater in the round": [
+  "02736645"
+ ],
+ "theatre": [
+  "04417809"
+ ],
+ "thriftshop": [
+  "04428634"
+ ],
+ "ticket booth": [
+  "02885882"
+ ],
+ "ticket office": [
+  "02885882"
+ ],
+ "tithe barn": [
+  "04441662"
+ ],
+ "tobacco shop": [
+  "04443257"
+ ],
+ "tobacconist": [
+  "04443257"
+ ],
+ "tobacconist shop": [
+  "04443257"
+ ],
+ "toolhouse": [
+  "04452757"
+ ],
+ "toolshed": [
+  "04452757"
+ ],
+ "tope": [
+  "04346328"
+ ],
+ "tourist court": [
+  "03790755"
+ ],
+ "tower of babel": [
+  "04460634"
+ ],
+ "town hall": [
+  "04461437"
+ ],
+ "town house": [
+  "04115256"
+ ],
+ "toxic dumpsite": [
+  "08574038"
+ ],
+ "toxic site": [
+  "08661467"
+ ],
+ "toxic waste area": [
+  "08661467"
+ ],
+ "toxic waste dump": [
+  "08574038"
+ ],
+ "toxic waste site": [
+  "08574038"
+ ],
+ "toyshop": [
+  "04462240"
+ ],
+ "tract house": [
+  "04465050"
+ ],
+ "trading post": [
+  "03119203"
+ ],
+ "train depot": [
+  "04049098"
+ ],
+ "train station": [
+  "04049098"
+ ],
+ "transit": [
+  "04473432"
+ ],
+ "transportation": [
+  "04473432"
+ ],
+ "transportation system": [
+  "04473432"
+ ],
+ "trash dump": [
+  "08560027"
+ ],
+ "trash heap": [
+  "08573842"
+ ],
+ "trash pile": [
+  "08573842"
+ ],
+ "treasure house": [
+  "04477638"
+ ],
+ "treasury": [
+  "08120235"
+ ],
+ "treasury department": [
+  "08139795"
+ ],
+ "truck farm": [
+  "04490614"
+ ],
+ "truck garden": [
+  "04490614"
+ ],
+ "truck stop": [
+  "04490730"
+ ],
+ "tuck shop": [
+  "04495450"
+ ],
+ "tuileries": [
+  "04496173"
+ ],
+ "tuileries palace": [
+  "04496173"
+ ],
+ "turnery": [
+  "04500390"
+ ],
+ "tv channel": [
+  "03006398"
+ ],
+ "tv station": [
+  "04406350"
+ ],
+ "twin towers": [
+  "04604009"
+ ],
+ "united states treasury": [
+  "08139795"
+ ],
+ "usda": [
+  "08128964"
+ ],
+ "va": [
+  "08144122"
+ ],
+ "vatican": [
+  "04523380"
+ ],
+ "vatican palace": [
+  "04523380"
+ ],
+ "vaudeville theater": [
+  "03801533"
+ ],
+ "vaudeville theatre": [
+  "03801533"
+ ],
+ "velodrome": [
+  "04524833"
+ ],
+ "versailles": [
+  "04529486"
+ ],
+ "vicarage": [
+  "03892557"
+ ],
+ "villa": [
+  "04535524"
+ ],
+ "vinery": [
+  "04536038"
+ ],
+ "vineyard": [
+  "04536038"
+ ],
+ "volary": [
+  "02763604"
+ ],
+ "war department": [
+  "08145092"
+ ],
+ "warehouse": [
+  "04551055"
+ ],
+ "washhouse": [
+  "04554998"
+ ],
+ "wasteyard": [
+  "08560027"
+ ],
+ "water supply": [
+  "04562658"
+ ],
+ "water system": [
+  "04562658"
+ ],
+ "waterworks": [
+  "04563790"
+ ],
+ "way station": [
+  "04579795"
+ ],
+ "weapons emplacement": [
+  "03469031"
+ ],
+ "west point": [
+  "09123809"
+ ],
+ "westminster abbey": [
+  "08876435"
+ ],
+ "whistle stop": [
+  "04579795"
+ ],
+ "white house": [
+  "08128837",
+  "04580777"
+ ],
+ "wholesale house": [
+  "03206405"
+ ],
+ "whorehouse": [
+  "04581595"
+ ],
+ "wind energy facility": [
+  "04586761"
+ ],
+ "wind farm": [
+  "04586761"
+ ],
+ "wind park": [
+  "04586761"
+ ],
+ "woodshed": [
+  "04598318"
+ ],
+ "workplace": [
+  "04602044"
+ ],
+ "workshop": [
+  "04603081"
+ ],
+ "world trade center": [
+  "04604009"
+ ],
+ "wtc": [
+  "04604009"
+ ],
+ "ziggurat": [
+  "04614655"
+ ],
+ "zikkurat": [
+  "04614655"
+ ],
+ "zikurat": [
+  "04614655"
+ ],
+ "zoo": [
+  "03745146"
+ ],
+ "zoological garden": [
+  "03745146"
+ ]
+}

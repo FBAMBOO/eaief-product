@@ -1,0 +1,19 @@
+{
+  "synthetic": true,
+  "as_of": "2026-11-15",
+  "department": "Operations",
+  "applicable_default": [
+    "current-policy"
+  ],
+  "applicable_exception": [
+    "training-exception"
+  ],
+  "historical_only": [
+    "old-decision",
+    "2025-policy"
+  ],
+  "excluded": [
+    "finance-homonym"
+  ],
+  "unresolved_new_exception": true
+}

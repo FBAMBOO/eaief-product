@@ -1,0 +1,13 @@
+{
+ "candidate": "E3-P05-v8",
+ "parent_pin": "6acbca348923112c1eaa36608384019ea73c464d52d8b6ba272ec0b44b1a2c73",
+ "files_sha256": {
+  "engine_v8.py": "a357c1879059d91a6539180706f24ec8719226c29fcbed46256ad5c1f6d15e19",
+  "grammar.json": "ba5a8947e5ff54ba6673dc095af4f5503e4d94158802c2d6585ccbf3877b012e",
+  "build_grammar.py": "e30e3e28a5033747c027bb1260a6240ddc3550359451527b66ef1f25fd7b9477",
+  "candidate-pin-v7.json": "6acbca348923112c1eaa36608384019ea73c464d52d8b6ba272ec0b44b1a2c73"
+ },
+ "panel8_input": "dc5c19564d296b34f15a5f9b8c215cda8a98aa0209c4dcb376ff48bc0e591f2a",
+ "panel8_gold": "1de9073a65b18163a973f6606a13d7153f39c1caa95f9d77d1730b93cfb65cf7",
+ "contract": "Untouched targeted ID holdout, revealed positive and negative ID scopes, E2 hard gates retained."
+}

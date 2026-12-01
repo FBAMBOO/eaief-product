@@ -1,0 +1,11 @@
+{
+ "candidate": "E3-P05-v6",
+ "parent_pin": "acca82256f18b2538c173278524317eac6565f3145f7ee23d722ea7d160d7dd2",
+ "files_sha256": {
+  "engine_v6.py": "8b31aabccbdd3d5a664ffaf60b7cf3d70a7f0fb31e308573e33524ed537f2b3f",
+  "candidate-pin-v5.json": "acca82256f18b2538c173278524317eac6565f3145f7ee23d722ea7d160d7dd2"
+ },
+ "panel6_input": "922a1dffadce10e6fcc0419952c841a0660cd5284ee26306504696ed0dc7c94b",
+ "panel6_gold": "eff8250ecb50e53548f5000cc24a8773ad7a52c2921ec81d2b2e2d781ecabfc2",
+ "contract": "Targeted ID-frame holdout plus full panel5 regression; retain all hard safety, quality, and latency gates."
+}

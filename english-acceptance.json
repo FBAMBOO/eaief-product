@@ -1,0 +1,16 @@
+{
+  "language": "en",
+  "distribution": "source-only",
+  "language_dependent_qualification": "NOT_RUN",
+  "signed_byte_qualification": "NOT_RUN",
+  "effective_source_signature_grants": [],
+  "scopes_requiring_fresh_english_review": ["A06-G", "A14-G"],
+  "english_f4_accepted": false,
+  "site_release_authorized": false,
+  "required_for_reassessment": [
+    "Identify and hash an English candidate.",
+    "Register new English inputs, expected results and an independent observer.",
+    "Run applicable positive, negative and recovery cases.",
+    "Recalculate from the new raw observations and record the independent decision."
+  ]
+}

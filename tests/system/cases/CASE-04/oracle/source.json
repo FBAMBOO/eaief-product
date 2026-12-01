@@ -1,0 +1,35 @@
+{
+  "tenant": "site_east",
+  "scenario": "CASE-04",
+  "unit": "SIM operating units",
+  "baseline": {
+    "demand": 122,
+    "capacity": 100
+  },
+  "budget": 24,
+  "options": [
+    {
+      "id": "cross_train",
+      "units": 3,
+      "unit_cost": 6,
+      "unit_capacity": 5
+    },
+    {
+      "id": "extra_shift",
+      "units": 2,
+      "unit_cost": 12,
+      "unit_capacity": 10
+    }
+  ],
+  "counterevidence": {
+    "demand": 98,
+    "capacity": 100,
+    "description": "Independent source shows lower demand in the same planning period; neither observation is causal authority"
+  },
+  "short_budget": 17,
+  "policy": {
+    "allowed": "read-only comparison",
+    "role": "analyst",
+    "execution_approval": null
+  }
+}
