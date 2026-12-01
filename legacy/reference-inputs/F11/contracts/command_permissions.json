@@ -1,0 +1,419 @@
+[
+  {
+    "operation_id": "create_task",
+    "path": "/tasks",
+    "eligible_roles": [
+      "requester"
+    ],
+    "permission": "create_task",
+    "requires_idempotency": true,
+    "requires_if_match": false,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "clarify_task",
+    "path": "/tasks/{id}/clarifications",
+    "eligible_roles": [
+      "requester"
+    ],
+    "permission": "clarify_task",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "cancel_task",
+    "path": "/tasks/{id}/cancel",
+    "eligible_roles": [
+      "requester",
+      "operator"
+    ],
+    "permission": "cancel_task",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "resume_task",
+    "path": "/tasks/{id}/resume",
+    "eligible_roles": [
+      "requester",
+      "operator"
+    ],
+    "permission": "resume_task",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "register_source",
+    "path": "/sources",
+    "eligible_roles": [
+      "source_admin"
+    ],
+    "permission": "register_source",
+    "requires_idempotency": true,
+    "requires_if_match": false,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "refresh_source",
+    "path": "/sources/{id}/refresh",
+    "eligible_roles": [
+      "source_admin"
+    ],
+    "permission": "refresh_source",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "revoke_source",
+    "path": "/sources/{id}/revoke",
+    "eligible_roles": [
+      "source_admin",
+      "security"
+    ],
+    "permission": "revoke_source",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "register_type",
+    "path": "/types",
+    "eligible_roles": [
+      "schema_steward"
+    ],
+    "permission": "register_type",
+    "requires_idempotency": true,
+    "requires_if_match": false,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "propose_information",
+    "path": "/objects/proposals",
+    "eligible_roles": [
+      "connector",
+      "steward",
+      "agent"
+    ],
+    "permission": "propose_information",
+    "requires_idempotency": true,
+    "requires_if_match": false,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "propose_relation",
+    "path": "/relations/proposals",
+    "eligible_roles": [
+      "steward",
+      "agent"
+    ],
+    "permission": "propose_relation",
+    "requires_idempotency": true,
+    "requires_if_match": false,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "resolve_conflict",
+    "path": "/conflicts/{id}/resolve",
+    "eligible_roles": [
+      "steward"
+    ],
+    "permission": "resolve_conflict",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "propose_requirements",
+    "path": "/tasks/{id}/requirement-proposals",
+    "eligible_roles": [
+      "agent",
+      "requester"
+    ],
+    "permission": "propose_requirements",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "report_gap",
+    "path": "/tasks/{id}/gap-proposals",
+    "eligible_roles": [
+      "agent",
+      "requester"
+    ],
+    "permission": "report_gap",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "evaluate_gate",
+    "path": "/tasks/{id}/evaluate",
+    "eligible_roles": [
+      "task_worker",
+      "requester"
+    ],
+    "permission": "evaluate_gate",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "search_information",
+    "path": "/tasks/{id}/search",
+    "eligible_roles": [
+      "agent",
+      "requester"
+    ],
+    "permission": "search_information",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "project_context",
+    "path": "/tasks/{id}/context-projections",
+    "eligible_roles": [
+      "agent",
+      "requester"
+    ],
+    "permission": "project_context",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "propose_plan",
+    "path": "/tasks/{id}/plan-proposals",
+    "eligible_roles": [
+      "agent",
+      "analyst",
+      "engineer"
+    ],
+    "permission": "propose_plan",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "validate_plan",
+    "path": "/plans/{id}/validate",
+    "eligible_roles": [
+      "validator"
+    ],
+    "permission": "validate_plan",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "register_capability",
+    "path": "/capabilities",
+    "eligible_roles": [
+      "capability_admin"
+    ],
+    "permission": "register_capability",
+    "requires_idempotency": true,
+    "requires_if_match": false,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "request_approval",
+    "path": "/plans/{id}/approval-requests",
+    "eligible_roles": [
+      "requester",
+      "agent"
+    ],
+    "permission": "request_approval",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "decide_approval",
+    "path": "/approval-requests/{id}/decision",
+    "eligible_roles": [
+      "approver"
+    ],
+    "permission": "decide_approval",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "revoke_approval",
+    "path": "/approvals/{id}/revoke",
+    "eligible_roles": [
+      "approver",
+      "security"
+    ],
+    "permission": "revoke_approval",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "request_execution",
+    "path": "/plans/{id}/execution-requests",
+    "eligible_roles": [
+      "requester",
+      "operator"
+    ],
+    "permission": "request_execution",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "reconcile_execution",
+    "path": "/executions/{id}/reconcile",
+    "eligible_roles": [
+      "operator"
+    ],
+    "permission": "reconcile_execution",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "request_compensation",
+    "path": "/executions/{id}/compensation-requests",
+    "eligible_roles": [
+      "operator"
+    ],
+    "permission": "request_compensation",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "handoff_task",
+    "path": "/tasks/{id}/handoffs",
+    "eligible_roles": [
+      "task_worker",
+      "requester"
+    ],
+    "permission": "handoff_task",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "accept_handoff",
+    "path": "/handoffs/{id}/accept",
+    "eligible_roles": [
+      "recipient"
+    ],
+    "permission": "accept_handoff",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "submit_feedback",
+    "path": "/tasks/{id}/feedback",
+    "eligible_roles": [
+      "requester",
+      "agent"
+    ],
+    "permission": "submit_feedback",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "propose_knowledge",
+    "path": "/knowledge/proposals",
+    "eligible_roles": [
+      "author",
+      "agent"
+    ],
+    "permission": "propose_knowledge",
+    "requires_idempotency": true,
+    "requires_if_match": false,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "verify_knowledge",
+    "path": "/knowledge/{id}/verify",
+    "eligible_roles": [
+      "verifier"
+    ],
+    "permission": "verify_knowledge",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "accept_knowledge",
+    "path": "/knowledge/{id}/accept",
+    "eligible_roles": [
+      "business_approver"
+    ],
+    "permission": "accept_knowledge",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "publish_knowledge",
+    "path": "/knowledge/{id}/publish",
+    "eligible_roles": [
+      "publisher"
+    ],
+    "permission": "publish_knowledge",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "revoke_knowledge",
+    "path": "/knowledge/{id}/revoke",
+    "eligible_roles": [
+      "publisher",
+      "security"
+    ],
+    "permission": "revoke_knowledge",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "probe_adapter",
+    "path": "/adapters/{id}/probe",
+    "eligible_roles": [
+      "integrator"
+    ],
+    "permission": "probe_adapter",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "start_benchmark",
+    "path": "/benchmarks",
+    "eligible_roles": [
+      "evaluator"
+    ],
+    "permission": "start_benchmark",
+    "requires_idempotency": true,
+    "requires_if_match": false,
+    "trusted_outputs_server_only": true
+  },
+  {
+    "operation_id": "release_result",
+    "path": "/tasks/{id}/result-release",
+    "eligible_roles": [
+      "requester",
+      "reviewer"
+    ],
+    "permission": "release_result",
+    "requires_idempotency": true,
+    "requires_if_match": true,
+    "trusted_outputs_server_only": true
+  }
+]

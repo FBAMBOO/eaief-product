@@ -1,0 +1,222 @@
+{
+  "InformationObject": {
+    "id": "metric:productivity",
+    "tenant": "SIM",
+    "type": "metric",
+    "schema_version": "2.0",
+    "revision": 2,
+    "subject_ref": {
+      "tenant": "SIM",
+      "kind": "information",
+      "id": "metric:productivity",
+      "revision": 2
+    },
+    "content": {
+      "formula": "sum(units)/sum(hours)",
+      "numerator": "sum(units)",
+      "denominator": "sum(hours)",
+      "aggregation": "ratio_of_sums",
+      "grain": "team-month",
+      "unit": "units/hour",
+      "calendar": "matched_business_days",
+      "exclusions": [
+        "training"
+      ],
+      "additivity": "non_additive",
+      "effective_scope": {
+        "domains": [
+          "operations"
+        ],
+        "environment": "SIM",
+        "purpose": "matched_mtd",
+        "resource_ids": [
+          "metric:productivity"
+        ],
+        "data_classes": [
+          "internal"
+        ],
+        "constraints": [
+          "aggregate_only"
+        ]
+      }
+    },
+    "epistemic_status": "fact",
+    "source": {
+      "source_id": "SIM:source:metrics",
+      "locator": "fixture://metrics/v2",
+      "version": "2",
+      "synthetic": true
+    },
+    "evidence_refs": [
+      {
+        "tenant": "SIM",
+        "kind": "evidence",
+        "id": "e:metric",
+        "revision": 1
+      }
+    ],
+    "relationships": [],
+    "dependencies": [],
+    "provenance": [],
+    "authority_scope": {
+      "claim_kind": "metric",
+      "domain": "operations",
+      "owner_ref": "SIM:owner",
+      "scope": {
+        "domains": [
+          "operations"
+        ],
+        "environment": "SIM",
+        "purpose": "matched_mtd",
+        "resource_ids": [
+          "metric:productivity"
+        ],
+        "data_classes": [
+          "internal"
+        ],
+        "constraints": [
+          "aggregate_only"
+        ]
+      },
+      "rule_version": "2"
+    },
+    "trust_assessment": {
+      "status": "verified",
+      "rationale": "SIM only",
+      "method": "fixture",
+      "independence_groups": [
+        "SIM:root"
+      ],
+      "validator_refs": [
+        {
+          "tenant": "SIM",
+          "kind": "validation",
+          "id": "v:metric",
+          "revision": 1
+        }
+      ]
+    },
+    "temporal": {
+      "valid_from": {
+        "kind": "instant",
+        "value": "2026-10-01T00:00:00Z"
+      },
+      "valid_until": {
+        "kind": "unbounded",
+        "value": null
+      },
+      "recorded_from": "2026-11-24T00:00:00Z",
+      "recorded_until": null,
+      "observed_at": "2026-11-24T00:00:00Z",
+      "ingested_at": "2026-11-24T00:00:00Z",
+      "event_at": null,
+      "watermark": null
+    },
+    "access_policy_ref": "SIM:policy",
+    "sensitivity": "internal",
+    "owner": "SIM:owner",
+    "quality": {
+      "status": "valid",
+      "checks": [
+        {
+          "tenant": "SIM",
+          "kind": "validation",
+          "id": "v:metric",
+          "revision": 1
+        }
+      ],
+      "reasons": [
+        "SIM structure"
+      ]
+    },
+    "lifecycle_state": "active",
+    "retention": {
+      "policy_ref": "SIM:retention",
+      "ttl_seconds": 3600,
+      "delete_propagation": "event",
+      "residency": "SIM",
+      "allow_replication": false
+    },
+    "type_version": "2.0",
+    "taxonomy_tags": [
+      "T07"
+    ],
+    "producer_ref": "SIM:M02"
+  },
+  "Cmd_create_task": {
+    "original_prompt": "Investigate this month's decline in productivity",
+    "environment": "SIM",
+    "scope": {
+      "domains": [
+        "operations"
+      ],
+      "environment": "SIM",
+      "purpose": "matched_mtd",
+      "resource_ids": [
+        "metric:productivity"
+      ],
+      "data_classes": [
+        "internal"
+      ],
+      "constraints": [
+        "aggregate_only"
+      ]
+    },
+    "session_ref": null
+  },
+  "Condition": {
+    "op": "and",
+    "args": [
+      {
+        "op": "exists",
+        "path": "metric.version"
+      },
+      {
+        "op": "eq",
+        "path": "task.scope",
+        "value": "aggregate"
+      }
+    ]
+  },
+  "Evidence": {
+    "id": "e:metric",
+    "tenant": "SIM",
+    "revision": 1,
+    "source": {
+      "source_id": "SIM:source:metrics",
+      "locator": "fixture://metrics/v2",
+      "version": "2",
+      "synthetic": true
+    },
+    "claim_ref": {
+      "tenant": "SIM",
+      "kind": "information",
+      "id": "metric:productivity",
+      "revision": 2
+    },
+    "polarity": "supports",
+    "digest": "sha256:6fb8b7a46e1a01ad712578f83286d4c0905d4c338503c765a8e83aa4bb019a52",
+    "method": "fixture",
+    "observed_at": "2026-11-24T00:00:00Z",
+    "access_policy_ref": "SIM:policy",
+    "independence_group": "SIM:root",
+    "root_refs": [
+      {
+        "tenant": "SIM",
+        "kind": "artifact",
+        "id": "fixture:metric",
+        "revision": 1
+      }
+    ],
+    "producer_ref": "SIM:M03",
+    "verification_refs": [
+      {
+        "tenant": "SIM",
+        "kind": "validation",
+        "id": "v:metric",
+        "revision": 1
+      }
+    ],
+    "directness": "original_statement"
+  }
+}

@@ -1,0 +1,318 @@
+{
+  "envelope": "#/$defs/Event",
+  "status": "registered typed data, exact originating workload plus authenticated relay",
+  "events": [
+    {
+      "type": "task.received",
+      "logical_producer": "M12",
+      "required_data": [
+        "task_id",
+        "revision",
+        "original_prompt_ref"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_task_received"
+    },
+    {
+      "type": "task.transition",
+      "logical_producer": "M12",
+      "required_data": [
+        "old_state",
+        "new_state",
+        "reason",
+        "revision",
+        "fence"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_task_transition"
+    },
+    {
+      "type": "source.discovered",
+      "logical_producer": "M01",
+      "required_data": [
+        "source_ref",
+        "capabilities",
+        "snapshot_ref"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_source_discovered"
+    },
+    {
+      "type": "source.revoked",
+      "logical_producer": "M10",
+      "required_data": [
+        "source_ref",
+        "policy_epoch",
+        "reason"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_source_revoked"
+    },
+    {
+      "type": "information.validated",
+      "logical_producer": "M02",
+      "required_data": [
+        "object_ref",
+        "validation_ref",
+        "state"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_information_validated"
+    },
+    {
+      "type": "conflict.opened",
+      "logical_producer": "M03",
+      "required_data": [
+        "conflict_ref",
+        "evidence_refs"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_conflict_opened"
+    },
+    {
+      "type": "requirement.changed",
+      "logical_producer": "M04",
+      "required_data": [
+        "profile_ref",
+        "added_ids",
+        "reason"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_requirement_changed"
+    },
+    {
+      "type": "gap.changed",
+      "logical_producer": "M04",
+      "required_data": [
+        "gap_ref",
+        "old_state",
+        "new_state"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_gap_changed"
+    },
+    {
+      "type": "gate.evaluated",
+      "logical_producer": "M04",
+      "required_data": [
+        "report_ref",
+        "stage",
+        "decision",
+        "policy_epoch"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_gate_evaluated"
+    },
+    {
+      "type": "context.projected",
+      "logical_producer": "M05",
+      "required_data": [
+        "context_ref",
+        "previous_ref",
+        "projection_hash"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_context_projected"
+    },
+    {
+      "type": "context.invalidated",
+      "logical_producer": "M05",
+      "required_data": [
+        "context_ref",
+        "reason",
+        "policy_epoch"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_context_invalidated"
+    },
+    {
+      "type": "model.invoked",
+      "logical_producer": "M14",
+      "required_data": [
+        "observation_ref",
+        "context_ref",
+        "egress_decision_ref"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_model_invoked"
+    },
+    {
+      "type": "plan.proposed",
+      "logical_producer": "M07",
+      "required_data": [
+        "plan_ref",
+        "digest"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_plan_proposed"
+    },
+    {
+      "type": "plan.validated",
+      "logical_producer": "M09",
+      "required_data": [
+        "plan_ref",
+        "validation_ref"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_plan_validated"
+    },
+    {
+      "type": "policy.decided",
+      "logical_producer": "M10",
+      "required_data": [
+        "decision_ref",
+        "effect",
+        "policy_epoch"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_policy_decided"
+    },
+    {
+      "type": "approval.changed",
+      "logical_producer": "M10",
+      "required_data": [
+        "approval_ref",
+        "binding_digest",
+        "decision"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_approval_changed"
+    },
+    {
+      "type": "execution.transition",
+      "logical_producer": "M11",
+      "required_data": [
+        "execution_ref",
+        "old_state",
+        "new_state",
+        "fence"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_execution_transition"
+    },
+    {
+      "type": "receipt.observed",
+      "logical_producer": "M11",
+      "required_data": [
+        "receipt_ref",
+        "execution_ref",
+        "effect_state"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_receipt_observed"
+    },
+    {
+      "type": "validation.completed",
+      "logical_producer": "M09",
+      "required_data": [
+        "validation_ref",
+        "outcome"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_validation_completed"
+    },
+    {
+      "type": "budget.changed",
+      "logical_producer": "M12",
+      "required_data": [
+        "task_ref",
+        "reserved",
+        "settled",
+        "unit"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_budget_changed"
+    },
+    {
+      "type": "handoff.changed",
+      "logical_producer": "M12",
+      "required_data": [
+        "handoff_ref",
+        "status"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_handoff_changed"
+    },
+    {
+      "type": "result.released",
+      "logical_producer": "M12",
+      "required_data": [
+        "result_ref",
+        "validation_refs",
+        "scope"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_result_released"
+    },
+    {
+      "type": "knowledge.transition",
+      "logical_producer": "M13",
+      "required_data": [
+        "knowledge_ref",
+        "old_state",
+        "new_state"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_knowledge_transition"
+    },
+    {
+      "type": "audit.denied",
+      "logical_producer": "M15",
+      "required_data": [
+        "decision_ref",
+        "reason",
+        "resource_class"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_audit_denied"
+    },
+    {
+      "type": "benchmark.scored",
+      "logical_producer": "M15",
+      "required_data": [
+        "run_ref",
+        "score_ref",
+        "status"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_benchmark_scored"
+    },
+    {
+      "type": "deployment.changed",
+      "logical_producer": "M16",
+      "required_data": [
+        "config_ref",
+        "environment",
+        "status"
+      ],
+      "relay": "M12/M15",
+      "schema_version": "2.0",
+      "payload_schema": "#/$defs/EventData_deployment_changed"
+    }
+  ]
+}

@@ -51,9 +51,7 @@ pipeline, and freeze the legacy estate.
 **Dependencies.** None.
 
 **Implementation requirements.**
-1. Tag the current `main` as `poc-export-2026-12-01`. Move every existing top-level entry except `docs/`,
-   `AGENTS.md`, `.gitattributes` and `.gitignore` into `legacy/` with `git mv`, preserving relative paths. Add
-   `legacy/README.md` stating that the tree is frozen, unsupported and scheduled for removal in WP-20.
+1. Tag the export commit `1bfb7e9` (the import of 2026-12-01) as `poc-export-2026-12-01`. Move every top-level entry of the export except `docs/`, `AGENTS.md`, `.gitattributes` and `.gitignore` into `legacy/` with `git mv`, preserving relative paths, with one mapping: the export's `README.md` becomes `legacy/README.export.md`. Add `legacy/README.md` stating that the tree is frozen, unsupported and scheduled for removal in WP-20.
 2. Copy (not move) `legacy/reference-inputs/F11/contracts/` to `contracts/v2/` with a README marking it as
    historical reference.
 3. `pyproject.toml`: distribution `eaief`, version `3.0.0.dev0`, `src` layout, `requires-python >= 3.11`,
@@ -84,7 +82,7 @@ packages, CLI, tooling configuration, `.github/workflows/ci.yml`, README, third-
   number formatting (property-based); problem-details rendering for every error class; configuration
   precedence; secret redaction; plugin discovery of a sample entry point and rejection of an invalid manifest.
 - The import-layer test fails when a deliberately wrong import is introduced (demonstrated in a test).
-- The tag exists and `git diff poc-export-2026-12-01 HEAD -- legacy/` shows only path moves.
+- The tag exists. Every file of the tag outside `AGENTS.md`, `.gitattributes` and `.gitignore` is present under `legacy/` at the same relative path with identical mode and blob ID, with `README.md` at `legacy/README.export.md`; `legacy/README.md` is the only other file there. `python tools/check_freeze.py` verifies this in CI.
 
 ---
 

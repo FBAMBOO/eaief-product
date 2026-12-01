@@ -29,3 +29,9 @@ The product is being rebuilt as a general-purpose framework. The binding documen
 Work on one work package per branch (`wp/NN-short-name`) and one pull request. The Architect authorises merges.
 Where these documents conflict with material under `reference-inputs/`, `baseline-revisions/` or the legacy
 README and HANDOFF files, these documents take precedence.
+
+## Repository commands
+
+- Install the locked development environment with `uv sync --locked --extra dev`.
+- Run `uv run ruff check`, `uv run ruff format --check`, `uv run mypy --strict src/eaief` and `uv run pytest`.
+- Build release artifacts with `uv run python -m build --no-isolation`.
