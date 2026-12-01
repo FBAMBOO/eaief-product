@@ -1,0 +1,141 @@
+import ast
+from importlib.util import resolve_name
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.contract
+
+SOURCE = Path(__file__).resolve().parents[2] / "src" / "eaief"
+EDGES = {
+    "": {"engine"},
+    "kernel": set(),
+    "model": {"kernel"},
+    "ports": {"model", "kernel"},
+    "services": {"ports", "model", "kernel"},
+    "adapters": {"ports", "model", "kernel"},
+    "engine": {"services"},
+    **dict.fromkeys(
+        ("api", "mcp", "gateway", "sdk", "console", "eval", "cli"), frozenset({"engine"})
+    ),
+}
+
+
+def imported_modules(tree, package):
+    """Yield the potential module for each import, including from-lists and literal dynamic imports."""
+    nodes = list(ast.walk(tree))
+    dynamic_functions = {"__import__"}
+    importlib_names = set()
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name
+                if alias.name == "importlib":
+                    importlib_names.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            name = "." * node.level + (node.module or "")
+            try:
+                target = resolve_name(name, package)
+            except ImportError:
+                yield node.lineno, "<unresolved>"
+                continue
+            for alias in node.names:
+                yield node.lineno, target + "." + alias.name
+                if target == "importlib" and alias.name == "import_module":
+                    dynamic_functions.add(alias.asname or alias.name)
+    for node in nodes:
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        dynamic = isinstance(func, ast.Name) and func.id in dynamic_functions
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            dynamic |= func.value.id in importlib_names and func.attr == "import_module"
+        if dynamic:
+            arg = node.args[0] if node.args else None
+            target = (
+                arg.value
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                else "<unresolved>"
+            )
+            try:
+                location = package
+                if target.startswith(".") and len(node.args) > 1:
+                    anchor = node.args[1]
+                    if isinstance(anchor, ast.Constant) and isinstance(anchor.value, str):
+                        location = anchor.value
+                    elif not (isinstance(anchor, ast.Name) and anchor.id == "__package__"):
+                        target = "<unresolved>"
+                target = resolve_name(target, location)
+            except ImportError:
+                target = "<unresolved>"
+            yield node.lineno, target
+
+
+def forbidden(path, source):
+    """Return file, line and target for every disallowed edge from one product module."""
+    layer = path.parts[0] if len(path.parts) > 1 else ""
+    package = ".".join(("eaief", *path.parts[:-1]))
+    errors = []
+    for line, module in imported_modules(ast.parse(source, filename=str(path)), package):
+        root, _, target = module.partition(".")
+        destination = target.split(".")[0]
+        prohibited = root in {"legacy", "tests", "datasets", "src", "<unresolved>"}
+        if root == "eaief":
+            prohibited = not destination or destination not in ({layer} | EDGES.get(layer, set()))
+        if prohibited:
+            errors.append(f"{path.as_posix()}:{line} imports {module}")
+    return errors
+
+
+def test_product_imports_follow_architecture():
+    layers = {p.name for p in SOURCE.iterdir() if (p / "__init__.py").is_file()}
+    assert layers == EDGES.keys() - {""}
+    problems = [
+        error
+        for path in SOURCE.rglob("*.py")
+        for error in forbidden(path.relative_to(SOURCE), path.read_text(encoding="utf-8"))
+    ]
+    assert problems == []
+
+
+@pytest.mark.parametrize(
+    ("path", "bad", "valid"),
+    [
+        ("kernel/clock.py", "import eaief.services", "from .errors import InvalidValue"),
+        ("kernel/clock.py", "from .. import services", "from datetime import datetime"),
+        ("engine/run.py", "from eaief.adapters import storage", "from eaief.services import admin"),
+        (
+            "services/sources/read.py",
+            "from ...adapters import sources",
+            "from ...ports import SecretProvider",
+        ),
+        ("cli/main.py", "from eaief.kernel import config", "from eaief import engine"),
+        ("model/state.py", "from legacy import data", "from eaief import kernel"),
+        (
+            "adapters/storage/__init__.py",
+            "from tests.unit import data",
+            "from ...model import state",
+        ),
+        ("ports/__init__.py", "import datasets.generator", "from ..model import state"),
+        (
+            "kernel/__init__.py",
+            "from importlib import import_module as load\nload('eaief.adapters')",
+            "import json",
+        ),
+        (
+            "kernel/__init__.py",
+            "import importlib as il\nil.import_module('..model', __package__)",
+            "from . import clock",
+        ),
+        ("kernel/__init__.py", "__import__(module_name)", "import importlib.metadata"),
+        (
+            "kernel/ids.py",
+            "import importlib as il\nil.import_module('.storage', 'eaief.adapters')",
+            "from . import clock",
+        ),
+    ],
+)
+def test_checker_rejects_deliberate_wrong_import_and_accepts_control(path, bad, valid):
+    errors = forbidden(Path(path), bad)
+    assert len(errors) == 1 and errors[0].startswith(path + ":")
+    assert forbidden(Path(path), valid) == []

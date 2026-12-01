@@ -1,0 +1,21 @@
+name: Set up the locked Python environment
+description: Install the requested interpreter and export the shared pip constraints
+inputs:
+  python:
+    description: Python minor release
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python }}
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        version: "0.13.10"
+        enable-cache: false
+    - shell: bash
+      run: |
+        uv export --locked --extra dev --no-emit-project --no-hashes --no-annotate --no-header --output-file "$RUNNER_TEMP/eaief-constraints.txt" > /dev/null
+        echo "PIP_CONSTRAINT=$RUNNER_TEMP/eaief-constraints.txt" >> "$GITHUB_ENV"
+        echo "PIP_BUILD_CONSTRAINT=$RUNNER_TEMP/eaief-constraints.txt" >> "$GITHUB_ENV"

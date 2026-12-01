@@ -1,0 +1,35 @@
+"""Install a validated wheel into an empty environment and run its CLI outside the checkout."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import venv
+from pathlib import Path
+
+from check_wheel import check_wheel
+
+if __name__ == "__main__":
+    directory = Path(sys.argv[1]).resolve()
+    (wheel,) = directory.glob("*.whl")
+    count = check_wheel(wheel)
+    print(f"{wheel.name}: {count} package and metadata entries", flush=True)
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        environment = venv.EnvBuilder(with_pip=True)
+        environment.create(root / "venv")
+        paths = environment.ensure_directories(root / "venv")
+        arguments = [paths.env_exec_cmd, "-m", "pip", "install", str(wheel)]
+        subprocess.run(arguments, cwd=root, check=True)
+        executable = Path(paths.bin_path) / ("eaief.exe" if os.name == "nt" else "eaief")
+        environment_vars = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.upper().startswith("EAIEF_") and k != "PYTHONPATH"
+        }
+        subprocess.run([executable, "--version"], cwd=root, env=environment_vars, check=True)
+        output = subprocess.check_output(
+            [executable, "config", "show"], cwd=root, env=environment_vars, text=True
+        )
+        assert json.loads(output)["secrets"] == {}
