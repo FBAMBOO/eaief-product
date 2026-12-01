@@ -107,3 +107,13 @@ def test_duplicate_name_and_unknown_group(install):
 def test_valid_boolean_configuration_schema(install, schema):
     install(changes={"configuration_schema": schema})
     assert discover_plugins("eaief.sources")["sample"].manifest.configuration_schema is schema
+
+
+def test_plugin_import_failure_is_a_public_problem(install, tmp_path):
+    install()
+    (tmp_path / "foundation_test_plugin.py").write_text(
+        "raise RuntimeError('internal sample message')"
+    )
+    with pytest.raises(InvalidPlugin) as caught:
+        discover_plugins("eaief.sources")
+    assert "internal sample message" not in str(caught.value.problem_details())

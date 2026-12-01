@@ -133,5 +133,21 @@ def test_context_rejects_cycles_and_accepts_repeated_shared_values():
 
     with pytest.raises(InvalidValue, match="acyclic"):
         create(attributes)
+    with pytest.raises(InvalidValue, match="JSON object"):
+        create(["invalid"])
     shared = {"level": 2}
     assert create({"a": shared, "b": shared}).attributes["a"] == {"level": 2}
+
+
+def test_exhausted_uuid_sequence_recovers_on_next_clock_tick(monkeypatch):
+    clock = ControllableClock(datetime(2025, 1, 1, tzinfo=UTC))
+    generator = IdGenerator(clock)
+    first = generator.new("tsk")
+    # Place the generator at the last representable counter without issuing 2**73 IDs.
+    monkeypatch.setattr(generator, "_sequence", (1 << 74) - 1)
+    with pytest.raises(InvalidValue, match="exhausted"):
+        generator.new("tsk")
+    clock.advance(timedelta(milliseconds=1))
+    assert first < generator.new("tsk")
+    with pytest.raises(InvalidValue):
+        parse_id(None)

@@ -40,9 +40,15 @@ def runtime_names(packages: list[dict]) -> set[str]:
     return names
 
 
+def is_public_release(package: dict) -> bool:
+    return package["source"].get("registry", "").rstrip("/") == "https://pypi.org/simple"
+
+
 def release(package: dict) -> tuple[str, str, str, list[str]]:
     name, version = package["name"], package["version"]
     # Only public dependency coordinates leave the checkout.
+    if not is_public_release(package):
+        return name, version, "Unreviewed source", []
     with urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=30) as response:
         document = json.load(response)
     info = document["info"]
@@ -62,7 +68,8 @@ def main() -> int:
     with (root / "uv.lock").open("rb") as stream:
         packages = tomllib.load(stream)["package"]
     runtime = runtime_names(packages)
-    public = [p for p in packages if "registry" in p["source"]]
+    dependencies = [p for p in packages if p["source"].get("editable") != "."]
+    public = {(p["name"], p["version"]) for p in dependencies if is_public_release(p)}
     lines = [
         "# Third-party dependencies",
         "",
@@ -75,11 +82,14 @@ def main() -> int:
     ]
     problems = []
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for name, version, expression, advisories in sorted(pool.map(release, public)):
+        for name, version, expression, advisories in sorted(pool.map(release, dependencies)):
             scope = "Runtime" if name in runtime else "Build / development"
-            lines.append(
-                f"| [{name}](https://pypi.org/project/{name}/{version}/) | {version} | {expression} | {scope} |"
+            label = (
+                f"[{name}](https://pypi.org/project/{name}/{version}/)"
+                if (name, version) in public
+                else name
             )
+            lines.append(f"| {label} | {version} | {expression} | {scope} |")
             if not permitted(expression):
                 problems.append(
                     f"{name} {version}: {expression} requires licence review ({scope})."
@@ -87,7 +97,7 @@ def main() -> int:
             problems.extend(f"{name} {version}: open advisory {item}." for item in advisories)
     path = root / "docs/development/third-party.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"Wrote {len(public)} public releases to docs/development/third-party.md.")
+    print(f"Wrote {len(dependencies)} locked dependencies to docs/development/third-party.md.")
     for problem in problems:
         print(problem, file=sys.stderr)
     return int(bool(problems))

@@ -1,3 +1,5 @@
+import io
+import json
 import runpy
 from pathlib import Path
 from zipfile import ZipFile
@@ -51,3 +53,32 @@ def test_licence_policy_requires_review_for_unapproved_expressions():
         assert permitted(valid)
     for invalid in ("MPL-2.0", "Unclassified", "MIT AND MPL-2.0", "LicenceRef-Custom"):
         assert not permitted(invalid)
+
+
+def test_dependency_review_only_queries_the_public_registry(monkeypatch):
+    review = runpy.run_path(str(TOOLS / "review_dependencies.py"))["release"]
+    requested = []
+
+    def public_metadata(url, timeout):
+        requested.append(url)
+        return io.BytesIO(
+            json.dumps(
+                {
+                    "info": {"license_expression": "MIT"},
+                    "vulnerabilities": [{"id": "example-advisory"}],
+                }
+            ).encode()
+        )
+
+    monkeypatch.setitem(review.__globals__, "urlopen", public_metadata)
+    candidate = {"name": "sample", "version": "1.0"}
+    for source in ({"path": "local"}, {"registry": "https://example.invalid/simple"}):
+        assert review({**candidate, "source": source}) == ("sample", "1.0", "Unreviewed source", [])
+    assert requested == []
+    assert review({**candidate, "source": {"registry": "https://pypi.org/simple"}}) == (
+        "sample",
+        "1.0",
+        "MIT",
+        ["example-advisory"],
+    )
+    assert requested == ["https://pypi.org/pypi/sample/1.0/json"]
