@@ -1,0 +1,201 @@
+{
+  "version": "F1.1",
+  "transport": "Independent restricted management/workload port; specific transfers and products compared in F2. User-state HTTP, see openapi.v2.json.",
+  "authority": "M16 Manage operations to assign all the corresponding modules; call must interpret the current person/task identity and specific resource authorization. Role is the minimum qualification.",
+  "request": "tenant/actor/environment/trace_id Getting from the authentication context. Change Annex if_match,idempotency_key,policy_epoch & With Reference Version.",
+  "result": "The query returns the projected resource; the step change is only accepted as Operation, and the effect is verified by the liability service.",
+  "errors": [
+    "DENIED_OR_NOT_FOUND",
+    "STALE_REVISION",
+    "IDEMPOTENCY_CONFLICT",
+    "UNSUPPORTED_CAPABILITY",
+    "APPROVAL_REQUIRED",
+    "AUDIT_UNAVAILABLE"
+  ],
+  "operations": [
+    {
+      "id": "source_probe",
+      "eligible_roles": [
+        "source_admin"
+      ],
+      "input_fields": [
+        "source_ref",
+        "requested_fields",
+        "read_budget"
+      ],
+      "output_fields": [
+        "version",
+        "capabilities",
+        "watermark"
+      ],
+      "guard": "Rejects ultra vires fields; sources are not used to report only degradation and do not detect unknown network targets"
+    },
+    {
+      "id": "source_suspend",
+      "eligible_roles": [
+        "source_admin",
+        "security"
+      ],
+      "input_fields": [
+        "source_ref",
+        "reason",
+        "expected_epoch"
+      ],
+      "output_fields": [
+        "disabled_revision",
+        "invalidation_receipt"
+      ],
+      "guard": "Pause immediate prohibition on new numbers; content served Record History; restoration subject to reauthorization"
+    },
+    {
+      "id": "config_propose",
+      "eligible_roles": [
+        "admin"
+      ],
+      "input_fields": [
+        "profile_ref",
+        "changed_fields",
+        "scope",
+        "change_reason"
+      ],
+      "output_fields": [
+        "candidate_ref",
+        "impact_refs"
+      ],
+      "guard": "secret accepts vaault only; incomplete candidate is invalid"
+    },
+    {
+      "id": "config_validate",
+      "eligible_roles": [
+        "validator"
+      ],
+      "input_fields": [
+        "candidate_ref",
+        "policy_ref",
+        "tests_ref"
+      ],
+      "output_fields": [
+        "validation_ref"
+      ],
+      "guard": "First, check the default rejection, presence and restoration rules in the existing environment."
+    },
+    {
+      "id": "config_activate",
+      "eligible_roles": [
+        "release_manager"
+      ],
+      "input_fields": [
+        "candidate_ref",
+        "validation_ref",
+        "approval_ref",
+        "expected_active_revision"
+      ],
+      "output_fields": [
+        "active_revision",
+        "audit_ref"
+      ],
+      "guard": "Authors may not approve their own changes; any binding expired has failed to issue"
+    },
+    {
+      "id": "backup",
+      "eligible_roles": [
+        "backup_operator"
+      ],
+      "input_fields": [
+        "environment_ref",
+        "scope",
+        "retention_policy_ref"
+      ],
+      "output_fields": [
+        "encrypted_snapshot_ref",
+        "inventory_digest"
+      ],
+      "guard": "Fields not authorized by the strategy should not be included in export; do not return key"
+    },
+    {
+      "id": "restore_isolated",
+      "eligible_roles": [
+        "restore_operator"
+      ],
+      "input_fields": [
+        "environment_ref",
+        "snapshot_ref",
+        "dry_run_plan",
+        "approval_ref"
+      ],
+      "output_fields": [
+        "isolation_ref",
+        "restore_report"
+      ],
+      "guard": "restored;replay remove/ undo ledger, external unknown effect reconciled first"
+    },
+    {
+      "id": "restore_enable_traffic",
+      "eligible_roles": [
+        "release_manager"
+      ],
+      "input_fields": [
+        "restore_report_ref",
+        "current_policy_epoch",
+        "independent_validation_ref",
+        "approval_ref"
+      ],
+      "output_fields": [
+        "activation_ref"
+      ],
+      "guard": "Separated from enforcer for resumption of verification; inconsistent deletion/authorization of any type of authorization maintained"
+    },
+    {
+      "id": "supersede_knowledge",
+      "eligible_roles": [
+        "publisher"
+      ],
+      "input_fields": [
+        "predecessor_ref",
+        "active_successor_ref",
+        "content_digest",
+        "effective_at"
+      ],
+      "output_fields": [
+        "transition_ref",
+        "invalidation_ref"
+      ],
+      "guard": "Clear relationship between the two objects and the tenant, domain and application; release of the new version independently; old version not resuscitated"
+    },
+    {
+      "id": "archive_result",
+      "eligible_roles": [
+        "records_manager"
+      ],
+      "input_fields": [
+        "result_ref",
+        "retention_policy_ref",
+        "legal_hold_ref"
+      ],
+      "output_fields": [
+        "retention_event_ref"
+      ],
+      "guard": "Physical removal is forbidden when there is legal hold; reading the archive remains according to the current access policy"
+    },
+    {
+      "id": "review_evidence",
+      "eligible_roles": [
+        "auditor",
+        "reviewer"
+      ],
+      "input_fields": [
+        "artifact_ref",
+        "purpose"
+      ],
+      "output_fields": [
+        "authorized_projection_or_denial"
+      ],
+      "guard": "Minimum disclosure, re-checking of content by source; separate audit of evidence"
+    }
+  ],
+  "publication_channels": {
+    "draft": "The draft is only previewed to the extent that the person requesting it has been granted, and the incomplete status is retained.",
+    "formal_result": "release_result Request for release initiated,M09 Verify Object Version/Acceptance and scope,M10 Re-profil current receivers and targets,M15 Disclosure after audit.",
+    "knowledge": "Independent binding of service/accept/public; business results or user feedback do not directly generate Active knowledge."
+  }
+}

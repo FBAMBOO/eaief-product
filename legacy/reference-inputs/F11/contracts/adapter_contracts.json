@@ -1,0 +1,115 @@
+{
+  "status": "design_candidate",
+  "source_ports": [
+    "describe",
+    "capabilities",
+    "snapshot",
+    "discover",
+    "fetch",
+    "change_feed",
+    "health",
+    "revoke",
+    "probe",
+    "search",
+    "tombstones",
+    "verify_acl",
+    "close"
+  ],
+  "tool_ports": [
+    "describe",
+    "submit",
+    "status",
+    "readback",
+    "cancel",
+    "compensate"
+  ],
+  "model_ports": [
+    "negotiate",
+    "invoke",
+    "observe",
+    "resume",
+    "cancel"
+  ],
+  "common": [
+    "authenticated_principal",
+    "tenant",
+    "scope",
+    "deadline",
+    "budget",
+    "trace",
+    "version",
+    "policy_epoch"
+  ],
+  "control_levels": {
+    "C0": "manual only; cannot enforce host tools",
+    "C1": "authorized information/context; no general control",
+    "C2": "only gateway-observed routes enforced",
+    "C3": "all applicable execution and egress PEPs externally enforced and probed"
+  },
+  "required_probes": [
+    "authentication_and_scope",
+    "capability_version",
+    "context_projection",
+    "tool_allow_deny",
+    "egress_restriction",
+    "cancellation",
+    "resume_generation",
+    "observable_usage",
+    "handoff_intersection",
+    "bypass_attempt",
+    "error_mapping"
+  ],
+  "control_modes": [
+    "agent_autonomous",
+    "eaief_controlled",
+    "hybrid"
+  ],
+  "integration_modes": [
+    "service",
+    "embedded",
+    "gateway",
+    "orchestration"
+  ],
+  "platforms": [
+    {
+      "name": "custom SDK",
+      "status": "unverified_until_P11",
+      "maximum_claim": "only measured capability level"
+    },
+    {
+      "name": "ChatGPT MCP",
+      "status": "unverified_until_P11",
+      "maximum_claim": "only measured capability level"
+    },
+    {
+      "name": "Claude Code",
+      "status": "unverified_until_P11",
+      "maximum_claim": "only measured capability level"
+    },
+    {
+      "name": "Codex",
+      "status": "unverified_until_P11",
+      "maximum_claim": "only measured capability level"
+    },
+    {
+      "name": "other agents",
+      "status": "unverified_until_P11",
+      "maximum_claim": "only measured capability level"
+    }
+  ],
+  "security_boundary_contract": "security_boundaries.json",
+  "qualification": "operation-specific and versioned, fail closed on unsupported or unknown guarantee",
+  "source_aliases": {
+    "read": "fetch",
+    "changes": "change_feed"
+  },
+  "source_capability_semantics": {
+    "probe": "read-only and authorized health/capability check",
+    "search": "filter authorized candidates before ranking; explicit unsupported is permitted if another authorized route suffices",
+    "tombstones": "source-authorized deletion feed or declared reconciliation guarantee",
+    "verify_acl": "recheck source-enforced row/field/purpose and epoch on use",
+    "close": "release per-principal connection, session state and cursor resources",
+    "stream": "when advertised, externalized partition/offset/checkpoint, durable consumption id, acknowledge only after commit, bounded backpressure and retry deduplication",
+    "unsupported": "typed outcome; critical guarantee absent blocks the affected path"
+  }
+}

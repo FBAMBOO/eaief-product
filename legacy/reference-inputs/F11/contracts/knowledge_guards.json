@@ -1,0 +1,69 @@
+{
+  "version": "F1.1",
+  "state_machine": "state_machines.json#/knowledge",
+  "record_producer": "M13",
+  "external_commands": "command_permissions.json",
+  "required_for_new_use": [
+    "current active revision",
+    "current tenant, subject, purpose and source grants",
+    "fresh policy epoch",
+    "eligible evidence, validation and approval",
+    "applicable valid time",
+    "no authoritative tombstone"
+  ],
+  "content_binding": [
+    "tenant",
+    "knowledge_id",
+    "content_revision",
+    "claim_ref",
+    "content_digest",
+    "scope",
+    "evidence_refs",
+    "effective_from",
+    "effective_until",
+    "policy_epoch"
+  ],
+  "guard_by_destination": {
+    "candidate": [
+      "author",
+      "proposed governed content",
+      "candidate search isolated from active knowledge"
+    ],
+    "verified": [
+      "verifier",
+      "authorized M09 attestation with pass and same binding",
+      "validator independent of author"
+    ],
+    "accepted": [
+      "business_approver",
+      "currently eligible validation",
+      "M10 approval for the same binding and validation revision",
+      "approver independent of author and verifier"
+    ],
+    "active": [
+      "publisher",
+      "currently eligible validation, approval and evidence",
+      "publisher independent of author, verifier and approver for high risk",
+      "atomically replace published pointer for this tenant, knowledge and scope"
+    ],
+    "superseded": [
+      "internal consequence of publishing a newer independently approved content revision",
+      "atomic successor pointer within same tenant, knowledge and scope; withdrawal uses revoke"
+    ],
+    "revoked": [
+      "publisher or security",
+      "atomically write tombstone, increment epoch and prevent future use before async invalidation"
+    ],
+    "quarantined": [
+      "security or verifier",
+      "current contamination or unresolved binding",
+      "new use denied"
+    ],
+    "rejected": [
+      "verifier or business_approver",
+      "rejection reason with audit"
+    ]
+  },
+  "revision_semantics": "Content revision and transition revision have separate identities. Replacing content, evidence, claim, temporal applicability or scope requires a new candidate and fresh validation and approval. Transitions append immutable state revisions. A revoked content revision never returns to use.",
+  "scope": "F1 logical contract; distributed invalidation, backup restoration convergence and learning benefit measured at P10."
+}

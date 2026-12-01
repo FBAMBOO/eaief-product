@@ -1,0 +1,249 @@
+{
+  "task": {
+    "initial": "received",
+    "transitions": {
+      "received": [
+        "scoped",
+        "cancelled",
+        "failed"
+      ],
+      "scoped": [
+        "enriching",
+        "blocked",
+        "cancelled"
+      ],
+      "enriching": [
+        "waiting_human",
+        "blocked",
+        "planning",
+        "partial",
+        "retry_wait",
+        "cancelled",
+        "failed"
+      ],
+      "waiting_human": [
+        "enriching",
+        "cancelled",
+        "blocked"
+      ],
+      "blocked": [
+        "enriching",
+        "partial",
+        "cancelled",
+        "failed"
+      ],
+      "planning": [
+        "enriching",
+        "awaiting_approval",
+        "executing",
+        "validating",
+        "blocked",
+        "cancelled"
+      ],
+      "awaiting_approval": [
+        "executing",
+        "enriching",
+        "blocked",
+        "cancelled"
+      ],
+      "executing": [
+        "validating",
+        "reconciling",
+        "retry_wait",
+        "cancel_requested"
+      ],
+      "validating": [
+        "enriching",
+        "completed",
+        "partial",
+        "failed",
+        "reconciling",
+        "blocked"
+      ],
+      "retry_wait": [
+        "enriching",
+        "reconciling",
+        "cancelled"
+      ],
+      "cancel_requested": [
+        "reconciling",
+        "cancelled",
+        "validating"
+      ],
+      "reconciling": [
+        "validating",
+        "blocked",
+        "partial",
+        "failed",
+        "cancelled"
+      ],
+      "completed": [
+        "archived"
+      ],
+      "partial": [
+        "archived"
+      ],
+      "failed": [
+        "archived"
+      ],
+      "cancelled": [
+        "archived"
+      ],
+      "archived": []
+    }
+  },
+  "execution": {
+    "initial": "queued",
+    "transitions": {
+      "queued": [
+        "submitted",
+        "cancelled_before_submit",
+        "failed_pre_submit"
+      ],
+      "submitted": [
+        "accepted",
+        "unknown_effect",
+        "business_completed",
+        "effect_mismatch"
+      ],
+      "accepted": [
+        "business_completed",
+        "unknown_effect",
+        "effect_mismatch"
+      ],
+      "business_completed": [
+        "verified",
+        "effect_mismatch",
+        "unknown_effect"
+      ],
+      "unknown_effect": [
+        "reconciling"
+      ],
+      "reconciling": [
+        "accepted",
+        "business_completed",
+        "verified",
+        "effect_mismatch",
+        "manual"
+      ],
+      "effect_mismatch": [
+        "manual",
+        "compensating"
+      ],
+      "manual": [
+        "reconciling",
+        "compensating"
+      ],
+      "compensating": [
+        "compensated",
+        "unknown_effect",
+        "manual"
+      ],
+      "verified": [],
+      "compensated": [],
+      "cancelled_before_submit": [],
+      "failed_pre_submit": []
+    }
+  },
+  "knowledge": {
+    "initial": "raw",
+    "transitions": {
+      "raw": [
+        "candidate",
+        "revoked",
+        "quarantined"
+      ],
+      "candidate": [
+        "verified",
+        "rejected",
+        "revoked",
+        "quarantined"
+      ],
+      "verified": [
+        "accepted",
+        "rejected",
+        "revoked",
+        "quarantined"
+      ],
+      "accepted": [
+        "active",
+        "revoked",
+        "quarantined"
+      ],
+      "active": [
+        "superseded",
+        "revoked",
+        "quarantined"
+      ],
+      "superseded": [
+        "revoked"
+      ],
+      "quarantined": [
+        "revoked",
+        "rejected"
+      ],
+      "rejected": [],
+      "revoked": []
+    }
+  },
+  "step": {
+    "initial": "planned",
+    "identity": ["tenant", "task_id", "task_revision", "step_id", "plan_digest"],
+    "owner": "M12",
+    "atomicity": "Compare identity, expected revision, current fence and state; persist transition, revision+1, checkpoint and one outbox event atomically. Refuse obsolete workers. Reconcile committed or uncertain effects before any retry.",
+    "transitions": {
+      "planned": ["ready", "blocked", "cancelled"],
+      "blocked": ["ready", "cancelled"],
+      "ready": ["running", "blocked", "cancelled"],
+      "running": ["validating", "reconciling", "blocked", "cancelled", "failed"],
+      "reconciling": ["validating", "blocked", "manual"],
+      "manual": ["reconciling"],
+      "validating": ["completed", "failed", "reconciling"],
+      "completed": [],
+      "failed": [],
+      "cancelled": []
+    },
+    "target_guards": {
+      "ready": ["dependencies_valid", "gate_for_scope", "current_permit"],
+      "running": ["dependencies_valid", "gate_for_scope", "current_permit", "budget_reserved", "effect_control"],
+      "reconciling": ["execution_ref"],
+      "validating": ["result_checkpoint", "actual_outcome_observed"],
+      "completed": ["independent_validation", "same_version_evidence", "effect_verified_or_read_only"],
+      "failed": ["definitive_failure", "no_unknown_effect"],
+      "cancelled": ["cancel_requested", "no_submit_confirmed"],
+      "blocked": ["blocked_reason", "no_unknown_effect"],
+      "manual": ["reconciliation_exhausted"]
+    },
+    "source_target_guards": {
+      "reconciling->blocked": ["no_submit_confirmed"],
+      "reconciling->validating": ["independent_readback"],
+      "running->cancelled": ["source_no_submit_fence"],
+      "running->blocked": ["no_submit_confirmed"],
+      "manual->reconciling": ["authorized_reconciliation"]
+    },
+    "budget_exhaustion": "blocked before submission; uncertain submissions reconcile even when the business budget is exhausted. Reconciliation uses separately authorized operational capacity.",
+    "resume": "A checkpoint alone grants no scope. Reacquire a current lease/fence, resolve current permissions and dependencies, and reconcile any possibly submitted execution. Every resubmission needs a definitive prior non-commit plus the original intent identity, fresh gate and budget.",
+    "terminal_rework": "Create a new attempt with an explicit link and current version. Do not edit a terminal transition."
+  },
+  "gate": {
+    "decision_values": [
+      "Ready",
+      "Conditional",
+      "Blocked",
+      "NotEvaluated",
+      "NotApplicable"
+    ],
+    "recompute_on": [
+      "profile_revision",
+      "policy_epoch",
+      "snapshot_change",
+      "source_revocation",
+      "evidence_change",
+      "time_expiry",
+      "plan_change",
+      "new_gap",
+      "adapter_change"
+    ]
+  },
+  "conditions": "Transitions only permitted with server-side guards; adjacency is not authorization. No generic external transition endpoint."
+}
