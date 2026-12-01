@@ -15,3 +15,17 @@ In case 041 the index could identify that the requested pair had no applicable f
 ## English reference environment
 
 Use English synthetic or appropriately licensed public inputs for development. Keep actual site data, connection details, credentials and original custody materials outside this repository. Treat earlier acceptance as historical context. Any claim of English conformance requires an English candidate, an applicable protocol, fresh observations and independent verification.
+
+## EAIEF 3 redesign
+
+The product is being rebuilt as a general-purpose framework. The binding documents are:
+
+- `docs/review/technical-review.md`: findings on the 2026-12-01 export and what is carried forward.
+- `docs/architecture/architecture.md`: architecture and technical design.
+- `docs/acceptance/acceptance-framework.md`: test layers, scenarios, acceptance criteria and the review procedure.
+- `docs/development/development-manual.md`: workflow, engineering and testing standards, report formats.
+- `docs/development/work-packages.md`: the twenty work packages and their acceptance criteria.
+
+Work on one work package per branch (`wp/NN-short-name`) and one pull request. The Architect authorises merges.
+Where these documents conflict with material under `reference-inputs/`, `baseline-revisions/` or the legacy
+README and HANDOFF files, these documents take precedence.
