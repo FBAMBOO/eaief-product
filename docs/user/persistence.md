@@ -60,12 +60,15 @@ SQLite uses WAL, foreign keys and `BEGIN IMMEDIATE` for writers. Its default bus
 
 ## PostgreSQL roles and isolation
 
-Use a dedicated schema owned by the migration role. Set the application and migration connections' search paths to that schema. Restrict schema creation to the owner. The application role must be a non-owner without superuser, role creation, table truncation, `BYPASSRLS` or membership in the owner role. Grant the application schema usage and execution of the two installed functions. Give it the following table privileges.
+Use a dedicated schema owned by the migration role. Set the application and migration connections' search paths to that schema. Restrict schema creation to the owner. The application role must be a non-owner without superuser, role creation, table truncation, `BYPASSRLS` or membership in the owner role. The migration revokes PostgreSQL's default `PUBLIC` execution privilege on both security-definer functions. The migration owner grants the application role the following privileges.
 
-| Tables | Application privileges |
+| Object | Application privileges |
 |---|---|
+| Dedicated schema | USAGE |
+| `eaief_bind_tenant(text)`, `eaief_current_tenant()` | EXECUTE |
 | `revisions`, `audit_entries`, `request_bindings` | SELECT, INSERT |
-| `leases`, `outbox`, `audit_heads` | SELECT, INSERT, UPDATE |
+| `outbox`, `audit_heads` | SELECT, INSERT, UPDATE |
+| `leases` | SELECT, INSERT, UPDATE, DELETE |
 | `transaction_scope`, `alembic_version` | Managed by the migration owner |
 
 The port filters every statement by its authenticated tenant. PostgreSQL also enables and forces row-level security with predicates for both reads and writes. On beginning a transaction, the store binds the tenant through a parameterized call. The database sets `app.tenant` locally and records the initial tenant against the transaction ID. An absent, empty or subsequently changed setting cannot deliver a foreign record. A second binding in the same transaction conflicts. The raw-SQL control checks this through a non-owner role. The database receives the identity on the **first** bind from trusted application code. That code must authenticate the caller and derive the tenant itself. Keep the application connection and arbitrary SQL execution outside the end-user interface. The migration role and database administrator remain trusted.
@@ -80,6 +83,10 @@ Append catalogued events with `unit.outbox()` in the same unit as the state chan
 
 Await `unit.audit()`, use `head()` to obtain the previous digest, then `append(record)` or `verify()`. The hash includes the tenant, sequence and complete wire audit record. Verification compares the independent head, detecting deletion of a suffix as well as a modified or reordered middle entry. An administrator who rewrites both the whole chain and its head can escape detection. External anchoring belongs to a later package.
 
-`FileBlobStore(root).put(context, bytes)` returns a qualified SHA-256 address. `get(context, address)` verifies the bytes before delivery. Tenant names are losslessly encoded in path components under an operator-controlled root. Each tenant has its own physical copy. A writer flushes and closes a private file in the destination directory before claiming the address. Windows uses a same-directory rename that fails if the name exists. POSIX uses a hard link, so the blob root must support hard links. Concurrent writers verify the published bytes before accepting an existing address. A blob may exist before a transaction references it. Retention and garbage collection belong to later packages.
+`FileBlobStore(root).put(context, bytes)` returns a qualified SHA-256 address. `get(context, address)` verifies the bytes before delivery. Tenant names are losslessly encoded under an operator-controlled root. Each tenant has its own physical copy. A writer flushes and closes a private file before claiming the address. Competing writers verify the existing bytes.
+
+On POSIX the root must support hard links and directory `fsync`. The store opens and synchronizes the parent naming the root, including any directories it creates on the way there. After publication it flushes the file's directory and its tenant ancestors through the root. A successful duplicate put also completes those barriers. These guarantees depend on the filesystem and storage device honoring the flushes. Windows uses a same-directory rename that preserves an existing name. The file contents are flushed on Windows, but the store cannot guarantee that the new directory entry will survive power loss there.
+
+If a directory flush fails, `put` returns a path-free `storage-error` and retains the OS cause internally. A complete blob may already be readable. Its name may still be lost on power failure. Wait for a successful put of the same bytes before committing a reference that needs durability. A cleanup failure also returns `storage-error`. If cleanup followed an integrity refusal, its cause chain retains that refusal and a subsequent read still verifies the winner. Read access never exposes a private staging file. Limits for filesystems without hard links, leftover staging files and maximum path length are tracked separately. [Issue #7](https://github.com/FBAMBOO/eaief-product/issues/7)
 
 Plugin authors can run `store_kit.check_behaviour(store, StorageExample(...))` on two fresh tenant namespaces and `check_blobs(store, context, other, content)` on a fresh blob store. The test suite first uses an explicit pair of administrative and application test DSNs, `EAIEF_TEST_PG_ADMIN` and `EAIEF_TEST_PG_APP`. Otherwise, with the PostgreSQL extra installed, it tries a disposable Docker Compose server. Without a usable runtime it reports a skip. Hosted PostgreSQL jobs require execution and check the JUnit records for skipped or absent cases.
