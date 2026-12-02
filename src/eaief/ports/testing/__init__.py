@@ -29,7 +29,7 @@ Adapter = TypeVar("Adapter")
 class ConformanceKit(Generic[Adapter]):
     """Check the async surface, then run an adapter author's isolated behaviour cases."""
 
-    def __init__(self, protocol: type) -> None:
+    def __init__(self, protocol: type[object]) -> None:
         self.protocol = protocol
 
     def check_surface(self, adapter: Adapter) -> None:

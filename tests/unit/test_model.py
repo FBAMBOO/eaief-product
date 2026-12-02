@@ -522,3 +522,12 @@ def test_approval_quorum_requires_distinct_eligible_approvers(data):
     for names in (["first"], ["first", "first"]):
         with pytest.raises(InvalidValue):
             request.model_validate_json(json.dumps(data | {"quorum": 2, "approvers": names}))
+
+
+def test_revision_base_requires_a_concrete_contract(revisions):
+    base = revisions("pri")
+    with pytest.raises(InvalidValue, match="concrete"):
+        Revision.model_validate_json(json.dumps(base))
+    assert Principal.model_validate_json(
+        json.dumps(base | {"name": "curator", "roles": [], "attributes": {}})
+    )

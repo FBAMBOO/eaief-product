@@ -145,6 +145,8 @@ class Revision(Value):
     @field_validator("id")
     @classmethod
     def _identifier(cls, value: str) -> str:
+        if cls is Revision:
+            raise InvalidValue("Choose a concrete revision type with an identifier prefix.")
         parse_id(value, expected_prefix=cls.prefix)
         return value
 

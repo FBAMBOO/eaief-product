@@ -429,3 +429,47 @@ def test_source_validation_can_finish_atomically_or_after_a_pending_check():
     assert transition("source", "validated", "active") == "active"
     with pytest.raises(IllegalTransition):
         transition("source", "registered", "active")
+
+
+def payload_witness(schema, definitions):
+    if "$ref" in schema:
+        return payload_witness(definitions[schema["$ref"].split("/")[-1]], definitions)
+    if "oneOf" in schema:
+        return payload_witness(schema["oneOf"][0], definitions)
+    if "const" in schema:
+        return schema["const"]
+    if "enum" in schema:
+        return schema["enum"][0]
+    kind = schema.get("type")
+    if isinstance(kind, list):
+        kind = kind[0]
+    if kind == "object":
+        return {
+            key: payload_witness(schema["properties"][key], definitions)
+            for key in schema.get("required", [])
+        }
+    if kind == "array":
+        return [
+            payload_witness(schema["items"], definitions) for _ in range(schema.get("minItems", 0))
+        ]
+    if kind in {"integer", "number"}:
+        return max(1, schema.get("minimum", 0))
+    return {"boolean": True, "null": None, "string": "sample"}[kind]
+
+
+@pytest.mark.parametrize(
+    "type_id",
+    sorted(read(V2 / "type_registry.json"), key=lambda entry: entry["type_id"]),
+    ids=lambda entry: entry["type_id"],
+)
+def test_each_builtin_accepts_a_witness_and_rejects_a_missing_required_field(type_id):
+    from eaief.model import JsonObject, PayloadRegistry
+
+    definitions = read(V2 / "eaief.v2.schema.json")["$defs"]
+    schema = definitions[type_id["payload_schema"].split("/")[-1]]
+    positive = payload_witness(schema, definitions)
+    registry = PayloadRegistry()
+    registry.validate("workshop", type_id["type_id"], 1, JsonObject(positive))
+    del positive[schema["required"][0]]
+    with pytest.raises(InvalidValue, match="does not satisfy"):
+        registry.validate("workshop", type_id["type_id"], 1, JsonObject(positive))
