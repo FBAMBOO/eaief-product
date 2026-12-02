@@ -105,6 +105,7 @@ class Tombstone(Revision):
     source: SourceRef
     locator: Text
     deleted_at: Instant
+    position: Text | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Provenance(Value):

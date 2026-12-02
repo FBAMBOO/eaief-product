@@ -15,6 +15,7 @@ import h11
 import idna
 
 from eaief.kernel.errors import ConfigurationError, DeliveryFailed
+from eaief.kernel.source_errors import DestinationRefused, InvalidDestination, SourceRule
 
 
 class Post(Protocol):
@@ -144,10 +145,10 @@ class HTTPClient:
                 raise ValueError
             host = _hostname(parts.hostname)
             if host not in self.hosts and not host.endswith(self.suffixes):
-                raise ValueError
+                raise InvalidDestination(SourceRule.HOST)
             tls = parts.scheme == "https"
             if not tls and not (self.allow_http and parts.scheme == "http"):
-                raise ValueError
+                raise InvalidDestination(SourceRule.SCHEME)
             port = parts.port if parts.port is not None else 443 if tls else 80
             if not port:
                 raise ValueError
@@ -157,7 +158,7 @@ class HTTPClient:
             path = (parts.path or "/") + ("?" + parts.query if parts.query else "")
             return _Destination(host, port, tls, authority.encode("ascii"), path.encode("ascii"))
         except (ValueError, UnicodeError):
-            raise ConfigurationError("Choose an allowed HTTP destination.") from None
+            raise InvalidDestination(SourceRule.URL) from None
 
     async def get(self, url: str, headers: Mapping[str, str] | None = None) -> Response:
         """Fetch a source page. Recheck each redirect before carrying any request data to its origin."""
@@ -170,11 +171,11 @@ class HTTPClient:
                     if response.status not in (301, 302, 303, 307, 308):
                         return response
                     if hop == self.limits.redirects or not response.headers.get("location"):
-                        raise DeliveryFailed("Invalid or excessive HTTP redirect.")
+                        raise DestinationRefused(SourceRule.REDIRECT)
                     url = urljoin(url, response.headers["location"])
                     target = self._destination(url)
                     if destination.tls and not target.tls:
-                        raise DeliveryFailed("HTTP redirect downgrades TLS.")
+                        raise DestinationRefused(SourceRule.REDIRECT)
                     if (target.host, target.port, target.tls) != (
                         destination.host,
                         destination.port,
@@ -182,6 +183,8 @@ class HTTPClient:
                     ):
                         fields.clear()
                     destination = target
+        except DestinationRefused:
+            raise
         except Exception:
             raise DeliveryFailed("HTTP exchange failed.") from None
         raise DeliveryFailed("HTTP redirect limit exhausted.")
@@ -200,10 +203,10 @@ class HTTPClient:
             addresses = tuple(
                 ipaddress.ip_address(a) for a in await self.resolve(target.host, target.port)
             )
-            if not addresses or any(
-                "%" in str(a) or (not private_server and not _public(a)) for a in addresses
-            ):
+            if not addresses:
                 raise DeliveryFailed("Destination unavailable.")
+            if any("%" in str(a) or (not private_server and not _public(a)) for a in addresses):
+                raise DestinationRefused(SourceRule.ADDRESS)
             stream: anyio.abc.ByteStream
             if target.tls:
                 stream = await anyio.connect_tcp(
@@ -320,7 +323,10 @@ class HTTPPost:
         private_server: bool = False,
     ) -> None:
         self.client = HTTPClient(allow_hosts, limits, allow_http=allow_http)
-        self.target = self.client._destination(url)
+        try:
+            self.target = self.client._destination(url)
+        except InvalidDestination:
+            raise ConfigurationError("Choose an allowed HTTP destination.") from None
         self.url = url
         self.tls = self.target.tls
         self.private_server = private_server

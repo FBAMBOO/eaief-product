@@ -14793,6 +14793,20 @@
           "title": "Locator",
           "type": "string"
         },
+        "position": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position"
+        },
         "revision": {
           "minimum": 1,
           "title": "Revision",

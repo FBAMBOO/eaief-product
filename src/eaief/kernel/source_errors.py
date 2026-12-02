@@ -1,0 +1,59 @@
+"""Closed, nonsecret refusal reasons that an ingestion run can distinguish from transport faults."""
+
+from enum import StrEnum
+
+from .errors import ConfigurationError, DeliveryFailed, InvalidValue
+
+
+class SourceRule(StrEnum):
+    IDENTITY = "source.record.identity"
+    LOCATOR = "source.locator.scope"
+    AUTHORITY = "source.authority.assignment"
+    HOST = "source.destination.host"
+    SCHEME = "source.destination.scheme"
+    ADDRESS = "source.destination.address"
+    REDIRECT = "source.destination.redirect"
+    URL = "source.destination.url"
+
+
+class SourceRefused(InvalidValue):
+    """Refuse a source observation with a fixed rule suitable for the audit chain."""
+
+    def __init__(self, rule: SourceRule) -> None:
+        self.rule = SourceRule(rule)
+        super().__init__("Source refused by " + self.rule.value + ".")
+
+
+class DestinationRefused(SourceRefused, DeliveryFailed):
+    """A destination policy refusal. Retrying the address is prohibited."""
+
+
+class InvalidDestination(DestinationRefused, ConfigurationError):
+    """A refusal while validating the configured URL, before the first exchange."""
+
+
+def reject_authority(value: object) -> None:
+    """Reject an explicit authority assignment in source metadata, including the reserved envelope."""
+    from collections.abc import Mapping
+
+    fields = (
+        value if isinstance(value, Mapping) else vars(value) if hasattr(value, "__dict__") else {}
+    )
+    for key, item in fields.items():
+        name = str(key).lower().replace("-", "_")
+        if name in (
+            "authority",
+            "authority_scope",
+            "classification_ceiling",
+            "x_eaief_authority",
+            "x_eaief_authority_scope",
+            "x_eaief_classification_ceiling",
+        ):
+            raise SourceRefused(SourceRule.AUTHORITY)
+        if name in ("metadata", "$eaief") and isinstance(item, Mapping):
+            if any(
+                str(k).lower().replace("-", "_")
+                in ("authority", "authority_scope", "classification_ceiling")
+                for k in item
+            ):
+                raise SourceRefused(SourceRule.AUTHORITY)

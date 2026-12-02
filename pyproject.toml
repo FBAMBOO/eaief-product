@@ -28,6 +28,13 @@ dependencies = [
 [project.scripts]
 eaief = "eaief.cli:main"
 
+[project.entry-points."eaief.sources"]
+filesystem = "eaief.adapters.sources.plugins:filesystem"
+git = "eaief.adapters.sources.plugins:git"
+http = "eaief.adapters.sources.plugins:http"
+memory = "eaief.adapters.sources.plugins:memory"
+sql = "eaief.adapters.sources.plugins:sql"
+
 [project.entry-points."eaief.parsers"]
 text = "eaief.adapters.parsers.plugins:text"
 markdown = "eaief.adapters.parsers.plugins:markdown"

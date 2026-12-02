@@ -59,6 +59,8 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [typing-extensions](https://pypi.org/project/typing-extensions/4.16.0/) | 4.16.0 | PSF-2.0 | Shipped | — |
 | [typing-inspection](https://pypi.org/project/typing-inspection/0.4.5/) | 0.4.5 | MIT | Shipped | — |
 
-## External conformance tools
+## External tools
 
 The real OPA conformance job uses the OPA 1.23.0 executable under Apache-2.0. CI verifies the published binary's SHA-256 before use. [Release and licence](https://github.com/open-policy-agent/opa/blob/v1.23.0/LICENSE)
+
+The local repository connector uses the operator's Git executable for `init`, `ls-tree` and `cat-file` in an isolated bare repository. Git is independently distributed under GPL-2.0-only. The EAIEF wheel and sdist contain no Git executable or Git code. [Git licence](https://github.com/git/git/blob/v2.53.0/COPYING)
