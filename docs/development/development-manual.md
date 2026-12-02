@@ -34,7 +34,7 @@ Binding for every work package. Read together with `docs/architecture/architectu
 - Layering rules of architecture section 3 are enforced by a contract test. Product code never imports from
   `tests`, `datasets` or `legacy`.
 - No platform-specific code in core. Platform differences live behind a port or in `kernel/platform.py` with
-  tests on all three operating systems.
+  tests on both supported operating systems.
 - No hard-coded hosts, ports, paths, model names, tenant names, version pins or digests in product code.
   Everything environment-specific comes from configuration.
 - Every service method takes a `RequestContext` and passes a policy enforcement point before touching data.
@@ -64,6 +64,14 @@ Binding for every work package. Read together with `docs/architecture/architectu
   synchronisation, no network access outside containers started by the test.
 - Statement coverage of at least 85% in `kernel`, `model`, `services` and `engine`; the threshold is enforced
   in CI.
+- The 2026-12-02 decision defers macOS testing for this cycle, so missing macOS results cannot block acceptance.
+- Each pytest item has 60 seconds across setup, call and teardown. At 48 seconds the suite reports the
+  item and available suspended asyncio frames. At 60 seconds the native watchdog dumps thread stacks and
+  exits the process with status 1. For a cold PostgreSQL container, run pytest with
+  `-o faulthandler_timeout=300`, as its CI jobs do, to allow the existing 240-second startup budget.
+  Shorter domain deadlines still apply. A hard exit can leave coverage, JUnit output and finalizers
+  incomplete. CI limits each core job to 20 minutes, each PostgreSQL job to 25 minutes and every other
+  job to 5 minutes. [Issue 18 measurements and controls](issue-18-policy-schedule-stall.md).
 - A test is never deleted, skipped or loosened to make a build pass. If a test is wrong, fix it and say so in
   the report.
 
@@ -108,6 +116,8 @@ Report results as they are. A failing or skipped check is stated as such with it
 ## Design conformance             (layering, ports, policy enforcement, idempotency, events)
 ## Test adequacy                  (missing negative cases, missing positive controls, flaky patterns)
 ```
+
+The 2026-12-02 decision defers macOS, so a review can proceed without macOS results in this cycle.
 
 The Reviewer does not fix code. Findings are specific enough to act on without a conversation.
 

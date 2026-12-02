@@ -75,13 +75,16 @@ dev = [
   "hatchling>=1.27",
   "hypothesis>=6",
   "mypy>=1.15",
-  "pytest>=8.3",
+  "pytest>=9.0",
   "pytest-cov>=6",
   "ruff>=0.11",
   "standardwebhooks>=1,<2",
   "types-PyYAML>=6",
   "types-jsonschema>=4.18",
 ]
+
+[tool.uv]
+environments = ["sys_platform == 'linux'", "sys_platform == 'win32'"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/eaief"]
@@ -104,6 +107,8 @@ files = ["src/eaief"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 60
+faulthandler_exit_on_timeout = true
 filterwarnings = [
   "error::pytest.PytestUnhandledThreadExceptionWarning",
   "error::pytest.PytestUnraisableExceptionWarning",
