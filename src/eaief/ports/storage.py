@@ -13,6 +13,8 @@ from eaief.model.events import Event
 from eaief.model.governance import AuditRecord
 from eaief.model.port_types import IdempotencyEntry, Lease
 
+from .security import SecurityState
+
 Record = TypeVar("Record", bound=Revision)
 
 
@@ -157,6 +159,14 @@ class UnitOfWork(Protocol):
         ...
 
 
+class SecurityUnit(UnitOfWork, Protocol):
+    """Extend a storage transaction with tenant policy content and security bindings."""
+
+    async def security(self) -> SecurityState:
+        """Open the tenant policy and identity bindings."""
+        ...
+
+
 class Store(Protocol):
     """Create an isolated unit of work for the explicit caller context."""
 
@@ -165,10 +175,25 @@ class Store(Protocol):
         ...
 
 
+class SecurityStore(Store, Protocol):
+    """Store capability required by policy and identity services."""
+
+    async def begin(self, context: RequestContext, write: bool = True) -> SecurityUnit:
+        """Acquire the same tenant writer for security state, revisions, audit and outbox."""
+        ...
+
+
+Unit = TypeVar("Unit", bound=UnitOfWork, covariant=True)
+
+
+class _Transactions(Protocol[Unit]):
+    async def begin(self, context: RequestContext, write: bool = True) -> Unit: ...
+
+
 @asynccontextmanager
 async def transaction(
-    store: Store, context: RequestContext, write: bool = True
-) -> AsyncIterator[UnitOfWork]:
+    store: _Transactions[Unit], context: RequestContext, write: bool = True
+) -> AsyncIterator[Unit]:
     """Commit on normal exit and roll back on failures, including cancellation."""
     unit = await store.begin(context, write)
     try:

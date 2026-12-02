@@ -335,6 +335,12 @@ class AuditRecord(Revision):
     previous_digest: Digest | None
 
 
+class PolicyAuditRecord(AuditRecord):
+    """Chain the exact rule, policy revision and evaluation evidence for a decision or change."""
+
+    details: JsonObject
+
+
 class Budget(Revision):
     """Define a hard resource limit for a task or stage in a named unit."""
 

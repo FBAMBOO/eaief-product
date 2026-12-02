@@ -14,8 +14,8 @@ from eaief.ports.storage import (
     Outbox,
     Record,
     Repository,
-    Store,
-    UnitOfWork,
+    SecurityStore,
+    SecurityUnit,
 )
 
 from . import sqlite
@@ -24,9 +24,10 @@ from .connection import Scope, connection_errors
 from .coordination import FencedLeases, RequestBindings
 from .outbox import EventQueue
 from .records import RevisionRepository
+from .security import SQLSecurity
 
 
-class SQLUnit(UnitOfWork):
+class SQLUnit(SecurityUnit):
     """Bind every repository and coordination port to one connection and explicit tenant."""
 
     def __init__(self, scope: Scope) -> None:
@@ -46,6 +47,9 @@ class SQLUnit(UnitOfWork):
     async def leases(self) -> Leases:
         return FencedLeases(self.scope)
 
+    async def security(self) -> SQLSecurity:
+        return SQLSecurity(self.scope)
+
     async def audit(self) -> AuditLog:
         return AuditChain(self.scope)
 
@@ -56,7 +60,7 @@ class SQLUnit(UnitOfWork):
         await self.scope.finish(False)
 
 
-class SQLStore(Store):
+class SQLStore(SecurityStore):
     """Open explicit tenant transactions on a migrated SQLite or PostgreSQL engine."""
 
     def __init__(

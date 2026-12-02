@@ -10496,6 +10496,113 @@
       "title": "PlanStep",
       "type": "object"
     },
+    "PolicyAuditRecord": {
+      "additionalProperties": false,
+      "description": "Chain the exact rule, policy revision and evaluation evidence for a decision or change.",
+      "properties": {
+        "action": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Action",
+          "type": "string"
+        },
+        "actor": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Actor",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^pol_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "policy_decision"
+            }
+          }
+        },
+        "details": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Details",
+          "type": "object"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^aud_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "outcome": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "previous_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Previous Digest"
+        },
+        "resource": {
+          "$ref": "#/$defs/Ref"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "actor",
+        "action",
+        "resource",
+        "outcome",
+        "decision",
+        "previous_digest",
+        "details",
+        "digest"
+      ],
+      "title": "PolicyAuditRecord",
+      "type": "object"
+    },
     "PolicyDecision": {
       "additionalProperties": false,
       "description": "Record the policy epoch, rule matches, effect and obligations.",

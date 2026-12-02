@@ -11,6 +11,7 @@ class ProblemDetails(TypedDict):
     status: int
     detail: str
     instance: NotRequired[str]
+    decision: NotRequired[str]
 
 
 class EAIEFError(Exception):
@@ -116,3 +117,39 @@ class StorageIntegrity(StorageError):
 
     code = "storage-integrity"
     title = "Stored data failed verification"
+
+
+class PolicyDenied(EAIEFError):
+    """A policy refusal with an opaque occurrence identifier and a generic public detail."""
+
+    code = "policy-denied"
+    title = "Access denied"
+    status = 403
+
+    def __init__(
+        self, detail: str = "The action is not authorised.", *, decision: str | None = None
+    ) -> None:
+        super().__init__(detail)
+        self.decision = decision
+
+    def problem_details(self, *, instance: str | None = None) -> ProblemDetails:
+        problem = super().problem_details(instance=instance)
+        if self.decision is not None:
+            problem["decision"] = self.decision
+        return problem
+
+
+class AuthenticationFailed(EAIEFError):
+    """Uniform API-key authentication refusal."""
+
+    code = "authentication-failed"
+    title = "Authentication failed"
+    status = 401
+
+
+class DeliveryFailed(EAIEFError):
+    """An event remains pending for retry."""
+
+    code = "delivery-failed"
+    title = "Event delivery failed"
+    status = 503

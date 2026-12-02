@@ -1,8 +1,10 @@
 """Current logical SQLAlchemy Core model used by the adapters and Alembic check."""
 
 from .migrations.initial_schema import initial_metadata
+from .migrations.policy_schema import policy_tables
 
 metadata = initial_metadata()
+policy_bundles, security_state = policy_tables(metadata)
 revisions = metadata.tables["revisions"]
 bindings = metadata.tables["request_bindings"]
 leases = metadata.tables["leases"]
