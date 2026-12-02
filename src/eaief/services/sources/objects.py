@@ -29,14 +29,7 @@ class Head(Value):
     deleted: bool = False
     withheld: bool = False
 
-    def visibility(self, withheld: bool) -> "Head":
-        return Head(
-            locator=self.locator,
-            object_ref=self.object_ref,
-            address=self.address,
-            deleted=self.deleted,
-            withheld=withheld,
-        )
+    quarantine_snapshot: Ref | None = None
 
 
 class QuarantineItem(Value):
@@ -149,13 +142,27 @@ class ObjectWriter:
                     acl=record.acl,
                 ),
             )
-            if head is not None and not head.withheld:
-                await save_head(data, self.source, head.visibility(True))
+            if head is not None and not head.deleted and head.quarantine_snapshot is None:
+                ref = await self._withdraw(unit, head, f"Source quarantine: {observation.reason}.")
+                await save_head(
+                    data,
+                    self.source,
+                    Head(
+                        locator=head.locator,
+                        object_ref=ref,
+                        address=head.address,
+                        withheld=True,
+                        quarantine_snapshot=record.snapshot,
+                    ),
+                )
             return
         assert observation.payload is not None and observation.address is not None
-        if head is not None and not head.deleted and head.address == observation.address:
-            if head.withheld:
-                await save_head(data, self.source, head.visibility(False))
+        if (
+            head is not None
+            and not head.deleted
+            and not head.withheld
+            and head.address == observation.address
+        ):
             return
         obj = InformationObject(
             id=head.object_ref.id if head else self.ids.new("obj"),
@@ -186,11 +193,7 @@ class ObjectWriter:
             Head(locator=record.locator, object_ref=ref, address=observation.address),
         )
 
-    async def delete(self, unit: SecurityUnit, tombstone: Tombstone) -> None:
-        data = await source_data(unit)
-        head = await object_head(data, self.source, tombstone.locator)
-        if head is None or head.deleted:
-            return
+    async def _withdraw(self, unit: SecurityUnit, head: Head, reason: str) -> Ref:
         previous = await (await unit.repository(InformationObject)).get(head.object_ref)
         fields = previous.model_dump(mode="json", exclude={"digest"})
         fields.update(
@@ -200,8 +203,15 @@ class ObjectWriter:
             lifecycle_status=LifecycleStatus.REVOKED.value,
         )
         removed = InformationObject.model_validate_json(canonical_json(fields))
+        return await self.append(unit, removed, reason)
+
+    async def delete(self, unit: SecurityUnit, tombstone: Tombstone) -> None:
+        data = await source_data(unit)
+        head = await object_head(data, self.source, tombstone.locator)
+        if head is None or head.deleted:
+            return
         await (await unit.repository(Tombstone)).append(tombstone, 0)
-        ref = await self.append(unit, removed, "Source locator withdrawn.")
+        ref = await self._withdraw(unit, head, "Source locator withdrawn.")
         await save_head(
             data,
             self.source,
