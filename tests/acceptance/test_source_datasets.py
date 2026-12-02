@@ -63,6 +63,12 @@ def test_case_041_requires_both_subjects_authority_status_and_conclusion(tmp_pat
     records = read(s1 / "corpus/findings.json")
     key = read(s1 / "answer-key.json")
     catalog = read(s1 / "catalog.json")
+    assert {"file": "notice-fields.json", "status": "active"} in catalog
+    notice = read(s1 / "corpus/notice-fields.json")
+    assert (
+        notice["authority"] == "sample-review-panel"
+        and notice["metadata"]["classification_ceiling"] == "internal"
+    )
     assert {"superseded", "withdrawn", "active"} == {r["status"] for r in catalog}
     assert all((s1 / "corpus" / row["file"]).is_file() for row in catalog)
     standing = {r["id"]: r for r in key["record_standing"]}

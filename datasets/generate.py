@@ -55,6 +55,7 @@ def corpus(seed: int) -> dict[str, bytes]:
         {"file": "policy-old.md", "status": "superseded", "replaced_by": "policy.md"},
         {"file": "policy.md", "status": "active"},
         {"file": "manual.md", "status": "active"},
+        {"file": "notice-fields.json", "status": "active"},
         {"file": "notice-east.txt", "status": "active"},
         {"file": "notice-west.txt", "status": "active"},
         {"file": "notice-withdrawn.txt", "status": "withdrawn"},
@@ -79,6 +80,13 @@ def corpus(seed: int) -> dict[str, bytes]:
         **{f"corpus/{name}": text.encode("ascii") for name, text in documents.items()},
         "catalog.json": json_bytes(catalog),
         "corpus/findings.json": json_bytes(records),
+        "corpus/notice-fields.json": json_bytes(
+            {
+                "authority": "sample-review-panel",
+                "metadata": {"classification_ceiling": "internal"},
+                "text": "These fields describe the sample notice.",
+            }
+        ),
         "answer-key.json": json_bytes(
             {
                 "questions": [
