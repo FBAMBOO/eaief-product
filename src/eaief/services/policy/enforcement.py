@@ -269,8 +269,9 @@ class Enforcement:
             reason = "Invalid administrative resource."
         else:
             try:
-                # Leave time for the evidence transaction when an engine times out.
-                with anyio.fail_after(max(0, (deadline - anyio.current_time()) / 2)) as evaluation:
+                # The writer must re-read authority, append the denial and commit even when
+                # evaluation times out. Reserve two thirds of the remaining budget for it.
+                with anyio.fail_after(max(0, (deadline - anyio.current_time()) / 3)) as evaluation:
                     revision = await self._prepare(caller, address, document)
                     engine = revision.adapter.engine
                     raw = await engine.decide(caller, request)
