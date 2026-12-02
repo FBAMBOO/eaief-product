@@ -75,6 +75,7 @@ def test_port_protocol_and_kit_check_async_surface_and_propagate_case_failures(p
 def test_store_provides_transaction_scoped_repositories_and_coordination():
     for protocol, methods in (
         (ports.UnitOfWork, "repository outbox idempotency leases audit commit rollback"),
+        (ports.SecurityUnit, "repository outbox idempotency leases audit security commit rollback"),
         (ports.Repository, "get append list count history"),
         (ports.Outbox, "append claim read acknowledge"),
         (ports.Idempotency, "lookup bind execute"),

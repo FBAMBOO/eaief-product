@@ -1,12 +1,15 @@
 import pytest
 
 from eaief.kernel.errors import (
+    AuthenticationFailed,
     ConfigurationError,
+    DeliveryFailed,
     EAIEFError,
     IllegalTransition,
     InvalidPlugin,
     InvalidValue,
     MissingRecord,
+    PolicyDenied,
     SecretUnavailable,
     StorageBusy,
     StorageConflict,
@@ -18,6 +21,9 @@ from eaief.kernel.errors import (
 pytestmark = pytest.mark.unit
 
 CASES = [
+    (PolicyDenied, "policy-denied", "Access denied", 403),
+    (AuthenticationFailed, "authentication-failed", "Authentication failed", 401),
+    (DeliveryFailed, "delivery-failed", "Event delivery failed", 503),
     (StorageError, "storage-error", "Storage failure", 500),
     (MissingRecord, "record-not-found", "Record unavailable", 404),
     (StorageBusy, "storage-busy", "Storage temporarily busy", 503),

@@ -6,6 +6,13 @@ from xml.etree import ElementTree
 
 REQUIRED = {
     "test_store_conformance[asyncio-postgres]",
+    "test_chained_decision_binds_raw_and_delivered_effects[asyncio-postgres]",
+    "test_concurrent_enforcement_produces_one_record_per_call[asyncio-postgres]",
+    "test_caller_holding_writer_gets_bounded_refusal_and_rollback_control[asyncio-postgres]",
+    "test_second_process_reads_active_revision_on_every_decision[asyncio-postgres]",
+    "test_upgrade_populated_wp03_preserves_original_audit_bytes[asyncio-postgres]",
+    "test_unfiltered_application_sql_is_scoped_on_each_table[asyncio-policy_bundles]",
+    "test_unfiltered_application_sql_is_scoped_on_each_table[asyncio-security_state]",
     "test_every_repository_method_is_tenant_filtered[asyncio-postgres-append]",
     "test_every_repository_method_is_tenant_filtered[asyncio-postgres-count]",
     "test_every_repository_method_is_tenant_filtered[asyncio-postgres-get]",

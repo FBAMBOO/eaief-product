@@ -4,7 +4,10 @@ import inspect
 from collections.abc import Awaitable, Callable
 from typing import Generic, TypeVar
 
+from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue
+from eaief.kernel.refs import Ref
+from eaief.model import Event
 from eaief.ports import (
     ClaimVerifier,
     Embedder,
@@ -23,6 +26,7 @@ from eaief.ports import (
     WorkflowEngine,
 )
 
+from .policy import check_events, check_policy
 from .storage import StorageExample as StorageExample
 from .storage import check_blobs as check_blobs
 from .storage import check_storage
@@ -67,6 +71,30 @@ class StoreKit(ConformanceKit[Store]):
         await check_storage(adapter, example)
 
 
+class PolicyKit(ConformanceKit[PolicyEngine]):
+    """Run the same closed decision table on a fresh adapter of any implementation."""
+
+    async def check_behaviour(
+        self, adapter: PolicyEngine, context: RequestContext, resource: Ref
+    ) -> None:
+        self.check_surface(adapter)
+        await check_policy(adapter, context, resource)
+
+
+class EventKit(ConformanceKit[EventSink]):
+    """Verify tenant checks, stable identity and acknowledgement by an observable sink."""
+
+    async def check_behaviour(
+        self,
+        adapter: EventSink,
+        context: RequestContext,
+        event: Event,
+        observe: Callable[[], Awaitable[tuple[str, ...]]],
+    ) -> None:
+        self.check_surface(adapter)
+        await check_events(adapter, context, event, observe)
+
+
 store_kit = StoreKit(Store)
 source_connector_kit = ConformanceKit[SourceConnector](SourceConnector)
 parser_kit = ConformanceKit[Parser](Parser)
@@ -74,11 +102,11 @@ index_kit = ConformanceKit[Index](Index)
 embedder_kit = ConformanceKit[Embedder](Embedder)
 model_provider_kit = ConformanceKit[ModelProvider](ModelProvider)
 reranker_kit = ConformanceKit[Reranker](Reranker)
-policy_engine_kit = ConformanceKit[PolicyEngine](PolicyEngine)
+policy_engine_kit = PolicyKit(PolicyEngine)
 tool_kit = ConformanceKit[Tool](Tool)
 workflow_engine_kit = ConformanceKit[WorkflowEngine](WorkflowEngine)
 claim_verifier_kit = ConformanceKit[ClaimVerifier](ClaimVerifier)
 secret_provider_kit = ConformanceKit[SecretProvider](SecretProvider)
-event_sink_kit = ConformanceKit[EventSink](EventSink)
+event_sink_kit = EventKit(EventSink)
 telemetry_kit = ConformanceKit[Telemetry](Telemetry)
 tokenizer_kit = ConformanceKit[Tokenizer](Tokenizer)

@@ -17,7 +17,7 @@ from eaief.kernel.errors import (
     StorageConflict,
     StorageIntegrity,
 )
-from eaief.model import OriginalPrompt
+from eaief.model import JsonObject, OriginalPrompt
 from eaief.ports import Repository, transaction
 from tests.storage.examples import Examples, bind_admin, changed, context, reference
 
@@ -295,6 +295,9 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
             await (await unit.outbox()).append(ex.event())
             await (await unit.leases()).acquire(reference(prompt), "holder", 60)
             await (await unit.audit()).append(ex.audit(None))
+            security = await unit.security()
+            await security.save_bundle(JsonObject({"rules": []}))
+            await security.put("role", "reader", JsonObject({"enabled": True}))
 
             async def effect(record=prompt):
                 return reference(record)
