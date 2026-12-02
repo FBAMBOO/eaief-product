@@ -17,9 +17,22 @@ from .adapters import (
     Tool,
     WorkflowEngine,
 )
-from .storage import Idempotency, Leases, Outbox, Repository, Store, UnitOfWork
+from .storage import (
+    AuditLog,
+    BlobStore,
+    Idempotency,
+    Leases,
+    Outbox,
+    OutboxClaim,
+    Repository,
+    Store,
+    UnitOfWork,
+    transaction,
+)
 
 __all__ = [
+    "AuditLog",
+    "BlobStore",
     "ClaimVerifier",
     "Embedder",
     "EventSink",
@@ -28,6 +41,7 @@ __all__ = [
     "Leases",
     "ModelProvider",
     "Outbox",
+    "OutboxClaim",
     "Parser",
     "PolicyEngine",
     "Repository",
@@ -40,4 +54,5 @@ __all__ = [
     "Tool",
     "UnitOfWork",
     "WorkflowEngine",
+    "transaction",
 ]

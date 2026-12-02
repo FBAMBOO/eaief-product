@@ -1,1 +1,90 @@
-"""Storage adapters."""
+"""SQLAlchemy Core implementation of the transactional storage ports."""
+
+import anyio
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from eaief.kernel.clock import Clock
+from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import InvalidValue
+from eaief.model import CONTRACT_MODELS, PayloadRegistry, Revision
+from eaief.ports.storage import (
+    AuditLog,
+    Idempotency,
+    Leases,
+    Outbox,
+    Record,
+    Repository,
+    Store,
+    UnitOfWork,
+)
+
+from . import sqlite
+from .audit import AuditChain
+from .connection import Scope, connection_errors
+from .coordination import FencedLeases, RequestBindings
+from .outbox import EventQueue
+from .records import RevisionRepository
+
+
+class SQLUnit(UnitOfWork):
+    """Bind every repository and coordination port to one connection and explicit tenant."""
+
+    def __init__(self, scope: Scope) -> None:
+        self.scope = scope
+
+    async def repository(self, model: type[Record]) -> Repository[Record]:
+        if model not in CONTRACT_MODELS or not issubclass(model, Revision):
+            raise InvalidValue("Choose a registered aggregate type.")
+        return RevisionRepository(self.scope, model)
+
+    async def outbox(self) -> Outbox:
+        return EventQueue(self.scope)
+
+    async def idempotency(self, operation: str) -> Idempotency:
+        return RequestBindings(self.scope, operation)
+
+    async def leases(self) -> Leases:
+        return FencedLeases(self.scope)
+
+    async def audit(self) -> AuditLog:
+        return AuditChain(self.scope)
+
+    async def commit(self) -> None:
+        await self.scope.finish(True)
+
+    async def rollback(self) -> None:
+        await self.scope.finish(False)
+
+
+class SQLStore(Store):
+    """Open explicit tenant transactions on a migrated SQLite or PostgreSQL engine."""
+
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        clock: Clock,
+        *,
+        timeout_ms: int = 5000,
+        registry: PayloadRegistry | None = None,
+    ) -> None:
+        self.engine = engine
+        self.clock = clock
+        self.timeout_ms = timeout_ms
+        self.registry = registry
+
+    async def begin(self, context: RequestContext, write: bool = True) -> SQLUnit:
+        """Acquire a tenant-bound connection and writer lock, or raise a redacted problem."""
+        async with connection_errors():
+            connection = await self.engine.connect()
+            try:
+                if self.engine.dialect.name == "postgresql":
+                    from .postgres import bind_context
+
+                    await bind_context(connection, context.tenant, write)
+                else:
+                    await sqlite.bind_context(connection, write, self.timeout_ms)
+            except BaseException:
+                with anyio.CancelScope(shield=True):
+                    await connection.close()
+                raise
+        return SQLUnit(Scope(connection, context, self.clock, write, self.registry))

@@ -68,3 +68,60 @@ def compare(previous: Path, candidate: Path) -> None:
     click.echo(result)
     if result == "breaking":
         raise click.exceptions.Exit(1)
+
+
+@main.group()
+def migrate() -> None:
+    """Manage the installed persistence schema."""
+
+
+def _operate(action: str, database: str, tenant: str | None = None) -> None:
+    from eaief.engine import EAIEFError, storage_operation
+
+    try:
+        click.echo(storage_operation(action, database, tenant))
+    except EAIEFError as error:
+        click.echo(json.dumps(error.problem_details()), err=True)
+        raise click.exceptions.Exit(1) from None
+
+
+_database_option = click.option(
+    "--database",
+    envvar="EAIEF_DATABASE_URL",
+    required=True,
+    help="SQLite file or database URL. May be set in EAIEF_DATABASE_URL.",
+)
+
+
+@migrate.command()
+@_database_option
+def upgrade(database: str) -> None:
+    """Apply all installed schema revisions."""
+    _operate("upgrade", database)
+
+
+@migrate.command()
+@_database_option
+def current(database: str) -> None:
+    """Print the database's current migration revision."""
+    _operate("current", database)
+
+
+@migrate.command()
+@_database_option
+def check(database: str) -> None:
+    """Check the database against the current storage metadata."""
+    _operate("check", database)
+
+
+@main.group()
+def audit() -> None:
+    """Inspect the integrity of tenant audit records."""
+
+
+@audit.command("verify")
+@_database_option
+@click.option("--tenant", required=True)
+def verify(database: str, tenant: str) -> None:
+    """Verify the whole tenant log and its head, returning the first failing sequence."""
+    _operate("verify", database, tenant)

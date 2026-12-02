@@ -78,3 +78,41 @@ class UnknownPayloadType(InvalidValue):
 
     code = "unknown-payload-type"
     title = "Unknown payload type"
+
+
+class StorageError(EAIEFError):
+    """A transaction or filesystem operation failed without disclosing private inputs."""
+
+    code = "storage-error"
+    title = "Storage failure"
+
+
+class MissingRecord(StorageError):
+    """The requested record is unavailable in this context."""
+
+    code = "record-not-found"
+    title = "Record unavailable"
+    status = 404
+
+
+class StorageConflict(StorageError):
+    """A revision, request binding or ownership precondition no longer holds."""
+
+    code = "storage-conflict"
+    title = "Storage conflict"
+    status = 409
+
+
+class StorageBusy(StorageError):
+    """The bounded writer wait expired. The caller can retry the transaction."""
+
+    code = "storage-busy"
+    title = "Storage temporarily busy"
+    status = 503
+
+
+class StorageIntegrity(StorageError):
+    """Stored content does not agree with its identity, digest or chain."""
+
+    code = "storage-integrity"
+    title = "Stored data failed verification"

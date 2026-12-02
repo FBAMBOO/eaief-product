@@ -1,0 +1,191 @@
+"""Canonical revision storage and tenant-filtered reads."""
+
+from collections.abc import Mapping
+from typing import TypeVar
+
+from sqlalchemy import RowMapping, and_, distinct, func, insert, select
+
+from eaief.kernel.canonical import canonical_json, digest
+from eaief.kernel.errors import (
+    EAIEFError,
+    InvalidValue,
+    MissingRecord,
+    StorageConflict,
+    StorageIntegrity,
+)
+from eaief.kernel.refs import Ref
+from eaief.model import Revision
+from eaief.ports.storage import Repository
+
+from .connection import Scope
+from .schema import revisions
+
+R = TypeVar("R", bound=Revision)
+
+# v3 uses other_registered for types without a more specific reference kind.
+KINDS = dict(
+    tsk="task",
+    src="source",
+    ctx="context",
+    obj="information",
+    evd="evidence",
+    rel="relation",
+    cnf="conflict",
+    prf="requirement_profile",
+    gap="gap",
+    suf="gate",
+    pln="plan",
+    pol="policy_decision",
+    apr="approval",
+    exe="execution",
+    rcp="receipt",
+    val="validation",
+    knw="knowledge",
+    cap="capability",
+    fbk="feedback",
+    evt="event",
+    hnd="handoff",
+    obs="model_observation",
+    typ="type_registration",
+    opr="operation",
+    crt="certificate",
+    arq="approval_request",
+    rtp="retrieval_plan",
+    adp="adapter",
+    spc="specification",
+)
+
+
+def wire(record: Revision) -> bytes:
+    """Return the canonical complete wire envelope, including identity and authorship."""
+    return canonical_json(record.model_dump(mode="json", by_alias=True))
+
+
+def projected_state(record: Revision) -> str | None:
+    """Expose the aggregate's primary state for SQL inspection and verify it on every read."""
+    for name in ("state", "status", "lifecycle_status", "disposition"):
+        value = getattr(record, name, None)
+        if isinstance(value, str):
+            return value
+    return None
+
+
+def decode(model: type[R], raw: bytes, scope: Scope) -> R:
+    """Reject missing or incorrect digests, noncanonical bytes and invalid domain payloads."""
+    try:
+        record = model.model_validate_json(raw, context=scope.registry)
+        if record.tenant == scope.tenant and wire(record) == raw:
+            return record
+    except EAIEFError:
+        pass
+    raise StorageIntegrity("The stored wire record failed integrity verification.")
+
+
+class RevisionRepository(Repository[R]):
+    """Typed revision history addressed by tenant, aggregate type, identifier and revision."""
+
+    def __init__(self, scope: Scope, model: type[R]) -> None:
+        self.scope = scope
+        self.model = model
+        self.filter = and_(revisions.c.tenant == scope.tenant, revisions.c.model == model.__name__)
+
+    def _read(self, row: Mapping[str, object] | RowMapping) -> R:
+        raw = row["wire"]
+        if not isinstance(raw, bytes):
+            raise StorageIntegrity("Invalid stored wire bytes.")
+        record = decode(self.model, raw, self.scope)
+        if (record.id, record.revision, record.digest) != (
+            row["identifier"],
+            row["revision"],
+            row["digest"],
+        ):
+            raise StorageIntegrity("The stored identity or digest disagrees with its columns.")
+        if digest(record.model_dump(mode="json", by_alias=True)) != row["wire_digest"]:
+            raise StorageIntegrity("The complete revision envelope failed verification.")
+        if row["state"] != projected_state(record):
+            raise StorageIntegrity("The stored state disagrees with the revision.")
+        return record
+
+    async def get(self, ref: Ref) -> R:
+        with self.scope.operation():
+            if ref.tenant != self.scope.tenant or ref.kind != KINDS.get(
+                self.model.prefix, "other_registered"
+            ):
+                raise MissingRecord("Revision unavailable.")
+            query = select(revisions).where(
+                self.filter, revisions.c.identifier == ref.id, revisions.c.revision == ref.revision
+            )
+            row = (await self.scope.db.execute(query)).mappings().one_or_none()
+            if row is None:
+                raise MissingRecord("Revision unavailable.")
+            return self._read(row)
+
+    async def append(self, record: R, expected_revision: int) -> None:
+        with self.scope.operation(write=True):
+            if type(record) is not self.model or record.tenant != self.scope.tenant:
+                raise InvalidValue("The revision must belong to this tenant and repository.")
+            raw = wire(record)
+            decode(self.model, raw, self.scope)
+            latest = await self.scope.db.scalar(
+                select(func.max(revisions.c.revision)).where(
+                    self.filter, revisions.c.identifier == record.id
+                )
+            )
+            if (
+                type(expected_revision) is not int
+                or expected_revision != (latest or 0)
+                or record.revision != expected_revision + 1
+            ):
+                raise StorageConflict("The expected revision does not match the aggregate.")
+            await self.scope.db.execute(
+                insert(revisions).values(
+                    tenant=self.scope.tenant,
+                    model=self.model.__name__,
+                    identifier=record.id,
+                    revision=record.revision,
+                    digest=record.digest,
+                    state=projected_state(record),
+                    wire_digest=digest(record.model_dump(mode="json", by_alias=True)),
+                    wire=raw,
+                )
+            )
+
+    async def list(self) -> tuple[R, ...]:
+        with self.scope.operation():
+            heads = (
+                select(revisions.c.identifier, func.max(revisions.c.revision).label("latest"))
+                .where(self.filter)
+                .group_by(revisions.c.identifier)
+                .subquery()
+            )
+            query = (
+                select(revisions)
+                .join(
+                    heads,
+                    and_(
+                        revisions.c.identifier == heads.c.identifier,
+                        revisions.c.revision == heads.c.latest,
+                    ),
+                )
+                .where(self.filter)
+                .order_by(revisions.c.identifier)
+            )
+            return tuple(self._read(row) for row in (await self.scope.db.execute(query)).mappings())
+
+    async def count(self) -> int:
+        with self.scope.operation():
+            return int(
+                await self.scope.db.scalar(
+                    select(func.count(distinct(revisions.c.identifier))).where(self.filter)
+                )
+                or 0
+            )
+
+    async def history(self, identifier: str) -> tuple[R, ...]:
+        with self.scope.operation():
+            query = (
+                select(revisions)
+                .where(self.filter, revisions.c.identifier == identifier)
+                .order_by(revisions.c.revision)
+            )
+            return tuple(self._read(row) for row in (await self.scope.db.execute(query)).mappings())

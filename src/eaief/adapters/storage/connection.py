@@ -1,0 +1,122 @@
+"""Connection creation, SQL error translation and transaction lifetime."""
+
+import sqlite3
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
+
+import anyio
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError, IntegrityError, SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+
+from eaief.kernel.clock import Clock
+from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import (
+    ConfigurationError,
+    EAIEFError,
+    StorageBusy,
+    StorageConflict,
+    StorageError,
+)
+from eaief.model import PayloadRegistry
+
+
+def database_engine(url: str | URL, timeout_ms: int = 5000) -> AsyncEngine:
+    """Open a lazy async engine. Invalid URLs and missing extras raise a redacted problem."""
+    if type(timeout_ms) is not int or not 1 <= timeout_ms <= 2_147_483_647:
+        raise ConfigurationError("Choose a positive SQLite busy timeout in milliseconds.")
+    try:
+        address = make_url(url)
+        if address.drivername in {"sqlite", "sqlite+aiosqlite"}:
+            return create_async_engine(
+                address.set(drivername="sqlite+aiosqlite"),
+                connect_args={"timeout": timeout_ms / 1000},
+                hide_parameters=True,
+            )
+        if address.drivername in {"postgresql", "postgresql+asyncpg"}:
+            return create_async_engine(
+                address.set(drivername="postgresql+asyncpg"), hide_parameters=True
+            )
+    except (ArgumentError, ValueError, ImportError):
+        raise ConfigurationError("Check the database URL and install its driver extra.") from None
+    raise ConfigurationError("Select a SQLite or PostgreSQL database.")
+
+
+def storage_problem(error: SQLAlchemyError) -> StorageError:
+    """Translate a driver failure without returning SQL, parameters or connection details."""
+    original = getattr(error, "orig", None)
+    code = getattr(original, "sqlite_errorcode", 0)
+    if code and code & 255 in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        return StorageBusy("The writer wait expired. Retry the transaction.")
+    if isinstance(error, IntegrityError):
+        return StorageConflict("A storage uniqueness or integrity precondition failed.")
+    return StorageError("The database operation failed.")
+
+
+class Scope:
+    """A single explicit tenant, connection and lifecycle shared by transaction-local ports."""
+
+    def __init__(
+        self,
+        db: AsyncConnection,
+        context: RequestContext,
+        clock: Clock,
+        write: bool,
+        registry: PayloadRegistry | None,
+    ) -> None:
+        self.db = db
+        self.context = context
+        self.clock = clock
+        self.write = write
+        self.registry = registry
+        self.failed = False
+        self.closed = False
+
+    @property
+    def tenant(self) -> str:
+        return self.context.tenant
+
+    @contextmanager
+    def operation(self, *, write: bool = False) -> Iterator[None]:
+        """Reject closed and read-only writes and prevent committing after a failed mutation."""
+        if self.closed or self.failed:
+            raise StorageError("The transaction is closed or requires rollback.")
+        try:
+            if write and not self.write:
+                raise StorageError("A read transaction cannot mutate storage.")
+            yield
+        except SQLAlchemyError as error:
+            self.failed = True
+            raise storage_problem(error) from None
+        except EAIEFError:
+            self.failed |= write
+            raise
+
+    async def finish(self, commit: bool) -> None:
+        """Release the physical connection on success, failure or cancellation."""
+        if self.closed:
+            raise StorageError("The transaction is already closed.")
+        self.closed = True
+        with anyio.CancelScope(shield=True):
+            try:
+                if commit and not self.failed:
+                    await self.db.commit()
+                else:
+                    await self.db.rollback()
+                    if commit:
+                        raise StorageConflict("A failed mutation required a rollback.")
+            except SQLAlchemyError as error:
+                raise storage_problem(error) from None
+            finally:
+                await self.db.close()
+
+
+@asynccontextmanager
+async def connection_errors() -> AsyncIterator[None]:
+    """Keep database errors inside the storage problem vocabulary."""
+    try:
+        yield
+    except SQLAlchemyError as error:
+        raise storage_problem(error) from None
+    except OSError:
+        raise StorageError("The database connection is unavailable.") from None
