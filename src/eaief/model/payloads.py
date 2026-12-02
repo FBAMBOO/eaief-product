@@ -30,6 +30,21 @@ def _validator(schema: JsonObject) -> Draft202012Validator:
     return Draft202012Validator(document, registry=Registry())
 
 
+def check_schema(schema: JsonObject) -> None:
+    """Validate a local Draft 2020-12 definition before accepting configuration."""
+    _validator(schema)
+
+
+def validate_instance(schema: JsonObject, value: object) -> None:
+    """Check a JSON value using only the supplied schema and its local references."""
+    try:
+        valid = _validator(schema).is_valid(value)
+    except (Unresolvable, RecursionError):
+        raise InvalidValue("The payload schema contains an unresolvable reference.") from None
+    if not valid:
+        raise InvalidValue("Payload does not satisfy its type definition.")
+
+
 class TypeDefinition(Revision):
     """Define one revision of a tenant's payload type and its semantic annotations."""
 
@@ -55,11 +70,37 @@ def builtin_types() -> tuple[tuple[str, JsonObject], ...]:
     return tuple((name, JsonObject(schema)) for name, schema in sorted(schemas.items()))
 
 
+SOURCE_DOCUMENT = "eaief.source_document"
+_DOCUMENT_SCHEMA = JsonObject(
+    {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["media_type", "segments"],
+        "properties": {
+            "media_type": {"type": "string", "minLength": 1},
+            "segments": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["locator", "text", "trust"],
+                    "properties": {
+                        "locator": {"type": "string", "minLength": 1},
+                        "text": {"type": "string"},
+                        "trust": {"const": "untrusted"},
+                    },
+                },
+            },
+        },
+    }
+)
+
+
 class PayloadRegistry:
     """Resolve exact tenant/type/revision triples with portable built-ins at revision one."""
 
     def __init__(self, *definitions: TypeDefinition) -> None:
-        self._builtins = dict(builtin_types())
+        self._builtins = {**dict(builtin_types()), SOURCE_DOCUMENT: _DOCUMENT_SCHEMA}
         self._definitions: dict[tuple[str, str, int], JsonObject] = {}
         for definition in definitions:
             key = (definition.tenant, definition.type_id, definition.revision)
@@ -76,12 +117,7 @@ class PayloadRegistry:
             schema = self._builtins.get(type_id)
         if schema is None:
             raise UnknownPayloadType("No schema for the requested payload type revision.")
-        try:
-            valid = _validator(schema).is_valid(payload.unpack())
-        except (Unresolvable, RecursionError):
-            raise InvalidValue("The payload schema contains an unresolvable reference.") from None
-        if not valid:
-            raise InvalidValue("Payload does not satisfy its type definition.")
+        validate_instance(schema, payload.unpack())
 
 
 class TypedPayload(Value):

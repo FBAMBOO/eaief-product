@@ -78,3 +78,14 @@ def reject_authority(value: object) -> None:
                 for k in item
             ):
                 raise SourceRefused(SourceRule.AUTHORITY)
+
+
+class DocumentLimit(InvalidValue):
+    """A parser stopped before delivering an incomplete or excessive document."""
+
+    code = "document-limit"
+    title = "Document refused"
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__("Document refused by " + reason + ".")

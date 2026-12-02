@@ -14139,6 +14139,24 @@
           "title": "Acl",
           "type": "array"
         },
+        "classification": {
+          "anyOf": [
+            {
+              "enum": [
+                "public",
+                "internal",
+                "confidential",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classification"
+        },
         "content": {
           "title": "Content",
           "type": "string"
@@ -14185,6 +14203,39 @@
               "const": "other_registered"
             }
           }
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^src_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "source"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tenant": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tenant"
         }
       },
       "required": [

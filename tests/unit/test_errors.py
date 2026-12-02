@@ -20,6 +20,7 @@ from eaief.kernel.errors import (
 )
 from eaief.kernel.source_errors import (
     DestinationRefused,
+    DocumentLimit,
     InvalidDestination,
     ResponseBudgetExceeded,
     SourceRefused,
@@ -90,7 +91,10 @@ def test_every_error_class_has_a_problem_contract():
     def subclasses(cls):
         return {child for direct in cls.__subclasses__() for child in {direct, *subclasses(direct)}}
 
-    assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} == {EAIEFError, *subclasses(EAIEFError)}
+    assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} | {DocumentLimit} == {
+        EAIEFError,
+        *subclasses(EAIEFError),
+    }
 
 
 @pytest.mark.parametrize(("cls", "code", "title", "status"), CASES)
@@ -106,4 +110,13 @@ def test_problem_details(cls, code, title, status):
     assert error.problem_details(instance="urn:request:sample") == {
         **expected,
         "instance": "urn:request:sample",
+    }
+
+
+def test_document_limit_problem():
+    assert DocumentLimit("nesting").problem_details() == {
+        "type": "urn:eaief:problem:document-limit",
+        "title": "Document refused",
+        "status": 422,
+        "detail": "Document refused by nesting.",
     }

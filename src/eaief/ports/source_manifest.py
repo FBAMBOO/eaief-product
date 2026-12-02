@@ -98,9 +98,23 @@ class ManifestEntry:
         raw = await blobs.get(ctx, self.content_digest)
         if byte_address(raw) != self.content_digest or len(raw) != self.size:
             raise StorageIntegrity("The retrieved bytes disagree with the manifest.")
-        return SourceRecord.from_bytes(
+        record = SourceRecord.from_bytes(
             locator=self.locator, snapshot=snapshot, media_type=self.media_type, acl=(), raw=raw
         )
+        metadata = self.metadata.unpack()
+        if "classification" in metadata or "acl" in metadata:
+            from eaief.kernel.canonical import canonical_json
+
+            return SourceRecord.model_validate_json(
+                canonical_json(
+                    record.model_dump(mode="json")
+                    | {
+                        "classification": metadata.get("classification"),
+                        "acl": metadata.get("acl", []),
+                    }
+                )
+            )
+        return record
 
 
 @dataclass

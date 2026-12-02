@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import ConfigurationError, InvalidValue
+from eaief.kernel.source_errors import DocumentLimit
 from eaief.model import SourceRecord, TextSegment
 
 MEDIA: dict[str, frozenset[str]] = {
@@ -77,13 +78,13 @@ def decode_text(raw: bytes, encoding: str, limit: int) -> str:
             "iso8859-1",
             "cp1252",
         }:
-            raise InvalidValue("Unsupported document charset.")
+            raise DocumentLimit("undecodable")
         text = raw.decode(name, errors="strict")
         if len(text.encode("utf-8")) > limit:
-            raise InvalidValue("Decoded document exceeds the byte limit.")
+            raise DocumentLimit("expanded_size")
         return text
     except (LookupError, UnicodeError):
-        raise InvalidValue("Document cannot be decoded with the declared charset.") from None
+        raise DocumentLimit("undecodable") from None
 
 
 def json_depth(text: str, limit: int) -> None:
@@ -103,7 +104,7 @@ def json_depth(text: str, limit: int) -> None:
         elif char in "[{":
             depth += 1
             if depth > limit:
-                raise InvalidValue("Document exceeds the nesting limit.")
+                raise DocumentLimit("nesting")
         elif char in "]}":
             depth -= 1
             if depth < 0:
@@ -158,7 +159,7 @@ class HTMLText(HTMLParser):
         if tag not in self._void:
             self.stack.append(tag)
             if len(self.stack) > self.limits.depth:
-                raise InvalidValue("Document exceeds the nesting limit.")
+                raise DocumentLimit("nesting")
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         # In text/html a slash does not close a script or style element.
@@ -176,7 +177,7 @@ class HTMLText(HTMLParser):
         line, offset = self.getpos()
         start = self.lines[line - 1] + offset
         if len(self.parts) >= self.limits.segments:
-            raise InvalidValue("Document exceeds the segment limit.")
+            raise DocumentLimit("output_limit")
         self.parts.append((f"chars:{start}:{start + len(raw)}", text))
 
     def handle_data(self, data: str) -> None:
@@ -236,7 +237,7 @@ class DocumentParser:
                 seen.add(locator)
                 size += len(value.encode("utf-8"))
                 if size > self.limits.expanded_bytes or len(result) >= self.limits.segments:
-                    raise InvalidValue("Document exceeds the output limit.")
+                    raise DocumentLimit("output_limit")
                 result.append(TextSegment(locator=locator, text=value))
         except (csv.Error, ValueError, UnicodeError, RecursionError):
             raise InvalidValue("Malformed document.") from None

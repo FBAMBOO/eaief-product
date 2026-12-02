@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from xml.etree.ElementTree import Element
 
 from eaief.kernel.errors import ConfigurationError, InvalidValue
+from eaief.kernel.source_errors import DocumentLimit
 
 from .core import ParseLimits, Segment
 
@@ -28,7 +29,7 @@ def _xml(data: bytes, limits: ParseLimits) -> Element:
     for event, _ in events:
         depth += 1 if event == "start" else -1
         if depth > limits.depth:
-            raise InvalidValue("Document exceeds the nesting limit.")
+            raise DocumentLimit("nesting")
     root: Element = events.root
     return root
 
@@ -43,7 +44,7 @@ class _OfficePackage:
             if member.filename in self.parts:
                 raise InvalidValue("Ambiguous office package part.")
             if member.file_size > remaining:
-                raise InvalidValue("Office package exceeds the expanded byte limit.")
+                raise DocumentLimit("expanded_size")
             with archive.open(member) as stream:
                 data = stream.read(min(member.file_size, remaining) + 1)
             if len(data) != member.file_size or len(data) > remaining:
@@ -139,7 +140,7 @@ def _check_pdf_nesting(obj: object, limit: int) -> None:
         node, depth = pending.pop()
         if isinstance(node, (dict, list)):
             if depth > limit:
-                raise InvalidValue("Document exceeds the nesting limit.")
+                raise DocumentLimit("nesting")
             children = node.values() if isinstance(node, dict) else node
             pending.extend((child, depth + 1) for child in children)
 
@@ -188,7 +189,7 @@ def _pdf(raw: bytes, limits: ParseLimits) -> Iterator[Segment]:
                         raise InvalidValue("Unsupported PDF stream filter or external stream.")
                     remaining -= len(obj.get_data())
                     if remaining < 0:
-                        raise InvalidValue("PDF exceeds the expanded byte limit.")
+                        raise DocumentLimit("expanded_size")
         for number in reader.xref_objStm:
             _check_pdf_nesting(reader.get_object(number), limits.depth)
         for index, page in enumerate(reader.pages, 1):

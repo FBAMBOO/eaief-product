@@ -10,7 +10,8 @@ from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Text, Value
 from .governance import Capability
-from .references import SnapshotRef
+from .information import Classification
+from .references import SnapshotRef, SourceRef
 from .tasks import Predicate
 
 
@@ -52,6 +53,12 @@ class SourceRecord(Value):
     acl: tuple[Text, ...]
     content_encoding: Literal["utf-8", "base64"] = "utf-8"
 
+    # Older connectors bind both identities through the pinned snapshot.
+    tenant: Text | None = Field(default=None, exclude_if=lambda value: value is None)
+    source: SourceRef | None = Field(default=None, exclude_if=lambda value: value is None)
+    classification: Classification | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     refusal: RecordRefusal | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @classmethod

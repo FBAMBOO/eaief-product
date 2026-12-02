@@ -223,3 +223,32 @@ def test_source_record_preserves_the_legacy_wire_and_exposes_refused_observation
     assert restored.refusal.reason == "unreadable" and restored.refusal.content_digest is None
     with pytest.raises(InvalidValue, match="unreadable"):
         restored.raw_bytes(0)
+
+
+def test_optional_record_assertions_preserve_legacy_bytes_and_validate_declared_levels():
+    from eaief.kernel.canonical import canonical_json
+    from eaief.kernel.refs import Ref
+    from tests.sources.examples import record
+
+    original = record("text/plain", b"Ordinary notice.")
+    wire = original.model_dump(mode="json")
+    assert not {"tenant", "source", "classification"}.intersection(wire)
+    assert SourceRecord.model_validate_json(canonical_json(wire)) == original
+    target = Ref(
+        "source", "src_" + original.snapshot.id.partition("_")[2], 1, original.snapshot.tenant
+    )
+    declared = SourceRecord(
+        **(
+            original.model_dump()
+            | {
+                "snapshot": original.snapshot,
+                "source": target,
+                "tenant": target.tenant,
+                "classification": "restricted",
+            }
+        )
+    )
+    assert declared.raw_bytes(20) == original.raw_bytes(20)
+    assert SourceRecord.model_validate_json(declared.model_dump_json()) == declared
+    with pytest.raises(InvalidValue):
+        SourceRecord.model_validate_json(canonical_json(wire | {"classification": "unregistered"}))
