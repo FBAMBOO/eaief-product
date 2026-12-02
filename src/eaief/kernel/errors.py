@@ -63,3 +63,18 @@ class InvalidPlugin(EAIEFError):
     code = "invalid-plugin"
     title = "Invalid plugin"
     status = 422
+
+
+class IllegalTransition(EAIEFError):
+    """The requested change is absent from the aggregate's state machine."""
+
+    code = "illegal-transition"
+    title = "Illegal state transition"
+    status = 409
+
+
+class UnknownPayloadType(InvalidValue):
+    """No matching payload schema exists for this tenant, type and revision."""
+
+    code = "unknown-payload-type"
+    title = "Unknown payload type"

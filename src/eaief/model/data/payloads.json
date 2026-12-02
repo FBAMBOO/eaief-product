@@ -1,0 +1,2278 @@
+{
+  "agent_self": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "adapter_id": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "manifest_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "version": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "adapter_id",
+      "version",
+      "manifest_ref"
+    ],
+    "type": "object"
+  },
+  "capability": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "capability_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "effect": {
+        "enum": [
+          "read",
+          "draft",
+          "file_write",
+          "publish",
+          "business_write",
+          "unknown"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "capability_ref",
+      "effect"
+    ],
+    "type": "object"
+  },
+  "change": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "change_kind": {
+        "enum": [
+          "update",
+          "delete",
+          "revoke",
+          "supersede",
+          "policy_change"
+        ],
+        "type": "string"
+      },
+      "changed_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "event_ref": {
+        "$ref": "#/$defs/Ref"
+      }
+    },
+    "required": [
+      "changed_ref",
+      "change_kind",
+      "event_ref"
+    ],
+    "type": "object"
+  },
+  "collaboration": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "handoff_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "recipient_ref": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "responsibility": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "handoff_ref",
+      "responsibility",
+      "recipient_ref"
+    ],
+    "type": "object"
+  },
+  "conversation": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "message_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "session_ref": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "turn_ref": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "session_ref",
+      "turn_ref",
+      "message_ref"
+    ],
+    "type": "object"
+  },
+  "counterevidence": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "claim_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "evidence_ref": {
+        "$ref": "#/$defs/Ref"
+      }
+    },
+    "required": [
+      "claim_ref",
+      "evidence_ref"
+    ],
+    "type": "object"
+  },
+  "data_asset": {
+    "additionalProperties": false,
+    "properties": {
+      "asset_id": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "columns": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "data_type": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "name": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "nullable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "name",
+            "data_type",
+            "nullable"
+          ],
+          "type": "object"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "environment": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "grain": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "keys": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "minItems": 0,
+        "type": "array"
+      },
+      "watermark": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "asset_id",
+      "columns",
+      "keys",
+      "grain",
+      "environment",
+      "watermark"
+    ],
+    "type": "object"
+  },
+  "dependency": {
+    "$defs": {
+      "Condition": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "const": "const"
+              },
+              "value": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "enum": [
+                  "eq",
+                  "gt"
+                ],
+                "type": "string"
+              },
+              "path": {
+                "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,127}$",
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "path",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "const": "in"
+              },
+              "path": {
+                "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,127}$",
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "op",
+              "path",
+              "values"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "const": "exists"
+              },
+              "path": {
+                "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,127}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "op",
+              "path"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "arg": {
+                "$ref": "#/$defs/Condition"
+              },
+              "op": {
+                "const": "not"
+              }
+            },
+            "required": [
+              "op",
+              "arg"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "args": {
+                "items": {
+                  "$ref": "#/$defs/Condition"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "op": {
+                "enum": [
+                  "and",
+                  "or"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "op",
+              "args"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "condition": {
+        "$ref": "#/$defs/Condition"
+      },
+      "relation_ref": {
+        "$ref": "#/$defs/Ref"
+      }
+    },
+    "required": [
+      "relation_ref",
+      "condition"
+    ],
+    "type": "object"
+  },
+  "domain": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "concept_id": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "definition": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "rule_refs": {
+        "items": {
+          "$ref": "#/$defs/Ref"
+        },
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "concept_id",
+      "definition",
+      "rule_refs"
+    ],
+    "type": "object"
+  },
+  "engineering": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "artifact_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "commit": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "contract_refs": {
+        "items": {
+          "$ref": "#/$defs/Ref"
+        },
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "commit",
+      "artifact_ref",
+      "contract_refs"
+    ],
+    "type": "object"
+  },
+  "evaluation": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "criterion": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "outcome": {
+        "enum": [
+          "pass",
+          "fail",
+          "inconclusive",
+          "not_run",
+          "not_applicable"
+        ],
+        "type": "string"
+      },
+      "validation_ref": {
+        "$ref": "#/$defs/Ref"
+      }
+    },
+    "required": [
+      "criterion",
+      "validation_ref",
+      "outcome"
+    ],
+    "type": "object"
+  },
+  "evidence_description": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "claim_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "evidence_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "polarity": {
+        "enum": [
+          "supports",
+          "opposes",
+          "neutral"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "evidence_ref",
+      "claim_ref",
+      "polarity"
+    ],
+    "type": "object"
+  },
+  "external_claim": {
+    "additionalProperties": false,
+    "properties": {
+      "jurisdiction": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "source_url": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "statement": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "statement",
+      "source_url",
+      "jurisdiction"
+    ],
+    "type": "object"
+  },
+  "gap": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "gap_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "impact": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "reason": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "gap_ref",
+      "reason",
+      "impact"
+    ],
+    "type": "object"
+  },
+  "goal": {
+    "$defs": {
+      "Scope": {
+        "additionalProperties": false,
+        "properties": {
+          "constraints": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "data_classes": {
+            "items": {
+              "enum": [
+                "public",
+                "internal",
+                "confidential",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "domains": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "environment": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "purpose": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "resource_ids": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "domains",
+          "environment",
+          "purpose",
+          "resource_ids",
+          "data_classes",
+          "constraints"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "criteria": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "objective": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "scope": {
+        "$ref": "#/$defs/Scope"
+      }
+    },
+    "required": [
+      "objective",
+      "criteria",
+      "scope"
+    ],
+    "type": "object"
+  },
+  "identity": {
+    "additionalProperties": false,
+    "properties": {
+      "organization": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "principal_ref": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "role_refs": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "minItems": 0,
+        "type": "array"
+      }
+    },
+    "required": [
+      "principal_ref",
+      "organization",
+      "role_refs"
+    ],
+    "type": "object"
+  },
+  "knowledge_claim": {
+    "$defs": {
+      "Scope": {
+        "additionalProperties": false,
+        "properties": {
+          "constraints": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "data_classes": {
+            "items": {
+              "enum": [
+                "public",
+                "internal",
+                "confidential",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "domains": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "environment": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "purpose": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "resource_ids": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "domains",
+          "environment",
+          "purpose",
+          "resource_ids",
+          "data_classes",
+          "constraints"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "applicability": {
+        "$ref": "#/$defs/Scope"
+      },
+      "decision_ref": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "statement": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "statement",
+      "decision_ref",
+      "applicability"
+    ],
+    "type": "object"
+  },
+  "legal_obligation": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "jurisdiction": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "obligation": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "rule_ref": {
+        "$ref": "#/$defs/Ref"
+      }
+    },
+    "required": [
+      "jurisdiction",
+      "obligation",
+      "rule_ref"
+    ],
+    "type": "object"
+  },
+  "memory": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "episode_ref": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "knowledge_refs": {
+        "items": {
+          "$ref": "#/$defs/Ref"
+        },
+        "minItems": 0,
+        "type": "array"
+      },
+      "summary": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "episode_ref",
+      "summary",
+      "knowledge_refs"
+    ],
+    "type": "object"
+  },
+  "metric": {
+    "$defs": {
+      "Scope": {
+        "additionalProperties": false,
+        "properties": {
+          "constraints": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "data_classes": {
+            "items": {
+              "enum": [
+                "public",
+                "internal",
+                "confidential",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "domains": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "environment": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "purpose": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "resource_ids": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "domains",
+          "environment",
+          "purpose",
+          "resource_ids",
+          "data_classes",
+          "constraints"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "additivity": {
+        "enum": [
+          "additive",
+          "semi_additive",
+          "non_additive"
+        ],
+        "type": "string"
+      },
+      "aggregation": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "calendar": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "denominator": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "effective_scope": {
+        "$ref": "#/$defs/Scope"
+      },
+      "exclusions": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "minItems": 0,
+        "type": "array"
+      },
+      "formula": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "grain": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "numerator": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "unit": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "formula",
+      "numerator",
+      "denominator",
+      "aggregation",
+      "grain",
+      "unit",
+      "calendar",
+      "exclusions",
+      "additivity",
+      "effective_scope"
+    ],
+    "type": "object"
+  },
+  "observation": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "actual_state": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "receipt_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "request_id": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "request_id",
+      "actual_state",
+      "receipt_ref"
+    ],
+    "type": "object"
+  },
+  "policy": {
+    "$defs": {
+      "Scope": {
+        "additionalProperties": false,
+        "properties": {
+          "constraints": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "data_classes": {
+            "items": {
+              "enum": [
+                "public",
+                "internal",
+                "confidential",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "domains": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "environment": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "purpose": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "resource_ids": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "domains",
+          "environment",
+          "purpose",
+          "resource_ids",
+          "data_classes",
+          "constraints"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "effect": {
+        "enum": [
+          "permit",
+          "deny",
+          "conditional"
+        ],
+        "type": "string"
+      },
+      "policy_id": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "scope": {
+        "$ref": "#/$defs/Scope"
+      },
+      "version": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "policy_id",
+      "version",
+      "scope",
+      "effect"
+    ],
+    "type": "object"
+  },
+  "procedure": {
+    "additionalProperties": false,
+    "properties": {
+      "instruction_trust": {
+        "enum": [
+          "untrusted_data",
+          "managed_config"
+        ],
+        "type": "string"
+      },
+      "steps": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "version": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "steps",
+      "version",
+      "instruction_trust"
+    ],
+    "type": "object"
+  },
+  "resource_budget": {
+    "additionalProperties": false,
+    "properties": {
+      "dimension": {
+        "enum": [
+          "tokens",
+          "cost",
+          "time_ms",
+          "tool_calls",
+          "rows",
+          "compute"
+        ],
+        "type": "string"
+      },
+      "limit": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "unit": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "used": {
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "dimension",
+      "limit",
+      "used",
+      "unit"
+    ],
+    "type": "object"
+  },
+  "runtime_environment": {
+    "additionalProperties": false,
+    "properties": {
+      "environment": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "health": {
+        "enum": [
+          "available",
+          "degraded",
+          "unavailable",
+          "unknown"
+        ],
+        "type": "string"
+      },
+      "version": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "environment",
+      "version",
+      "health"
+    ],
+    "type": "object"
+  },
+  "semantic_mapping": {
+    "additionalProperties": false,
+    "properties": {
+      "from_concept": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "mapping": {
+        "enum": [
+          "equivalent",
+          "approximate",
+          "broader",
+          "narrower",
+          "incompatible"
+        ],
+        "type": "string"
+      },
+      "rationale": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "to_concept": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "from_concept",
+      "to_concept",
+      "mapping",
+      "rationale"
+    ],
+    "type": "object"
+  },
+  "task_state": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "stage": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "state": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "task_ref": {
+        "$ref": "#/$defs/Ref"
+      }
+    },
+    "required": [
+      "task_ref",
+      "stage",
+      "state"
+    ],
+    "type": "object"
+  },
+  "time_fact": {
+    "additionalProperties": false,
+    "properties": {
+      "calendar": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "time_kind": {
+        "enum": [
+          "event",
+          "business",
+          "observed",
+          "watermark",
+          "calendar"
+        ],
+        "type": "string"
+      },
+      "timezone": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "value": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "calendar",
+      "timezone",
+      "time_kind",
+      "value"
+    ],
+    "type": "object"
+  },
+  "uncertainty": {
+    "$defs": {
+      "Ref": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "information",
+              "evidence",
+              "relation",
+              "artifact",
+              "source",
+              "task",
+              "requirement_profile",
+              "gap",
+              "gate",
+              "context",
+              "plan",
+              "policy_decision",
+              "approval",
+              "execution",
+              "receipt",
+              "validation",
+              "knowledge",
+              "capability",
+              "feedback",
+              "event",
+              "conflict",
+              "handoff",
+              "model_observation",
+              "type_registration",
+              "operation",
+              "other_registered",
+              "certificate",
+              "approval_request",
+              "retrieval_plan",
+              "adapter",
+              "specification",
+              "waiver"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenant": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "tenant",
+          "kind"
+        ],
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "claim_ref": {
+        "$ref": "#/$defs/Ref"
+      },
+      "reason": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "status": {
+        "enum": [
+          "unknown",
+          "disputed",
+          "hypothesis",
+          "inconclusive"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "claim_ref",
+      "reason",
+      "status"
+    ],
+    "type": "object"
+  }
+}

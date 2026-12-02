@@ -19,6 +19,7 @@ REVIEWED = {
     ("colorama", "0.4.6"): "BSD-3-Clause",
     ("pathspec", "1.1.1"): "MPL-2.0",
     ("rfc8785", "0.1.4"): "Apache-2.0",
+    ("sortedcontainers", "2.4.0"): "Apache-2.0",
     ("trove-classifiers", "2026.9.21.13"): "Apache-2.0",
 }
 PERMITTED = {"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "PSF-2.0"}

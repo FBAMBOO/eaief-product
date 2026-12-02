@@ -1,7 +1,7 @@
 # EAIEF
 
 EAIEF is a Python framework for giving AI agents traceable evidence and governing how they use it.
-The 3.0 development series starts with the kernel, plugin discovery and a configuration CLI.
+The 3.0 development series includes the kernel, domain models, adapter contracts and a CLI.
 Domain services and agent interfaces are scheduled in the [work packages](docs/development/work-packages.md).
 
 ## Quick start
@@ -12,11 +12,14 @@ From a checkout with Python 3.11 or later, create and activate a virtual environ
 python -m pip install -e ".[dev]"
 eaief --version
 eaief config show
+eaief contracts export
 pytest
 ```
 
 The foundation runs locally on Linux, macOS and Windows. Start with the
 [foundation guide](docs/user/foundation.md) for configuration, secret references, identifiers and plugins.
+Use the [domain contracts guide](docs/user/domain-contracts.md) for revision digests, payload validation,
+state changes, contract export and adapter conformance kits.
 See the [architecture](docs/architecture/architecture.md),
 [acceptance framework](docs/acceptance/acceptance-framework.md) and
 [development manual](docs/development/development-manual.md) for the design and contribution process.

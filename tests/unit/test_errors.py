@@ -3,14 +3,18 @@ import pytest
 from eaief.kernel.errors import (
     ConfigurationError,
     EAIEFError,
+    IllegalTransition,
     InvalidPlugin,
     InvalidValue,
     SecretUnavailable,
+    UnknownPayloadType,
 )
 
 pytestmark = pytest.mark.unit
 
 CASES = [
+    (IllegalTransition, "illegal-transition", "Illegal state transition", 409),
+    (UnknownPayloadType, "unknown-payload-type", "Unknown payload type", 422),
     (EAIEFError, "internal-error", "Internal error", 500),
     (InvalidValue, "invalid-value", "Invalid value", 422),
     (ConfigurationError, "invalid-configuration", "Invalid configuration", 400),

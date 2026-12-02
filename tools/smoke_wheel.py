@@ -49,3 +49,21 @@ if __name__ == "__main__":
             [executable, "config", "show"], cwd=root, env=environment_vars, text=True
         )
         assert json.loads(output)["secrets"] == {}
+
+        subprocess.run(
+            [executable, "contracts", "export"], cwd=root, env=environment_vars, check=True
+        )
+        bundle = json.loads((root / "contracts/v3/eaief.v3.schema.json").read_bytes())
+        assert "Payload_observation" in bundle["$defs"] and "Task" in bundle["$defs"]
+        subprocess.run(
+            [
+                paths.env_exec_cmd,
+                "-I",
+                "-c",
+                "from importlib.util import find_spec; from eaief.ports.testing import store_kit; "
+                "assert find_spec('hypothesis') is None and find_spec('pytest') is None",
+            ],
+            cwd=root,
+            env=environment_vars,
+            check=True,
+        )

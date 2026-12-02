@@ -1,0 +1,59 @@
+"""Small synthetic wire fixtures shared by the domain and adapter suites."""
+
+import subprocess
+import sys
+from datetime import UTC, datetime
+
+import pytest
+
+from eaief.kernel.clock import ControllableClock
+from eaief.kernel.ids import IdGenerator
+
+
+@pytest.fixture
+def revisions():
+    clock = ControllableClock(datetime(2025, 1, 1, tzinfo=UTC))
+    ids = IdGenerator(clock)
+
+    def revision(prefix):
+        return dict(
+            id=ids.new(prefix),
+            tenant="workshop",
+            revision=1,
+            created_at=clock.now().isoformat(),
+            created_by="curator",
+        )
+
+    return revision
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Apply the configured coverage floor to the model in each measured pytest run."""
+    if (
+        exitstatus
+        or session.config.getoption("no_cov")
+        or not session.config.getoption("cov_source")
+    ):
+        return
+    threshold = session.config.getoption("cov_fail_under")
+    if threshold is None:
+        return
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "coverage",
+            "report",
+            "--include=*/eaief/model/*",
+            f"--fail-under={threshold}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    reporter = session.config.pluginmanager.getplugin("terminalreporter")
+    if reporter is not None:
+        reporter.write_line("Domain model coverage")
+        reporter.write_line((result.stdout + result.stderr).strip())
+    if result.returncode:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED

@@ -20,6 +20,8 @@ def test_wheel_check_accepts_package_and_rejects_foreign_members(tmp_path, unexp
     entries = (
         "eaief/__init__.py",
         "eaief/kernel/__init__.py",
+        "eaief/model/data/payloads.json",
+        "eaief/ports/testing/__init__.py",
         "eaief/py.typed",
         "eaief-1.dist-info/entry_points.txt",
         "eaief-1.dist-info/METADATA",
@@ -82,3 +84,49 @@ def test_dependency_review_only_queries_the_public_registry(monkeypatch):
         ["example-advisory"],
     )
     assert requested == ["https://pypi.org/pypi/sample/1.0/json"]
+
+
+def test_sortedcontainers_review_is_release_specific(monkeypatch):
+    review = runpy.run_path(str(TOOLS / "review_dependencies.py"))["release"]
+    monkeypatch.setitem(
+        review.__globals__,
+        "urlopen",
+        lambda url, timeout: io.BytesIO(b'{"info": {"license": "Apache 2.0"}}'),
+    )
+    scoped = {"name": "sortedcontainers", "source": {"registry": "https://pypi.org/simple"}}
+    assert review({**scoped, "version": "2.4.0"})[2] == "Apache-2.0"
+    unknown = review({**scoped, "version": "0.0.0"})[2]
+    assert not review.__globals__["permitted"](unknown)
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"), [({1}, pytest.ExitCode.TESTS_FAILED), ({1, 2, 3}, 0)]
+)
+def test_model_coverage_gate_withholds_below_floor_and_accepts_control(
+    tmp_path, monkeypatch, lines, expected
+):
+    from types import SimpleNamespace
+
+    from coverage import CoverageData
+
+    module = tmp_path / "eaief" / "model" / "sample.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("one = 1\ntwo = 2\nthree = 3\n", encoding="utf-8")
+    path = tmp_path / ".coverage"
+    data = CoverageData(basename=str(path))
+    data.add_lines({str(module): lines})
+    data.write()
+    rcfile = tmp_path / "coverage.ini"
+    rcfile.write_text("[report]\nprecision = 2\n", encoding="utf-8")
+    monkeypatch.setenv("COVERAGE_FILE", str(path))
+    monkeypatch.setenv("COVERAGE_RCFILE", str(rcfile))
+    options = {"no_cov": False, "cov_source": ["eaief"], "cov_fail_under": 85}
+    session = SimpleNamespace(
+        exitstatus=0,
+        config=SimpleNamespace(
+            getoption=options.get, pluginmanager=SimpleNamespace(getplugin=lambda name: None)
+        ),
+    )
+    finish = runpy.run_path(str(TOOLS.parent / "tests" / "conftest.py"))["pytest_sessionfinish"]
+    finish(session, 0)
+    assert session.exitstatus == expected

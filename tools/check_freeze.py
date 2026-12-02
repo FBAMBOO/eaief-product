@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from pathlib import Path
 
 TAG = "poc-export-2026-12-01"
 KEEP = {".gitattributes", ".gitignore", "AGENTS.md", "docs"}
@@ -46,4 +47,13 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    status = main()
+    if status == 0:
+        # This full-history check can see release tags that shallow matrix checkouts cannot.
+        root = Path(__file__).resolve().parents[1]
+        status = subprocess.run(
+            ["uv", "run", "--locked", "python", "tools/check_contract_release.py"],
+            cwd=root,
+            check=False,
+        ).returncode
+    sys.exit(status)
