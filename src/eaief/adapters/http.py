@@ -15,7 +15,12 @@ import h11
 import idna
 
 from eaief.kernel.errors import ConfigurationError, DeliveryFailed
-from eaief.kernel.source_errors import DestinationRefused, InvalidDestination, SourceRule
+from eaief.kernel.source_errors import (
+    DestinationRefused,
+    InvalidDestination,
+    ResponseBudgetExceeded,
+    SourceRule,
+)
 
 
 class Post(Protocol):
@@ -183,7 +188,7 @@ class HTTPClient:
                     ):
                         fields.clear()
                     destination = target
-        except DestinationRefused:
+        except (DestinationRefused, ResponseBudgetExceeded):
             raise
         except Exception:
             raise DeliveryFailed("HTTP exchange failed.") from None
@@ -289,16 +294,18 @@ class HTTPClient:
                 protocol.receive_data(await self._receive(stream, 8192))
             elif isinstance(event, h11.Data):
                 if len(raw) + len(event.data) > self.limits.response_bytes:
-                    raise DeliveryFailed("Response exceeds the configured limit.")
+                    raise ResponseBudgetExceeded(SourceRule.MAX_SNAPSHOT_BYTES)
                 raw.extend(event.data)
                 if decoder:
                     left = self.limits.expanded_bytes - len(decoded)
                     piece = decoder.decompress(bytes(event.data), left + 1)
-                    if len(piece) > left or decoder.unconsumed_tail or decoder.unused_data:
+                    if len(piece) > left or decoder.unconsumed_tail:
+                        raise ResponseBudgetExceeded(SourceRule.MAX_SNAPSHOT_BYTES)
+                    if decoder.unused_data:
                         raise DeliveryFailed("Invalid or excessive compressed response.")
                     decoded.extend(piece)
                 elif len(raw) > self.limits.expanded_bytes:
-                    raise DeliveryFailed("Response exceeds the expanded limit.")
+                    raise ResponseBudgetExceeded(SourceRule.MAX_SNAPSHOT_BYTES)
             elif isinstance(event, h11.EndOfMessage):
                 if event.headers or (decoder and not decoder.eof):
                     raise DeliveryFailed("Incomplete encoding or unsupported response trailers.")

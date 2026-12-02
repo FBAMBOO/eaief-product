@@ -6,6 +6,9 @@ from .errors import ConfigurationError, DeliveryFailed, InvalidValue
 
 
 class SourceRule(StrEnum):
+    MAX_RECORDS = "source.budget.max_records"
+    MAX_SNAPSHOT_BYTES = "source.budget.max_snapshot_bytes"
+    MAX_PAGES = "source.budget.max_pages"
     IDENTITY = "source.record.identity"
     LOCATOR = "source.locator.scope"
     AUTHORITY = "source.authority.assignment"
@@ -26,6 +29,13 @@ class SourceRefused(InvalidValue):
     def __init__(self, rule: SourceRule) -> None:
         self.rule = SourceRule(rule)
         super().__init__("Source refused by " + self.rule.value + ".")
+
+
+class ResponseBudgetExceeded(SourceRefused, DeliveryFailed):
+    """A bounded response exceeded the body budget before the complete source page arrived."""
+
+    code = "source-response-budget"
+    title = "Source response exceeds the byte budget"
 
 
 class DestinationRefused(SourceRefused, DeliveryFailed):

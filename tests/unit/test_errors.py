@@ -21,6 +21,7 @@ from eaief.kernel.errors import (
 from eaief.kernel.source_errors import (
     DestinationRefused,
     InvalidDestination,
+    ResponseBudgetExceeded,
     SourceRefused,
     SourceRule,
 )
@@ -48,6 +49,13 @@ CASES = [
 
 
 SOURCE_CASES = [
+    (
+        ResponseBudgetExceeded,
+        SourceRule.MAX_SNAPSHOT_BYTES,
+        "source-response-budget",
+        "Source response exceeds the byte budget",
+        403,
+    ),
     (SourceRefused, SourceRule.AUTHORITY, "source-refused", "Source observation refused", 403),
     (
         DestinationRefused,

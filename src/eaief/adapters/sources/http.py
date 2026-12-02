@@ -5,17 +5,18 @@ import json
 from pathlib import Path
 from urllib.parse import urlencode, urljoin, urlsplit
 
-from pydantic import Field, JsonValue, model_validator
+from pydantic import Field, model_validator
 
 from eaief.adapters.http import HTTPClient, Limits
 from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import DeliveryFailed, InvalidValue
-from eaief.kernel.source_errors import reject_authority
+from eaief.kernel.source_errors import ResponseBudgetExceeded, SourceRefused, SourceRule
 from eaief.model import JsonObject
+from eaief.ports.source_manifest import Capture
 from eaief.ports.source_runtime import SourceBinding, check_locator
 
-from .base import Capture, Inventory, Options, SnapshotConnector
+from .base import Inventory, Options, SnapshotConnector
 
 
 class HTTPOptions(Options):
@@ -86,6 +87,7 @@ class HTTPConnector(SnapshotConnector):
     """Accept a single document or pages with records and an optional next page number."""
 
     name = "http"
+    uses_previous = True
 
     def __init__(self, options: HTTPOptions, binding: SourceBinding) -> None:
         super().__init__(options, binding)
@@ -105,17 +107,16 @@ class HTTPConnector(SnapshotConnector):
             url = urljoin(
                 url, _operation(config.openapi_file, config.operation_id, config.max_record_bytes)
             )
-        cache = previous.metadata.unpack() if previous else {}
-        pages: dict[str, JsonValue] = {}
+        pages: dict[str, JsonObject] = {}
         result = Inventory(config)
+        transferred = 0
         number: int | None = None
         for _ in range(config.max_pages):
             target = url if number is None else url + "?" + urlencode({"page": number})
             key = digest(target)
             if key in pages:
                 raise InvalidValue("Repeated HTTP page.")
-            stored = cache.get(key)
-            old = stored if isinstance(stored, dict) else {}
+            old = previous.pages[key].unpack() if previous and key in previous.pages else {}
             headers: dict[str, str] = {}
             for field, header in (
                 ("etag", "If-None-Match"),
@@ -126,74 +127,78 @@ class HTTPConnector(SnapshotConnector):
                     headers[header] = validator
             if "authorization" in self.binding.references:
                 headers["Authorization"] = await self.binding.secret("authorization")
-            response = await self.client.get(target, headers)
-            reject_authority(response.headers)
+            try:
+                response = await self.client.get(target, headers)
+            except ResponseBudgetExceeded:
+                raise SourceRefused(SourceRule.MAX_SNAPSHOT_BYTES) from None
+            transferred += max(len(response.body), len(response.raw))
+            if transferred > config.max_snapshot_bytes:
+                raise SourceRefused(SourceRule.MAX_SNAPSHOT_BYTES)
             if response.status == 304 and previous and old:
-                locators = old.get("locators")
-                if not isinstance(locators, list):
-                    raise InvalidValue("Invalid cached HTTP page.")
-                for locator in locators:
-                    if not isinstance(locator, str) or locator not in previous.items:
-                        raise InvalidValue("Invalid cached HTTP locator.")
-                    result.restore(locator, previous.items[locator])
+                for item in previous.items.values():
+                    if item.metadata.unpack().get("page") == key:
+                        result.restore(item)
                 following = old.get("next")
-                pages[key] = old
+                pages[key] = previous.pages[key]
             elif response.status == 200:
-                locators = []
                 following = None
                 if config.locator:
                     result.add(
                         config.locator,
                         response.headers.get("content-type", "application/octet-stream"),
                         response.body,
+                        page=key,
                     )
-                    locators.append(config.locator)
                 else:
                     try:
                         page = json.loads(response.body)
-                        reject_authority(page)
-                        if not isinstance(page["records"], list) or set(page) - {"records", "next"}:
+                        if not isinstance(page, dict) or not isinstance(page.get("records"), list):
                             raise ValueError
-                        for record in page["records"]:
-                            reject_authority(record)
-                            if set(record) - {
-                                "locator",
-                                "media_type",
-                                "content",
-                                "content_encoding",
-                            }:
-                                raise ValueError
-                            locator, media, content = (
-                                record["locator"],
-                                record["media_type"],
-                                record["content"],
-                            )
-                            if not all(isinstance(v, str) for v in (locator, media, content)):
-                                raise ValueError
-                            encoding = record.get("content_encoding", "utf-8")
-                            if encoding not in ("utf-8", "base64"):
-                                raise ValueError
-                            raw = (
-                                content.encode("utf-8")
-                                if encoding == "utf-8"
-                                else base64.b64decode(content, validate=True)
-                            )
-                            result.add(locator, media, raw)
-                            locators.append(locator)
-                        following = page.get("next")
-                    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+                    except (ValueError, RecursionError):
                         raise InvalidValue("Malformed HTTP source page.") from None
-                pages[key] = {
-                    "etag": response.headers.get("etag"),
-                    "last-modified": response.headers.get("last-modified"),
-                    "locators": locators,
-                    "next": following,
-                }
+                    for index, record in enumerate(page["records"]):
+                        self._document(result, key, index, record)
+                    following = page.get("next")
+                pages[key] = JsonObject(
+                    {
+                        "etag": response.headers.get("etag"),
+                        "last-modified": response.headers.get("last-modified"),
+                        "next": following,
+                    }
+                )
             else:
                 raise DeliveryFailed("HTTP source did not deliver the requested page.")
             if following is None:
-                return Capture(items=result.items, metadata=JsonObject(pages))
+                return result.finish(pages=pages)
             if type(following) is not int or following < 1:
                 raise InvalidValue("Invalid next HTTP page.")
             number = following
-        raise InvalidValue("HTTP source exceeds the page limit.")
+        raise SourceRefused(SourceRule.MAX_PAGES)
+
+    @staticmethod
+    def _document(result: Inventory, key: str, index: int, record: object) -> None:
+        if not isinstance(record, dict) or not isinstance(record.get("locator"), str):
+            result.refuse(
+                f"~refused/http/{key[7:]}/{index}",
+                "application/octet-stream",
+                "invalid_record",
+                page=key,
+            )
+            return
+        locator = record["locator"]
+        media, value = record.get("media_type"), record.get("content")
+        if not isinstance(value, str) or not isinstance(media, str) or not media.strip():
+            result.refuse(locator, "application/octet-stream", "invalid_record", page=key)
+            return
+        encoding = record.get("content_encoding", "utf-8")
+        try:
+            if encoding == "base64":
+                raw = base64.b64decode(value, validate=True)
+            elif encoding == "utf-8":
+                raw = value.encode("utf-8")
+            else:
+                raise ValueError
+        except (ValueError, UnicodeError):
+            result.refuse(locator, media, "undecodable", page=key)
+            return
+        result.add(locator, media, raw, page=key)

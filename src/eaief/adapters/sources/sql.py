@@ -1,7 +1,7 @@
 """Read a configured relation with a single bounded, identifier-quoted SQLAlchemy SELECT."""
 
 import sqlite3
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import date
 from decimal import Decimal
@@ -20,10 +20,12 @@ from sqlalchemy.sql import quoted_name
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import DeliveryFailed, InvalidValue
+from eaief.kernel.source_errors import SourceRefused, SourceRule
 from eaief.model import JsonObject
-from eaief.ports.source_runtime import SourceBinding, check_locator
+from eaief.ports.source_manifest import Capture
+from eaief.ports.source_runtime import SourceBinding
 
-from .base import Capture, Inventory, Options, SnapshotConnector
+from .base import Inventory, Options, SnapshotConnector
 
 
 class SQLOptions(Options):
@@ -33,6 +35,8 @@ class SQLOptions(Options):
     key: str
     watermark: str
     deleted: str
+    content_column: str | None = None
+    media_type_column: str | None = None
     timeout_ms: int = Field(default=5000, gt=0, le=120000)
 
     @model_validator(mode="after")
@@ -40,6 +44,12 @@ class SQLOptions(Options):
         names = [self.relation, *self.columns, *([self.namespace] if self.namespace else [])]
         if (
             not all(name.isascii() and name.isidentifier() for name in names)
+            or bool(self.content_column) != bool(self.media_type_column)
+            or any(
+                n not in self.columns
+                for n in (self.content_column, self.media_type_column)
+                if n is not None
+            )
             or len(set(self.columns)) != len(self.columns)
             or not {self.key, self.watermark, self.deleted} <= set(self.columns)
         ):
@@ -51,6 +61,7 @@ class SQLConnector(SnapshotConnector):
     """Read changed rows by an integer watermark and explicit deletion marker."""
 
     name = "sql"
+    uses_previous = True
 
     def __init__(self, options: SQLOptions, binding: SourceBinding) -> None:
         super().__init__(options, binding)
@@ -108,12 +119,16 @@ class SQLConnector(SnapshotConnector):
         async with self._async_reader(await self._address()) as connection:
             yield connection
 
-    def _sync_rows(self, url: URL, query: Select[tuple[Any, ...]]) -> Sequence[RowMapping]:
+    def _sync_rows(
+        self, url: URL, query: Select[tuple[Any, ...]], observe: Callable[[RowMapping], None]
+    ) -> None:
         engine = create_engine(url, hide_parameters=True)
         try:
             with engine.begin() as con:
                 self._protect_sync(con)
-                return con.execute(query).mappings().all()
+                with con.execute(query) as rows:
+                    for row in rows.mappings():
+                        observe(row)
         finally:
             engine.dispose()
 
@@ -159,41 +174,84 @@ class SQLConnector(SnapshotConnector):
         )
         if type(prior) is int:
             query = query.where(watermark >= prior)
+        query = query.execution_options(yield_per=1)
+        result = Inventory(options)
+        seen: set[str] = set()
+        high = prior if type(prior) is int else None
+        count = 0
+
+        def observe(row: RowMapping) -> None:
+            nonlocal high, count
+            count += 1
+            if count > options.max_records:
+                raise SourceRefused(SourceRule.MAX_RECORDS)
+            key, mark, deleted = row[options.key], row[options.watermark], row[options.deleted]
+            locator = (
+                options.relation + "/" + str(key)
+                if type(key) in (int, str)
+                else f"~refused/sql/{count}"
+            )
+            safe_key = result.key(locator)
+            duplicate = safe_key in seen
+            seen.add(safe_key)
+            if type(mark) is int:
+                high = mark
+            if (
+                type(key) not in (int, str)
+                or type(mark) is not int
+                or deleted not in (0, 1)
+                or duplicate
+            ):
+                result.refuse(
+                    locator,
+                    "application/json",
+                    "duplicate_locator" if duplicate else "invalid_record",
+                )
+            elif not deleted:
+                self._row(result, locator, row)
+
         try:
             address = await self._address()
             if address.get_dialect().is_async:
-                async with self._async_reader(address) as connection:
-                    rows = (await connection.execute(query)).mappings().all()
+                async with (
+                    self._async_reader(address) as connection,
+                    connection.stream(query) as rows,
+                ):
+                    async for row in rows.mappings():
+                        observe(row)
             else:
                 with anyio.fail_after(options.timeout_ms / 1000):
-                    rows = await anyio.to_thread.run_sync(self._sync_rows, address, query)
+                    await anyio.to_thread.run_sync(self._sync_rows, address, query, observe)
         except (SQLAlchemyError, ValueError, OSError, TimeoutError, sqlite3.Error):
             pass
         else:
-            if len(rows) > options.max_records:
-                raise InvalidValue("SQL change window exceeds the configured row limit.")
-            result = Inventory(options)
-            seen: set[str] = set()
-            high = prior if type(prior) is int else None
-            for row in rows:
-                key, mark, deleted = row[options.key], row[options.watermark], row[options.deleted]
-                if type(key) not in (int, str) or type(mark) is not int or deleted not in (0, 1):
-                    raise InvalidValue("Invalid SQL identity, watermark or deletion marker.")
-                locator = options.relation + "/" + str(key)
-                check_locator(locator)
-                if locator in seen:
-                    raise InvalidValue("SQL identity is not unique.")
-                seen.add(locator)
-                high = mark
-                if not deleted:
-                    payload: dict[str, JsonValue] = {
-                        n: str(row[n]) if isinstance(row[n], (Decimal, date)) else row[n]
-                        for n in options.columns
-                    }
-                    result.add(locator, "application/json", canonical_json(payload))
             if previous:
                 for locator, item in previous.items.items():
                     if locator not in seen:
-                        result.restore(locator, item)
-            return Capture(items=result.items, metadata=JsonObject({"watermark": high}))
+                        result.restore(item)
+            return result.finish(metadata=JsonObject({"watermark": high}))
         raise DeliveryFailed("The read-only SQL source could not be read.")
+
+    def _row(self, inventory: Inventory, locator: str, row: RowMapping) -> None:
+        if self.sql.content_column and self.sql.media_type_column:
+            value, media = row[self.sql.content_column], row[self.sql.media_type_column]
+            if isinstance(value, (str, bytes)) and isinstance(media, str) and media.strip():
+                try:
+                    raw = value.encode("utf-8") if isinstance(value, str) else value
+                except UnicodeError:
+                    inventory.refuse(locator, media, "undecodable")
+                else:
+                    inventory.add(locator, media, raw)
+            else:
+                inventory.refuse(locator, "application/octet-stream", "invalid_record")
+            return
+        payload: dict[str, JsonValue] = {
+            n: str(row[n]) if isinstance(row[n], (Decimal, date)) else row[n]
+            for n in self.sql.columns
+        }
+        try:
+            raw = canonical_json(payload)
+        except (InvalidValue, TypeError):
+            inventory.refuse(locator, "application/json", "invalid_record")
+        else:
+            inventory.add(locator, "application/json", raw)

@@ -12,9 +12,11 @@ from pydantic import Field
 
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue
+from eaief.kernel.source_errors import SourceRefused, SourceRule
+from eaief.ports.source_manifest import Capture
 from eaief.ports.source_runtime import SourceBinding
 
-from .base import Capture, Inventory, Options, SnapshotConnector
+from .base import Inventory, Options, SnapshotConnector
 from .local import media_type
 
 
@@ -103,29 +105,36 @@ class GitConnector(SnapshotConnector):
                     pending = b""
                     while chunk := proc.stdout.read(8192):
                         *entries, pending = (pending + chunk).split(b"\0")
-                        if len(pending) > 16384:
-                            raise InvalidValue("Git tree entry exceeds the locator limit.")
+                        if len(pending) > self.options.max_snapshot_bytes:
+                            raise SourceRefused(SourceRule.MAX_SNAPSHOT_BYTES)
                         for entry in entries:
                             head, path = entry.split(b"\t", 1)
                             mode, kind, oid, length = head.split()
                             if mode not in (b"100644", b"100755") or kind != b"blob":
                                 continue
-                            if int(length) > self.options.max_record_bytes or not re.fullmatch(
+                            locator = os.fsdecode(path)
+                            media = media_type(locator)
+                            if not length.isdigit() or not re.fullmatch(
                                 rb"[0-9a-f]{40}|[0-9a-f]{64}", oid
                             ):
-                                raise InvalidValue("Git blob exceeds the source limit.")
-                            locator = path.decode("utf-8")
-                            inventory.add(
-                                locator,
-                                media_type(locator),
-                                run("cat-file", "blob", oid.decode("ascii")),
-                            )
+                                inventory.refuse(locator, media, "unreadable")
+                                continue
+                            size = int(length)
+                            if size > self.options.max_record_bytes:
+                                inventory.refuse(locator, media, "oversized", size)
+                                continue
+                            try:
+                                raw = run("cat-file", "blob", oid.decode("ascii"))
+                            except (OSError, subprocess.SubprocessError):
+                                inventory.refuse(locator, media, "unreadable", size)
+                            else:
+                                inventory.add(locator, media, raw)
                     if pending or proc.wait(timeout=30):
                         raise InvalidValue("Git tree unavailable.")
                 finally:
                     if proc.poll() is None:
                         proc.kill()
-        return Capture(items=inventory.items, version=self.commit)
+        return inventory.finish(version=self.commit)
 
     async def capture(self, context: RequestContext, previous: Capture | None) -> Capture:
         try:

@@ -9,8 +9,10 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
+from eaief.kernel.errors import MissingRecord
 from eaief.kernel.plugins import discover_plugins
 from eaief.model import JsonObject
+from eaief.ports.source_manifest import byte_address
 from eaief.ports.source_runtime import SourceBinding
 
 FIRST = {"one.txt": "First text", "gone-a.txt": "Old A", "gone-b.txt": "Old B"}
@@ -20,6 +22,10 @@ SECOND = {"one.txt": "Revised text", "two.txt": "Another text"}
 class Archive:
     def __init__(self):
         self.values = {}
+        self.entries = {}
+        self.pages = {}
+        self.content = {}
+        self.blobs = self
 
     async def load(self, context, source, key):
         return self.values.get((context.tenant, source.id, key))
@@ -27,6 +33,36 @@ class Archive:
     async def publish(self, context, source, snapshot, document):
         self.values[context.tenant, source.id, snapshot.id] = document
         self.values[context.tenant, source.id, "latest"] = document
+
+    async def put(self, context, content):
+        address = byte_address(content)
+        self.content[context.tenant, address] = content
+        return address
+
+    async def get(self, context, address):
+        return self.content[context.tenant, address]
+
+    async def publish_manifest(self, context, source, snapshot, header, capture):
+        owner = context.tenant, source.id, snapshot.id
+        for content in capture.blobs.values():
+            await self.put(context, content)
+        self.entries[owner] = capture.items
+        self.pages[owner] = capture.pages
+        await self.publish(context, source, snapshot, header)
+
+    async def entry(self, context, source, snapshot, locator):
+        try:
+            return self.entries[context.tenant, source.id, snapshot.id][locator]
+        except KeyError:
+            raise MissingRecord("Snapshot entry unavailable.") from None
+
+    async def page(self, context, source, snapshot, section, after, limit):
+        owner = context.tenant, source.id, snapshot.id
+        items = self.entries[owner] if section == "source_entries" else self.pages[owner]
+        return {
+            k: items[k].document() if section == "source_entries" else items[k]
+            for k in sorted(k for k in items if k > after)[:limit]
+        }
 
 
 class Provider:
@@ -40,12 +76,14 @@ class Provider:
 
 
 def binding(world, secret=None):
+    archive = Archive()
     return SourceBinding(
         world.target("source", "src"),
         world.database.clock,
-        Archive(),
+        archive,
         {"database": "secret://fixture/connection"} if secret else {},
         {"fixture": Provider(secret)} if secret else {},
+        manifests=archive,
     )
 
 

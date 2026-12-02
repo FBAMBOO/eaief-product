@@ -1,8 +1,6 @@
 """Shared snapshot reads and seek pagination over immutable, bounded source captures."""
 
-import base64
-import json
-from collections.abc import Iterable
+from collections.abc import AsyncIterator
 from hashlib import sha256
 from importlib.metadata import version
 from typing import ClassVar
@@ -10,12 +8,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from eaief.adapters.parsers.core import MEDIA, decode_text, media_parts
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, MissingRecord
+from eaief.kernel.errors import ConfigurationError, InvalidValue, MissingRecord, StorageIntegrity
 from eaief.kernel.ids import IdGenerator, parse_id
 from eaief.kernel.refs import Ref
-from eaief.kernel.source_errors import reject_authority
+from eaief.kernel.source_errors import SourceRefused, SourceRule
 from eaief.model import (
     ChangeCursor,
     JsonObject,
@@ -27,7 +26,15 @@ from eaief.model import (
 )
 from eaief.model.base import Value
 from eaief.model.governance import AdapterManifest
-from eaief.model.port_types import Health, SearchQuery
+from eaief.model.port_types import Health, RecordRefusal, RefusalReason, SearchQuery
+from eaief.ports.source_manifest import (
+    MANIFEST_PAGE_SIZE,
+    Capture,
+    ManifestArchive,
+    ManifestEntry,
+    Section,
+    byte_address,
+)
 from eaief.ports.source_runtime import FeedPosition, SourceBinding, check_locator
 
 
@@ -40,66 +47,125 @@ class Options(BaseModel):
     max_snapshot_bytes: int = Field(default=16777216, gt=0)
 
 
-class Item(Value):
-    """An exact source representation in an archived view."""
-
-    media: str
-    encoded: str = Field(repr=False)
-
-    @property
-    def byte_size(self) -> int:
-        padding = len(self.encoded) - len(self.encoded.rstrip("="))
-        return len(self.encoded) // 4 * 3 - padding
-
-    @classmethod
-    def from_bytes(cls, media: str, data: bytes) -> "Item":
-        return cls(media=media, encoded=base64.b64encode(data).decode("ascii"))
-
-
 class Inventory:
-    """Bound bytes while collecting records, including records restored from a prior page."""
+    """Measure and classify each observation before publishing any manifest rows."""
 
     def __init__(self, options: Options) -> None:
         self.options = options
-        self.items: dict[str, Item] = {}
+        self.items: dict[str, ManifestEntry] = {}
+        self.blobs: dict[str, bytes] = {}
         self.size = 0
+        self.count = 0
 
-    def add(self, locator: str, media: str, raw: bytes) -> None:
-        if len(raw) > self.options.max_record_bytes:
-            raise InvalidValue("Record exceeds the source byte limit.")
-        if media.split(";", 1)[0].strip() == "application/json":
-            try:
-                observed = json.loads(raw)
-            except (ValueError, RecursionError):
-                # Report parsing errors per record during ingestion.
-                pass
-            else:
-                reject_authority(observed)
-        self.restore(locator, Item.from_bytes(media, raw))
+    def add(self, locator: str, media: str, raw: bytes, *, page: str | None = None) -> None:
+        size = len(raw)
+        address = byte_address(raw)
+        if not media.strip() or not media.isascii() or not media.isprintable():
+            self.refuse(
+                locator, "application/octet-stream", "invalid_record", size, address, page=page
+            )
+            return
+        if size > self.options.max_record_bytes:
+            self.refuse(locator, media, "oversized", size, address, page=page)
+            return
+        try:
+            name, encoding = media_parts(media)
+            if name.startswith("text/") or name in MEDIA["json"] | MEDIA["jsonl"]:
+                decode_text(raw, encoding, size * 4)
+        except InvalidValue:
+            self.refuse(locator, media, "undecodable", size, address, page=page)
+        else:
+            self.restore(
+                ManifestEntry(
+                    locator=self.key(locator),
+                    media_type=media,
+                    content_digest=address,
+                    size=size,
+                    metadata=self.metadata(page),
+                ),
+                original=locator,
+            )
+        self.blobs[address] = raw
 
-    def restore(self, locator: str, item: Item) -> None:
-        check_locator(locator)
-        self.size += item.byte_size
-        if (
-            locator in self.items
-            or len(self.items) >= self.options.max_records
-            or self.size > self.options.max_snapshot_bytes
-        ):
-            raise InvalidValue("Duplicate locator or source capture budget exceeded.")
-        self.items[locator] = item
+    @staticmethod
+    def metadata(page: str | None) -> JsonObject:
+        return JsonObject({"page": page} if page else {})
+
+    @staticmethod
+    def key(locator: str) -> str:
+        try:
+            check_locator(locator)
+            locator.encode("utf-8")
+            return locator
+        except (InvalidValue, UnicodeError):
+            return "~refused/" + sha256(locator.encode("utf-8", "surrogatepass")).hexdigest()
+
+    def refuse(
+        self,
+        locator: str,
+        media: str,
+        reason: RefusalReason,
+        size: int | None = None,
+        address: str | None = None,
+        *,
+        page: str | None = None,
+    ) -> None:
+        entry = ManifestEntry(
+            locator=self.key(locator),
+            media_type=media,
+            size=size,
+            content_digest=address,
+            metadata=self.metadata(page),
+            refusal=RecordRefusal(reason=reason, observed_size=size, content_digest=address),
+        )
+        self.restore(entry, original=locator)
+
+    def restore(self, entry: ManifestEntry, *, original: str | None = None) -> None:
+        self.count += 1
+        if self.count > self.options.max_records:
+            raise SourceRefused(SourceRule.MAX_RECORDS)
+        if entry.content_digest and (entry.refusal is None or entry.refusal.reason != "oversized"):
+            self.size += entry.size or 0
+            if self.size > self.options.max_snapshot_bytes:
+                raise SourceRefused(SourceRule.MAX_SNAPSHOT_BYTES)
+        reason: RefusalReason | None = None
+        if entry.locator in self.items:
+            reason = "duplicate_locator"
+        elif original is not None and entry.locator != original:
+            reason = "invalid_locator"
+        if reason is not None:
+            # Conflicting identities cannot deliver either candidate as a valid record.
+            entry = ManifestEntry(
+                locator=entry.locator,
+                media_type=entry.media_type,
+                size=None,
+                content_digest=None,
+                metadata=entry.metadata,
+                refusal=RecordRefusal(reason=reason),
+            )
+        self.items[entry.locator] = entry
+
+    def finish(
+        self,
+        *,
+        metadata: JsonObject | None = None,
+        pages: dict[str, JsonObject] | None = None,
+        version: str | None = None,
+    ) -> Capture:
+        # An ambiguous or invalid identity must not publish its discarded bytes.
+        staged = {
+            item.content_digest: self.blobs[item.content_digest]
+            for item in self.items.values()
+            if item.content_digest in self.blobs
+        }
+        return Capture(self.items, metadata or JsonObject({}), pages or {}, version, staged)
 
 
-class Capture(Value):
-    """Complete view with connector-owned continuation or conditional request metadata."""
-
-    items: dict[str, Item] = Field(repr=False)
-    metadata: JsonObject = Field(default_factory=lambda: JsonObject({}), repr=False)
-    version: str | None = None
-
-
-class View(Value):
+class Header(Value):
     snapshot: Snapshot
-    capture: Capture
+    previous: str | None = None
+    fingerprint: str
+    metadata: JsonObject
 
 
 def _deletion_id(position: FeedPosition, locator: str) -> str:
@@ -161,30 +227,91 @@ class SnapshotConnector:
     async def health(self, context: RequestContext) -> Health:
         return await self.probe(context)
 
-    async def _load(self, context: RequestContext, key: str) -> View | None:
-        self.check(context)
-        doc = await self.binding.archive.load(context, self.binding.source, key)
+    @property
+    def archive(self) -> ManifestArchive:
+        if self.binding.manifests is not None:
+            return self.binding.manifests
+        if isinstance(self.binding.archive, ManifestArchive):
+            return self.binding.archive
+        raise ConfigurationError("Supply manifest storage when binding a built-in source.")
+
+    def _ref(self, ctx: RequestContext, identifier: str) -> Ref:
+        return Ref("other_registered", identifier, 1, ctx.tenant)
+
+    def _check_ref(self, ctx: RequestContext, ref: Ref) -> None:
+        self.check(ctx)
+        if ref.kind != "other_registered" or ref.tenant != ctx.tenant or ref.revision != 1:
+            raise InvalidValue("Invalid snapshot reference.")
+        parse_id(ref.id, expected_prefix="snp")
+
+    async def _load(self, ctx: RequestContext, key: str) -> Header | None:
+        self.check(ctx)
+        doc = await self.archive.load(ctx, self.binding.source, key)
         if doc is None:
             return None
-        view = View.model_validate_json(canonical_json(doc.unpack()))
-        snap = view.snapshot
-        source = self.binding.source
+        header = Header.model_validate_json(canonical_json(doc.unpack()))
+        snap = header.snapshot
         if (
-            snap.tenant != source.tenant
-            or snap.source.id != source.id
-            or snap.source.tenant != source.tenant
+            snap.tenant != ctx.tenant
+            or snap.source.id != self.binding.source.id
+            or snap.source.tenant != ctx.tenant
             or key not in ("latest", snap.id)
         ):
             raise InvalidValue("The snapshot belongs to a different source.")
-        return view
+        return header
+
+    async def _view(self, ctx: RequestContext, ref: Ref) -> Header:
+        self._check_ref(ctx, ref)
+        header = await self._load(ctx, ref.id)
+        if header is None:
+            raise MissingRecord("Snapshot unavailable.")
+        return header
+
+    async def _rows(
+        self,
+        ctx: RequestContext,
+        ref: Ref,
+        section: Section,
+        after: str = "",
+        batch: int = MANIFEST_PAGE_SIZE,
+    ) -> AsyncIterator[tuple[str, JsonObject]]:
+        while True:
+            rows = await self.archive.page(ctx, self.binding.source, ref, section, after, batch)
+            for after, doc in rows.items():
+                yield after, doc
+            if len(rows) < batch:
+                break
+
+    async def _entries(
+        self, ctx: RequestContext, ref: Ref, after: str = "", batch: int = MANIFEST_PAGE_SIZE
+    ) -> AsyncIterator[ManifestEntry]:
+        async for key, doc in self._rows(ctx, ref, "source_entries", after, batch):
+            entry = ManifestEntry.from_document(doc)
+            if entry.locator != key:
+                raise StorageIntegrity("The manifest entry has a different locator.")
+            yield entry
+
+    uses_previous: ClassVar[bool] = False
 
     async def snapshot(self, context: RequestContext) -> Snapshot:
         prior = await self._load(context, "latest")
-        capture = await self.capture(
-            context,
-            prior.capture if prior and prior.snapshot.source == self.binding.source else None,
+        previous = None
+        same_source = prior is not None and prior.snapshot.source == self.binding.source
+        if self.uses_previous and prior is not None and same_source:
+            ref = self._ref(context, prior.snapshot.id)
+            items = {entry.locator: entry async for entry in self._entries(context, ref)}
+            pages = {key: page async for key, page in self._rows(context, ref, "source_pages")}
+            previous = Capture(items, prior.metadata, pages)
+        capture = await self.capture(context, previous)
+        fingerprint = digest(
+            {
+                "entries": {k: v.document().unpack() for k, v in capture.items.items()},
+                "metadata": capture.metadata.unpack(),
+                "pages": {k: v.unpack() for k, v in capture.pages.items()},
+                "version": capture.version,
+            }
         )
-        if prior and prior.capture == capture and prior.snapshot.source == self.binding.source:
+        if prior and same_source and prior.fingerprint == fingerprint:
             return prior.snapshot
         now = self.binding.clock.now()
         snap = Snapshot(
@@ -195,76 +322,77 @@ class SnapshotConnector:
             created_by=context.principal,
             source=self.binding.source,
             observed_at=now,
-            version=capture.version or digest(capture.model_dump(mode="json")),
+            version=capture.version or fingerprint,
         )
-        await self.binding.archive.publish(
-            context,
-            self.binding.source,
-            snap,
-            JsonObject(View(snapshot=snap, capture=capture).model_dump(mode="json")),
+        header = Header(
+            snapshot=snap,
+            previous=prior.snapshot.id if prior else None,
+            fingerprint=fingerprint,
+            metadata=capture.metadata,
+        )
+        await self.archive.publish_manifest(
+            context, self.binding.source, snap, JsonObject(header.model_dump(mode="json")), capture
         )
         return snap
 
-    async def _view(self, ctx: RequestContext, ref: Ref) -> View:
-        if ref.kind != "other_registered" or ref.tenant != ctx.tenant or ref.revision != 1:
-            raise InvalidValue("Invalid snapshot reference.")
-        view = await self._load(ctx, ref.id)
-        if view is None or ref.id != view.snapshot.id:
-            raise MissingRecord("Snapshot unavailable.")
-        return view
-
-    def _record(self, view: View, locator: str) -> SourceRecord:
-        item = view.capture.items[locator]
-        snap = view.snapshot
-        return SourceRecord(
-            locator=locator,
-            snapshot=Ref("other_registered", snap.id, 1, snap.tenant),
-            acl=(),
-            media_type=item.media,
-            content_encoding="base64",
-            content=item.encoded,
-        )
-
-    def _keys(self, keys: Iterable[str], last: str, limit: int) -> list[str]:
+    @staticmethod
+    def _batch(limit: int) -> int:
         if type(limit) is not int or limit < 1:
             raise InvalidValue("Choose a positive page size.")
-        return sorted(key for key in keys if key > last)[: limit + 1]
+        return min(limit + 1, MANIFEST_PAGE_SIZE)
+
+    async def _page(
+        self,
+        ctx: RequestContext,
+        ref: Ref,
+        pos: FeedPosition,
+        entries: AsyncIterator[ManifestEntry],
+        limit: int,
+    ) -> SourcePage:
+        records: list[SourceRecord] = []
+        async for entry in entries:
+            if len(records) == limit:
+                return SourcePage(
+                    records=tuple(records),
+                    next_cursor=FeedPosition(pos.before, pos.after, records[-1].locator).encode(),
+                )
+            records.append(await entry.record(ctx, ref, self.archive.blobs))
+        return SourcePage(records=tuple(records))
 
     async def discover(
         self, context: RequestContext, snapshot: Ref, cursor: str | None, limit: int
     ) -> SourcePage:
-        view = await self._view(context, snapshot)
+        await self._view(context, snapshot)
         pos = FeedPosition.decode(cursor) if cursor else FeedPosition(None, snapshot.id)
         if pos.after != snapshot.id or pos.before is not None:
             raise InvalidValue("Discovery cursor belongs to a different view.")
-        keys = self._keys(view.capture.items, pos.last, limit)
-        return SourcePage(
-            records=tuple(self._record(view, k) for k in keys[:limit]),
-            next_cursor=FeedPosition(None, snapshot.id, keys[limit - 1]).encode()
-            if len(keys) > limit
-            else None,
-        )
+        entries = self._entries(context, snapshot, pos.last, self._batch(limit))
+        return await self._page(context, snapshot, pos, entries, limit)
 
     async def fetch(self, context: RequestContext, snapshot: Ref, locator: str) -> SourceRecord:
         check_locator(locator)
-        view = await self._view(context, snapshot)
-        if locator not in view.capture.items:
-            raise MissingRecord("Locator unavailable in this snapshot.")
-        return self._record(view, locator)
+        self._check_ref(context, snapshot)
+        entry = await self.archive.entry(context, self.binding.source, snapshot, locator)
+        return await entry.record(context, snapshot, self.archive.blobs)
 
     async def search(
         self, context: RequestContext, snapshot: Ref, query: SearchQuery
     ) -> SourcePage:
         if query.filters or query.vector:
             raise InvalidValue("This connector supports lexical locator searches.")
-        view = await self._view(context, snapshot)
+        await self._view(context, snapshot)
         match = query.text.casefold()
-        keys = sorted(k for k in view.capture.items if match in k.casefold())[: query.limit]
-        return SourcePage(records=tuple(self._record(view, k) for k in keys))
+        found = []
+        async for entry in self._entries(context, snapshot):
+            if match in entry.locator.casefold():
+                found.append(await entry.record(context, snapshot, self.archive.blobs))
+                if len(found) == query.limit:
+                    break
+        return SourcePage(records=tuple(found))
 
     async def _difference(
         self, ctx: RequestContext, cursor: ChangeCursor
-    ) -> tuple[FeedPosition, dict[str, Item], View]:
+    ) -> tuple[FeedPosition, Snapshot]:
         self.check(ctx)
         if (
             cursor.tenant != ctx.tenant
@@ -273,51 +401,73 @@ class SnapshotConnector:
         ):
             raise InvalidValue("The change cursor belongs to a different source.")
         pos = FeedPosition.decode(cursor.position)
-        after = await self._view(ctx, Ref("other_registered", pos.after, 1, ctx.tenant))
-        before = (
-            await self._view(ctx, Ref("other_registered", pos.before, 1, ctx.tenant))
-            if pos.before
-            else None
-        )
-        return pos, before.capture.items if before else {}, after
+        if pos.before is not None:
+            await self._view(ctx, self._ref(ctx, pos.before))
+        after = await self._view(ctx, self._ref(ctx, pos.after))
+        return pos, after.snapshot
+
+    async def _diff_entries(
+        self, ctx: RequestContext, pos: FeedPosition, deletions: bool, batch: int
+    ) -> AsyncIterator[ManifestEntry]:
+        # Merge ordered metadata streams. Unchanged and deleted records need no blob reads.
+        first, second = (pos.before, pos.after) if deletions else (pos.after, pos.before)
+        if first is None:
+            return
+        others = self._entries(ctx, self._ref(ctx, second), pos.last, batch) if second else None
+        compare = await anext(others, None) if others else None
+        async for entry in self._entries(ctx, self._ref(ctx, first), pos.last, batch):
+            while compare and compare.locator < entry.locator and others:
+                compare = await anext(others, None)
+            if (
+                compare is None
+                or compare.locator != entry.locator
+                or (not deletions and compare != entry)
+            ):
+                yield entry
 
     async def change_feed(
         self, context: RequestContext, cursor: ChangeCursor, limit: int
     ) -> SourcePage:
-        pos, before, after = await self._difference(context, cursor)
-        changes = (k for k, v in after.capture.items.items() if before.get(k) != v)
-        keys = self._keys(changes, pos.last, limit)
-        return SourcePage(
-            records=tuple(self._record(after, k) for k in keys[:limit]),
-            next_cursor=FeedPosition(pos.before, pos.after, keys[limit - 1]).encode()
-            if len(keys) > limit
-            else None,
-        )
+        pos, snap = await self._difference(context, cursor)
+        entries = self._diff_entries(context, pos, False, self._batch(limit))
+        return await self._page(context, self._ref(context, snap.id), pos, entries, limit)
 
     async def tombstones(
         self, context: RequestContext, cursor: ChangeCursor, limit: int
     ) -> tuple[Tombstone, ...]:
-        pos, before, after = await self._difference(context, cursor)
-        keys = self._keys(before.keys() - after.capture.items.keys(), pos.last, limit)
-        return tuple(
-            Tombstone(
-                id=_deletion_id(pos, k),
-                tenant=context.tenant,
-                revision=1,
-                created_at=after.snapshot.observed_at,
-                created_by=after.snapshot.created_by,
-                source=after.snapshot.source,
-                locator=k,
-                deleted_at=after.snapshot.observed_at,
-                position=FeedPosition(pos.before, pos.after, k).encode(),
+        pos, snap = await self._difference(context, cursor)
+        removed = []
+        async for entry in self._diff_entries(context, pos, True, self._batch(limit)):
+            key = entry.locator
+            removed.append(
+                Tombstone(
+                    id=_deletion_id(pos, key),
+                    tenant=context.tenant,
+                    revision=1,
+                    created_at=snap.observed_at,
+                    created_by=snap.created_by,
+                    source=snap.source,
+                    locator=key,
+                    deleted_at=snap.observed_at,
+                    position=FeedPosition(pos.before, pos.after, key).encode(),
+                )
             )
-            for k in keys[:limit]
-        )
+            if len(removed) == limit:
+                break
+        return tuple(removed)
 
     async def verify_acl(self, context: RequestContext, locator: str) -> bool:
         check_locator(locator)
         current = await self._load(context, "latest")
-        return bool(current and locator in current.capture.items)
+        if current is None:
+            return False
+        try:
+            entry = await self.archive.entry(
+                context, self.binding.source, self._ref(context, current.snapshot.id), locator
+            )
+        except MissingRecord:
+            return False
+        return entry.refusal is None
 
     async def revoke(self, context: RequestContext, source: Ref) -> None:
         self.check(context)

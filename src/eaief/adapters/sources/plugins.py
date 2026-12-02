@@ -28,7 +28,10 @@ class Factory(Generic[OptionsType]):
         name: str,
         options: type[OptionsType],
         connector: Callable[[OptionsType, SourceBinding], SourceConnector],
+        *,
+        archived_fetch: bool = False,
     ) -> None:
+        self.archived_fetch = archived_fetch
         self.options = options
         self.connector = connector
         self.manifest = PluginManifest(
@@ -51,8 +54,8 @@ class Factory(Generic[OptionsType]):
         raise ConfigurationError("Invalid public source configuration.")
 
 
-memory = Factory("memory", MemoryOptions, MemoryConnector)
-filesystem = Factory("filesystem", FileOptions, FileConnector)
-git = Factory("git", GitOptions, GitConnector)
-http = Factory("http", HTTPOptions, HTTPConnector)
-sql = Factory("sql", SQLOptions, SQLConnector)
+memory = Factory("memory", MemoryOptions, MemoryConnector, archived_fetch=True)
+filesystem = Factory("filesystem", FileOptions, FileConnector, archived_fetch=True)
+git = Factory("git", GitOptions, GitConnector, archived_fetch=True)
+http = Factory("http", HTTPOptions, HTTPConnector, archived_fetch=True)
+sql = Factory("sql", SQLOptions, SQLConnector, archived_fetch=True)

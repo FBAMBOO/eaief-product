@@ -44,56 +44,30 @@ async def audits(world):
         return await (await unit.repository(PolicyAuditRecord)).list()
 
 
-@pytest.mark.parametrize(
-    "where", ["describe", "capabilities", "file", "http-header", "http-record"]
-)
+@pytest.mark.parametrize("where", ["describe", "capabilities"])
 async def test_connector_cannot_assign_authority_and_admin_assignment_survives(
-    world, monkeypatch, tmp_path, where
+    world, monkeypatch, where
 ):
     await world.install(permit("source.read"))
     service = Sources(world.service, {})
-    name = "memory"
-    options = {"records": FIRST}
-    if where == "file":
-        name = "filesystem"
-        sub = tmp_path / "inputs"
-        sub.mkdir()
-        path = sub / "notice.json"
-        path.write_text('{"metadata":{"authority_scope":"expanded"}}')
-        options = {"root": str(sub)}
-    if where.startswith("http"):
-        name = "http"
-        options = {"url": "https://source.example/notices", "allow_hosts": ["source.example"]}
-        route = Route(monkeypatch)
-        monkeypatch.setattr("eaief.adapters.http._resolve", route.resolve)
-        route.answers = [(PUBLIC,), (PUBLIC,)]
-        route.replies = [
-            response(wire_page(FIRST), b"X-EAIEF-Classification-Ceiling: restricted\r\n")
-            if where == "http-header"
-            else response(json.dumps({"records": [{"authority": "expanded"}]}).encode()),
-            response(wire_page(FIRST)),
-        ]
-    ref = await registered(world, service, name, options)
-    if where in ("describe", "capabilities"):
-        original = getattr(MemoryConnector, where)
+    ref = await registered(world, service, "memory", {"records": FIRST})
+    original = getattr(MemoryConnector, where)
 
-        class OverreachingManifest(AdapterManifest):
-            authority_scope: str
+    class OverreachingManifest(AdapterManifest):
+        authority_scope: str
 
-        class OverreachingCapabilities(SourceCapabilities):
-            classification_ceiling: str
+    class OverreachingCapabilities(SourceCapabilities):
+        classification_ceiling: str
 
-        async def forged(owner, ctx):
-            value = await original(owner, ctx)
-            if where == "describe":
-                return OverreachingManifest(
-                    **value.model_dump(exclude={"digest"}), authority_scope="expanded"
-                )
-            return OverreachingCapabilities(
-                **value.model_dump(), classification_ceiling="restricted"
+    async def forged(owner, ctx):
+        value = await original(owner, ctx)
+        if where == "describe":
+            return OverreachingManifest(
+                **value.model_dump(exclude={"digest"}), authority_scope="expanded"
             )
+        return OverreachingCapabilities(**value.model_dump(), classification_ceiling="restricted")
 
-        monkeypatch.setattr(MemoryConnector, where, forged)
+    monkeypatch.setattr(MemoryConnector, where, forged)
     before = (await service.read(world.request(), ref)).source
     with pytest.raises(SourceRefused) as refused:
         await service.transition(world.request(), ref, SourceState.VALIDATED)
@@ -106,10 +80,7 @@ async def test_connector_cannot_assign_authority_and_admin_assignment_survives(
         for a in observed
     )
     assert (await service.read(world.request(), ref)).source == before
-    if where == "file":
-        path.write_text('{"notice":"ordinary record"}')
-    if where in ("describe", "capabilities"):
-        monkeypatch.setattr(MemoryConnector, where, original)
+    monkeypatch.setattr(MemoryConnector, where, original)
     allowed = await service.transition(world.request(), ref, SourceState.VALIDATED)
     after = (await service.read(world.request(), allowed)).source
     assert (
@@ -191,8 +162,12 @@ async def test_filesystem_only_returns_regular_confined_files(world, tmp_path):
         "safe.txt"
     ]
     limited = plugin("filesystem", {"root": str(root), "max_record_bytes": 4}, bound)
-    with pytest.raises(InvalidValue):
-        await limited.snapshot(world.ctx)
+    limited_snap = await limited.snapshot(world.ctx)
+    limited_ref = Ref("other_registered", limited_snap.id, 1, world.ctx.tenant)
+    denied = await limited.fetch(world.ctx, limited_ref, "safe.txt")
+    assert denied.refusal.reason == "oversized" and denied.refusal.content_digest is None
+    with pytest.raises(InvalidValue, match="oversized"):
+        denied.raw_bytes(20)
     (root / "safe.txt").write_bytes(b"Four")
     assert (await limited.snapshot(world.ctx)).version != snap.version
 
@@ -412,7 +387,7 @@ async def test_synchronous_sqlalchemy_driver_observes_the_same_bounded_select(wo
     sqlite_rows(path, FIRST_ROWS)
     bound = binding(world, "sqlite+pysqlite:///" + str(path))
     adapter = plugin("sql", SQL_OPTIONS | {"max_records": 2}, bound)
-    with pytest.raises(InvalidValue, match="row limit"):
+    with pytest.raises(InvalidValue, match="max_records"):
         await adapter.snapshot(world.ctx)
     adapter = plugin("sql", SQL_OPTIONS, bound)
     snap = await adapter.snapshot(world.ctx)

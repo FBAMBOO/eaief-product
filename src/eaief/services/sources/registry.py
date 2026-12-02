@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import TypeVar, cast
+from typing import Protocol, TypeVar, cast, runtime_checkable
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
@@ -13,6 +13,7 @@ from eaief.kernel.errors import (
     InvalidValue,
     MissingRecord,
     StorageConflict,
+    StorageIntegrity,
 )
 from eaief.kernel.plugins import Plugin, discover_plugins
 from eaief.kernel.refs import Ref
@@ -27,18 +28,29 @@ from eaief.model import (
     Snapshot,
     Source,
     SourceCapabilities,
+    SourcePage,
     SourceRecord,
     StateChange,
 )
 from eaief.model.governance import AdapterManifest
 from eaief.model.information import Classification
 from eaief.model.policy import INACTIVE, epoch, policy_decision
+from eaief.model.port_types import RecordRefusal, RefusalReason
 from eaief.model.state_machines import SourceState, transition
-from eaief.ports import SecurityStore, SecurityUnit, SourceConnector, transaction
+from eaief.ports import BlobStore, SecurityUnit, SourceConnector, transaction
 from eaief.ports.source_runtime import SourceBinding, check_locator
-from eaief.ports.source_storage import SourceData, source_data
+from eaief.ports.source_storage import source_data
 from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import active_address
+
+from .archive import StoredArchive
+
+
+@runtime_checkable
+class _BlobProvider(Protocol):
+    @property
+    def blobs(self) -> BlobStore: ...
+
 
 Result = TypeVar("Result")
 
@@ -50,6 +62,10 @@ async def _observed(operation: Awaitable[Result]) -> Result:
         return await operation
     except SourceRefused as exc:
         error = SourceRefused(exc.rule)
+    except StorageConflict:
+        error = StorageConflict("The source changed before publication.")
+    except StorageIntegrity:
+        error = StorageIntegrity("The archived observation failed verification.")
     except DeliveryFailed:
         error = DeliveryFailed("Source transport unavailable.")
     except MissingRecord:
@@ -78,55 +94,6 @@ def _settings(config: JsonObject, secrets: Mapping[str, str]) -> JsonObject:
     return JsonObject({"configuration": config.unpack(), "secrets": dict(secrets)})
 
 
-class StoredArchive:
-    """Read and publish source-private captures with the current source revision fenced."""
-
-    def __init__(self, store: SecurityStore) -> None:
-        self.store = store
-
-    async def _active(self, unit: SecurityUnit, ref: Ref) -> SourceData:
-        data = await source_data(unit)
-        current = await data.get("source_settings", ref.id, "current")
-        if (
-            not current
-            or current.unpack().get("revision") != ref.revision
-            or current.unpack().get("state") not in ("active", "degraded")
-        ):
-            raise StorageConflict("The source is no longer active at this revision.")
-        return data
-
-    async def load(self, context: RequestContext, source: Ref, key: str) -> JsonObject | None:
-        if source.tenant != context.tenant:
-            raise InvalidValue("The source belongs to a different tenant.")
-        async with transaction(self.store, context, False) as unit:
-            data = await self._active(unit, source)
-            if key == "latest":
-                index = await data.get("source_views", source.id, "latest")
-                if index is None:
-                    return None
-                key = str(index.unpack()["snapshot"])
-            return await data.get("source_views", source.id, key)
-
-    async def publish(
-        self, context: RequestContext, source: Ref, snapshot: Snapshot, document: JsonObject
-    ) -> None:
-        if (
-            source.tenant != context.tenant
-            or snapshot.source != source
-            or snapshot.tenant != context.tenant
-        ):
-            raise InvalidValue("Snapshot source mismatch.")
-        async with transaction(self.store, context) as unit:
-            data = await self._active(unit, source)
-            prior = await data.get("source_views", source.id, snapshot.id)
-            if prior is not None and prior != document:
-                raise StorageConflict("A captured snapshot cannot be replaced.")
-            await data.put("source_views", source.id, snapshot.id, document)
-            await data.put(
-                "source_views", source.id, "latest", JsonObject({"snapshot": snapshot.id})
-            )
-
-
 class Sources:
     """Register, configure, validate and operate sources through the policy enforcement service."""
 
@@ -136,11 +103,16 @@ class Sources:
         providers: Mapping[str, SecretProvider],
         *,
         plugins: Mapping[str, Plugin] | None = None,
+        blobs: BlobStore | None = None,
     ) -> None:
         self.policy = policy
         self.providers = dict(providers)
         self.plugins = dict(plugins) if plugins is not None else discover_plugins("eaief.sources")
-        self.archive = StoredArchive(policy.store)
+        if blobs is None:
+            if not isinstance(policy.store, _BlobProvider):
+                raise ConfigurationError("Supply a tenant-scoped blob store for source captures.")
+            blobs = policy.store.blobs
+        self.archive = StoredArchive(policy.store, blobs)
 
     def _factory(self, record: Registration) -> Callable[[SourceBinding], SourceConnector]:
         config = record.configuration.unpack()
@@ -182,6 +154,7 @@ class Sources:
             self.archive,
             record.secrets,
             self.providers,
+            manifests=self.archive,
         )
         try:
             adapter = factory(binding)
@@ -223,11 +196,33 @@ class Sources:
         ctx: RequestContext,
         target: Ref,
         operation: Callable[[SourceConnector], Awaitable[Result]],
+        archived: Callable[[], Awaitable[Result]] | None = None,
     ) -> Result:
-        record = await self.read(ctx, target)
+        await self.policy.enforce(ctx, "source.read", target)
         async with transaction(self.policy.store, ctx, False) as unit:
-            await self.archive._active(unit, target)
+            state = await (await source_data(unit)).get("source_settings", target.id, "current")
+            current = state.unpack() if state else {}
+            revision = current.get("revision")
+            if (
+                target.kind != "source"
+                or target.tenant != ctx.tenant
+                or type(revision) is not int
+                or target.revision > revision
+            ):
+                raise MissingRecord("Source revision unavailable.")
+            retained = current.get("state") in ("suspended", "revoked")
+            archived_read = archived is not None and (
+                retained or current.get("archived_fetch") is True
+            )
+            if not (retained and archived_read) and (
+                current.get("state") not in ("active", "degraded") or revision != target.revision
+            ):
+                raise StorageConflict("The source is no longer active at this revision.")
+            record = None if archived_read else await self._read(unit, target)
         try:
+            if record is None:
+                assert archived is not None
+                return await archived()
             async with self._connector(ctx, record) as connector:
                 result = await _observed(operation(connector))
                 reject_authority(result)
@@ -254,22 +249,89 @@ class Sources:
     ) -> SourceRecord:
         """Fetch an exact locator from an active source without exposing a connector's control methods."""
 
-        async def read(adapter: SourceConnector) -> SourceRecord:
+        def scope() -> None:
             try:
                 check_locator(locator)
             except InvalidValue:
                 raise SourceRefused(SourceRule.LOCATOR) from None
-            if snapshot.tenant != ctx.tenant or snapshot.kind != "other_registered":
-                raise SourceRefused(SourceRule.IDENTITY)
-            record = await adapter.fetch(ctx, snapshot, locator)
-            reject_authority(record)
             if (
-                type(record) is not SourceRecord
-                or record.snapshot != snapshot
-                or record.locator != locator
+                snapshot.tenant != ctx.tenant
+                or snapshot.kind != "other_registered"
+                or snapshot.revision != 1
             ):
                 raise SourceRefused(SourceRule.IDENTITY)
+
+        async def read(adapter: SourceConnector) -> SourceRecord:
+            scope()
+            record = await adapter.fetch(ctx, snapshot, locator)
+            self._check_record(record, snapshot)
+            if record.locator != locator:
+                raise SourceRefused(SourceRule.IDENTITY)
             return record
+
+        async def retained() -> SourceRecord:
+            scope()
+            entry = await self.archive.entry(ctx, target, snapshot, locator)
+            return await entry.record(ctx, snapshot, self.archive.blobs)
+
+        return await self._observe(ctx, target, read, retained)
+
+    @staticmethod
+    def _check_record(record: SourceRecord, snapshot: Ref) -> None:
+        reject_authority(record)
+        if type(record) is not SourceRecord or record.snapshot != snapshot:
+            raise SourceRefused(SourceRule.IDENTITY)
+        try:
+            check_locator(record.locator)
+        except InvalidValue:
+            raise SourceRefused(SourceRule.LOCATOR) from None
+
+    async def discover(
+        self, ctx: RequestContext, target: Ref, snapshot: Ref, cursor: str | None, limit: int
+    ) -> SourcePage:
+        """Deliver a governed page, withholding and auditing individual invalid port assertions."""
+
+        async def read(adapter: SourceConnector) -> SourcePage:
+            if (
+                snapshot.tenant != ctx.tenant
+                or snapshot.kind != "other_registered"
+                or snapshot.revision != 1
+            ):
+                raise SourceRefused(SourceRule.IDENTITY)
+            page = await adapter.discover(ctx, snapshot, cursor, limit)
+            reject_authority(page)
+            if type(page) is not SourcePage or len(page.records) > limit:
+                raise SourceRefused(SourceRule.IDENTITY)
+            records = []
+            for index, record in enumerate(page.records):
+                try:
+                    self._check_record(record, snapshot)
+                except SourceRefused as failure:
+                    await self._refusal(ctx, target, "source.read", failure.rule)
+                    reason: RefusalReason = (
+                        "authority_assignment"
+                        if failure.rule == SourceRule.AUTHORITY
+                        else "invalid_identity"
+                    )
+                    try:
+                        check_locator(record.locator)
+                        key = record.locator
+                    except InvalidValue:
+                        key = f"~refused/port/{index}"
+                        reason = "invalid_locator"
+                    records.append(
+                        SourceRecord(
+                            locator=key,
+                            snapshot=snapshot,
+                            media_type="application/octet-stream",
+                            acl=(),
+                            content="",
+                            refusal=RecordRefusal(reason=reason),
+                        )
+                    )
+                else:
+                    records.append(record)
+            return SourcePage(records=tuple(records), next_cursor=page.next_cursor)
 
         return await self._observe(ctx, target, read)
 
@@ -324,7 +386,16 @@ class Sources:
             "source_settings",
             ref.id,
             "current",
-            JsonObject({"revision": ref.revision, "state": source.state.value}),
+            JsonObject(
+                {
+                    "revision": ref.revision,
+                    "state": source.state.value,
+                    "archived_fetch": getattr(
+                        self.plugins[source.connector].factory, "archived_fetch", False
+                    )
+                    is True,
+                }
+            ),
         )
         name = "discovered"
         change: StateChange | RevisionNotice = RevisionNotice(

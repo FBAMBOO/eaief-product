@@ -9,9 +9,10 @@ from pydantic import Field
 
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue
+from eaief.ports.source_manifest import Capture
 from eaief.ports.source_runtime import SourceBinding
 
-from .base import Capture, Inventory, Options, SnapshotConnector
+from .base import Inventory, Options, SnapshotConnector
 
 MEDIA = {
     ".txt": "text/plain",
@@ -48,8 +49,13 @@ class MemoryConnector(SnapshotConnector):
     async def capture(self, context: RequestContext, previous: Capture | None) -> Capture:
         result = Inventory(self.options)
         for key, value in self.records.items():
-            result.add(key, media_type(key), value.encode("utf-8"))
-        return Capture(items=result.items)
+            try:
+                raw = value.encode("utf-8")
+            except UnicodeError:
+                result.refuse(key, media_type(key), "undecodable")
+            else:
+                result.add(key, media_type(key), raw)
+        return result.finish()
 
 
 class FileOptions(Options):
@@ -65,45 +71,69 @@ class FileConnector(SnapshotConnector):
         super().__init__(options, binding)
         self.root = Path(options.root).resolve()
 
+    def _file(self, path: Path, result: Inventory) -> None:
+        key = path.relative_to(self.root).as_posix()
+        media = media_type(key)
+        size = None
+        try:
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or path.resolve() != path:
+                return
+            size = info.st_size
+            if size > self.options.max_record_bytes:
+                result.refuse(key, media, "oversized", size)
+                return
+            flags = (
+                os.O_RDONLY
+                | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_NONBLOCK", 0)
+                | getattr(os, "O_BINARY", 0)
+            )
+            with os.fdopen(os.open(path, flags), "rb") as stream:
+                opened = os.fstat(stream.fileno())
+                if (
+                    not stat.S_ISREG(opened.st_mode)
+                    or not os.path.samestat(info, opened)
+                    or path.resolve() != path
+                    or opened.st_size != size
+                ):
+                    result.refuse(key, media, "changed", opened.st_size)
+                    return
+                raw = stream.read(self.options.max_record_bytes + 1)
+                end = os.fstat(stream.fileno())
+                if (
+                    len(raw) != size
+                    or end.st_size != size
+                    or end.st_mtime_ns != opened.st_mtime_ns
+                    or end.st_ctime_ns != opened.st_ctime_ns
+                    or not os.path.samestat(end, path.lstat())
+                ):
+                    result.refuse(key, media, "changed", end.st_size)
+                    return
+        except (OSError, RuntimeError):
+            result.refuse(key, media, "unreadable", size)
+            return
+        result.add(key, media, raw)
+
     def _capture(self) -> Capture:
         result = Inventory(self.options)
-        if not self.root.is_dir():
+        if not self.root.is_dir() or self.root.resolve() != self.root:
             raise InvalidValue("Source root unavailable.")
 
         def fail(error: OSError) -> None:
-            raise InvalidValue("Source directory unavailable.")
+            path = Path(error.filename) if error.filename else self.root
+            if path == self.root:
+                raise InvalidValue("Source directory unavailable.")
+            result.refuse(
+                path.relative_to(self.root).as_posix(), "application/octet-stream", "unreadable"
+            )
 
         for directory, children, files in os.walk(self.root, onerror=fail, followlinks=False):
             parent = Path(directory)
-            children[:] = sorted(n for n in children if (parent / n).resolve() == parent / n)
+            children[:] = sorted(n for n in children if not (parent / n).is_symlink())
             for name in sorted(files):
-                path = parent / name
-                info = path.lstat()
-                if not stat.S_ISREG(info.st_mode) or path.resolve() != path:
-                    continue
-                if info.st_size > self.options.max_record_bytes:
-                    raise InvalidValue("Record exceeds the source byte limit.")
-                flags = (
-                    os.O_RDONLY
-                    | getattr(os, "O_NOFOLLOW", 0)
-                    | getattr(os, "O_NONBLOCK", 0)
-                    | getattr(os, "O_BINARY", 0)
-                )
-                with os.fdopen(os.open(path, flags), "rb") as stream:
-                    opened = os.fstat(stream.fileno())
-                    if (
-                        not stat.S_ISREG(opened.st_mode)
-                        or not os.path.samestat(info, opened)
-                        or path.resolve() != path
-                    ):
-                        raise InvalidValue("Source changed during capture.")
-                    raw = stream.read(self.options.max_record_bytes + 1)
-                    end = os.fstat(stream.fileno())
-                    if (opened.st_size, opened.st_mtime_ns) != (end.st_size, end.st_mtime_ns):
-                        raise InvalidValue("Source changed during capture.")
-                key = path.relative_to(self.root).as_posix()
-                result.add(key, media_type(key), raw)
-        return Capture(items=result.items)
+                self._file(parent / name, result)
+        return result.finish()
 
     async def capture(self, context: RequestContext, previous: Capture | None) -> Capture:
         try:
