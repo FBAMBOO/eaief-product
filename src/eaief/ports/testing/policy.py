@@ -38,31 +38,23 @@ async def check_action_selectors(adapter: PolicyEngine, ctx: RequestContext, res
     ]
     for selector, grants, forbids in scopes:
         for effect, matches in (("permit", grants), ("forbid", forbids)):
-            rules: list[JSONSchema] = []
+            controls: list[JSONSchema] = []
             if effect == "forbid":
-                rules.extend(
-                    [
-                        {"id": "ordinary", "action": "*", "effect": "permit"},
-                        {"id": "administrator", "action": "admin.*", "effect": "permit"},
-                    ]
-                )
-            rules.append(
-                {
-                    "id": "candidate",
-                    "action": selector,
-                    "effect": effect,
-                    "when": [
-                        {
-                            "attribute": "resource.attributes.state",
-                            "op": "equals",
-                            "value": "selected",
-                        }
-                    ],
-                }
-            )
+                controls = [
+                    {"id": "ordinary", "action": "*", "effect": "permit"},
+                    {"id": "administrator", "action": "admin.*", "effect": "permit"},
+                ]
+            candidate: JSONSchema = {
+                "id": "candidate",
+                "action": selector,
+                "effect": effect,
+                "when": [
+                    {"attribute": "resource.attributes.state", "op": "equals", "value": "selected"}
+                ],
+            }
             document = JsonObject(
                 {
-                    "rules": rules,
+                    "rules": [*controls, candidate],
                     "lattice": {"default": "ordinary", "levels": {"ordinary": []}},
                     "destinations": {},
                 }

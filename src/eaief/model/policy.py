@@ -72,7 +72,12 @@ class Rule(_Syntax):
 
     id: Name
     effect: Literal["permit", "forbid"]
-    action: ActionPattern
+    action: ActionPattern = Field(
+        description=(
+            "An exact action, namespace prefix ending in .* or bare *. Forbid wildcards include "
+            "administrative actions. A permit for an administrative action must start with admin."
+        )
+    )
     kind: str = "*"
     when: Annotated[list[Condition | AttributeCondition], Field(max_length=16)] = Field(
         default_factory=list
@@ -83,8 +88,12 @@ class Rule(_Syntax):
         """Match only the selector, before evaluating any attributes."""
         if self.kind not in ("*", request.resource.kind):
             return False
-        if request.action.startswith("admin."):
-            return self.action in ("admin.*", request.action)
+        if (
+            self.effect == "permit"
+            and request.action.startswith("admin.")
+            and not self.action.startswith("admin.")
+        ):
+            return False
         return self.action in ("*", request.action) or (
             self.action.endswith(".*") and request.action.startswith(self.action[:-1])
         )

@@ -30,7 +30,7 @@ rules:
 | Element | Meaning |
 | --- | --- |
 | `id` | Unique rule name of up to 96 characters, beginning with a letter. Letters, digits, underscores, dots and hyphens are accepted. |
-| `action` | Exact action, a namespace such as `report.*`, or `*` for actions outside `admin.`. Administrative actions match only their exact name or `admin.*`. This applies to permit and forbid selectors. |
+| `action` | Use an exact name, a namespace prefix such as `report.*`, or `*`. For a forbid, `*` matches every action, including administration, and a prefix matches every action under it. To permit an administrative action the selector must start with `admin.`, for example `admin.key.issue`, `admin.key.*` or `admin.*`. A bare permit wildcard grants ordinary actions only. |
 | `kind` | Registered reference kind, or `*`. The default is `*`. |
 | `effect` | `permit` or `forbid`. Any matching forbid wins. An empty set of matches denies. |
 | `when` | List of conditions. All must match. An empty list matches the selector unconditionally. |
@@ -63,7 +63,9 @@ Use `Policies(enforcement).install(ctx, tenant_ref, yaml_text)` to store validat
 
 The decision, its detailed chained audit record and its outbox notices commit together before delivery. The audit retains the raw effect and obligations, the delivered effect, rule names, operand evidence and bundle digest. An inactive tenant policy uses a stored empty bundle for its recorded refusals. `await enforcement.explain(ctx, decision_ref)` requires a separate `policy.explain` permit. Public policy refusals use status 403 and the stable problem type `urn:eaief:problem:policy-denied`.
 
-SQLite already holds the writer after `BEGIN IMMEDIATE`. PostgreSQL takes a tenant-scoped advisory lock for writers and a shared lock for read units. An outer transaction that holds a conflicting lock prevents a second audit writer from committing. Call enforcement first. On contention or write failure the caller receives a bounded refusal. If no transaction committed, its problem identifier has no stored decision. A cancellation after the database has committed can leave a verifiable permit record without a permit reaching the caller. Engine evaluation receives at most one third of the remaining service deadline. The remaining budget allows the writer to verify current authority, append evidence and commit after a slow or unavailable engine. The driver busy timeout also bounds lock acquisition. An administrator can verify the chain with `eaief audit verify --tenant "$TENANT"`.
+SQLite already holds the writer after `BEGIN IMMEDIATE`. PostgreSQL takes a tenant-scoped advisory lock for writers and a shared lock for read units. An outer transaction that holds a conflicting lock prevents a second audit writer from committing. Call enforcement first. On contention or write failure the caller receives a bounded refusal. If no transaction committed, its problem identifier has no stored decision. A cancellation after the database has committed can leave a verifiable permit record without a permit reaching the caller. The driver busy timeout also bounds lock acquisition. An administrator can verify the chain with `eaief audit verify --tenant "$TENANT"`.
+
+The engine shares one third of the remaining enforcement deadline across load, decide and explain. The rest is reserved for revalidation and the audit commit. If the engine exceeds its budget, the caller receives a 403 `urn:eaief:problem:policy-denied` problem. The writer records a denial when it can commit within the overall deadline. If the writer also times out, enforcement still refuses the action.
 
 ## Alternative engines
 

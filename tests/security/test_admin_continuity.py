@@ -6,9 +6,10 @@ from datetime import timedelta
 
 import pytest
 import yaml
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
-from eaief.adapters.storage.schema import audit_entries
+from eaief.adapters.storage.schema import audit_entries, security_state
+from eaief.kernel.canonical import digest
 from eaief.kernel.errors import (
     AuthenticationFailed,
     EAIEFError,
@@ -17,12 +18,13 @@ from eaief.kernel.errors import (
     StorageConflict,
 )
 from eaief.kernel.refs import Ref
-from eaief.model import PolicyAuditRecord
+from eaief.model import JsonObject, PolicyAuditRecord
 from eaief.model.policy import epoch
 from eaief.ports import transaction
 from eaief.services.admin import OfflineRecovery
 from eaief.services.policy import default_bundle
 from tests.policy.examples import permit
+from tests.storage.examples import bind_admin
 
 pytestmark = [
     pytest.mark.anyio,
@@ -186,8 +188,6 @@ async def test_bare_wildcard_and_role_name_do_not_grant_administration(world):
     epoch_ = await world.policies.install(world.request(), world.tenant, yaml.safe_dump(data))
     # An imported stored policy is also subject to the namespace rule.
     async with transaction(world.database.store, world.ctx) as unit:
-        from eaief.model import JsonObject
-
         await (await unit.security()).put("policy", "active", JsonObject({"epoch": epoch_}))
     assert (
         await world.service.enforce(world.ctx, "document.read", world.tenant)
@@ -335,3 +335,76 @@ async def test_last_administrator_key_loss_and_offline_recovery(world, loss):
     )
     restored = await world.authenticate(recovered.take())
     assert (await world.service.enforce(restored, "admin.inspect", world.tenant)).effect == "permit"
+
+
+@pytest.mark.parametrize("binding", ["absent", "malformed", "unavailable"])
+async def test_recovery_requires_a_choice_without_a_usable_active_address(world, binding):
+    before = digest("uninstalled revision") if binding == "unavailable" else None
+    if binding == "absent":
+        async with world.database.admin.begin() as connection:
+            await bind_admin(connection, world.ctx)
+            await connection.execute(
+                delete(security_state).where(
+                    security_state.c.tenant == world.ctx.tenant,
+                    security_state.c.namespace == "policy",
+                    security_state.c.key == "active",
+                )
+            )
+    else:
+        async with transaction(world.database.store, world.ctx) as unit:
+            await (await unit.security()).put(
+                "policy", "active", JsonObject({"epoch": before or "invalid reference"})
+            )
+    args = (world.ctx.tenant, world.admin.id, "First curator", world.service.ids.new("req"))
+    recover = OfflineRecovery(world.service).recover
+    head = await world.chain()
+    with pytest.raises(StorageConflict, match=r"--policy-revision.*--packaged-policy"):
+        await recover(*args)
+    assert await world.chain() == head
+    issued = await recover(*args, packaged_policy=True)
+    caller = await world.authenticate(issued.take())
+    after = epoch(default_bundle())
+    assert (
+        await world.service.enforce(caller, "admin.inspect", world.tenant)
+    ).policy_epoch == after
+    async with transaction(world.database.store, caller, False) as unit:
+        records = await (await unit.repository(PolicyAuditRecord)).list()
+        (row,) = [a for a in records if a.action == "admin.recover"]
+        assert (
+            row.details.unpack()["revision_before"],
+            row.details.unpack()["revision_after"],
+        ) == (before, after)
+        assert "invalid reference" not in row.model_dump_json()
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+async def test_recovery_replays_a_receipt_from_before_policy_choices(world, explicit):
+    tenant, operator = world.ctx.tenant, world.admin.id
+    request = world.service.ids.new("req")
+    address = epoch(default_bundle()) if explicit else None
+    fingerprint = digest(
+        {"principal": operator, "name": "First curator", "revision": address, "role": None}
+    )
+    async with transaction(world.database.store, world.ctx) as unit:
+        await (await unit.security()).put(
+            "offline-recovery",
+            request,
+            JsonObject(
+                {
+                    "fingerprint": fingerprint,
+                    "key": world.key.identifier,
+                }
+            ),
+        )
+    recover = OfflineRecovery(world.service).recover
+    head = await world.chain()
+    args = (tenant, operator, "First curator", request)
+    replay = await recover(*args, revision=address)
+    assert replay.identifier == world.key.identifier
+    with pytest.raises(InvalidValue):
+        replay.take()
+    with pytest.raises(StorageConflict):
+        await recover(*args, packaged_policy=True)
+    with pytest.raises(InvalidValue):
+        await recover(*args, revision={"packaged": True})
+    assert await world.chain() == head

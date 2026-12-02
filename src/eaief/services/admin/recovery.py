@@ -3,25 +3,42 @@
 import json
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
 from typing import cast
+
+from pydantic import TypeAdapter, ValidationError
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.clock import Clock, SystemClock
 from eaief.kernel.context import ControlMode, RequestContext
-from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict
+from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict, StorageIntegrity
 from eaief.kernel.ids import parse_id
 from eaief.kernel.plugins import discover_plugins
 from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, PolicyRequest, Principal
+from eaief.model.base import Digest
 from eaief.model.policy import policy_decision
 from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, transaction
 from eaief.services.policy import Enforcement, default_bundle
 from eaief.services.policy.bundles import DEFAULT_ADMIN_ROLE
-from eaief.services.policy.enforcement import operation_deadline
+from eaief.services.policy.enforcement import active_address, operation_deadline
 
 from .identity import IssuedKey, issue_credential
 
 StoreOpener = Callable[[str, Clock], AbstractAsyncContextManager[SecurityStore]]
+_public_address = TypeAdapter(Digest | None)
+_choose_policy = (
+    "The active policy cannot restore administration. Supply a stored content address with "
+    "--policy-revision or select the packaged policy with --packaged-policy."
+)
+
+
+@dataclass
+class RecoveredKey(IssuedKey):
+    """The first successful recovery includes the public policy transition."""
+
+    revision_before: str | None
+    revision_after: str
 
 
 class OfflineRecovery:
@@ -75,6 +92,7 @@ class OfflineRecovery:
         request_id: str,
         *,
         revision: str | None = None,
+        packaged_policy: bool = False,
         role: str | None = None,
     ) -> IssuedKey:
         """Restore a named operator and policy atomically. The same request discloses its key once."""
@@ -82,6 +100,12 @@ class OfflineRecovery:
         parse_id(principal, expected_prefix="pri")
         if not name.strip() or (role is not None and not role.strip()):
             raise InvalidValue("Recovery needs a principal name and a nonempty role.")
+        if type(packaged_policy) is not bool or (packaged_policy and revision is not None):
+            raise InvalidValue("Choose at most one of --policy-revision and --packaged-policy.")
+        try:
+            _public_address.validate_python(revision, strict=True)
+        except ValidationError:
+            raise InvalidValue("Supply a valid stored policy content address.") from None
         ctx = RequestContext(
             tenant,
             principal,
@@ -94,7 +118,15 @@ class OfflineRecovery:
         )
         target = Ref("other_registered", tenant, 1, tenant)
         fingerprint = digest(
-            {"principal": principal, "name": name, "revision": revision, "role": role}
+            {
+                "principal": principal,
+                "name": name,
+                # Keep existing request receipts replayable. A tagged choice distinguishes
+                # the packaged policy even from its identical explicit content address.
+                "revision": revision,
+                "role": role,
+                **({"packaged": True} if packaged_policy else {}),
+            }
         )
         with operation_deadline(self.enforcement.timeout) as deadline:
             async with transaction(self.enforcement.store, ctx) as unit:
@@ -116,19 +148,33 @@ class OfflineRecovery:
                 )
                 if not isinstance(assigned, str) or not assigned.strip():
                     raise InvalidValue("Invalid stored bootstrap role.")
-                if revision is None:
+                try:
+                    before = _public_address.validate_python(await active_address(state))
+                except (InvalidValue, ValidationError):
+                    # A broken pointer has no public content address to report.
+                    before = None
+                if packaged_policy:
                     address = await state.save_bundle(default_bundle(assigned))
-                else:
-                    await state.bundle(revision)
+                elif revision is not None:
                     address = revision
+                elif before is not None:
+                    address = before
+                else:
+                    raise StorageConflict(_choose_policy)
                 await state.put("tenant", "self", JsonObject(values | {"enabled": True}))
                 await state.put("role", assigned, JsonObject({"enabled": True}))
                 operator = await self._principal(unit, ctx, name, assigned)
-                await state.put("policy", "active", JsonObject({"epoch": address}))
-                arguments = JsonObject({"epoch": address})
-                await self.enforcement.verify_recovery_policy(
-                    unit, ctx, target, address, deadline.deadline
-                )
+                if address != before:
+                    await state.put("policy", "active", JsonObject({"epoch": address}))
+                try:
+                    await self.enforcement.verify_recovery_policy(
+                        unit, ctx, target, address, deadline.deadline
+                    )
+                except (StorageConflict, MissingRecord, StorageIntegrity):
+                    if revision is None and not packaged_policy:
+                        raise StorageConflict(_choose_policy) from None
+                    raise
+                transition = JsonObject({"revision_before": before, "revision_after": address})
                 key = await issue_credential(unit, operator, None, self.enforcement.ids)
                 await state.put(
                     "offline-recovery",
@@ -139,7 +185,7 @@ class OfflineRecovery:
                     self.enforcement.clock,
                     self.enforcement.ids,
                     ctx,
-                    PolicyRequest(action="admin.recover", resource=target, attributes=arguments),
+                    PolicyRequest(action="admin.recover", resource=target, attributes=transition),
                     address,
                     "permit",
                 )
@@ -153,8 +199,9 @@ class OfflineRecovery:
                         f"Enabled principal {principal}.",
                         f"Issued key identifier {key.identifier}.",
                     ),
+                    details=transition,
                 )
-                return key
+                return RecoveredKey(key.identifier, key.take(), before, address)
 
 
 async def recover_database(
@@ -166,6 +213,7 @@ async def recover_database(
     request_id: str,
     revision: str | None,
     role: str | None,
+    packaged_policy: bool = False,
 ) -> str:
     """Compose the offline operator against installed storage and the portable interpreter."""
     clock = SystemClock()
@@ -173,13 +221,19 @@ async def recover_database(
     async with opener(database, clock) as store:
         service = Enforcement(store, clock, lambda: cast(PolicyEngine, factory({})))
         key = await OfflineRecovery(service).recover(
-            tenant, principal, name, request_id, revision=revision, role=role
+            tenant,
+            principal,
+            name,
+            request_id,
+            revision=revision,
+            role=role,
+            packaged_policy=packaged_policy,
         )
-    response = {"identifier": key.identifier}
-    try:
-        secret = key.take()
-    except InvalidValue:
-        pass
-    else:
-        response["key"] = secret.get_secret_value()
+    response: dict[str, str | None] = {"identifier": key.identifier}
+    if isinstance(key, RecoveredKey):
+        response.update(
+            key=key.take().get_secret_value(),
+            revision_before=key.revision_before,
+            revision_after=key.revision_after,
+        )
     return json.dumps(response)

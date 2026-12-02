@@ -30,6 +30,7 @@ def recover_administrator(
     request_id: str,
     revision: str | None,
     role: str | None,
+    packaged_policy: bool = False,
 ) -> str:
     """Run the direct-store recovery composition outside of the credentialed service interface."""
     from importlib.metadata import distribution
@@ -42,5 +43,14 @@ def recover_administrator(
     entries = distribution("eaief").entry_points.select(group="eaief.storage", name="open")
     opener = cast(StoreOpener, next(iter(entries)).load())
     return anyio.run(
-        recover_database, opener, database, tenant, principal, name, request_id, revision, role
+        recover_database,
+        opener,
+        database,
+        tenant,
+        principal,
+        name,
+        request_id,
+        revision,
+        role,
+        packaged_policy,
     )

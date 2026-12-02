@@ -165,6 +165,8 @@ class Enforcement:
         decision: PolicyDecision,
         raw: PolicyDecision | None,
         explanation: tuple[str, ...],
+        *,
+        details: JsonObject | None = None,
     ) -> None:
         """Stage one immutable decision, chained audit record and catalogued notices together."""
         await (await unit.repository(PolicyDecision)).append(decision, 0)
@@ -184,7 +186,8 @@ class Enforcement:
             outcome=decision.effect,
             previous_digest=previous,
             details=JsonObject(
-                {
+                (details.unpack() if details is not None else {})
+                | {
                     "policy_epoch": decision.policy_epoch,
                     "rules": list(decision.rules),
                     "explanation": list(explanation),

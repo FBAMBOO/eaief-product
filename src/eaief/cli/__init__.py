@@ -143,7 +143,12 @@ def admin() -> None:
 @click.option(
     "--policy-revision",
     default=None,
-    help="Stored content address. Defaults to the packaged policy.",
+    help="Select a stored policy by content address. By default recovery keeps the active policy.",
+)
+@click.option(
+    "--packaged-policy",
+    is_flag=True,
+    help="Select the packaged policy. Use without --policy-revision.",
 )
 @click.option(
     "--role", default=None, help="Recovery role. Defaults to the tenant's bootstrap role."
@@ -155,14 +160,19 @@ def recover(
     name: str,
     request_id: str,
     policy_revision: str | None,
+    packaged_policy: bool,
     role: str | None,
 ) -> None:
-    """Restore policy administration and disclose the newly issued key once on stdout."""
+    """Restore administration and print the new key once.
+
+    Keep the active policy if it grants policy administration. Otherwise select
+    a stored revision or the packaged policy explicitly.
+    """
     from eaief.engine import EAIEFError, recover_administrator
 
     try:
         result = recover_administrator(
-            database, tenant, principal, name, request_id, policy_revision, role
+            database, tenant, principal, name, request_id, policy_revision, role, packaged_policy
         )
     except EAIEFError as error:
         click.echo(json.dumps(error.problem_details()), err=True)
