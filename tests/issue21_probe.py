@@ -152,7 +152,7 @@ async def issue21_probe(world, monkeypatch, request):
 
     @wraps(enforce)
     async def observed_enforce(service, ctx, action, resource, **kwargs):
-        if (service is world.service) != mixed:
+        if not mixed and service is world.service:
             return await enforce(service, ctx, action, resource, **kwargs)
         call = {"call": len(calls) + 1, "action": action, "start": stamp(), "raw": [], "spans": []}
         calls.append(call)
