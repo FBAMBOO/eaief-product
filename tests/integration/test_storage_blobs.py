@@ -80,3 +80,41 @@ async def test_failed_publication_leaves_no_partial_blob_and_retry_succeeds(
     assert not [p for p in tmp_path.rglob("*") if p.is_file()]
     address = await store.put(ctx, b"Synthetic bytes")
     assert await store.get(ctx, address) == b"Synthetic bytes"
+
+
+async def test_sql_blobs_are_immutable_and_deduplicated_within_each_tenant(world):
+    import hashlib
+    from dataclasses import replace
+
+    from sqlalchemy import select, update
+
+    from eaief.adapters.storage.schema import source_indexes
+    from eaief.ports import transaction
+
+    blobs = world.database.store.blobs
+    other = replace(world.ctx, tenant="second-workshop")
+    raw = b"Shared sample"
+    await check_blobs(blobs, world.ctx, other, raw)
+    key = "sha256:" + hashlib.sha256(raw).hexdigest()
+    assert await blobs.put(other, raw) == key
+    table = source_indexes["source_blobs"]
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        own = (
+            (await unit.scope.db.execute(select(table).where(table.c.tenant == world.ctx.tenant)))
+            .mappings()
+            .all()
+        )
+    assert [(row["key"], row["document"]) for row in own] == [(key, raw)]
+    async with transaction(world.database.store, world.ctx) as unit:
+        await unit.scope.db.execute(
+            update(table)
+            .where(table.c.tenant == world.ctx.tenant, table.c.key == key)
+            .values(document=b"Different")
+        )
+    with pytest.raises(StorageIntegrity):
+        await blobs.get(world.ctx, key)
+    with pytest.raises(StorageIntegrity):
+        await blobs.put(world.ctx, raw)
+    assert await blobs.get(other, key) == raw
+    with pytest.raises(InvalidValue):
+        await blobs.get(other, "invalid-address")

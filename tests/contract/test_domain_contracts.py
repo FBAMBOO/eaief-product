@@ -319,11 +319,28 @@ def test_shipped_payload_data_matches_every_registered_v2_schema_and_dependencie
     assert set(index.values()) == {name for name in original if name.startswith("Payload_")}
     packaged = dict(builtin_types())
     assert set(index) == set(packaged)
+
+    def references(document):
+        if isinstance(document, dict):
+            for k, value in document.items():
+                if k == "$ref":
+                    yield value.removeprefix("#/$defs/")
+                else:
+                    yield from references(value)
+        elif isinstance(document, list):
+            for item in document:
+                yield from references(item)
+
     for key, wire_name in index.items():
         schema = packaged[key].unpack()
-        assert schema.pop("$defs", {}) == {
-            k: original[k] for k in packaged[key].unpack().get("$defs", {})
-        }
+        dependencies = {}
+        pending = list(references(original[wire_name]))
+        while pending:
+            name = pending.pop()
+            if name not in dependencies:
+                dependencies[name] = original[name]
+                pending.extend(references(original[name]))
+        assert schema.pop("$defs", {}) == dependencies
         assert schema == original[wire_name]
         Draft202012Validator.check_schema(packaged[key].unpack())
 

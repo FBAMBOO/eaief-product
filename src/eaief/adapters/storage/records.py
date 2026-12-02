@@ -1,5 +1,6 @@
 """Canonical revision storage and tenant-filtered reads."""
 
+import json
 from collections.abc import Mapping
 from typing import TypeVar
 
@@ -14,11 +15,13 @@ from eaief.kernel.errors import (
     StorageIntegrity,
 )
 from eaief.kernel.refs import Ref
-from eaief.model import Revision
+from eaief.model import InformationObject, PayloadRegistry, Revision, TypeDefinition
+from eaief.ports.source_storage import payload_registry
 from eaief.ports.storage import Repository
 
 from .connection import Scope
 from .schema import revisions
+from .sources import SQLSourceData
 
 R = TypeVar("R", bound=Revision)
 
@@ -70,10 +73,10 @@ def projected_state(record: Revision) -> str | None:
     return None
 
 
-def decode(model: type[R], raw: bytes, scope: Scope) -> R:
+def decode(model: type[R], raw: bytes, scope: Scope, registry: PayloadRegistry | None = None) -> R:
     """Reject missing or incorrect digests, noncanonical bytes and invalid domain payloads."""
     try:
-        record = model.model_validate_json(raw, context=scope.registry)
+        record = model.model_validate_json(raw, context=registry or scope.registry)
         if record.tenant == scope.tenant and wire(record) == raw:
             return record
     except EAIEFError:
@@ -89,11 +92,29 @@ class RevisionRepository(Repository[R]):
         self.model = model
         self.filter = and_(revisions.c.tenant == scope.tenant, revisions.c.model == model.__name__)
 
-    def _read(self, row: Mapping[str, object] | RowMapping) -> R:
+    async def _decode(self, raw: bytes) -> R:
+        if self.model is InformationObject:
+            try:
+                payload = json.loads(raw)["payload"]
+                name, revision = payload["type_id"], payload["type_revision"]
+                if isinstance(name, str) and type(revision) is int:
+                    registry = await payload_registry(
+                        SQLSourceData(self.scope),
+                        RevisionRepository(self.scope, TypeDefinition),
+                        self.scope.tenant,
+                        name,
+                        revision,
+                    )
+                    return decode(self.model, raw, self.scope, registry)
+            except (ValueError, KeyError, TypeError, RecursionError):
+                raise StorageIntegrity("Invalid information payload envelope.") from None
+        return decode(self.model, raw, self.scope)
+
+    async def _read(self, row: Mapping[str, object] | RowMapping) -> R:
         raw = row["wire"]
         if not isinstance(raw, bytes):
             raise StorageIntegrity("Invalid stored wire bytes.")
-        record = decode(self.model, raw, self.scope)
+        record = await self._decode(raw)
         if (record.id, record.revision, record.digest) != (
             row["identifier"],
             row["revision"],
@@ -118,14 +139,14 @@ class RevisionRepository(Repository[R]):
             row = (await self.scope.db.execute(query)).mappings().one_or_none()
             if row is None:
                 raise MissingRecord("Revision unavailable.")
-            return self._read(row)
+            return await self._read(row)
 
     async def append(self, record: R, expected_revision: int) -> None:
         with self.scope.operation(write=True):
             if type(record) is not self.model or record.tenant != self.scope.tenant:
                 raise InvalidValue("The revision must belong to this tenant and repository.")
             raw = wire(record)
-            decode(self.model, raw, self.scope)
+            await self._decode(raw)
             latest = await self.scope.db.scalar(
                 select(func.max(revisions.c.revision)).where(
                     self.filter, revisions.c.identifier == record.id
@@ -170,7 +191,9 @@ class RevisionRepository(Repository[R]):
                 .where(self.filter)
                 .order_by(revisions.c.identifier)
             )
-            return tuple(self._read(row) for row in (await self.scope.db.execute(query)).mappings())
+            return tuple(
+                [await self._read(row) for row in (await self.scope.db.execute(query)).mappings()]
+            )
 
     async def count(self) -> int:
         with self.scope.operation():
@@ -188,4 +211,6 @@ class RevisionRepository(Repository[R]):
                 .where(self.filter, revisions.c.identifier == identifier)
                 .order_by(revisions.c.revision)
             )
-            return tuple(self._read(row) for row in (await self.scope.db.execute(query)).mappings())
+            return tuple(
+                [await self._read(row) for row in (await self.scope.db.execute(query)).mappings()]
+            )

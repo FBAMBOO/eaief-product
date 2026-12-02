@@ -69,7 +69,11 @@ if __name__ == "__main__":
                 "-c",
                 "from importlib.util import find_spec; from eaief.ports.testing import store_kit; "
                 "assert find_spec('hypothesis') is None and find_spec('pytest') is None; "
-                "assert find_spec('asyncpg') is None",
+                "assert find_spec('asyncpg') is None; "
+                "from eaief.model.payloads import registered_builtins, SOURCE_DOCUMENT; "
+                "from eaief.services.registry import TypeRegistry; "
+                "definitions = dict(registered_builtins()); "
+                "assert len(definitions) == 30 and SOURCE_DOCUMENT in definitions",
             ],
             cwd=root,
             env=environment_vars,

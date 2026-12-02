@@ -51,7 +51,7 @@ async def test_upgrade_populated_wp03_preserves_original_audit_bytes(database, t
             await con.execute(insert(audit_entries).values(**values, wire=raw))
             await con.execute(insert(audit_heads).values(**values))
         assert "0001" in await migrate(engine, "current")
-        assert "0002" in await migrate(engine, "upgrade")
+        assert "0003" in await migrate(engine, "upgrade")
         assert "No new upgrade operations" in await migrate(engine, "check")
         async with engine.begin() as con:
             await bind_admin(con, ctx)

@@ -28,6 +28,7 @@ from .coordination import FencedLeases, RequestBindings
 from .outbox import EventQueue
 from .records import RevisionRepository
 from .security import SQLSecurity
+from .sources import SQLBlobStore, SQLSourceData
 
 
 class SQLUnit(SecurityUnit):
@@ -68,6 +69,9 @@ class SQLUnit(SecurityUnit):
     async def security(self) -> SQLSecurity:
         return SQLSecurity(self.scope)
 
+    async def source_data(self) -> SQLSourceData:
+        return SQLSourceData(self.scope)
+
     async def audit(self) -> AuditLog:
         return AuditChain(self.scope)
 
@@ -89,6 +93,7 @@ class SQLStore(SecurityStore):
         timeout_ms: int = 5000,
         registry: PayloadRegistry | None = None,
     ) -> None:
+        self.blobs = SQLBlobStore(self)
         self.engine = engine
         self.clock = clock
         self.timeout_ms = timeout_ms

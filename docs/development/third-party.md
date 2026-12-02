@@ -18,6 +18,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [click](https://pypi.org/project/click/8.5.1/) | 8.5.1 | BSD-3-Clause | Shipped | — |
 | [colorama](https://pypi.org/project/colorama/0.4.6/) | 0.4.6 | BSD-3-Clause | Build / development | — |
 | [coverage](https://pypi.org/project/coverage/7.18.0/) | 7.18.0 | Apache-2.0 | Build / development | — |
+| [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSF-2.0 | Shipped | — |
 | [greenlet](https://pypi.org/project/greenlet/3.5.6/) | 3.5.6 | MIT AND PSF-2.0 | Shipped | — |
 | [h11](https://pypi.org/project/h11/0.16.0/) | 0.16.0 | MIT | Shipped | — |
 | [hatchling](https://pypi.org/project/hatchling/1.33.0/) | 1.33.0 | MIT | Build / development | — |
@@ -38,6 +39,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [pydantic-core](https://pypi.org/project/pydantic-core/2.50.5/) | 2.50.5 | MIT | Shipped | — |
 | [pydantic-settings](https://pypi.org/project/pydantic-settings/2.16.3/) | 2.16.3 | MIT | Shipped | — |
 | [pygments](https://pypi.org/project/pygments/2.21.0/) | 2.21.0 | BSD-2-Clause | Build / development | — |
+| [pypdf](https://pypi.org/project/pypdf/7.2.0/) | 7.2.0 | BSD-3-Clause | Shipped | — |
 | [pyproject-hooks](https://pypi.org/project/pyproject-hooks/1.3.3/) | 1.3.3 | MIT | Build / development | — |
 | [pytest](https://pypi.org/project/pytest/9.2.0/) | 9.2.0 | MIT | Build / development | — |
 | [pytest-cov](https://pypi.org/project/pytest-cov/7.1.0/) | 7.1.0 | MIT | Build / development | — |
@@ -57,6 +59,8 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [typing-extensions](https://pypi.org/project/typing-extensions/4.16.0/) | 4.16.0 | PSF-2.0 | Shipped | — |
 | [typing-inspection](https://pypi.org/project/typing-inspection/0.4.5/) | 0.4.5 | MIT | Shipped | — |
 
-## External conformance tools
+## External tools
 
 The real OPA conformance job uses the OPA 1.23.0 executable under Apache-2.0. CI verifies the published binary's SHA-256 before use. [Release and licence](https://github.com/open-policy-agent/opa/blob/v1.23.0/LICENSE)
+
+The local repository connector uses the operator's Git executable for `init`, `ls-tree` and `cat-file` in an isolated bare repository. Git is independently distributed under GPL-2.0-only. The EAIEF wheel and sdist contain no Git executable or Git code. [Git licence](https://github.com/git/git/blob/v2.53.0/COPYING)

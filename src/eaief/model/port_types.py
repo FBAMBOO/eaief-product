@@ -1,12 +1,17 @@
 """Wire values used where an adapter operation needs more than an existing domain revision."""
 
-from typing import Literal
+import base64
+from typing import Literal, Self
 
+from pydantic import Field
+
+from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Text, Value
 from .governance import Capability
-from .references import SnapshotRef
+from .information import Classification
+from .references import SnapshotRef, SourceRef
 from .tasks import Predicate
 
 
@@ -17,6 +22,28 @@ class Health(Value):
     detail: Text | None = None
 
 
+RefusalReason = Literal[
+    "oversized",
+    "unreadable",
+    "changed",
+    "multiple_links",
+    "undecodable",
+    "invalid_record",
+    "invalid_locator",
+    "duplicate_locator",
+    "authority_assignment",
+    "invalid_identity",
+]
+
+
+class RecordRefusal(Value):
+    """A record-local capture outcome. A missing digest means the bytes were not obtained."""
+
+    reason: RefusalReason
+    observed_size: Count | None = None
+    content_digest: Digest | None = None
+
+
 class SourceRecord(Value):
     """A located observation from a source snapshot before ingestion."""
 
@@ -25,6 +52,58 @@ class SourceRecord(Value):
     media_type: Text
     content: str
     acl: tuple[Text, ...]
+    content_encoding: Literal["utf-8", "base64"] = "utf-8"
+
+    # Older connectors bind both identities through the pinned snapshot.
+    tenant: Text | None = Field(default=None, exclude_if=lambda value: value is None)
+    source: SourceRef | None = Field(default=None, exclude_if=lambda value: value is None)
+    classification: Classification | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    refusal: RecordRefusal | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @classmethod
+    def from_bytes(
+        cls,
+        *,
+        locator: str,
+        snapshot: SnapshotRef,
+        media_type: str,
+        raw: bytes,
+        acl: tuple[str, ...],
+    ) -> Self:
+        """Represent arbitrary retrieved octets without converting the document's encoding."""
+        return cls(
+            locator=locator,
+            snapshot=snapshot,
+            media_type=media_type,
+            acl=acl,
+            content=base64.b64encode(raw).decode("ascii"),
+            content_encoding="base64",
+        )
+
+    def raw_bytes(self, maximum: int) -> bytes:
+        """Recover the exact bytes within a size limit or raise a redacted kernel problem."""
+        if self.refusal is not None:
+            raise InvalidValue("The snapshot record was refused: " + self.refusal.reason + ".")
+        if maximum < 0:
+            raise InvalidValue("Choose a nonnegative byte limit.")
+        try:
+            if self.content_encoding == "base64":
+                if len(self.content) > 4 * ((maximum + 2) // 3):
+                    raise InvalidValue("Document exceeds the raw byte limit.")
+                data = base64.b64decode(self.content, validate=True)
+                if base64.b64encode(data).decode("ascii") != self.content:
+                    raise InvalidValue("Noncanonical base64 source content.")
+            else:
+                if len(self.content) > maximum:
+                    raise InvalidValue("Document exceeds the raw byte limit.")
+                data = self.content.encode("utf-8")
+        except (UnicodeError, ValueError):
+            raise InvalidValue("Invalid source content encoding.") from None
+        if len(data) > maximum:
+            raise InvalidValue("Document exceeds the raw byte limit.")
+        return data
 
 
 class SourcePage(Value):
@@ -60,10 +139,11 @@ class IndexHit(Value):
 
 
 class TextSegment(Value):
-    """Parsed text and the locator used to cite it."""
+    """Untrusted source text and its reference within the original record."""
 
     locator: Text
     text: str
+    trust: Literal["untrusted"] = "untrusted"
 
 
 class ModelMessage(Value):

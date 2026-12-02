@@ -26,7 +26,11 @@ from eaief.ports import (
     WorkflowEngine,
 )
 
+from .parsers import ParserExample as ParserExample
+from .parsers import check_parser
 from .policy import check_events, check_policy
+from .sources import SourceExample as SourceExample
+from .sources import check_source
 from .storage import StorageExample as StorageExample
 from .storage import check_blobs as check_blobs
 from .storage import check_storage
@@ -60,6 +64,27 @@ class ConformanceKit(Generic[Adapter]):
         self.check_surface(adapter)
         for case in cases:
             await case(adapter)
+
+
+class SourceKit(ConformanceKit[SourceConnector]):
+    """Verify the source port against two independently described source states."""
+
+    async def check_behaviour(
+        self, adapter: SourceConnector, context: RequestContext, example: SourceExample
+    ) -> None:
+        self.check_surface(adapter)
+        await check_source(adapter, context, example)
+
+
+class ParserKit(ConformanceKit[Parser]):
+    """Verify a parser's asynchronous contract and its observations on original source bytes."""
+
+    async def check_behaviour(
+        self, adapter: Parser, context: RequestContext, example: ParserExample
+    ) -> None:
+        """Check declarations, refusals and exact segments after each refusal."""
+        self.check_surface(adapter)
+        await check_parser(adapter, context, example)
 
 
 class StoreKit(ConformanceKit[Store]):
@@ -96,8 +121,8 @@ class EventKit(ConformanceKit[EventSink]):
 
 
 store_kit = StoreKit(Store)
-source_connector_kit = ConformanceKit[SourceConnector](SourceConnector)
-parser_kit = ConformanceKit[Parser](Parser)
+source_connector_kit = SourceKit(SourceConnector)
+parser_kit = ParserKit(Parser)
 index_kit = ConformanceKit[Index](Index)
 embedder_kit = ConformanceKit[Embedder](Embedder)
 model_provider_kit = ConformanceKit[ModelProvider](ModelProvider)

@@ -11804,6 +11804,59 @@
       "title": "ReconcileExecution",
       "type": "object"
     },
+    "RecordRefusal": {
+      "additionalProperties": false,
+      "description": "A record-local capture outcome. A missing digest means the bytes were not obtained.",
+      "properties": {
+        "content_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Digest"
+        },
+        "observed_size": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed Size"
+        },
+        "reason": {
+          "enum": [
+            "oversized",
+            "unreadable",
+            "changed",
+            "multiple_links",
+            "undecodable",
+            "invalid_record",
+            "invalid_locator",
+            "duplicate_locator",
+            "authority_assignment",
+            "invalid_identity"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "title": "RecordRefusal",
+      "type": "object"
+    },
     "Ref": {
       "additionalProperties": false,
       "description": "Identify a tenant, kind, prefixed identifier and positive immutable revision.",
@@ -14087,8 +14140,35 @@
           "title": "Acl",
           "type": "array"
         },
+        "classification": {
+          "anyOf": [
+            {
+              "enum": [
+                "public",
+                "internal",
+                "confidential",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classification"
+        },
         "content": {
           "title": "Content",
+          "type": "string"
+        },
+        "content_encoding": {
+          "default": "utf-8",
+          "enum": [
+            "utf-8",
+            "base64"
+          ],
+          "title": "Content Encoding",
           "type": "string"
         },
         "locator": {
@@ -14103,6 +14183,17 @@
           "title": "Media Type",
           "type": "string"
         },
+        "refusal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordRefusal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "snapshot": {
           "$ref": "#/$defs/Ref",
           "properties": {
@@ -14113,6 +14204,39 @@
               "const": "other_registered"
             }
           }
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^src_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "source"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tenant": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tenant"
         }
       },
       "required": [
@@ -14688,7 +14812,7 @@
     },
     "TextSegment": {
       "additionalProperties": false,
-      "description": "Parsed text and the locator used to cite it.",
+      "description": "Untrusted source text and its reference within the original record.",
       "properties": {
         "locator": {
           "minLength": 1,
@@ -14698,6 +14822,12 @@
         },
         "text": {
           "title": "Text",
+          "type": "string"
+        },
+        "trust": {
+          "const": "untrusted",
+          "default": "untrusted",
+          "title": "Trust",
           "type": "string"
         }
       },
@@ -14777,6 +14907,20 @@
           "pattern": "\\S",
           "title": "Locator",
           "type": "string"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Position"
         },
         "revision": {
           "minimum": 1,

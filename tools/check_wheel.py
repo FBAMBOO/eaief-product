@@ -22,6 +22,7 @@ def check_wheel(wheel: Path) -> int:
         "eaief/__init__.py",
         "eaief/kernel/__init__.py",
         "eaief/model/data/payloads.json",
+        "eaief/model/data/source_document.json",
         "eaief/ports/testing/__init__.py",
         "eaief/adapters/storage/migrations/env.py",
         "eaief/adapters/storage/migrations/versions/initial.py",
