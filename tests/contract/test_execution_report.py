@@ -12,7 +12,7 @@ def test_execution_report_rejects_missing_sections_and_uncollected_ids():
     )
     verify = checker["verify"]
 
-    test_id = "tests/unit/example.py::test_synthetic"
+    test_id = "tests/unit/example.py::test_synthetic[MIT AND PSF-2.0]"
     template = (
         checker["MANUAL"]
         .read_text(encoding="utf-8")

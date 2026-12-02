@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 
+NODE_ID = re.compile(r"`(tests/[^`\n]+::[^`\n]+)`")
 MANUAL = Path(__file__).resolve().parents[1] / "docs/development/development-manual.md"
 
 
@@ -24,13 +25,13 @@ def verify(body: str, nodes: set[str], criteria: list[str]) -> None:
     for line in body.splitlines():
         if row := re.match(r"^\|\s*([AC]\d+)\s*\|", line):
             name = row[1]
-            tests = re.findall(r"`(tests/[^\s`]+::[^\s`]+)`", line)
+            tests = NODE_ID.findall(line)
             if name in rows or not tests or set(tests) - nodes:
                 raise ValueError(f"Duplicate criterion or missing/uncollected test for {name}.")
             rows[name] = tests
     if set(rows) != set(criteria):
         raise ValueError("The criterion rows do not match the assignment.")
-    for node in re.findall(r"`(tests/[^\s`]+::[^\s`]+)`", body):
+    for node in NODE_ID.findall(body):
         if node not in nodes:
             raise ValueError(f"Uncollected test: {node}")
 
