@@ -1,5 +1,7 @@
 """Small synthetic wire fixtures shared by the domain and adapter suites."""
 
+import subprocess
+import sys
 from datetime import UTC, datetime
 
 import pytest
@@ -23,3 +25,35 @@ def revisions():
         )
 
     return revision
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Apply the configured coverage floor to the model in each measured pytest run."""
+    if (
+        exitstatus
+        or session.config.getoption("no_cov")
+        or not session.config.getoption("cov_source")
+    ):
+        return
+    threshold = session.config.getoption("cov_fail_under")
+    if threshold is None:
+        return
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "coverage",
+            "report",
+            "--include=*/eaief/model/*",
+            f"--fail-under={threshold}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    reporter = session.config.pluginmanager.getplugin("terminalreporter")
+    if reporter is not None:
+        reporter.write_line("Domain model coverage")
+        reporter.write_line((result.stdout + result.stderr).strip())
+    if result.returncode:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
