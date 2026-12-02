@@ -1,0 +1,66 @@
+"""Tenant-scoped bitemporal evidence indexes and independent source-notice replay positions."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Protocol, runtime_checkable
+
+from pydantic import JsonValue
+
+from eaief.kernel.canonical import digest
+from eaief.kernel.clock import as_utc
+from eaief.kernel.errors import ConfigurationError
+from eaief.model import Event, Evidence, JsonObject
+
+from .storage import UnitOfWork
+
+
+def micros(instant: datetime) -> int:
+    """Represent an aware instant exactly, including timestamps before the Unix epoch."""
+    return (as_utc(instant) - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(microseconds=1)
+
+
+def claim_key(subjects: tuple[str, ...], predicate: str) -> str:
+    """Address a set of exact subject identifiers and a predicate without collation or length limits."""
+    return digest([list[JsonValue](sorted(set(subjects))), predicate])
+
+
+@dataclass(frozen=True)
+class PendingNotice:
+    """The next event in an object's stream and the consumer's present withholding control."""
+
+    event: Event
+    sequence: int
+    withheld: bool
+
+
+@dataclass(frozen=True)
+class EvidenceHit:
+    """One indexed original revision and the current standing of its object."""
+
+    identifier: str
+    withheld: bool
+
+
+class CatalogueData(Protocol):
+    async def binding(self, key: str) -> JsonObject | None: ...
+    async def add_binding(self, key: str, declaration: JsonObject) -> None: ...
+    async def pending(self, key: str, limit: int) -> tuple[PendingNotice, ...]: ...
+    async def advance(self, key: str, notice: PendingNotice, withheld: bool) -> None: ...
+    async def open_evidence(self, key: str, object_id: str) -> tuple[str, ...]: ...
+    async def add_evidence(self, key: str, evidence: Evidence) -> None: ...
+    async def close_evidence(self, key: str, identifier: str, at: datetime) -> None: ...
+    async def applicable(
+        self, subjects: tuple[str, ...], predicate: str, at: datetime, known: datetime
+    ) -> tuple[EvidenceHit, ...]: ...
+
+
+@runtime_checkable
+class _CatalogueUnit(Protocol):
+    async def catalogue_data(self) -> CatalogueData: ...
+
+
+async def catalogue_data(unit: UnitOfWork) -> CatalogueData:
+    """Require the catalogue storage capability inside the caller's unit of work."""
+    if not isinstance(unit, _CatalogueUnit):
+        raise ConfigurationError("This store does not provide catalogue storage.")
+    return await unit.catalogue_data()

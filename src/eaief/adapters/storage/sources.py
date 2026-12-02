@@ -12,7 +12,7 @@ from eaief.kernel.errors import InvalidValue, MissingRecord, StorageIntegrity
 from eaief.model import JsonObject
 from eaief.ports.source_manifest import byte_address
 from eaief.ports.source_storage import Collection
-from eaief.ports.storage import transaction
+from eaief.ports.storage import UnitOfWork, transaction
 
 from .connection import Scope
 from .schema import source_indexes
@@ -92,20 +92,32 @@ class SQLBlobStore:
         return address
 
     async def get(self, context: RequestContext, address: str) -> bytes:
+        async with transaction(self.store, context, False) as unit:
+            return await self.get_in_unit(context, unit, address)
+
+    async def get_in_unit(self, context: RequestContext, unit: UnitOfWork, address: str) -> bytes:
+        """Verify bytes without acquiring a second tenant lock while a projection writer is active."""
+        from . import SQLUnit
+
+        if (
+            not isinstance(unit, SQLUnit)
+            or unit.scope.db.engine is not self.store.engine
+            or unit.scope.tenant != context.tenant
+        ):
+            raise InvalidValue("Blob lookup requires this store's transaction and tenant.")
         if not re.fullmatch("sha256:[0-9a-f]{64}", address):
             raise InvalidValue("Invalid blob address.")
-        async with transaction(self.store, context, False) as unit:
-            scope = unit.scope
-            with scope.operation():
-                table = source_indexes["source_blobs"]
-                raw = await scope.db.scalar(
-                    select(table.c.document).filter_by(
-                        tenant=context.tenant, owner="sha256", key=address
-                    )
+        scope = unit.scope
+        with scope.operation():
+            table = source_indexes["source_blobs"]
+            raw = await scope.db.scalar(
+                select(table.c.document).filter_by(
+                    tenant=context.tenant, owner="sha256", key=address
                 )
-                if raw is None:
-                    raise MissingRecord("Blob unavailable.")
-                data = bytes(raw)
-                if byte_address(data) != address:
-                    raise StorageIntegrity("Stored bytes disagree with their address.")
-                return data
+            )
+            if raw is None:
+                raise MissingRecord("Blob unavailable.")
+            data = bytes(raw)
+            if byte_address(data) != address:
+                raise StorageIntegrity("Stored bytes disagree with their address.")
+            return data

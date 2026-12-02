@@ -26,4 +26,6 @@ See the [architecture](docs/architecture/architecture.md),
 [development manual](docs/development/development-manual.md) for the design and contribution process.
 The [research export](legacy/README.md) and [v2 contracts](contracts/v2/README.md) are historical references.
 
+For evidence bindings, two-clock queries and witness access, see the [catalogue guide](docs/user/catalogue.md).
+
 For tenant-scoped schemas, compatibility, governed previews and resumable migrations, see the [type registry guide](docs/user/type-registry.md).

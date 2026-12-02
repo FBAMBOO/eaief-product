@@ -95,15 +95,20 @@ async def test_all_shipped_model_types_are_addressable_and_registered_once(world
     assert set(properties) == set(TextSegment.model_fields)
     assert properties["trust"]["const"] == TextSegment(locator="line:1", text="Test").trust
     expected[SOURCE_DOCUMENT] = document.definition.payload_schema
+    for kind in ("entity", "definition", "equivalence"):
+        name = "eaief." + kind
+        definition = await registry.read(world.request(), key(world, name))
+        expected[name] = definition.definition.payload_schema
+        assert expected[name].unpack()["properties"]["predicate"] == {"const": kind}
     await registry.install_builtins(world.request())
     await registry.install_builtins(world.request())
     async with transaction(world.database.store, world.ctx, False) as unit:
         repo = await unit.repository(TypeDefinition)
         registered = await repo.list()
         assert {d.type_id: d.payload_schema for d in registered} == expected
-        assert len(registered) == 30 and all(d.revision == 1 for d in registered)
+        assert len(registered) == 33 and all(d.revision == 1 for d in registered)
         validations = await (await unit.repository(Validation)).list()
-        assert len(validations) == 30
+        assert len(validations) == 33
         assert {v.target.id for v in validations} == {d.id for d in registered}
         assert all(v.outcome == "passed" for v in validations)
     for name, payload_schema in expected.items():

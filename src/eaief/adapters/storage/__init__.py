@@ -23,6 +23,7 @@ from eaief.ports.storage import (
 
 from . import sqlite
 from .audit import AuditChain
+from .catalogue import SQLCatalogueData
 from .connection import Scope, connection_errors
 from .coordination import FencedLeases, RequestBindings
 from .outbox import EventQueue
@@ -71,6 +72,9 @@ class SQLUnit(SecurityUnit):
 
     async def source_data(self) -> SQLSourceData:
         return SQLSourceData(self.scope)
+
+    async def catalogue_data(self) -> SQLCatalogueData:
+        return SQLCatalogueData(self.scope)
 
     async def audit(self) -> AuditLog:
         return AuditChain(self.scope)

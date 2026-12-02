@@ -9,7 +9,13 @@ from sqlalchemy.exc import DBAPIError
 
 from eaief.adapters.storage import SQLStore
 from eaief.adapters.storage.records import wire
-from eaief.adapters.storage.schema import leases, metadata, revisions, source_indexes
+from eaief.adapters.storage.schema import (
+    catalogue_indexes,
+    leases,
+    metadata,
+    revisions,
+    source_indexes,
+)
 from eaief.kernel.errors import (
     ConfigurationError,
     InvalidValue,
@@ -302,6 +308,28 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
             if table in source_indexes:
                 await (await unit.source_data()).put(
                     table, "owner", "key", JsonObject({"present": True})
+                )
+
+            if table in catalogue_indexes:
+                sample = {
+                    "catalogue_bindings": {"binding": "mapping", "document": b"{}"},
+                    "catalogue_positions": {
+                        "binding": "mapping",
+                        "subject": prompt.id,
+                        "sequence": 1,
+                        "withheld": False,
+                    },
+                    "catalogue_evidence": {
+                        "binding": "mapping",
+                        "identifier": prompt.id,
+                        "object_id": prompt.id,
+                        "claim": "claim",
+                        "valid_from": 0,
+                        "recorded_at": 1,
+                    },
+                }[table]
+                await unit.scope.db.execute(
+                    insert(catalogue_indexes[table]).values(tenant=ctx.tenant, **sample)
                 )
 
             async def effect(record=prompt):
