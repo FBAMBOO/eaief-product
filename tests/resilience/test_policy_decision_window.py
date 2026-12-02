@@ -209,3 +209,42 @@ async def test_engine_load_decide_and_explain_have_no_open_database_unit(world, 
     assert observed == [("load", 0), ("decide", 0), ("explain", 0)]
     assert [unit.scope.write for unit in units] == [False, True]
     assert await world.chain() == before + 1
+
+
+async def test_engine_timeout_leaves_time_to_commit_a_slow_audit_denial(world, monkeypatch):
+    from eaief.adapters.storage.audit import AuditChain
+
+    raw, staged = [], []
+
+    class Unavailable(BuiltinEngine):
+        async def decide(self, ctx, req):
+            raw.append((await super().decide(ctx, req)).effect)
+            await anyio.sleep_forever()
+
+    append = AuditChain.append
+    budget = 2.0
+
+    async def slow_denial(chain, audit):
+        staged.append(audit.outcome)
+        if audit.outcome == "deny":
+            # Model a reachable audit store whose write consumes 56% of the SLA.
+            await anyio.sleep(budget * 0.56)
+        await append(chain, audit)
+
+    service = Enforcement(
+        world.database.store,
+        world.database.clock,
+        lambda: Unavailable(world.database.clock),
+        timeout=budget,
+    )
+    before = await world.chain()
+    monkeypatch.setattr(AuditChain, "append", slow_denial)
+    with pytest.raises(PolicyDenied) as error:
+        await service.enforce(world.ctx, "admin.inspect", world.tenant)
+    assert raw == ["permit"] and staged == ["deny"]
+    assert await world.chain() == before + 1
+    stored, audit, _ = await world.evidence(error.value.decision)
+    assert stored.effect == audit.outcome == "deny"
+    assert (
+        await world.service.enforce(world.ctx, "admin.inspect", world.tenant)
+    ).effect == "permit"
