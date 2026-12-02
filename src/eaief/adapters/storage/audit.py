@@ -87,10 +87,10 @@ class AuditChain(AuditLog):
                         actual,
                     ):
                         raise StorageIntegrity("Inconsistent audit chain.")
-                except EAIEFError:
+                except EAIEFError as error:
                     raise StorageIntegrity(
                         f"Audit verification failed at sequence {count}."
-                    ) from None
+                    ) from error
                 previous = actual
             if (count, previous) != (head, expected):
                 first = min(count, head) + 1 if count != head else max(1, count)

@@ -50,10 +50,10 @@ async def migrate(engine: AsyncEngine, action: str) -> str:
                     raise ConfigurationError("SQLite storage requires a file-backed WAL database.")
                 await connection.exec_driver_sql("BEGIN IMMEDIATE")
             await connection.run_sync(run)
-    except CommandError:
+    except CommandError as error:
         raise StorageError(
             "Migration check failed. Check for pending revisions or model changes."
-        ) from None
+        ) from error
     return output.getvalue().strip()
 
 
@@ -61,11 +61,12 @@ async def operate(action: str, database: str, tenant: str | None) -> str:
     """Run an operator command and always dispose its engine."""
     from sqlalchemy.engine import URL
 
-    engine = database_engine(
-        database
-        if "://" in database
-        else URL.create("sqlite", database=str(Path(database).resolve()))
-    )
+    async with connection_errors():
+        engine = database_engine(
+            database
+            if "://" in database
+            else URL.create("sqlite", database=str(Path(database).resolve()))
+        )
     try:
         if action != "verify":
             return await migrate(engine, action)
@@ -86,4 +87,5 @@ async def operate(action: str, database: str, tenant: str | None) -> str:
             count = await (await unit.audit()).verify()
         return f"Verified {count} audit records."
     finally:
-        await engine.dispose()
+        async with connection_errors():
+            await engine.dispose()

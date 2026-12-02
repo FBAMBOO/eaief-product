@@ -82,7 +82,7 @@ def _operate(action: str, database: str, tenant: str | None = None) -> None:
         click.echo(storage_operation(action, database, tenant))
     except EAIEFError as error:
         click.echo(json.dumps(error.problem_details()), err=True)
-        raise click.exceptions.Exit(1) from None
+        raise click.exceptions.Exit(1) from error
 
 
 _database_option = click.option(

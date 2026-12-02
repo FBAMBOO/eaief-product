@@ -146,8 +146,8 @@ class FencedLeases(Leases):
                 fence=row["fence"],
                 expires_at=datetime.fromisoformat(row["expires_at"]),
             )
-        except (ValueError, TypeError, EAIEFError):
-            raise StorageIntegrity("The stored lease failed verification.") from None
+        except (ValueError, TypeError, EAIEFError) as error:
+            raise StorageIntegrity("The stored lease failed verification.") from error
         return lease if lease.expires_at > self.scope.clock.now() else None
 
     async def acquire(self, resource: Ref, holder: str, ttl_seconds: int) -> Lease:
@@ -160,8 +160,8 @@ class FencedLeases(Leases):
             previous = await self.scope.db.scalar(select(leases.c.fence).filter_by(**key))
             try:
                 expiry = as_utc(self.scope.clock.now()) + timedelta(seconds=ttl_seconds)
-            except OverflowError:
-                raise InvalidValue("The requested lease duration is too long.") from None
+            except OverflowError as error:
+                raise InvalidValue("The requested lease duration is too long.") from error
             lease = Lease(
                 resource=resource, holder=holder, fence=(previous or 0) + 1, expires_at=expiry
             )

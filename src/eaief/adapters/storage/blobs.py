@@ -2,6 +2,8 @@
 
 import os
 import re
+import sys
+from contextlib import ExitStack
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -13,11 +15,71 @@ from eaief.kernel.errors import InvalidValue, MissingRecord, StorageError, Stora
 from eaief.ports.storage import BlobStore
 
 
+def _read_bytes(path: Path) -> bytes:
+    if sys.platform == "win32":
+        import _winapi
+        import msvcrt
+
+        # A name can become visible before MoveFileExW releases its DELETE handle.
+        # An ordinary CRT read denies delete sharing, even for this immutable file.
+        share_read, share_write, share_delete = 0x1, 0x2, 0x4
+        handle = _winapi.CreateFile(
+            str(path),
+            _winapi.GENERIC_READ,
+            share_read | share_write | share_delete,
+            0,
+            _winapi.OPEN_EXISTING,
+            0,
+            0,
+        )
+        try:
+            descriptor = msvcrt.open_osfhandle(handle, os.O_RDONLY)
+        except OSError:
+            _winapi.CloseHandle(handle)
+            raise
+        with os.fdopen(descriptor, "rb") as stream:
+            return stream.read()
+    return path.read_bytes()
+
+
+def _verify_existing(destination: Path, content: bytes) -> None:
+    if _read_bytes(destination) != content:
+        raise StorageIntegrity("Existing bytes disagree with the blob address.")
+
+
+def _publish(destination: Path, content: bytes) -> None:
+    try:
+        _verify_existing(destination, content)
+    except FileNotFoundError:
+        pass
+    else:
+        return
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as cleanup:
+        with NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
+            staged = Path(stream.name)
+            cleanup.callback(staged.unlink, missing_ok=True)
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            if os.name == "nt":
+                os.rename(staged, destination)  # Windows rename fails if the name is taken.
+            else:
+                os.link(staged, destination)
+        except FileExistsError:
+            _verify_existing(destination, content)
+
+
 class FileBlobStore(BlobStore):
     """Store blobs under an operator-controlled root. Filesystem failures raise storage problems."""
 
     def __init__(self, root: Path) -> None:
-        self.root = root.resolve()
+        try:
+            self.root = root.resolve()
+        except OSError as error:
+            raise StorageError("Could not resolve the blob root.") from error
 
     def _path(self, context: RequestContext, address: str) -> Path:
         if not re.fullmatch("sha256:[0-9a-f]{64}", address):
@@ -32,43 +94,20 @@ class FileBlobStore(BlobStore):
         address = "sha256:" + sha256(content).hexdigest()
         destination = self._path(context, address)
 
-        def write() -> None:
-            temporary = None
-            try:
-                if destination.is_file():
-                    if destination.read_bytes() != content:
-                        raise StorageIntegrity("Existing bytes disagree with the blob address.")
-                    return
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                with NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
-                    temporary = Path(stream.name)
-                    stream.write(content)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                try:
-                    os.replace(temporary, destination)
-                except PermissionError:
-                    # Windows can deny replacement while a reader has a concurrent publisher's
-                    # identical destination open. The already-published bytes satisfy this write.
-                    if not destination.is_file() or destination.read_bytes() != content:
-                        raise
-            except OSError:
-                raise StorageError("Could not publish the blob.") from None
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
-
-        await anyio.to_thread.run_sync(write)
+        try:
+            await anyio.to_thread.run_sync(_publish, destination, content)
+        except OSError as error:
+            raise StorageError("Could not publish the blob.") from error
         return address
 
     async def get(self, context: RequestContext, address: str) -> bytes:
         path = self._path(context, address)
         try:
-            value = await anyio.to_thread.run_sync(path.read_bytes)
-        except FileNotFoundError:
-            raise MissingRecord("Blob unavailable.") from None
-        except OSError:
-            raise StorageError("Could not read the blob.") from None
+            value = await anyio.to_thread.run_sync(_read_bytes, path)
+        except FileNotFoundError as error:
+            raise MissingRecord("Blob unavailable.") from error
+        except OSError as error:
+            raise StorageError("Could not read the blob.") from error
         if "sha256:" + sha256(value).hexdigest() != address:
             raise StorageIntegrity("Stored bytes disagree with the blob address.")
         return value
