@@ -13,7 +13,7 @@ from eaief.kernel.errors import DeliveryFailed, InvalidValue
 from eaief.kernel.plugins import discover_plugins
 from eaief.kernel.source_errors import SourceRefused, SourceRule
 from eaief.model import SourcePage, SourceRecord
-from eaief.services.sources import Sources
+from eaief.services.sources import Ingestion, Sources
 from tests.integration.test_source_manifest import activate, address, ref, stored
 from tests.policy.examples import permit
 from tests.security.test_source_boundaries import audits
@@ -70,7 +70,7 @@ async def sql_documents(world, tmp_path, rows):
 async def test_document_fields_parse_and_a_refused_neighbour_keeps_its_locator(
     world, tmp_path, monkeypatch, name
 ):
-    await world.install(permit("source.read"))
+    await world.install(permit("source.read"), permit("source.ingest", id="ingest"))
     values = {k: v for k, (_, v) in DOCUMENTS.items()}
     providers = {}
     refs = {}
@@ -81,7 +81,7 @@ async def test_document_fields_parse_and_a_refused_neighbour_keeps_its_locator(
     elif name == "http":
         route = Route(monkeypatch)
         monkeypatch.setattr("eaief.adapters.http._resolve", route.resolve)
-        route.answers = [(PUBLIC,)] * 3
+        route.answers = [(PUBLIC,)] * 4
         page = json.dumps(
             {
                 "metadata": {"classification_ceiling": "restricted"},
@@ -93,7 +93,7 @@ async def test_document_fields_parse_and_a_refused_neighbour_keeps_its_locator(
             }
         ).encode()
         route.replies = [
-            response(page, b"X-EAIEF-Classification-Ceiling: restricted\r\n") for _ in range(3)
+            response(page, b"X-EAIEF-Classification-Ceiling: restricted\r\n") for _ in range(4)
         ]
         options = {"url": "https://sample.invalid/notices", "allow_hosts": ["sample.invalid"]}
     elif name == "memory":
@@ -117,6 +117,8 @@ async def test_document_fields_parse_and_a_refused_neighbour_keeps_its_locator(
     prefix = "notices/" if name == "sql" else ""
     by_key = {r.locator.removeprefix(prefix): r for r in page.records}
     assert set(by_key) == set(DOCUMENTS)
+    intake = Ingestion(service)
+    run = await intake.run(world.request(), target)
     parsers = discover_plugins("eaief.parsers")
     for key, parser in (
         ("a.json", "json"),
@@ -136,12 +138,23 @@ async def test_document_fields_parse_and_a_refused_neighbour_keeps_its_locator(
             "text": ["Neighbouring notice"],
         }
         assert [s.text for s in segments] == expected[parser]
+        obj = await intake.read(world.request(), target, prefix + key)
+        assert obj.provenance.content_digest == address(values[key].encode())
+        assert obj.payload.content.unpack()["segments"] == [
+            s.model_dump(mode="json") for s in segments
+        ]
     refused = by_key["middle.txt"]
     assert refused.refusal.reason == "oversized" and refused.refusal.observed_size == 200
     expected_digest = (
         None if name in ("filesystem", "git") else address(values["middle.txt"].encode())
     )
     assert refused.refusal.content_digest == expected_digest
+    item = await intake.quarantine(world.request(), target, run.snapshot, prefix + "middle.txt")
+    assert (item.reason, item.observed_size, item.content_digest) == (
+        "oversized",
+        200,
+        expected_digest,
+    )
     with pytest.raises(InvalidValue, match="oversized"):
         refused.raw_bytes(1000)
     assert {r["document"] for r in await stored(world, "source_blobs")} == {

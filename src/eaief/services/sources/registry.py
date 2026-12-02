@@ -23,6 +23,7 @@ from eaief.model import (
     AuthorityScope,
     Event,
     JsonObject,
+    Lease,
     PolicyRequest,
     RevisionNotice,
     Snapshot,
@@ -43,7 +44,8 @@ from eaief.ports.source_storage import source_data
 from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import active_address
 
-from .archive import StoredArchive
+from .archive import StoredArchive, require_lease
+from .documents import IntakeRules
 from .settings import load_options, save_settings
 
 
@@ -111,6 +113,7 @@ class Sources:
 
     def _factory(self, record: Registration) -> Callable[[SourceBinding], SourceConnector]:
         config = record.configuration.unpack()
+        IntakeRules.read(config.pop("ingestion", {}))
         pending = list(config.items())
         while pending:
             key, value = pending.pop()
@@ -140,16 +143,16 @@ class Sources:
 
     @asynccontextmanager
     async def _connector(
-        self, ctx: RequestContext, record: Registration
+        self, ctx: RequestContext, record: Registration, archive: StoredArchive | None = None
     ) -> AsyncIterator[SourceConnector]:
         factory = self._factory(record)
         binding = SourceBinding(
             source_ref(record.source),
             self.policy.clock,
-            self.archive,
+            archive or self.archive,
             record.secrets,
             self.providers,
-            manifests=self.archive,
+            manifests=archive or self.archive,
         )
         try:
             adapter = factory(binding)
@@ -182,6 +185,16 @@ class Sources:
         async with transaction(self.policy.store, context, False) as unit:
             return await self._read(unit, target)
 
+    async def current(self, ctx: RequestContext, target: Ref) -> Ref:
+        """Resolve the current lifecycle revision with an ordinary source.read decision."""
+        await self.policy.enforce(ctx, "source.read", target)
+        async with transaction(self.policy.store, ctx, False) as unit:
+            row = await (await source_data(unit)).get("source_settings", target.id, "current")
+            revision = row.unpack().get("revision") if row else None
+            if target.kind != "source" or type(revision) is not int:
+                raise MissingRecord("Source revision unavailable.")
+            return Ref("source", target.id, revision, ctx.tenant)
+
     async def _observe(
         self,
         ctx: RequestContext,
@@ -206,7 +219,8 @@ class Sources:
                 retained or current.get("archived_fetch") is True
             )
             if not (retained and archived_read) and (
-                current.get("state") not in ("active", "degraded") or revision != target.revision
+                current.get("state") not in ("active", "degraded")
+                or (not archived_read and revision != target.revision)
             ):
                 raise StorageConflict("The source is no longer active at this revision.")
             record = None if archived_read else await self._read(unit, target)
@@ -255,7 +269,7 @@ class Sources:
         async def read(adapter: SourceConnector) -> SourceRecord:
             scope()
             record = await adapter.fetch(ctx, snapshot, locator)
-            self._check_record(record, snapshot)
+            self._check_record(record, snapshot, target)
             if record.locator != locator:
                 raise SourceRefused(SourceRule.IDENTITY)
             return record
@@ -268,9 +282,17 @@ class Sources:
         return await self._observe(ctx, target, read, retained)
 
     @staticmethod
-    def _check_record(record: SourceRecord, snapshot: Ref) -> None:
+    def _check_record(record: SourceRecord, snapshot: Ref, source: Ref) -> None:
         reject_authority(record)
-        if type(record) is not SourceRecord or record.snapshot != snapshot:
+        if (
+            type(record) is not SourceRecord
+            or record.snapshot != snapshot
+            or record.tenant not in (None, snapshot.tenant)
+            or (
+                record.source is not None
+                and (record.source.id != source.id or record.source.tenant != source.tenant)
+            )
+        ):
             raise SourceRefused(SourceRule.IDENTITY)
         try:
             check_locator(record.locator)
@@ -296,7 +318,7 @@ class Sources:
             records = []
             for index, record in enumerate(page.records):
                 try:
-                    self._check_record(record, snapshot)
+                    self._check_record(record, snapshot, target)
                 except SourceRefused as failure:
                     await self._refusal(ctx, target, "source.read", failure.rule)
                     reason: RefusalReason = (
@@ -330,17 +352,22 @@ class Sources:
         self, ctx: RequestContext, target: Ref, action: str, rule: SourceRule
     ) -> None:
         async with transaction(self.policy.store, ctx) as unit:
-            state = await unit.security()
-            decision = policy_decision(
-                self.policy.clock,
-                self.policy.ids,
-                ctx,
-                PolicyRequest(action=action, resource=target, attributes=JsonObject({})),
-                await active_address(state) or epoch(INACTIVE),
-                "deny",
-                (rule.value,),
-            )
-            await self.policy.record(unit, ctx, decision, None, ("Source observation refused.",))
+            await self._record_refusal(unit, ctx, target, action, rule)
+
+    async def _record_refusal(
+        self, unit: SecurityUnit, ctx: RequestContext, target: Ref, action: str, rule: SourceRule
+    ) -> None:
+        state = await unit.security()
+        decision = policy_decision(
+            self.policy.clock,
+            self.policy.ids,
+            ctx,
+            PolicyRequest(action=action, resource=target, attributes=JsonObject({})),
+            await active_address(state) or epoch(INACTIVE),
+            "deny",
+            (rule.value,),
+        )
+        await self.policy.record(unit, ctx, decision, None, ("Source observation refused.",))
 
     async def _change(
         self,
@@ -476,8 +503,11 @@ class Sources:
         authority: AuthorityScope | None = None,
         ceiling: Classification | None = None,
         state: SourceState | None = None,
+        lease: Lease | None = None,
     ) -> Ref:
         async def apply(unit: SecurityUnit) -> JsonObject:
+            if lease is not None:
+                await require_lease(unit, lease)
             old = await self._read(unit, target)
             current = await (await source_data(unit)).get("source_settings", target.id, "current")
             if (

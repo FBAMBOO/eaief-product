@@ -1,22 +1,45 @@
 """Immutable tenant- and source-scoped manifests, stored independently of record bytes."""
 
+from typing import Protocol, runtime_checkable
+
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict, StorageIntegrity
+from eaief.kernel.errors import (
+    ConfigurationError,
+    InvalidValue,
+    MissingRecord,
+    StorageConflict,
+    StorageIntegrity,
+)
 from eaief.kernel.refs import Ref
-from eaief.model import JsonObject, Snapshot
+from eaief.model import JsonObject, Lease, Snapshot
 from eaief.ports import BlobStore, SecurityStore, SecurityUnit, transaction
 from eaief.ports.source_manifest import Capture, ManifestEntry, Section
 from eaief.ports.source_storage import SourceData, source_data
 
 
+@runtime_checkable
+class _Fenced(Protocol):
+    async def require(self, lease: Lease) -> None: ...
+
+
+async def require_lease(unit: SecurityUnit, lease: Lease) -> None:
+    leases = await unit.leases()
+    if not isinstance(leases, _Fenced):
+        raise ConfigurationError("Ingestion requires a store with fenced leases.")
+    await leases.require(lease)
+
+
 class StoredArchive:
     """Read and publish source-private captures with the current source revision fenced."""
 
-    def __init__(self, store: SecurityStore, blobs: BlobStore) -> None:
+    def __init__(self, store: SecurityStore, blobs: BlobStore, lease: Lease | None = None) -> None:
         self.store = store
         self.blobs = blobs
+        self.lease = lease
 
     async def _active(self, unit: SecurityUnit, ref: Ref) -> SourceData:
+        if self.lease is not None:
+            await require_lease(unit, self.lease)
         data = await source_data(unit)
         current = await data.get("source_settings", ref.id, "current")
         if (
