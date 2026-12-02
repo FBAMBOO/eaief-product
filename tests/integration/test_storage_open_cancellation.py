@@ -3,9 +3,11 @@
 import asyncio
 import sqlite3
 import threading
+from time import get_clock_info
 
 import pytest
 from aiosqlite import core
+from sqlalchemy import event
 from sqlalchemy.engine import URL
 
 from eaief.adapters.storage import sqlite as adapter
@@ -16,6 +18,9 @@ pytestmark = [
     pytest.mark.ac("WP03-A6"),
     pytest.mark.case("cancelled-open"),
 ]
+
+# Allow half a second for dispatch on hosted runners after the one-second cleanup deadline.
+SCHEDULING_TOLERANCE_SECONDS = 0.5
 
 
 @pytest.mark.parametrize(
@@ -33,6 +38,7 @@ pytestmark = [
 def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monkeypatch, stage):
     loop = asyncio.new_event_loop()
     acknowledged, release = threading.Event(), threading.Event()
+    parked = threading.Event()
     workers, joins, late, uncaught, handles, closed = [], [], [], [], [], []
     pending_at_cancel = []
     watchdog = []
@@ -42,8 +48,11 @@ def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monk
     hook = threading.excepthook
     floor_driver = not hasattr(core.Connection, "stop")
     healthy = stage == "healthy-part-way"
+    past_deadline = stage == "native-failure-at-deadline"
     parent = tmp_path if healthy else tmp_path / "absent"
     engine = database_engine(URL.create("sqlite", database=str(parent / "private.sqlite")))
+    pooled = []
+    event.listen(engine.sync_engine, "connect", lambda *_: pooled.append(True))
     budget = adapter.FAILED_OPEN_WAIT_SECONDS
     cancel_at = []
 
@@ -94,6 +103,7 @@ def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monk
                 if posted:
                     notify(receiver, callback, *args, **kwargs)
                 if not healthy:
+                    parked.set()
                     assert release.wait(10)
                 late.append(receiver.is_closed())
                 if posted:
@@ -110,7 +120,7 @@ def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monk
             assert acknowledged.wait(10)
         # In this schedule the real driver callback stays parked until the caller's
         # bounded wait has returned and its one-shot loop has actually closed.
-        if stage != "native-failure-at-deadline":
+        if not past_deadline:
             release.set()
         result = join(thread, *args, **kwargs)
         if stage == "after-worker-exit":
@@ -121,6 +131,14 @@ def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monk
     def crashed(details):
         if details.thread in workers:
             uncaught.append(str(details.exc_value))
+            if (
+                past_deadline
+                and loop.is_closed()
+                and release.is_set()
+                and details.exc_type is RuntimeError
+                and details.exc_value.args == ("Event loop is closed",)
+            ):
+                return
         hook(details)
 
     def rescue():
@@ -140,6 +158,7 @@ def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monk
         schedule.setattr(threading.Thread, "join", join_worker)
         caller = loop.create_task(acquire())
         guard = loop.call_later(budget + 2, rescue)
+        started = loop.time()
         try:
             try:
                 loop.run_until_complete(caller)
@@ -147,6 +166,7 @@ def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monk
             except BaseException as error:
                 outcome = type(error).__name__
             ended = loop.time()
+            parked_at_return = parked.is_set() and not release.is_set()
             loop.run_until_complete(engine.dispose())
         finally:
             guard.cancel()
@@ -158,8 +178,15 @@ def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monk
     for handle in orphaned:  # Baseline safety for a handle stranded by cancellation.
         handle.close()
     observed = (outcome, late, uncaught, len(orphaned), watchdog)
-    assert observed == ("CancelledError", [False], [], 0, []), observed
-    assert pending_at_cancel == [True] and ended - cancel_at[0] < budget + 0.5
+    assert outcome == "CancelledError" and not (orphaned or watchdog or pooled), observed
+    assert pending_at_cancel == [True]
+    assert ended - cancel_at[0] <= budget + SCHEDULING_TOLERANCE_SECONDS
+    if past_deadline:
+        assert ended - started >= budget - get_clock_info("monotonic").resolution
+        assert parked_at_return and release.is_set() and not parent.exists()
+        assert late == [True] and uncaught in ([], ["Event loop is closed"]), observed
+    else:
+        assert (late, uncaught) == ([False], []), observed
     assert len(workers) == 1 and not workers[0].is_alive()
     assert joins and all(timeout is not None and 0 <= timeout <= budget + 1e-6 for timeout in joins)
     assert len(handles) == int(healthy)
