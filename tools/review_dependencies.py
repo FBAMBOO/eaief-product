@@ -17,6 +17,7 @@ ExceptionKey = tuple[str, str, str]
 # These wheels predate SPDX metadata. The exact releases' bundled licence texts were read.
 REVIEWED = {
     ("aiosqlite", "0.22.1"): "MIT",
+    ("cedarpy", "4.12.2"): "Apache-2.0",
     ("colorama", "0.4.6"): "BSD-3-Clause",
     ("pathspec", "1.1.1"): "MPL-2.0",
     ("rfc8785", "0.1.4"): "Apache-2.0",

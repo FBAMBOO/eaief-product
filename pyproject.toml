@@ -13,10 +13,12 @@ dependencies = [
   "alembic>=1.14,<2",
   "anyio>=4",
   "click>=8.1",
+  "h11>=0.16,<1",
   "jsonschema>=4.18",
   "packaging>=24.2",
   "pydantic>=2.12,<3",
   "pydantic-settings>=2.7,<3",
+  "pyyaml>=6.0.3,<7",
   "referencing>=0.35",
   "rfc8785>=0.1.4",
   "sqlalchemy[asyncio]>=2.0,<3",
@@ -24,6 +26,11 @@ dependencies = [
 
 [project.scripts]
 eaief = "eaief.cli:main"
+
+[project.entry-points."eaief.policy"]
+builtin = "eaief.adapters.policy.plugins:builtin"
+cedar = "eaief.adapters.policy.plugins:cedar"
+opa = "eaief.adapters.policy.plugins:opa"
 
 [project.entry-points."eaief.storage"]
 sql = "eaief.adapters.storage.operations:operate"
@@ -37,7 +44,8 @@ mcp = []
 sql = []
 otel = []
 crypto = []
-cedar = []
+cedar = ["cedarpy>=4.12.2,<5"]
+opa = []
 temporal = []
 litellm = []
 docs = []
@@ -49,6 +57,8 @@ dev = [
   "pytest>=8.3",
   "pytest-cov>=6",
   "ruff>=0.11",
+  "standardwebhooks>=1,<2",
+  "types-PyYAML>=6",
   "types-jsonschema>=4.18",
 ]
 
