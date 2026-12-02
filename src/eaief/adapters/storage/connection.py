@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 
 import anyio
+from sqlalchemy import event
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError, IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
@@ -20,6 +21,8 @@ from eaief.kernel.errors import (
 )
 from eaief.model import PayloadRegistry
 
+from . import sqlite
+
 
 def database_engine(url: str | URL, timeout_ms: int = 5000) -> AsyncEngine:
     """Open a lazy async engine. Invalid URLs and missing extras raise a redacted problem."""
@@ -28,11 +31,13 @@ def database_engine(url: str | URL, timeout_ms: int = 5000) -> AsyncEngine:
     try:
         address = make_url(url)
         if address.drivername in {"sqlite", "sqlite+aiosqlite"}:
-            return create_async_engine(
+            engine = create_async_engine(
                 address.set(drivername="sqlite+aiosqlite"),
                 connect_args={"timeout": timeout_ms / 1000},
                 hide_parameters=True,
             )
+            event.listen(engine.sync_engine, "do_connect", sqlite.connect)
+            return engine
         if address.drivername in {"postgresql", "postgresql+asyncpg"}:
             return create_async_engine(
                 address.set(drivername="postgresql+asyncpg"), hide_parameters=True

@@ -73,6 +73,10 @@ files = ["src/eaief"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = [
+  "error::pytest.PytestUnhandledThreadExceptionWarning",
+  "error::pytest.PytestUnraisableExceptionWarning",
+]
 addopts = "--strict-markers --strict-config --import-mode=importlib --cov=eaief --cov-report=term-missing --cov-fail-under=85"
 markers = [
   "unit: isolated behaviour", "contract: architecture or port contract",
