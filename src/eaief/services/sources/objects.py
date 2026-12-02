@@ -12,12 +12,13 @@ from eaief.model import (
     Provenance,
     RevisionNotice,
     Tombstone,
+    TypeDefinition,
     Validity,
 )
 from eaief.model.base import Instant, Value
 from eaief.model.information import EpistemicStatus, LifecycleStatus
 from eaief.ports import SecurityUnit
-from eaief.ports.source_storage import SourceData, source_data
+from eaief.ports.source_storage import SourceData, payload_registry, source_data
 
 from .documents import Observation
 
@@ -202,7 +203,14 @@ class ObjectWriter:
             created_by=self.ctx.principal,
             lifecycle_status=LifecycleStatus.REVOKED.value,
         )
-        removed = InformationObject.model_validate_json(canonical_json(fields))
+        registry = await payload_registry(
+            await source_data(unit),
+            await unit.repository(TypeDefinition),
+            self.ctx.tenant,
+            previous.payload.type_id,
+            previous.payload.type_revision,
+        )
+        removed = InformationObject.model_validate_json(canonical_json(fields), context=registry)
         return await self.append(unit, removed, reason)
 
     async def delete(self, unit: SecurityUnit, tombstone: Tombstone) -> None:

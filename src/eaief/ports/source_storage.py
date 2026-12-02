@@ -2,10 +2,12 @@
 
 from typing import Literal, Protocol, runtime_checkable
 
-from eaief.kernel.errors import ConfigurationError
-from eaief.model import JsonObject
+from eaief.kernel.errors import ConfigurationError, StorageIntegrity
+from eaief.kernel.refs import Ref
+from eaief.model import JsonObject, PayloadRegistry, TypeDefinition
+from eaief.model.payloads import registered_builtins
 
-from .storage import UnitOfWork
+from .storage import Repository, UnitOfWork
 
 Collection = Literal[
     "source_settings",
@@ -49,3 +51,29 @@ async def source_data(unit: UnitOfWork) -> SourceData:
     if not isinstance(unit, _SourceUnit):
         raise ConfigurationError("This store does not provide source storage.")
     return await unit.source_data()
+
+
+async def registered_definition(
+    data: SourceData, repo: Repository[TypeDefinition], tenant: str, name: str, revision: int
+) -> TypeDefinition | None:
+    """Resolve the exact local payload revision, checking the secondary index against its owner."""
+    row = await data.get("type_versions", name, f"r/{revision}")
+    if row is None:
+        return None
+    identifier = row.unpack().get("identifier")
+    if not isinstance(identifier, str):
+        raise StorageIntegrity("Invalid registered type reference.")
+    definition = await repo.get(Ref("type_registration", identifier, revision, tenant))
+    if definition.type_id != name:
+        raise StorageIntegrity("The stored type does not match its registration.")
+    return definition
+
+
+async def payload_registry(
+    data: SourceData, repo: Repository[TypeDefinition], tenant: str, name: str, revision: int
+) -> PayloadRegistry | None:
+    """Supply nonportable payload validation from the exact registered tenant definition."""
+    if revision == 1 and any(n == name for n, _ in registered_builtins()):
+        return None
+    definition = await registered_definition(data, repo, tenant, name, revision)
+    return PayloadRegistry(definition) if definition else None

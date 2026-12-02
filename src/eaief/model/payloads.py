@@ -71,36 +71,20 @@ def builtin_types() -> tuple[tuple[str, JsonObject], ...]:
 
 
 SOURCE_DOCUMENT = "eaief.source_document"
-_DOCUMENT_SCHEMA = JsonObject(
-    {
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["media_type", "segments"],
-        "properties": {
-            "media_type": {"type": "string", "minLength": 1},
-            "segments": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "required": ["locator", "text", "trust"],
-                    "properties": {
-                        "locator": {"type": "string", "minLength": 1},
-                        "text": {"type": "string"},
-                        "trust": {"const": "untrusted"},
-                    },
-                },
-            },
-        },
-    }
-)
+
+
+@lru_cache(maxsize=1)
+def registered_builtins() -> tuple[tuple[str, JsonObject], ...]:
+    """Return every packaged definition available at payload revision one."""
+    resource = files(__package__).joinpath("data", "source_document.json")
+    return (*builtin_types(), (SOURCE_DOCUMENT, JsonObject(json.loads(resource.read_bytes()))))
 
 
 class PayloadRegistry:
     """Resolve exact tenant/type/revision triples with portable built-ins at revision one."""
 
     def __init__(self, *definitions: TypeDefinition) -> None:
-        self._builtins = {**dict(builtin_types()), SOURCE_DOCUMENT: _DOCUMENT_SCHEMA}
+        self._builtins = dict(registered_builtins())
         self._definitions: dict[tuple[str, str, int], JsonObject] = {}
         for definition in definitions:
             key = (definition.tenant, definition.type_id, definition.revision)

@@ -25,3 +25,5 @@ See the [architecture](docs/architecture/architecture.md),
 [acceptance framework](docs/acceptance/acceptance-framework.md) and
 [development manual](docs/development/development-manual.md) for the design and contribution process.
 The [research export](legacy/README.md) and [v2 contracts](contracts/v2/README.md) are historical references.
+
+For tenant-scoped schemas, compatibility, governed previews and resumable migrations, see the [type registry guide](docs/user/type-registry.md).
