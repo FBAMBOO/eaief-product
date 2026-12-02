@@ -1,0 +1,53 @@
+name: Issue 21 Windows repetitions
+on:
+  push:
+    branches: [fix/21-windows-policy-concurrency]
+    paths:
+      - .github/workflows/issue21-windows.yml
+      - tests/issue21_probe.py
+      - tests/integration/test_policy_enforcement.py
+      - tests/resilience/test_policy_decision_window.py
+      - src/eaief/**
+permissions:
+  contents: read
+jobs:
+  repeat:
+    name: Windows SQLite repetitions (Python ${{ matrix.python }})
+    runs-on: windows-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: true
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    env:
+      ISSUE21_REPETITIONS: "200"
+      ISSUE21_OUTPUT: issue21-evidence
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/python
+        with:
+          python: ${{ matrix.python }}
+      - run: uv sync --locked --extra dev
+      - name: Repeat the two SQLite items on freshly migrated fixtures with CI coverage
+        shell: pwsh
+        run: |
+          uv run --no-sync pytest -o addopts= --strict-markers --strict-config --import-mode=importlib --cov=eaief --cov-report= -q -s --tb=short -p tests.issue21_probe tests/integration/test_policy_enforcement.py::test_concurrent_enforcement_produces_one_record_per_call tests/resilience/test_policy_decision_window.py::test_six_slow_decisions_overlap_and_load_revision_once -k "sqlite and asyncio"
+          $result = $LASTEXITCODE
+          if ($result -eq 1) {
+            # Ordinary baseline assertion failures are evidence. A safety stop, missing items,
+            # or failure to collect complete evidence still fails the job.
+            $records = @(Get-Content issue21-evidence/summary.jsonl | ForEach-Object { ConvertFrom-Json $_ })
+            if ($records.Count -eq (2 * [int]$env:ISSUE21_REPETITIONS) -and
+                -not ($records | Where-Object { $_.summary.unrecorded_permits -gt 0 -or $_.summary.status -notin @("failed","passed") })) { exit 0 }
+          }
+          exit $result
+      - name: Retain raw evaluations, deliveries and committed chain entries
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-${{ matrix.python }}
+          path: issue21-evidence/
+          if-no-files-found: error
+          retention-days: 30
