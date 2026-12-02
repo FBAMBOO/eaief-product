@@ -284,9 +284,14 @@ class Sources:
     @staticmethod
     def _check_record(record: SourceRecord, snapshot: Ref, source: Ref) -> None:
         reject_authority(record)
+        if type(record) is not SourceRecord:
+            raise SourceRefused(SourceRule.IDENTITY)
+        try:
+            SourceRecord.model_validate(dict(record))
+        except InvalidValue:
+            raise SourceRefused(SourceRule.IDENTITY) from None
         if (
-            type(record) is not SourceRecord
-            or record.snapshot != snapshot
+            record.snapshot != snapshot
             or record.tenant not in (None, snapshot.tenant)
             or (
                 record.source is not None
@@ -327,8 +332,8 @@ class Sources:
                         else "invalid_identity"
                     )
                     try:
-                        check_locator(record.locator)
-                        key = record.locator
+                        key = getattr(record, "locator", "")
+                        check_locator(key)
                     except InvalidValue:
                         key = f"~refused/port/{index}"
                         reason = "invalid_locator"

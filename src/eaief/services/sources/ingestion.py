@@ -67,7 +67,10 @@ class Cursor(Value):
 
     def advance(self, token: str, last: str) -> None:
         old = FeedPosition.decode(self.position or self.initial())
-        new = FeedPosition.decode(token)
+        try:
+            new = FeedPosition.decode(token)
+        except InvalidValue:
+            raise SourceRefused(SourceRule.IDENTITY) from None
         if (
             (old.before, old.after) != (new.before, new.after)
             or new.last != last
@@ -250,12 +253,23 @@ class Ingestion:
                     or snap.revision != 1
                 ):
                     raise SourceRefused(SourceRule.IDENTITY)
-                if cursor is None or cursor.snapshot.id != snap.id:
-                    cursor = Cursor(before=cursor.snapshot.id if cursor else None, snapshot=snap)
-                    async with transaction(self.policy.store, ctx) as unit:
-                        data = await archive._active(unit, target)
+                async with transaction(self.policy.store, ctx) as unit:
+                    data = await archive._active(unit, target)
+                    header = await data.get("source_views", target.id, snap.id)
+                    if header is None:
+                        raise SourceRefused(SourceRule.IDENTITY)
+                    fields = header.unpack()
+                    if "snapshot" in fields and fields["snapshot"] != snap.model_dump(mode="json"):
+                        raise SourceRefused(SourceRule.IDENTITY)
+                    latest = await data.get("source_views", target.id, "latest")
+                    if latest is None or latest.unpack().get("snapshot") != snap.id:
+                        raise StorageConflict("Another capture advanced this source.")
+                    if cursor is None or cursor.snapshot.id != snap.id:
+                        cursor = Cursor(
+                            before=cursor.snapshot.id if cursor else None, snapshot=snap
+                        )
                         await self._save_cursor(data, target, cursor)
-                    cursor = await self._drain(run, connector, cursor)
+                cursor = await self._drain(run, connector, cursor)
             current = await self._health(run, SourceState.ACTIVE)
             status = "completed"
             return RunResult(run.lease.holder, current, cursor.pin, reference(run.decision))

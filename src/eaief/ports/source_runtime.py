@@ -52,7 +52,8 @@ class SourceBinding:
 def check_locator(locator: str) -> None:
     """Require a portable, relative, slash-separated logical key."""
     if (
-        not locator.strip()
+        not isinstance(locator, str)
+        or not locator.strip()
         or "\\" in locator
         or PureWindowsPath(locator).drive
         or any(ord(c) < 32 or ord(c) == 127 for c in locator)

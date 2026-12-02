@@ -9,7 +9,7 @@ import pytest
 from eaief.adapters.sources.local import MemoryConnector
 from eaief.kernel.errors import DeliveryFailed, MissingRecord
 from eaief.kernel.source_errors import SourceRefused, SourceRule
-from eaief.model import JsonObject, SourcePage, SourceRecord
+from eaief.model import JsonObject, Snapshot, SourcePage, SourceRecord
 from eaief.services.sources import Ingestion, Sources
 from tests.integration.test_source_manifest import activate, address, stored
 from tests.policy.examples import permit
@@ -60,7 +60,8 @@ async def test_manifest_scope_and_classification_reject_forgery_and_preserve_unt
         changed = SourceRecord(
             **(fields | {"content": "Altered bytes", "content_encoding": "utf-8"})
         )
-        return SourcePage(records=(foreign, forged, changed, *page.records))
+        malformed = SourceRecord.model_construct(**(dict(sample) | {"source": "wrong"}))
+        return SourcePage(records=(foreign, forged, changed, malformed, *page.records))
 
     monkeypatch.setattr(MemoryConnector, "change_feed", polluted)
     intake = Ingestion(sources)
@@ -73,7 +74,7 @@ async def test_manifest_scope_and_classification_reject_forgery_and_preserve_unt
     denials = [
         a for a in await audits(world) if a.outcome == "deny" and a.action == "source.ingest"
     ]
-    assert len(denials) == 3 and all(
+    assert len(denials) == 4 and all(
         a.details.unpack()["rules"] == ["source.record.identity"] for a in denials
     )
     item = await intake.quarantine(world.request(), target, run.snapshot, "private.txt")
@@ -214,3 +215,46 @@ async def test_run_error_drops_secret_from_exception_chain_storage_and_logs(
     target = await sources.current(world.request(), target)
     result = await intake.run(world.request(), target)
     assert set((await rows(world))[0]) == {"note.txt"} and result.source.revision > target.revision
+
+
+async def test_pin_must_be_published_by_this_source_before_committing_its_cursor(
+    world, monkeypatch
+):
+    await world.install(permit("*"))
+    sources = Sources(world.service, {})
+    target = await activate(world, sources, "memory", {"records": {"z.txt": "Supported"}})
+
+    async def unpublished(self, ctx):
+        now = world.database.clock.now()
+        return Snapshot(
+            id=world.service.ids.new("snp"),
+            revision=1,
+            created_at=now,
+            created_by=ctx.principal,
+            tenant=ctx.tenant,
+            source=target,
+            version="unpublished",
+            observed_at=now,
+        )
+
+    async def empty(self, ctx, position, limit):
+        return SourcePage(records=())
+
+    async def removed(self, ctx, position, limit):
+        return ()
+
+    intake = Ingestion(sources)
+    with monkeypatch.context() as patch:
+        patch.setattr(MemoryConnector, "snapshot", unpublished)
+        patch.setattr(MemoryConnector, "change_feed", empty)
+        patch.setattr(MemoryConnector, "tombstones", removed)
+        with pytest.raises(SourceRefused) as error:
+            await intake.run(world.request(), target)
+    assert error.value.rule == SourceRule.IDENTITY
+    assert not await stored(world, "ingestion_cursors") and not (await rows(world))[0]
+    assert any(
+        a.action == "source.ingest" and a.details.unpack()["rules"] == [SourceRule.IDENTITY.value]
+        for a in await audits(world)
+    )
+    await intake.run(world.request(), target)
+    assert set((await rows(world))[0]) == {"z.txt"}
