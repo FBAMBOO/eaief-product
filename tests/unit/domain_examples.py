@@ -1,0 +1,186 @@
+"""Synthetic wire input strategies shared by domain contract tests."""
+
+from datetime import UTC, datetime, timedelta
+from functools import cache
+from uuid import UUID
+
+from hypothesis import strategies as st
+
+from eaief.kernel.canonical import digest
+from eaief.model import CONTRACT_MODELS, MACHINES, Delivery, Event, KnowledgeTransition, Requirement
+
+MODELS = {model.__name__: model for model in CONTRACT_MODELS}
+WORDS = st.sampled_from(("sample", "open review", "first observation", "the café", 'quote "here"'))
+INSTANT = datetime(2025, 1, 1, tzinfo=UTC)
+
+
+def identifier(draw, prefix):
+    bits = draw(st.integers(min_value=0, max_value=(1 << 60) - 1))
+    return f"{prefix}_{UUID(int=(7 << 76) | (2 << 62) | bits)}"
+
+
+def reference(draw):
+    kind, prefix = draw(st.sampled_from((("task", "tsk"), ("source", "src"), ("artifact", "art"))))
+    return {
+        "id": identifier(draw, prefix),
+        "kind": kind,
+        "tenant": "workshop",
+        "revision": draw(st.integers(1, 5)),
+    }
+
+
+def instant(draw):
+    return (INSTANT + timedelta(seconds=draw(st.integers(0, 10000)))).isoformat()
+
+
+@cache
+def shape(model):
+    return model.model_json_schema()
+
+
+def field_value(draw, schema, definitions):
+    if schema.get("$ref") == "#/$defs/Ref" and "properties" in schema:
+        role = schema["properties"]
+        return {
+            "id": identifier(draw, role["id"]["pattern"].split("_")[0].removeprefix("^")),
+            "kind": role["kind"]["const"],
+            "tenant": "workshop",
+            "revision": draw(st.integers(1, 5)),
+        }
+    if "$ref" in schema:
+        return field_value(draw, definitions[schema["$ref"].split("/")[-1]], definitions)
+    if "const" in schema:
+        return schema["const"]
+    if "enum" in schema:
+        return draw(st.sampled_from(schema["enum"]))
+    if choices := schema.get("anyOf") or schema.get("oneOf"):
+        return field_value(draw, draw(st.sampled_from(choices)), definitions)
+    kind = schema.get("type")
+    if kind == "object":
+        if "properties" in schema:
+            return object_value(draw, schema, definitions)
+        return {"note": draw(WORDS), "measurement": draw(st.integers(-2, 2))}
+    if kind == "array":
+        if "prefixItems" in schema:
+            return [field_value(draw, item, definitions) for item in schema["prefixItems"]]
+        return [
+            field_value(draw, schema["items"], definitions) for _ in range(draw(st.integers(0, 1)))
+        ]
+    if kind == "integer":
+        return draw(st.integers(schema.get("minimum", 0), 9))
+    if kind == "number":
+        return draw(st.sampled_from((0, 0.5, 1)))
+    if kind == "boolean":
+        return draw(st.booleans())
+    if kind == "null":
+        return None
+    if schema.get("format") == "date-time":
+        return instant(draw)
+    if schema.get("pattern", "").startswith("^secret:"):
+        return "secret://env/sample"
+    if schema.get("pattern", "").startswith("^sha256:"):
+        return digest(draw(WORDS))
+    return draw(WORDS)
+
+
+def object_value(draw, schema, definitions):
+    name = schema["title"]
+    if name == "Ref":
+        return reference(draw)
+    if name == "TypedPayload":
+        return dict(
+            type_id="conversation",
+            type_revision=1,
+            content={
+                "session_ref": draw(WORDS),
+                "turn_ref": draw(WORDS),
+                "message_ref": reference(draw),
+            },
+        )
+    if name == "TokenUsage":
+        basis = draw(st.sampled_from(("actual", "estimated", "unknown")))
+        return dict(basis=basis, count=None if basis == "unknown" else draw(st.integers(0, 8)))
+    if name == "Validity":
+        start = instant(draw)
+        end = (datetime.fromisoformat(start) + timedelta(hours=1)).isoformat()
+        return dict(
+            valid_from=start,
+            recorded_at=start,
+            valid_until=draw(st.sampled_from((None, end))),
+            superseded_at=draw(st.sampled_from((None, end))),
+        )
+    model = MODELS[name]
+    data = {}
+    for key, field in schema["properties"].items():
+        if key == "digest":
+            continue
+        if key not in schema.get("required", ()) and not draw(st.booleans()):
+            continue
+        if key == "id":
+            data[key] = identifier(draw, model.prefix)
+        elif key == "tenant":
+            data[key] = "workshop"
+        elif key == "payload_schema":
+            data[key] = {"type": "object", "properties": {"label": {"type": "string"}}}
+        else:
+            data[key] = field_value(draw, field, definitions)
+    if name == "ClaimAssessment" and data["outcome"] == "supported":
+        witness = {
+            "id": identifier(draw, "evd"),
+            "kind": "evidence",
+            "tenant": "workshop",
+            "revision": 1,
+        }
+        data.update(
+            witnesses=[witness],
+            identity_matches=True,
+            authoritative=True,
+            final_in_force=True,
+            conclusion_supported=True,
+            competing_evidence=[],
+        )
+    if name == "ApprovalRequest":
+        data["approvers"] = [f"reviewer-{i}" for i in range(data["quorum"])]
+    if model is Requirement:
+        data["predicate"] = (
+            {"field": "objective", "operator": "eq", "operand": draw(WORDS)}
+            if data["priority"] == "conditional"
+            else None
+        )
+    if model is KnowledgeTransition:
+        previous, current = draw(
+            st.sampled_from(
+                [
+                    (old, new)
+                    for old, targets in MACHINES["knowledge"].edges.items()
+                    for new in targets
+                ]
+            )
+        )
+        data.update(previous=previous, current=current)
+    if model is Delivery:
+        data["delivered_answer"] = {
+            "released": data["raw_answer"],
+            "qualified": draw(WORDS),
+            "escalated": None,
+            "withheld": None,
+        }[data["disposition"]]
+    if model is Event:
+        data.update(
+            type="eaief.task.received_to_scoped.v1",
+            source="urn:example:workshop",
+            subject=identifier(draw, "tsk"),
+            data={
+                "kind": "transition",
+                "previous": "received",
+                "current": "scoped",
+                "reason": draw(WORDS),
+            },
+        )
+    return data
+
+
+@st.composite
+def wire_instance(draw, model):
+    schema = shape(model)
+    return object_value(draw, schema, schema.get("$defs", {}))
