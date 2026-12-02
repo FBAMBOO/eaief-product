@@ -44,6 +44,32 @@ def test_cli_uses_installed_migrations_and_reports_pending_schema(tmp_path):
         assert observed.exit_code == code and text in observed.output, observed.output
 
 
+@pytest.mark.anyio
+@pytest.mark.postgres
+async def test_installed_cli_checks_the_migrated_postgres_schema(pg_database):
+    import os
+    import sysconfig
+
+    import anyio
+    from sqlalchemy import text
+    from sqlalchemy.engine import URL
+
+    async with pg_database.admin.connect() as connection:
+        schema = await connection.scalar(text("SELECT current_schema()"))
+    # asyncpg accepts connection startup settings in its DSN. Use the fixture schema on
+    # the CLI's separate connection without changing a shared role's or database's defaults.
+    settings = URL.create("postgresql", query={"search_path": schema})
+    url = pg_database.admin.url.update_query_dict({"dsn": str(settings)})
+    cli = Path(sysconfig.get_path("scripts")) / ("eaief.exe" if os.name == "nt" else "eaief")
+    result = await anyio.run_process(
+        [cli, "migrate", "check"],
+        env={**os.environ, "EAIEF_DATABASE_URL": url.render_as_string(hide_password=False)},
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr.decode()
+    assert b"No new upgrade operations" in result.stdout
+
+
 def test_unopenable_sqlite_file_preserves_driver_error_and_redacts_cli_problem(tmp_path):
     import sqlite3
 

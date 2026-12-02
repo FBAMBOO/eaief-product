@@ -161,6 +161,9 @@ async def postgres_database(addresses, clock):
             )
             await con.exec_driver_sql(f"GRANT USAGE ON SCHEMA {namespace} TO {role}")
             await con.exec_driver_sql(
+                f"GRANT EXECUTE ON FUNCTION eaief_bind_tenant(text), eaief_current_tenant() TO {role}"
+            )
+            await con.exec_driver_sql(
                 f"GRANT SELECT, INSERT ON revisions, audit_entries, request_bindings TO {role}"
             )
             await con.exec_driver_sql(

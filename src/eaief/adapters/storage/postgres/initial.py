@@ -32,6 +32,9 @@ def install_security(connection: Connection, tables: tuple[str, ...]) -> None:
         f"SELECT tenant FROM transaction_scope WHERE tenant = {setting} "
         "AND transaction_id = pg_current_xact_id_if_assigned()::text $$"
     )
+    connection.exec_driver_sql(
+        "REVOKE EXECUTE ON FUNCTION eaief_bind_tenant(text), eaief_current_tenant() FROM PUBLIC"
+    )
     for table in tables:
         if table != "transaction_scope":
             predicate = f"tenant = {setting} AND tenant = (SELECT eaief_current_tenant())"

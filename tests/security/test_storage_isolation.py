@@ -184,6 +184,53 @@ async def test_postgres_role_and_every_table_policy(pg_database):
 
 
 @pytest.mark.postgres
+async def test_tenant_function_catalogue_grants_only_explicit_execution(pg_database):
+    async with pg_database.store.engine.begin() as con:
+        rows = (
+            await con.execute(
+                text("""
+            SELECT p.proname, p.prosecdef,
+                   bool_or(a.grantee = 0 AND a.privilege_type = 'EXECUTE'),
+                   bool_or(a.grantee = current_user::regrole::oid AND a.privilege_type = 'EXECUTE'),
+                   has_function_privilege(current_user, p.oid, 'EXECUTE')
+            FROM pg_proc p
+            CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+            WHERE p.pronamespace = current_schema()::regnamespace
+              AND p.oid IN ('eaief_bind_tenant(text)'::regprocedure, 'eaief_current_tenant()'::regprocedure)
+            GROUP BY p.oid, p.proname, p.prosecdef ORDER BY p.proname
+        """)
+            )
+        ).all()
+    assert [tuple(row) for row in rows] == [
+        ("eaief_bind_tenant", True, False, True, True),
+        ("eaief_current_tenant", True, False, True, True),
+    ]
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize("signature", ["eaief_bind_tenant(text)", "eaief_current_tenant()"])
+async def test_tenant_function_requires_its_grant(pg_database, signature):
+    db = pg_database
+    async with db.store.engine.connect() as con:
+        role = await con.scalar(text("SELECT quote_ident(current_user)"))
+    async with db.admin.begin() as con:
+        await con.exec_driver_sql(f"REVOKE EXECUTE ON FUNCTION {signature} FROM {role}")
+    bind = text("SELECT eaief_bind_tenant(:tenant)")
+    current = text("SELECT eaief_current_tenant()")
+    tenant = {"tenant": "Library"}
+    with pytest.raises(DBAPIError) as refused:
+        async with db.store.engine.begin() as con:
+            await con.execute(bind if signature.startswith("eaief_bind") else current, tenant)
+    assert refused.value.orig.sqlstate == "42501"
+    assert signature.split("(")[0] in str(refused.value.orig)
+    async with db.admin.begin() as con:
+        await con.exec_driver_sql(f"GRANT EXECUTE ON FUNCTION {signature} TO {role}")
+    async with db.store.engine.begin() as con:
+        await con.execute(bind, tenant)
+        assert await con.scalar(current) == tenant["tenant"]
+
+
+@pytest.mark.postgres
 async def test_application_sql_fails_closed_on_foreign_or_changed_scope(pg_database):
     db = pg_database
     a, b = context(), context("studio")

@@ -12,6 +12,9 @@ REQUIRED = {
     "test_audit_detects_first_damaged_sequence",
     "test_upgrade_current_and_metadata_drift",
     "test_application_sql_fails_closed_on_foreign_or_changed_scope",
+    "test_tenant_function_catalogue_grants_only_explicit_execution",
+    "test_tenant_function_requires_its_grant",
+    "test_installed_cli_checks_the_migrated_postgres_schema",
 }
 
 
