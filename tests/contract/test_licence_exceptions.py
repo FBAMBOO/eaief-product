@@ -193,3 +193,21 @@ def test_exception_cannot_suppress_an_advisory(gate):
     )
     assert status == 1 and "pathspec 1.1.1: open advisory example" in log.err
     assert DECISION in inventory
+
+
+@pytest.mark.parametrize(
+    ("expression", "allowed"),
+    [
+        ("MIT AND PSF-2.0", True),
+        ("MIT AND GPL-3.0-only", False),
+        ("GPL-3.0-only AND MIT", False),
+        ("Python-2.0", True),
+        ("Python-2.0 AND Unclassified", False),
+        ("Python-2.0+", False),
+    ],
+)
+def test_shipped_licence_requires_every_conjunct(gate, expression, allowed):
+    status, log, inventory = gate(metadata={"sample": {"info": {"license_expression": expression}}})
+    assert status == int(not allowed)
+    assert f"| {expression} | Shipped | — |" in inventory
+    assert ("requires licence review" in log.err) != allowed

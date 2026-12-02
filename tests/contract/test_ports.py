@@ -74,11 +74,13 @@ def test_port_protocol_and_kit_check_async_surface_and_propagate_case_failures(p
 
 def test_store_provides_transaction_scoped_repositories_and_coordination():
     for protocol, methods in (
-        (ports.UnitOfWork, "repository outbox idempotency leases commit rollback"),
-        (ports.Repository, "get append"),
-        (ports.Outbox, "append"),
-        (ports.Idempotency, "lookup bind"),
+        (ports.UnitOfWork, "repository outbox idempotency leases audit commit rollback"),
+        (ports.Repository, "get append list count history"),
+        (ports.Outbox, "append claim read acknowledge"),
+        (ports.Idempotency, "lookup bind execute"),
         (ports.Leases, "acquire release"),
+        (ports.AuditLog, "head append verify"),
+        (ports.BlobStore, "put get"),
     ):
         assert protocol._is_protocol
         assert sorted(methods.split()) == [

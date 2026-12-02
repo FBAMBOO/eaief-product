@@ -23,6 +23,10 @@ from eaief.ports import (
     WorkflowEngine,
 )
 
+from .storage import StorageExample as StorageExample
+from .storage import check_blobs as check_blobs
+from .storage import check_storage
+
 Adapter = TypeVar("Adapter")
 
 
@@ -54,7 +58,16 @@ class ConformanceKit(Generic[Adapter]):
             await case(adapter)
 
 
-store_kit = ConformanceKit[Store](Store)
+class StoreKit(ConformanceKit[Store]):
+    """Check the asynchronous surface and the built-in durable storage behavior cases."""
+
+    async def check_behaviour(self, adapter: Store, example: StorageExample) -> None:
+        """Run the portable cases on one fresh namespace shared by all transaction-local ports."""
+        self.check_surface(adapter)
+        await check_storage(adapter, example)
+
+
+store_kit = StoreKit(Store)
 source_connector_kit = ConformanceKit[SourceConnector](SourceConnector)
 parser_kit = ConformanceKit[Parser](Parser)
 index_kit = ConformanceKit[Index](Index)

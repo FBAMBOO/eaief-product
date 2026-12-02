@@ -9,6 +9,23 @@ import pytest
 from eaief.kernel.clock import ControllableClock
 from eaief.kernel.ids import IdGenerator
 
+pytest_plugins = ["pytester", "tests.storage.fixtures"]
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    """Reject incomplete acceptance metadata, including marks inherited from a module."""
+    missing = []
+    for item in items:
+        if item.get_closest_marker("postgres"):
+            item.user_properties.append(("storage_backend", "postgres"))
+        ac = item.get_closest_marker("ac")
+        case = item.get_closest_marker("case")
+        if (ac is None) != (case is None):
+            missing.append(f"{item.nodeid}: missing {'ac' if ac is None else 'case'} marker")
+    if missing:
+        raise pytest.UsageError("\n".join(missing))
+
 
 @pytest.fixture
 def revisions():

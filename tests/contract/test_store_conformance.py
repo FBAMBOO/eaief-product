@@ -1,0 +1,170 @@
+import json
+from datetime import timedelta
+
+import pytest
+
+from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict, StorageError
+from eaief.model import CONTRACT_MODELS, OriginalPrompt, Revision, Value
+from eaief.ports import transaction
+from eaief.ports.testing import StorageExample, store_kit
+from tests.storage.examples import Examples, context, reference
+
+pytestmark = [
+    pytest.mark.anyio,
+    pytest.mark.contract,
+    pytest.mark.ac("WP03-A1"),
+    pytest.mark.case("store-port"),
+]
+
+
+async def test_store_conformance(database):
+    ctx = context()
+    ex = Examples(database.clock, ctx)
+    record = ex.prompt()
+    await store_kit.check_behaviour(
+        database.store,
+        StorageExample(
+            ctx,
+            context("studio"),
+            record,
+            reference(record),
+            ex.command(),
+            ex.event(),
+            ex.audit(None),
+        ),
+    )
+
+
+def retag(value, old, new):
+    if isinstance(value, dict):
+        return {
+            k: new if k == "tenant" and v == old else retag(v, old, new)
+            for k, v in value.items()
+            if k != "digest"
+        }
+    if isinstance(value, list):
+        return [retag(item, old, new) for item in value]
+    return value
+
+
+async def test_every_registered_aggregate_round_trips(database):
+    from eaief.adapters.storage.records import KINDS
+    from eaief.kernel.refs import Ref
+    from tests.unit.test_revision_digest import example_json
+
+    ctx = context()
+    records = []
+    async with transaction(database.store, ctx) as unit:
+        for model in CONTRACT_MODELS:
+            if not issubclass(model, Revision):
+                continue
+            # The existing independent v3 wire generator supplies a valid full record per type.
+            data = json.loads(example_json(model))
+            record = model.model_validate_json(
+                json.dumps(retag(data, data["tenant"], ctx.tenant) | {"revision": 1})
+            )
+            repo = await unit.repository(model)
+            await repo.append(record, 0)
+            ref = Ref(KINDS.get(model.prefix, "other_registered"), record.id, 1, ctx.tenant)
+            assert await repo.get(ref) == record
+            records.append((model, record.id, ref))
+    async with transaction(database.store, context("studio"), write=False) as unit:
+        for model, identifier, ref in records:
+            repo = await unit.repository(model)
+            assert (
+                await repo.count() == 0
+                and await repo.list() == await repo.history(identifier) == ()
+            )
+            with pytest.raises(MissingRecord):
+                await repo.get(ref)
+
+
+async def test_lease_fences_and_transaction_boundaries(database):
+    ctx = context()
+    ref = reference(Examples(database.clock, ctx).prompt())
+    async with transaction(database.store, ctx) as unit:
+        leases = await unit.leases()
+        first = await leases.acquire(ref, "first", 1)
+    with pytest.raises(StorageConflict):
+        async with transaction(database.store, ctx) as unit:
+            await (await unit.leases()).acquire(ref, "other", 10)
+    with pytest.raises(InvalidValue):
+        async with transaction(database.store, context("studio")) as unit:
+            await (await unit.leases()).acquire(ref, "first", 1)
+    database.clock.advance(timedelta(seconds=2))
+    async with transaction(database.store, ctx) as unit:
+        current = await (await unit.leases()).acquire(ref, "other", 10)
+        assert current.fence == first.fence + 1
+    with pytest.raises(StorageConflict):
+        async with transaction(database.store, ctx) as unit:
+            await (await unit.leases()).release(first)
+    with pytest.raises(StorageError):
+        async with transaction(database.store, ctx, write=False) as unit:
+            await (await unit.leases()).release(current)
+    async with transaction(database.store, ctx) as unit:
+        await (await unit.leases()).release(current)
+        with pytest.raises(InvalidValue):
+            await unit.repository(Value)
+        repo = await unit.repository(OriginalPrompt)
+    with pytest.raises(StorageError):
+        await repo.count()
+    with pytest.raises(StorageError):
+        await unit.commit()
+
+
+async def test_read_validates_custom_payloads_against_the_authoritative_tenant_registry(database):
+    from eaief.adapters.storage import SQLStore
+    from eaief.kernel.errors import StorageIntegrity
+    from eaief.kernel.refs import Ref
+    from eaief.model import InformationObject, JsonObject, PayloadRegistry, TypeDefinition
+    from tests.unit.test_revision_digest import example_json
+
+    ctx = context()
+    ex = Examples(database.clock, ctx)
+    definition = TypeDefinition(
+        **ex.envelope("typ"),
+        type_id="workshop-reading",
+        payload_schema=JsonObject(
+            {
+                "type": "object",
+                "required": ["reading"],
+                "properties": {"reading": {"type": "integer"}},
+            }
+        ),
+    )
+    registry = PayloadRegistry(definition)
+    data = json.loads(example_json(InformationObject))
+    data = retag(data, data["tenant"], ctx.tenant)
+    data.update(
+        revision=1,
+        payload={"type_id": definition.type_id, "type_revision": 1, "content": {"reading": 3}},
+    )
+    record = InformationObject.model_validate_json(json.dumps(data), context=registry)
+    ref = Ref("information", record.id, 1, ctx.tenant)
+    store = SQLStore(database.store.engine, database.clock, registry=registry)
+    async with transaction(store, ctx) as unit:
+        await (await unit.repository(InformationObject)).append(record, 0)
+    async with transaction(database.store, ctx, write=False) as unit:
+        with pytest.raises(StorageIntegrity):
+            await (await unit.repository(InformationObject)).get(ref)
+    async with transaction(store, ctx, write=False) as unit:
+        assert await (await unit.repository(InformationObject)).get(ref) == record
+
+
+async def test_feedback_reference_must_have_the_registered_kind(database):
+    from dataclasses import replace
+
+    from eaief.kernel.refs import Ref
+    from eaief.model import Feedback
+    from tests.unit.test_revision_digest import example_json
+
+    raw = json.loads(example_json(Feedback))
+    ctx = context(raw["tenant"])
+    record = Feedback.model_validate_json(json.dumps(raw | {"revision": 1}))
+    ref = Ref("feedback", record.id, 1, ctx.tenant)
+    async with transaction(database.store, ctx) as unit:
+        repo = await unit.repository(Feedback)
+        await repo.append(record, 0)
+        assert await repo.get(ref) == record
+        with pytest.raises(MissingRecord):
+            await repo.get(replace(ref, kind="other_registered"))

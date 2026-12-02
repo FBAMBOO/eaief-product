@@ -2,6 +2,7 @@
 
 from eaief.kernel.config import Settings
 from eaief.kernel.errors import ConfigurationError as ConfigurationError
+from eaief.kernel.errors import EAIEFError as EAIEFError
 
 
 def configuration_json() -> str:

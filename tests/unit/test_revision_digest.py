@@ -52,6 +52,7 @@ def wire_content(record):
     return content
 
 
+@pytest.mark.case("wire-digest-oracle")
 @pytest.mark.parametrize("model", REVISIONS, ids=lambda model: model.__name__)
 @settings(max_examples=8, derandomize=True, deadline=None)
 @given(samples=st.data())
@@ -87,6 +88,7 @@ def cases(*, fixed):
     ]
 
 
+@pytest.mark.case("fixed-field-digest")
 @pytest.mark.parametrize(("model", "field"), cases(fixed=True))
 def test_fixed_domain_literal_is_required_by_the_digest(model, field):
     wire = json.loads(example_json(model))
@@ -166,6 +168,7 @@ def field_witnesses(model, field):
     return left, model.model_validate_json(json.dumps(wire | {key: value}))
 
 
+@pytest.mark.case("single-field-digest")
 @pytest.mark.parametrize(("model", "field"), cases(fixed=False))
 def test_changing_one_domain_field_changes_the_revision_digest(model, field):
     left, right = field_witnesses(model, field)
@@ -183,6 +186,7 @@ def test_changing_one_domain_field_changes_the_revision_digest(model, field):
             model.model_validate_json(json.dumps(after | {"digest": invalid}))
 
 
+@pytest.mark.case("digest-exclusions")
 def test_every_revision_uses_the_shared_binder_and_exact_exclusions():
     for model in REVISIONS:
         assert model._bind_content is Revision._bind_content, model.__name__

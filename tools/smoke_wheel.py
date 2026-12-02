@@ -17,7 +17,7 @@ if __name__ == "__main__":
     print(f"{wheel.name}: {count} package and metadata entries", flush=True)
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
-        environment = venv.EnvBuilder(with_pip=True)
+        environment = venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt")
         environment.create(root / "venv")
         paths = environment.ensure_directories(root / "venv")
         arguments = [paths.env_exec_cmd, "-m", "pip", "install", str(wheel)]
@@ -53,6 +53,13 @@ if __name__ == "__main__":
         subprocess.run(
             [executable, "contracts", "export"], cwd=root, env=environment_vars, check=True
         )
+        for operation in ("upgrade", "check"):
+            subprocess.run(
+                [executable, "migrate", operation, "--database", str(root / "smoke.sqlite")],
+                cwd=root,
+                env=environment_vars,
+                check=True,
+            )
         bundle = json.loads((root / "contracts/v3/eaief.v3.schema.json").read_bytes())
         assert "Payload_observation" in bundle["$defs"] and "Task" in bundle["$defs"]
         subprocess.run(
@@ -61,7 +68,8 @@ if __name__ == "__main__":
                 "-I",
                 "-c",
                 "from importlib.util import find_spec; from eaief.ports.testing import store_kit; "
-                "assert find_spec('hypothesis') is None and find_spec('pytest') is None",
+                "assert find_spec('hypothesis') is None and find_spec('pytest') is None; "
+                "assert find_spec('asyncpg') is None",
             ],
             cwd=root,
             env=environment_vars,
