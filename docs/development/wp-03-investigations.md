@@ -164,6 +164,8 @@ The 24 local blob tests also exercised duplicate publication, the per-writer lea
 
 ## R9. Cancelling the physical SQLite open
 
+**Open pending an Architect ruling.** The six handoff schedules below pass when the driver can finish inside the deadline. Holding the final notification through expiry exposes a worker exception on both supported driver versions. The additional control and its raw results follow the six schedules.
+
 On `2e61663`, the native SQLite factory had already failed when an external cancellation reached the awaiting caller immediately before aiosqlite delivered that error. The old catch handled `Exception`. Cancellation bypassed the join, the loop closed, and the worker posted its final callback to the closed loop. The caller should receive cancellation after bounded cleanup, with no worker exception in this schedule. A caller that was never cancelled should still receive the original database error.
 
 **Failure investigation.** A search of aiosqlite's worker, failed-open code and tests compared the supported floor and lock. In v0.22.0 the connection awaits its stop notification. In v0.22.1 it enqueues stop and rethrows. In both, cancelling the driver's own future can discard a native handle while its result is in transit. The upstream cancelled-connect test checks the running flag. It does not hold notification until a one-shot loop closes or observe the native handle. Tracking only a factory that raised also misses the healthy handoff. [omnilib/aiosqlite v0.22.0 worker](https://github.com/omnilib/aiosqlite/blob/v0.22.0/aiosqlite/core.py) · [v0.22.1 worker](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py) · [failed and cancelled connection tests](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/tests/smoke.py)
@@ -182,6 +184,23 @@ The sleep-free native-notification regression on the old head observed `notified
 | healthy-part-way | 0.002245 | 0.002583 | `CancelledError` after closing the one native handle |
 
 The ten existing worker controls ran alongside the six schedules on both driver versions. The four failed-open entry points delivered the stable problem and each healthy database upgraded and checked cleanly. The two deliberately stalled worker controls still returned the original SQLite failure within the configured bound, and the missing-detail controls retained the original exception object. [Cancellation schedules](../../tests/integration/test_storage_open_cancellation.py) · [Failed and healthy controls](../../tests/integration/test_storage_worker.py)
+
+### R9 remains open when the final notification outlives the deadline
+
+The comparison uses the same native-failure cancellation and the production one-second bound. In the positive case the join releases the driver's parked final notification. In the failing case it stays parked until the one-shot caller loop actually closes. No sleep, event-loop monkeypatch to suppress an error, or worker exception filter is involved. The expected public result in both schedules is cancellation within the deadline, with no unhandled worker exception. The test releases and joins the worker at teardown, and preserves the real thread-warning gate. [Executable schedules](../../tests/integration/test_storage_open_cancellation.py)
+
+| Driver | Schedule | Timed join budget (s) | Time to caller (s) | Raw final notification | Delivered to caller |
+|---|---|---:|---:|---|---|
+| 0.22.0 | native-failure | 0.997556 | 0.003354 | Live loop, 0 uncaught errors | `CancelledError` |
+| 0.22.0 | native-failure-at-deadline | 0.999058 | 1.001098 | Closed loop, 1 uncaught `RuntimeError: Event loop is closed` | `CancelledError` |
+| 0.22.1 | native-failure | 0.997313 | 0.003527 | Live loop, 0 uncaught errors | `CancelledError` |
+| 0.22.1 | native-failure-at-deadline | 0.998967 | 1.000897 | Closed loop, 1 uncaught `RuntimeError: Event loop is closed` | `CancelledError` |
+
+Each two-case run reported `1 failed, 1 passed, 1 error`. The final error is the genuine teardown warning promoted by pytest. No watchdog released the blocking event. The passing control demonstrates that performing the bounded join fixes the original missed-cleanup path. The failing control demonstrates that completing a timed wait can still leave an irrevocably targeted callback in the driver.
+
+**Failure investigation.** In both tagged implementations the worker has already obtained the stop future's event loop before the test holds its thread. On resumption its result dispatch raises on the closed loop. The worker's exception dispatch then targets the same closed loop and escapes. The upstream connection test checks shutdown state and does not exercise notification past a one-shot loop lifetime. [aiosqlite v0.22.0 worker](https://github.com/omnilib/aiosqlite/blob/v0.22.0/aiosqlite/core.py#L65-L74) · [v0.22.1 worker](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py#L64-L75) · [driver tests](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/tests/smoke.py)
+
+**Containment investigation.** CPython's cross-loop future bridge checks whether a destination loop has closed before scheduling delivery. Its tests exercise cancellation of a wrapped executor future. EAIEF's shield and timed join meet the bound, but the driver's pre-existing stop future still owns the caller's loop. Wrapping the caller's result cannot retarget that future. Extending the join until release would hold the caller past its deadline. A proposed next design would give physical opening and shutdown an adapter-owned callback loop whose lifetime covers outstanding driver notifications. That design needs a ruling and verification on the supported driver and SQLAlchemy versions. [CPython v3.12.12 future bridge](https://github.com/python/cpython/blob/v3.12.12/Lib/asyncio/futures.py) · [wrapped-future cancellation tests](https://github.com/python/cpython/blob/v3.12.12/Lib/test/test_asyncio/test_futures.py)
 
 ## R10. PostgreSQL evidence for individual cases
 

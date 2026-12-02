@@ -23,6 +23,7 @@ pytestmark = [
     [
         "before-factory",
         "native-failure",
+        "native-failure-at-deadline",
         "driver-notification",
         "join",
         "after-worker-exit",
@@ -75,7 +76,9 @@ def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monk
 
     def notification(receiver, callback, *args, **kwargs):
         if receiver is loop and args and threading.current_thread() in workers:
-            if stage == "native-failure" and isinstance(args[-1], sqlite3.OperationalError):
+            if stage in {"native-failure", "native-failure-at-deadline"} and isinstance(
+                args[-1], sqlite3.OperationalError
+            ):
 
                 def cancel_then_deliver():
                     cancel()
@@ -105,7 +108,10 @@ def test_cancelled_open_drains_worker_and_propagates_cancellation(tmp_path, monk
             request_cancel()
         if stage == "driver-notification":
             assert acknowledged.wait(10)
-        release.set()
+        # In this schedule the real driver callback stays parked until the caller's
+        # bounded wait has returned and its one-shot loop has actually closed.
+        if stage != "native-failure-at-deadline":
+            release.set()
         result = join(thread, *args, **kwargs)
         if stage == "after-worker-exit":
             assert not thread.is_alive()
