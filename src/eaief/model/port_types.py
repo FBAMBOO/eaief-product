@@ -26,6 +26,7 @@ RefusalReason = Literal[
     "oversized",
     "unreadable",
     "changed",
+    "multiple_links",
     "undecodable",
     "invalid_record",
     "invalid_locator",

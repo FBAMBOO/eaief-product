@@ -60,16 +60,18 @@ class MemoryConnector(SnapshotConnector):
 
 class FileOptions(Options):
     root: str
+    allow_hardlinks: bool = False
 
 
 class FileConnector(SnapshotConnector):
-    """Capture regular files beneath a registered directory. Skip links and special files."""
+    """Capture regular files under the registered root, refusing shared inodes by default."""
 
     name = "filesystem"
 
     def __init__(self, options: FileOptions, binding: SourceBinding) -> None:
         super().__init__(options, binding)
         self.root = Path(options.root).resolve()
+        self.allow_hardlinks = options.allow_hardlinks
 
     def _file(self, path: Path, result: Inventory) -> None:
         key = path.relative_to(self.root).as_posix()
@@ -80,9 +82,6 @@ class FileConnector(SnapshotConnector):
             if not stat.S_ISREG(info.st_mode) or path.resolve() != path:
                 return
             size = info.st_size
-            if size > self.options.max_record_bytes:
-                result.refuse(key, media, "oversized", size)
-                return
             flags = (
                 os.O_RDONLY
                 | getattr(os, "O_NOFOLLOW", 0)
@@ -99,10 +98,20 @@ class FileConnector(SnapshotConnector):
                 ):
                     result.refuse(key, media, "changed", opened.st_size)
                     return
+                if opened.st_nlink > 1 and not self.allow_hardlinks:
+                    result.refuse(key, media, "multiple_links", opened.st_size)
+                    return
+                if size > self.options.max_record_bytes:
+                    result.refuse(key, media, "oversized", size)
+                    return
                 raw = stream.read(self.options.max_record_bytes + 1)
                 end = os.fstat(stream.fileno())
+                if end.st_nlink > 1 and not self.allow_hardlinks:
+                    result.refuse(key, media, "multiple_links", end.st_size)
+                    return
                 if (
                     len(raw) != size
+                    or end.st_nlink != opened.st_nlink
                     or end.st_size != size
                     or end.st_mtime_ns != opened.st_mtime_ns
                     or end.st_ctime_ns != opened.st_ctime_ns

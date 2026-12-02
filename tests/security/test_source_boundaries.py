@@ -135,7 +135,10 @@ async def test_secret_provider_error_is_redacted_and_resolved_only_at_use(world,
     assert (await service.read(world.request(), allowed)).secrets == refs and provider.calls == 2
 
 
-async def test_filesystem_only_returns_regular_confined_files(world, tmp_path):
+@pytest.mark.parametrize(
+    "options", [{}, {"allow_hardlinks": True}], ids=["default", "allow-hardlinks"]
+)
+async def test_filesystem_only_returns_regular_confined_files(world, tmp_path, options):
     root = tmp_path / "inputs"
     root.mkdir()
     (root / "safe.txt").write_bytes(b"Sealed sample")
@@ -151,7 +154,7 @@ async def test_filesystem_only_returns_regular_confined_files(world, tmp_path):
     if hasattr(os, "mkfifo"):
         os.mkfifo(root / "pipe")
     bound = binding(world)
-    adapter = plugin("filesystem", {"root": str(root)}, bound)
+    adapter = plugin("filesystem", {"root": str(root)} | options, bound)
     snap = await adapter.snapshot(world.ctx)
     ref = Ref("other_registered", snap.id, 1, world.ctx.tenant)
     for key in ("../outside.txt", str(outside), "linked.txt", "pipe", "/absolute"):
@@ -161,7 +164,7 @@ async def test_filesystem_only_returns_regular_confined_files(world, tmp_path):
     assert [r.locator for r in (await adapter.discover(world.ctx, ref, None, 8)).records] == [
         "safe.txt"
     ]
-    limited = plugin("filesystem", {"root": str(root), "max_record_bytes": 4}, bound)
+    limited = plugin("filesystem", {"root": str(root), "max_record_bytes": 4} | options, bound)
     limited_snap = await limited.snapshot(world.ctx)
     limited_ref = Ref("other_registered", limited_snap.id, 1, world.ctx.tenant)
     denied = await limited.fetch(world.ctx, limited_ref, "safe.txt")
