@@ -21,11 +21,12 @@ from eaief.model import (
     KnowledgeTransition,
     Requirement,
     Revision,
+    Tombstone,
     TypeDefinition,
     Value,
 )
 
-from .domain_examples import field_value, shape, wire_instance
+from .domain_examples import WORDS, field_value, shape, wire_instance
 
 pytestmark = [pytest.mark.unit, pytest.mark.ac("WP02-A1")]
 ENVELOPE = frozenset({"id", "tenant", "revision", "created_at", "created_by", "digest"})
@@ -149,6 +150,9 @@ def field_witnesses(model, field):
             values = st.just(wire["data"] | {"reason": wire["data"]["reason"] + " again"})
         elif field == "source":
             values = st.just("urn:example:second-source")
+    elif model is Tombstone and field == "position":
+        # Compare two present values so this single-field test keeps identical wire keys.
+        values = WORDS
     elif model is TypeDefinition and field == "payload_schema":
         values = st.just({"type": "object", "properties": {"reading": {"type": "integer"}}})
 

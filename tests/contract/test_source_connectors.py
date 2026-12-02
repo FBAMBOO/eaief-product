@@ -179,3 +179,12 @@ async def test_legacy_tombstone_keeps_its_original_wire_and_digest(world):
     assert b'"position"' not in wire
     reread = Tombstone.model_validate_json(wire)
     assert reread.position is None and reread.digest == old.digest and reread == old
+    fields = old.model_dump(mode="json", exclude={"digest"})
+    positioned = Tombstone.model_validate_json(canonical_json(fields | {"position": "page one"}))
+    assert positioned.digest == digest(content | {"position": "page one"}) != old.digest
+    for invalid in (
+        fields | {"digest": positioned.digest},
+        fields | {"position": "page one", "digest": old.digest},
+    ):
+        with pytest.raises(InvalidValue, match="digest"):
+            Tombstone.model_validate_json(canonical_json(invalid))

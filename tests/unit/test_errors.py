@@ -18,6 +18,12 @@ from eaief.kernel.errors import (
     StorageIntegrity,
     UnknownPayloadType,
 )
+from eaief.kernel.source_errors import (
+    DestinationRefused,
+    InvalidDestination,
+    SourceRefused,
+    SourceRule,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -41,11 +47,42 @@ CASES = [
 ]
 
 
+SOURCE_CASES = [
+    (SourceRefused, SourceRule.AUTHORITY, "source-refused", "Source observation refused", 403),
+    (
+        DestinationRefused,
+        SourceRule.ADDRESS,
+        "destination-refused",
+        "Source destination refused",
+        403,
+    ),
+    (
+        InvalidDestination,
+        SourceRule.HOST,
+        "invalid-source-destination",
+        "Invalid source destination",
+        400,
+    ),
+]
+
+
+@pytest.mark.parametrize(("cls", "rule", "code", "title", "status"), SOURCE_CASES)
+def test_source_problem_details_expose_only_the_fixed_rule(cls, rule, code, title, status):
+    failure = cls(rule)
+    assert failure.problem_details(instance="urn:request:sample") == {
+        "type": f"urn:eaief:problem:{code}",
+        "title": title,
+        "status": status,
+        "detail": f"Source refused by {rule.value}.",
+        "instance": "urn:request:sample",
+    }
+
+
 def test_every_error_class_has_a_problem_contract():
     def subclasses(cls):
         return {child for direct in cls.__subclasses__() for child in {direct, *subclasses(direct)}}
 
-    assert {cls for cls, *_ in CASES} == {EAIEFError, *subclasses(EAIEFError)}
+    assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} == {EAIEFError, *subclasses(EAIEFError)}
 
 
 @pytest.mark.parametrize(("cls", "code", "title", "status"), CASES)

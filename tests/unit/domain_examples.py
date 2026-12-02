@@ -7,7 +7,15 @@ from uuid import UUID
 from hypothesis import strategies as st
 
 from eaief.kernel.canonical import digest
-from eaief.model import CONTRACT_MODELS, MACHINES, Delivery, Event, KnowledgeTransition, Requirement
+from eaief.model import (
+    CONTRACT_MODELS,
+    MACHINES,
+    Delivery,
+    Event,
+    KnowledgeTransition,
+    Requirement,
+    Tombstone,
+)
 
 MODELS = {model.__name__: model for model in CONTRACT_MODELS}
 WORDS = st.sampled_from(("sample", "open review", "first observation", "the café", 'quote "here"'))
@@ -183,4 +191,8 @@ def object_value(draw, schema, definitions):
 @st.composite
 def wire_instance(draw, model):
     schema = shape(model)
-    return object_value(draw, schema, schema.get("$defs", {}))
+    wire = object_value(draw, schema, schema.get("$defs", {}))
+    if model is Tombstone:
+        # The complete current shape carries a position. Legacy absence has a separate wire oracle.
+        wire["position"] = draw(WORDS)
+    return wire

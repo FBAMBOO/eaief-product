@@ -4,6 +4,7 @@ import json
 import shutil
 import sqlite3
 import subprocess
+from contextlib import closing
 from pathlib import Path
 
 from pydantic import SecretStr
@@ -116,7 +117,7 @@ def sql_oracle(rows):
 
 
 def sqlite_rows(path: Path, rows):
-    with sqlite3.connect(path) as con:
+    with closing(sqlite3.connect(path)) as con, con:
         con.execute(
             "CREATE TABLE IF NOT EXISTS notices (key TEXT PRIMARY KEY, seq INTEGER, removed INTEGER, body TEXT)"
         )

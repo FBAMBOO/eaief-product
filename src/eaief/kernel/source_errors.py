@@ -19,6 +19,10 @@ class SourceRule(StrEnum):
 class SourceRefused(InvalidValue):
     """Refuse a source observation with a fixed rule suitable for the audit chain."""
 
+    code = "source-refused"
+    title = "Source observation refused"
+    status = 403
+
     def __init__(self, rule: SourceRule) -> None:
         self.rule = SourceRule(rule)
         super().__init__("Source refused by " + self.rule.value + ".")
@@ -27,9 +31,16 @@ class SourceRefused(InvalidValue):
 class DestinationRefused(SourceRefused, DeliveryFailed):
     """A destination policy refusal. Retrying the address is prohibited."""
 
+    code = "destination-refused"
+    title = "Source destination refused"
+
 
 class InvalidDestination(DestinationRefused, ConfigurationError):
     """A refusal while validating the configured URL, before the first exchange."""
+
+    code = "invalid-source-destination"
+    title = "Invalid source destination"
+    status = 400
 
 
 def reject_authority(value: object) -> None:
