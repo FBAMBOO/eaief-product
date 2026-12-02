@@ -4,13 +4,16 @@ import hashlib
 import json
 import os
 from collections import defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
+from random import Random
 
+import anyio
 import pytest
-from hypothesis import HealthCheck, Phase, given, seed, settings, statistics
+from anyio.from_thread import BlockingPortal
+from hypothesis import HealthCheck, Phase, find, given, seed, settings, statistics
 from hypothesis import strategies as st
 
 from eaief.kernel.canonical import canonical_json
@@ -89,30 +92,39 @@ def add_reading(
     )
 
 
-def draw_histories(shard):
-    histories = []
-
+def exercise_examples(shard, strategy, callback, *, report_statistics=False):
     @seed(SEED + shard)
     @settings(
         max_examples=BATCH,
         database=None,
         deadline=None,
-        phases=(Phase.generate,),
+        phases=(Phase.generate, Phase.shrink),
         suppress_health_check=[HealthCheck.too_slow],
     )
-    @given(example=histories_for(shard))
-    def collect(example):
-        histories.append(example)
+    @given(example=strategy)
+    def property_test(example):
+        callback(example)
 
-    if os.environ.get("EAIEF_CATALOGUE_STATISTICS"):
+    if report_statistics and os.environ.get("EAIEF_CATALOGUE_STATISTICS"):
         with statistics.collector.with_value(
             lambda stats: print(statistics.describe_statistics(stats))
         ):
-            collect()
+            property_test()
     else:
-        collect()
-    assert len(set(histories)) == BATCH
-    return histories
+        property_test()
+
+
+async def isolated_world(world):
+    ids = world.service.ids
+    ctx = replace(
+        world.ctx,
+        tenant=ids.new("ten"),
+        principal=ids.new("pri"),
+        request_id=ids.new("req"),
+        trace_id=ids.new("trc"),
+    )
+    initial = await world.identity.bootstrap(ctx, "Reference workshop", "Curator")
+    return replace(world, ctx=ctx, tenant=initial.tenant, admin=initial.principal, key=initial.key)
 
 
 @pytest.mark.parametrize(
@@ -123,7 +135,9 @@ def draw_histories(shard):
     ),
 )
 async def test_generated_source_histories_match_independent_enumeration(world, shard):
-    samples = draw_histories(shard)
+    samples = []
+    exercise_examples(shard, histories_for(shard), samples.append)
+    assert len(samples) == len(set(samples)) == BATCH
     record = os.environ.get("EAIEF_CATALOGUE_EVIDENCE")
     output = Path(record) if record else None
     label = f"{world.database.name}-{shard:04d}.json"
@@ -134,6 +148,54 @@ async def test_generated_source_histories_match_independent_enumeration(world, s
                 {"seed": SEED + shard, "histories": [asdict(x) for x in samples]}, sort_keys=True
             )
         )
+    checks, proof = await observe(world, shard, samples)
+    # Stage the independently drawn histories together so their source and policy setup can be shared.
+    # Account for each observed history exactly once in the reported Hypothesis statistics.
+    verified = set()
+
+    def verify(sample):
+        for coordinates, actual, expected in checks[sample]:
+            assert actual == expected, (shard, sample, coordinates, actual, expected)
+        verified.add(sample)
+
+    failing = next((s for s in samples if any(a != b for _, a, b in checks[s])), None)
+    if failing is not None:
+        index = samples.index(failing)
+
+        async def replay(candidate):
+            batch = samples.copy()
+            batch[index] = candidate
+            results, _ = await observe(await isolated_world(world), shard, batch)
+            return any(actual != expected for _, actual, expected in results[candidate])
+
+        async with BlockingPortal() as portal:
+
+            def shrink():
+                return find(
+                    st.one_of(histories_for(shard), st.just(failing)),
+                    lambda s: portal.call(replay, s),
+                    random=Random(SEED + shard),
+                    settings=settings(deadline=None, database=None, max_examples=150),
+                )
+
+            minimal = await anyio.to_thread.run_sync(shrink)
+        if output:
+            (output / "raw" / ("shrunk-" + label)).write_text(json.dumps(asdict(minimal)))
+        pytest.fail(
+            f"Generated history disagrees with the oracle; seed {SEED + shard}, minimized history {minimal!r}"
+        )
+    exercise_examples(shard, st.sampled_from(samples), verify, report_statistics=True)
+    assert verified == set(samples)
+    if output:
+        (output / "delivered").mkdir(parents=True, exist_ok=True)
+        (output / "delivered" / label).write_text(json.dumps(proof))
+    print(
+        f"{world.database.name} shard {shard} seed {SEED + shard}: {len(samples)} histories, {proof['comparisons']} comparisons"
+    )
+
+
+async def observe(world, shard, samples):
+    checks = defaultdict(list)
     delivered_digest = hashlib.sha256()
     expected_digest = hashlib.sha256()
     w = await Workshop(world).install()
@@ -235,7 +297,7 @@ async def test_generated_source_histories_match_independent_enumeration(world, s
                 expected = enumerate_answer(h[4], h[5], sub, h[3], v, k, held)
                 delivered_digest.update(json.dumps([sub, v, k, sorted(held), observed]).encode())
                 expected_digest.update(json.dumps([sub, v, k, sorted(held), expected]).encode())
-                assert observed == expected, (shard, h[0], sub, v, k, held, observed, expected)
+                checks[h[0]].append(((sub, v, k, tuple(sorted(held))), observed, expected))
         return len(cases)
 
     advance(5 * SECOND)
@@ -270,19 +332,10 @@ async def test_generated_source_histories_match_independent_enumeration(world, s
             for sub in (a, alias):
                 points[v, k].append((sub, h))
     n = await check(points)
-    if output:
-        (output / "delivered").mkdir(parents=True, exist_ok=True)
-        (output / "delivered" / label).write_text(
-            json.dumps(
-                {
-                    "seed": SEED + shard,
-                    "histories": len(histories),
-                    "comparisons": n + 2 * BATCH,
-                    "returned_sha256": delivered_digest.hexdigest(),
-                    "oracle_sha256": expected_digest.hexdigest(),
-                }
-            )
-        )
-    print(
-        f"{world.database.name} shard {shard} seed {SEED + shard}: {len(histories)} histories, {n + 2 * BATCH} comparisons"
-    )
+    return checks, {
+        "seed": SEED + shard,
+        "histories": len(histories),
+        "comparisons": n + 2 * len(histories),
+        "returned_sha256": delivered_digest.hexdigest(),
+        "oracle_sha256": expected_digest.hexdigest(),
+    }
