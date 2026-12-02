@@ -83,9 +83,6 @@ dev = [
   "types-jsonschema>=4.18",
 ]
 
-[tool.uv]
-environments = ["sys_platform == 'linux'", "sys_platform == 'win32'"]
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/eaief"]
 
