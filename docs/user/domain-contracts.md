@@ -103,3 +103,5 @@ Import the protocols from `eaief.ports` and the kits from `eaief.ports.testing`.
 | `Tokenizer` | `tokenizer_kit` | Count and truncate input |
 
 Call `await tokenizer_kit.run(adapter, positive_case, refusal_case)` with async functions that take the adapter. Each kit checks async methods and their calling signatures, then runs the supplied cases in order and propagates failures. `check_surface(adapter)` performs the structural check alone. The skeletons require only the installed product. The adapter work packages supply behavioral fixtures and tests for their implementations.
+
+The policy and event-sink kits include runnable behaviour cases under `eaief.ports.testing`. The `PolicyAuditRecord` aggregate extends the original audit shape with decision evidence. [Policy](policy.md) · [Event sinks](event-sinks.md) · [Identity](identity.md)

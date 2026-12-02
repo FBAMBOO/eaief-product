@@ -164,10 +164,10 @@ async def postgres_database(addresses, clock):
                 f"GRANT EXECUTE ON FUNCTION eaief_bind_tenant(text), eaief_current_tenant() TO {role}"
             )
             await con.exec_driver_sql(
-                f"GRANT SELECT, INSERT ON revisions, audit_entries, request_bindings TO {role}"
+                f"GRANT SELECT, INSERT ON revisions, audit_entries, request_bindings, policy_bundles TO {role}"
             )
             await con.exec_driver_sql(
-                f"GRANT SELECT, INSERT, UPDATE ON leases, outbox, audit_heads TO {role}"
+                f"GRANT SELECT, INSERT, UPDATE ON leases, outbox, audit_heads, security_state TO {role}"
             )
             await con.exec_driver_sql(f"GRANT DELETE ON leases TO {role}")
         yield Database("postgres", SQLStore(app, clock), admin, clock)

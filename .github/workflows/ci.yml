@@ -142,3 +142,47 @@ jobs:
       - run: uv run --no-sync pytest --junitxml=postgres-results.xml
       - run: uv run --no-sync python tools/check_postgres_run.py postgres-results.xml
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
+
+  cedar:
+    name: Native Cedar policy conformance
+    runs-on: ubuntu-latest
+    env:
+      EAIEF_TEST_REQUIRE_CEDAR: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/python
+        with:
+          python: "3.11"
+      - run: uv sync --locked --extra dev --extra cedar
+      - run: >-
+          uv run --no-sync pytest -q --no-cov
+          tests/contract/test_policy_engines.py::test_cedar_shared_decision_table
+          tests/contract/test_policy_engines.py::test_native_cedar_erroring_forbid_diagnostic_overrides_allow
+
+  opa:
+    name: Real OPA policy conformance
+    runs-on: ubuntu-latest
+    env:
+      EAIEF_TEST_REQUIRE_OPA: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/python
+        with:
+          python: "3.11"
+      - name: Install the verified OPA release
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --max-time 120 --output opa \
+            https://github.com/open-policy-agent/opa/releases/download/v1.23.0/opa_linux_amd64_static
+          echo '5a3fe2aee94c370a5cdf59acca2101e2a48ae17d2cf911d45f0af6cdd3fe4e6a  opa' | sha256sum --check
+          chmod u+x opa
+          echo "EAIEF_TEST_OPA=$RUNNER_TEMP/opa" >> "$GITHUB_ENV"
+      - run: uv sync --locked --extra dev --extra opa
+      - run: >-
+          uv run --no-sync pytest -q --no-cov
+          tests/contract/test_policy_engines.py::test_real_opa_shared_decision_table

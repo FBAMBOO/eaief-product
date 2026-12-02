@@ -125,3 +125,56 @@ def audit() -> None:
 def verify(database: str, tenant: str) -> None:
     """Verify the whole tenant log and its head, returning the first failing sequence."""
     _operate("verify", database, tenant)
+
+
+@main.group()
+def admin() -> None:
+    """Run offline identity administration with direct database access."""
+
+
+@admin.command()
+@_database_option
+@click.option("--tenant", required=True)
+@click.option("--principal", required=True)
+@click.option("--name", required=True)
+@click.option(
+    "--request-id", required=True, help="Reuse this identifier to retry the same recovery."
+)
+@click.option(
+    "--policy-revision",
+    default=None,
+    help="Select a stored policy by content address. By default recovery keeps the active policy.",
+)
+@click.option(
+    "--packaged-policy",
+    is_flag=True,
+    help="Select the packaged policy. Use without --policy-revision.",
+)
+@click.option(
+    "--role", default=None, help="Recovery role. Defaults to the tenant's bootstrap role."
+)
+def recover(
+    database: str,
+    tenant: str,
+    principal: str,
+    name: str,
+    request_id: str,
+    policy_revision: str | None,
+    packaged_policy: bool,
+    role: str | None,
+) -> None:
+    """Restore administration and print the new key once.
+
+    Keep the active policy if it grants policy administration. Otherwise select
+    a stored revision or the packaged policy explicitly.
+    """
+    from eaief.engine import EAIEFError, recover_administrator
+
+    try:
+        result = recover_administrator(
+            database, tenant, principal, name, request_id, policy_revision, role, packaged_policy
+        )
+    except EAIEFError as error:
+        click.echo(json.dumps(error.problem_details()), err=True)
+        raise click.exceptions.Exit(1) from None
+    click.echo(result)

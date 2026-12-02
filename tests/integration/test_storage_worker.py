@@ -40,10 +40,16 @@ def test_failed_open_finishes_its_worker_before_loop_close(tmp_path, monkeypatch
     close = asyncio.BaseEventLoop.close
     join = threading.Thread.join
     excepthook = threading.excepthook
+    worker_main = core._connection_worker_thread
+
+    def worker(*args):
+        # The store can begin joining as soon as its factory fails, before the
+        # driver posts the exception. Identify that thread before either signal.
+        workers.append(threading.current_thread())
+        worker_main(*args)
 
     def final_notification(loop, callback, *args, **kwargs):
         if args and isinstance(args[-1], sqlite3.OperationalError):
-            workers.append(threading.current_thread())
             loops.append(loop)
         if args and args[-1] is core._STOP_RUNNING_SENTINEL and loop in loops:
             if driver_awaits_stop:
@@ -83,6 +89,7 @@ def test_failed_open_finishes_its_worker_before_loop_close(tmp_path, monkeypatch
             await engine.dispose()
 
     with monkeypatch.context() as schedule:
+        schedule.setattr(core, "_connection_worker_thread", worker)
         schedule.setattr(asyncio.BaseEventLoop, "call_soon_threadsafe", final_notification)
         schedule.setattr(threading.Thread, "join", joining)
         schedule.setattr(asyncio.BaseEventLoop, "close", closing)
@@ -113,7 +120,7 @@ def test_failed_open_finishes_its_worker_before_loop_close(tmp_path, monkeypatch
     assert (notified_after_close, unhandled) == ([False], [])
     parent.unlink()
     parent.mkdir()
-    assert "0001" in anyio.run(operate, "upgrade", database, None)
+    assert "0002" in anyio.run(operate, "upgrade", database, None)
     assert "No new upgrade operations" in anyio.run(operate, "check", database, None)
 
 

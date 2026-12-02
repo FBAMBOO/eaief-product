@@ -1,0 +1,18 @@
+lattice:
+  default: internal
+  levels:
+    public: []
+    internal: [public]
+    restricted: [internal]
+destinations: {}
+rules:
+  - id: administer
+    effect: permit
+    action: admin.*
+    when:
+      - {attribute: principal.roles, op: contains, value: administrator}
+  - id: inspect-decisions
+    effect: permit
+    action: policy.explain
+    when:
+      - {attribute: principal.roles, op: contains, value: administrator}

@@ -1,5 +1,7 @@
 """Installed migration and audit operations exposed through the composition root."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from io import StringIO
 from pathlib import Path
 from uuid import uuid4
@@ -10,7 +12,7 @@ from alembic.util import CommandError
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from eaief.kernel.clock import SystemClock
+from eaief.kernel.clock import Clock, SystemClock
 from eaief.kernel.context import ControlMode, RequestContext
 from eaief.kernel.errors import ConfigurationError, StorageError
 from eaief.ports import transaction
@@ -57,8 +59,9 @@ async def migrate(engine: AsyncEngine, action: str) -> str:
     return output.getvalue().strip()
 
 
-async def operate(action: str, database: str, tenant: str | None) -> str:
-    """Run an operator command and always dispose its engine."""
+@asynccontextmanager
+async def operator_store(database: str, clock: Clock) -> AsyncIterator[SQLStore]:
+    """Open the operator-selected database for one bounded application operation."""
     from sqlalchemy.engine import URL
 
     async with connection_errors():
@@ -68,8 +71,17 @@ async def operate(action: str, database: str, tenant: str | None) -> str:
             else URL.create("sqlite", database=str(Path(database).resolve()))
         )
     try:
+        yield SQLStore(engine, clock)
+    finally:
+        async with connection_errors():
+            await engine.dispose()
+
+
+async def operate(action: str, database: str, tenant: str | None) -> str:
+    """Run an operator command and always dispose its engine."""
+    async with operator_store(database, SystemClock()) as store:
         if action != "verify":
-            return await migrate(engine, action)
+            return await migrate(store.engine, action)
         if tenant is None:
             raise ConfigurationError("Audit verification needs a tenant.")
         correlation = str(uuid4())
@@ -83,9 +95,6 @@ async def operate(action: str, database: str, tenant: str | None) -> str:
             correlation,
             ControlMode.EAIEF_CONTROLLED,
         )
-        async with transaction(SQLStore(engine, SystemClock()), context, write=False) as unit:
+        async with transaction(store, context, write=False) as unit:
             count = await (await unit.audit()).verify()
         return f"Verified {count} audit records."
-    finally:
-        async with connection_errors():
-            await engine.dispose()

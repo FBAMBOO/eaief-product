@@ -4,7 +4,7 @@ from sqlalchemy import insert, select, update
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.errors import EAIEFError, InvalidValue, StorageConflict, StorageIntegrity
-from eaief.model import AuditRecord
+from eaief.model import AuditRecord, PolicyAuditRecord
 from eaief.ports.storage import AuditLog
 
 from .connection import Scope
@@ -51,7 +51,11 @@ class AuditChain(AuditLog):
                     "The audit record and its references must belong to this tenant."
                 )
             raw = wire(record)
-            decode(AuditRecord, raw, self.scope)
+            decode(
+                PolicyAuditRecord if isinstance(record, PolicyAuditRecord) else AuditRecord,
+                raw,
+                self.scope,
+            )
             count, previous = await self.head()
             if record.previous_digest != previous:
                 raise StorageConflict("The audit predecessor differs from the tenant head.")
@@ -79,7 +83,10 @@ class AuditChain(AuditLog):
             for row in (await self.scope.db.execute(query)).mappings():
                 count += 1
                 try:
-                    record = decode(AuditRecord, row["wire"], self.scope)
+                    try:
+                        record = decode(AuditRecord, row["wire"], self.scope)
+                    except StorageIntegrity:
+                        record = decode(PolicyAuditRecord, row["wire"], self.scope)
                     actual = chain_digest(record, count)
                     if (row["sequence"], record.previous_digest, row["chain_digest"]) != (
                         count,

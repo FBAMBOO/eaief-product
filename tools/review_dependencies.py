@@ -17,6 +17,7 @@ ExceptionKey = tuple[str, str, str]
 # These wheels predate SPDX metadata. The exact releases' bundled licence texts were read.
 REVIEWED = {
     ("aiosqlite", "0.22.1"): "MIT",
+    ("cedarpy", "4.12.2"): "Apache-2.0",
     ("colorama", "0.4.6"): "BSD-3-Clause",
     ("pathspec", "1.1.1"): "MPL-2.0",
     ("rfc8785", "0.1.4"): "Apache-2.0",
@@ -175,6 +176,16 @@ def main(root: Path = ROOT) -> int:
                 f"| {label} | {version} | {expression} | {SCOPE_LABELS[scope]} | {approval} |"
             )
             problems.extend(f"{name} {version}: open advisory {item}." for item in advisories)
+    lines.extend(
+        [
+            "",
+            "## External conformance tools",
+            "",
+            "The real OPA conformance job uses the OPA 1.23.0 executable under Apache-2.0. "
+            "CI verifies the published binary's SHA-256 before use. "
+            "[Release and licence](https://github.com/open-policy-agent/opa/blob/v1.23.0/LICENSE)",
+        ]
+    )
     for name, expression, scope in sorted(approvals.keys() - applied):
         problems.append(
             f"Unused licence exception: {name}, {expression}, {scope} matched no locked release."
