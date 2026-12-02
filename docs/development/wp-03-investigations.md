@@ -74,13 +74,13 @@ The same ten tests ran on Linux against the baseline product in a detached check
 | Interrupt publication with a path-bearing `PermissionError` | Before interruption the private file was complete and the final name absent. Both versions left zero files in that tenant. The repair retained errno 13 internally. | Generic storage problem with no cause. | Path-free `storage-error`, followed by `record-not-found` on get. A fresh put and get returned the address and the exact input. |
 | Open a missing blob or a SQLite database below an ordinary file | The repair retained `FileNotFoundError` and the driver's `SQLITE_CANTOPEN`. | Both explicit causes were absent. | Stable, path-free problems. After repairing the input, get, migration upgrade and schema check succeeded. |
 
-The intact control address was `sha256:5f3804a6f8953cf88cf58881c9379ea9af41aac980dd53941aa92f99b98496ed`. Separate JSON run records retain the raw bytes and internal causes, and the public return values and problems, under `evidence/wp-03/r1/`. The original twelve-publisher case is unchanged. Two freshly spawned interpreters also rendezvous after flushing and each must read the same complete file. The native handle control on Windows holds DELETE access, observes error 32 on an incompatible open, then calls both public methods. Linux exercised its native POSIX control and the injected Windows schedules. Native Windows execution belongs to hosted CI. [Regression tests](../../tests/integration/test_storage_blob_publication.py)
+The intact control address was `sha256:5f3804a6f8953cf88cf58881c9379ea9af41aac980dd53941aa92f99b98496ed`. The [historical observations below](#historical-raw-observations-and-delivered-outcomes) include the raw bytes and causes alongside the separately recorded public results. The original twelve-publisher case is unchanged. Two freshly spawned interpreters also rendezvous after flushing and each must read the same complete file. The native handle control on Windows holds DELETE access, observes error 32 on an incompatible open, then calls both public methods. Linux exercised its native POSIX control and the injected Windows schedules. Native Windows execution belongs to hosted CI. [Regression tests](../../tests/integration/test_storage_blob_publication.py)
 
 ### Storage and wheel sweep
 
 SQLite verifies WAL and the configured writer timeout. Extended BUSY and LOCKED codes map to `storage-busy`. The remaining driver failures, transaction-close failures, migration checks and blob read/write/cleanup failures keep the private cause behind a public problem. A separate installed CLI process returned exit 1 and only the redacted JSON for an unopenable database. SQLite fixtures dispose of their engines before temporary-directory removal. Wheel smoke invokes upgrade and check as separate checked processes and propagates failures. The sweep found no second EAIEF path that accepted a failed filesystem write as success. [SQLAlchemy 2.1.9 original driver errors](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/lib/sqlalchemy/exc.py) · [driver error tests](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_9/test/engine/test_execute.py) · [wheel smoke](../../tools/smoke_wheel.py)
 
-A focused Linux storage run also emitted one worker-thread warning after SQLite refused a connection. In aiosqlite 0.22.1 the failed-open path enqueues its worker stop and re-raises before the stop notification has completed. If a one-shot loop closes first, its worker can report `Event loop is closed`. The database operation still failed and the public problem remained redacted. The full suites and a separate CLI invocation completed without this warning. The driver shutdown race remains a follow-up. [aiosqlite v0.22.1 worker and stop](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py) · [failed-open and shutdown tests](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/tests/smoke.py) · [CPython v3.12.12 loop closure](https://github.com/python/cpython/blob/v3.12.12/Lib/asyncio/base_events.py)
+A focused Linux storage run also emitted one worker-thread warning after SQLite refused a connection. In aiosqlite 0.22.1 the failed-open path enqueues its worker stop and re-raises before the stop notification has completed. If a one-shot loop closes first, its worker can report `Event loop is closed`. The database operation still failed and the public problem remained redacted. The full suites and a separate CLI invocation completed without this warning. This observation triggered R3. R7 bounded the wait and R9 covered caller cancellation. [aiosqlite v0.22.1 worker and stop](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py) · [failed-open and shutdown tests](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/tests/smoke.py) · [CPython v3.12.12 loop closure](https://github.com/python/cpython/blob/v3.12.12/Lib/asyncio/base_events.py)
 
 The first spawned control failed before reaching storage because a child could not import the test worker under pytest's importlib mode. The test now places the checkout on its own import path before spawning. Each child must reach the barrier, return the address and read verified bytes. The positive control also ran under the ordinary pytest executable. [CPython v3.12.12 spawn preparation](https://github.com/python/cpython/blob/v3.12.12/Lib/multiprocessing/spawn.py) · [spawn path tests](https://github.com/python/cpython/blob/v3.12.12/Lib/test/_test_multiprocessing.py) · [pytest 8.4.2 temporary path changes](https://github.com/pytest-dev/pytest/blob/8.4.2/src/_pytest/monkeypatch.py) · [restoration tests](https://github.com/pytest-dev/pytest/blob/8.4.2/testing/test_monkeypatch.py)
 
@@ -111,9 +111,11 @@ The containment search compared SQLite's Unix directory-sync policy and its I/O 
 
 Before the change, both security-definer functions inherited PostgreSQL's default PUBLIC EXECUTE. On local PostgreSQL 18.6 the raw ACL triples for PUBLIC, explicit application grant and effective application execution were `(true, false, true)` for both. Removing a direct application grant still allowed both calls. The unreleased initial migration now revokes PUBLIC execution in its creation transaction. The fixture and operator guide grant both function signatures to the restricted application role. PostgreSQL's ACL defaults and privilege tests show why a positive call alone cannot establish the source of the privilege. [PostgreSQL 14 ACL defaults](https://github.com/postgres/postgres/blob/REL_14_0/src/backend/utils/adt/acl.c) · [grant and revoke tests](https://github.com/postgres/postgres/blob/REL_14_0/src/test/regress/sql/privileges.sql)
 
-The repaired catalogue returned `(false, true, true)` for both functions. With schema usage and table grants intact, withdrawing only the individual function grant produced SQLSTATE `42501` for each call. After regrant, the application bound and read `Library`. The hosted evidence checker requires these catalogue and execution tests plus an installed `eaief migrate check` against the fresh PostgreSQL schema. Raw observations and delivered outcomes for both revisions are kept separately under `evidence/wp-03/cycle2/`. Independent delta review remains with the Architect. [PostgreSQL controls](../../tests/security/test_storage_isolation.py) · [installed migration control](../../tests/integration/test_storage_migrations.py)
+The repaired catalogue returned `(false, true, true)` for both functions. With schema usage and table grants intact, withdrawing only the individual function grant produced SQLSTATE `42501` for each call. After regrant, the application bound and read `Library`. The hosted evidence checker requires these catalogue and execution tests plus an installed `eaief migrate check` against the fresh PostgreSQL schema. Both revisions’ [historical observations and public results](#historical-raw-observations-and-delivered-outcomes) are included below. Independent delta review remains with the Architect. [PostgreSQL controls](../../tests/security/test_storage_isolation.py) · [installed migration control](../../tests/integration/test_storage_migrations.py)
 
 ## R6. Writes below a search-only parent
+
+This section records the design tested at `2e61663`. R8 moves creation and recovery of the root to an explicit provisioning operation.
 
 On December 2, 2026 the Architect reproduced a refused put on `d162d39` under an existing root. A POSIX account can traverse its parent with mode `0311`, but cannot open it for reading. Two consecutive writes under the root should succeed through the same account. The second raised `storage-error` when the adapter opened the parent to flush a directory entry it had not created. The first blob remained readable. [Decision and trigger](https://github.com/FBAMBOO/eaief-product/pull/6#issuecomment-7334263479)
 
@@ -142,4 +144,279 @@ On `d162d39`, the package advertised aiosqlite 0.20 and later. The original work
 | A missing attribute during driver shutdown or join | The baseline surfaced `AttributeError` in both schedules. The repaired driver error retained the identical original `sqlite3.OperationalError` object, code 14. | Both public problems were `storage-error`. An openable SQLite database still upgraded to `0001` and reported no pending operations. |
 | Installed driver range and actual floor | The regenerated lock keeps 0.22.1. The 0.22.0 wheel ships an MIT licence. The floor run used Python 3.11, all six worker, migration, conformance and blob files, and a disposable PostgreSQL 18.6 server. | All 45 floor cases passed with zero skips. The original four R3 entry points, installed migration CLI, both store adapters and the real search-only case all ran. |
 
-The identical 18 worker and blob-durability controls produced **7 failures, 11 passes** on the old head and **18 passes** after repair. Raw observations and public results are in separate files under `evidence/wp-03/cycle3/`. The remediation comment includes the minimum-version pytest output. Lowest-dependency hosted CI remains tracked in issue #8. [Worker controls](../../tests/integration/test_storage_worker.py) · [Issue #8](https://github.com/FBAMBOO/eaief-product/issues/8)
+The identical 18 worker and blob-durability controls produced **7 failures, 11 passes** on the old head and **18 passes** after repair. The [historical observations and public results](#historical-raw-observations-and-delivered-outcomes) below include the unmodified baseline, repair and minimum-driver measurements. The remediation comment includes the minimum-version pytest output. Lowest-dependency hosted CI remains tracked in issue #8. [Worker controls](../../tests/integration/test_storage_worker.py) · [Issue #8](https://github.com/FBAMBOO/eaief-product/issues/8)
+
+## R8. Provisioning the blob root before serving
+
+On December 2, 2026 two writers attempted their first put to an absent root. Each successful put needed a durable root entry. On `2e61663` the creator paused after mkdir and before the parent flush. The second caller saw a directory and returned an address. The creator's only flush then failed with EIO. The second caller had already populated the root, so removing the empty directory could not repair the missing barrier. The independent reproduction and the decision requiring explicit provisioning are on the PR. [Review 6144883448](https://github.com/FBAMBOO/eaief-product/pull/6#pullrequestreview-6144883448) · [Decision 7335227875](https://github.com/FBAMBOO/eaief-product/pull/6#issuecomment-7335227875)
+
+**Failure investigation.** A search for concurrent mkdir and fsync reused Go's recursive mkdir implementation, which handles a competing creator, and its tests for an existing directory and a blocking ordinary file. An existing directory can establish that a path is usable. It cannot prove which writer synced a new entry. The independent file-publication search also found that python-atomicwrites claims a name and syncs its containing directory. Its implementation assumes that directory already exists. Extending either mechanism with creator-only rollback would leave the same unconfirmed root. [golang/go go1.25.0 mkdir](https://github.com/golang/go/blob/go1.25.0/src/os/path.go) · [tests](https://github.com/golang/go/blob/go1.25.0/src/os/path_test.go) · [python-atomicwrites 1.4.1 publication](https://github.com/untitaker/python-atomicwrites/blob/1.4.1/atomicwrites/__init__.py) · [tests](https://github.com/untitaker/python-atomicwrites/blob/1.4.1/tests/test_atomicwrites.py)
+
+**Containment investigation.** A parallel search for explicit storage-directory setup and idempotent sync found PostgreSQL's initdb and its sync-only command. Its tests reject a nonexistent directory for sync-only and admit an initialized cluster. PostgreSQL walks a database tree. EAIEF provisions only the configured path, confirming parents before descending. Each POSIX provisioner finishes its own root-parent flush, including after another call created the root. A failed attempt leaves completed mkdirs available for recovery. Both data methods require an existing directory and use a path-free configuration problem. A put creates tenant directories one component at a time, which also prevents implicit recreation if the root disappears between validation and mkdir. Every successful POSIX put flushes the blob directory through the root itself. [postgres/postgres REL_18_0 initdb](https://github.com/postgres/postgres/blob/REL_18_0/src/bin/initdb/initdb.c) · [filesystem sync](https://github.com/postgres/postgres/blob/REL_18_0/src/common/file_utils.c) · [initdb tests](https://github.com/postgres/postgres/blob/REL_18_0/src/bin/initdb/t/001_initdb.pl)
+
+| Schedule | Raw filesystem observation | Delivered result |
+|---|---|---|
+| Two first puts, parent flush held then failed | Baseline: 1 attempted flush, 0 successes, root existed. Candidate: 0 attempts, root absent. The must-fail baseline test reported the early address. | Baseline competitor returned `sha256:a43c3032831589c9cc14e6a4844209e65d38edc0582c09927c4b2bc0967710e7`; creator received `storage-error`. Both candidate callers received HTTP 400 `invalid-configuration` with the same path-free detail. |
+| Missing root, ordinary file, removal before tenant mkdir | Both missing-root methods left the path absent. The ordinary file retained its original bytes. Removal between validation and mkdir left the root absent. | Both public methods refused an unusable root. A service account still wrote and read two blobs below an existing root with a mode-0311 parent. |
+| Provision, fail and recover | A nested call flushed the parents of both created entries. A repeat flushed the root parent. With errno 5 injected at either level the corresponding directory remained. A fresh call completed the interrupted barrier. Two concurrent calls each completed the root-parent flush (2 successes). | The operator received a redacted storage problem with the original OS cause on each interruption. After successful provisioning a put returned its address and get delivered the original bytes. |
+
+The 24 local blob tests also exercised duplicate publication, the per-writer leaf-to-root barriers, integrity refusal, process isolation and recovery. Hardware power loss was not simulated. [Provisioning schedules](../../tests/integration/test_storage_blob_provisioning.py) · [Durability controls](../../tests/integration/test_storage_blob_durability.py)
+
+## R9. Cancelling the physical SQLite open
+
+On `2e61663`, the native SQLite factory had already failed when an external cancellation reached the awaiting caller immediately before aiosqlite delivered that error. The old catch handled `Exception`. Cancellation bypassed the join, the loop closed, and the worker posted its final callback to the closed loop. The caller should receive cancellation after bounded cleanup, with no worker exception in this schedule. A caller that was never cancelled should still receive the original database error.
+
+**Failure investigation.** A search of aiosqlite's worker, failed-open code and tests compared the supported floor and lock. In v0.22.0 the connection awaits its stop notification. In v0.22.1 it enqueues stop and rethrows. In both, cancelling the driver's own future can discard a native handle while its result is in transit. The upstream cancelled-connect test checks the running flag. It does not hold notification until a one-shot loop closes or observe the native handle. Tracking only a factory that raised also misses the healthy handoff. [omnilib/aiosqlite v0.22.0 worker](https://github.com/omnilib/aiosqlite/blob/v0.22.0/aiosqlite/core.py) · [v0.22.1 worker](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py) · [failed and cancelled connection tests](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/tests/smoke.py)
+
+**Containment investigation.** A parallel search for resource ownership on cancelled acquisition and shielded cleanup found CPython's asyncio wait and shield tests, and AnyIO's shielded-cleanup test. Cancelling the waiter can leave its child alive to settle ownership. A shield alone supplies neither a deadline nor a decision about who closes the result. EAIEF runs the physical SQLAlchemy open in its own task, records the worker as the SQLite factory starts, and observes the native error independently of driver shutdown. All unsuccessful exits start the same cleanup. The owner closes any unclaimed healthy connection while a second task joins the worker. Both share one absolute one-second deadline. Direct task cancellation and cancellation from an outer AnyIO scope reach the caller after cleanup. The normal error path keeps the original SQLite exception. Extending the original catch alone would leave a cancelled healthy handoff unowned. [CPython v3.12.12 task primitives](https://github.com/python/cpython/blob/v3.12.12/Lib/asyncio/tasks.py) · [cancellation tests](https://github.com/python/cpython/blob/v3.12.12/Lib/test/test_asyncio/test_tasks.py) · [AnyIO 4.9.0 asyncio backend](https://github.com/agronholm/anyio/blob/4.9.0/src/anyio/_backends/_asyncio.py) · [shielded cleanup tests](https://github.com/agronholm/anyio/blob/4.9.0/tests/test_taskgroups.py)
+
+The sleep-free native-notification regression on the old head observed `notified_after_loop_close=[true]`, `unhandled=["Event loop is closed"]`. Pytest reported both an assertion failure and a teardown error from its thread-warning gate. The caller received `CancelledError`. On the repaired head the following timings are seconds from requested cancellation to the caller's exit. For every cell the worker posted on a live loop, joined within its timeout, and finished with zero uncaught exceptions and zero orphaned handles.
+
+| Cancellation point | 0.22.0 raw elapsed | 0.22.1 raw elapsed | Delivered result |
+|---|---:|---:|---|
+| before-factory | 0.003507 | 0.004051 | `CancelledError` |
+| native-failure | 0.001932 | 0.002764 | `CancelledError` |
+| driver-notification | 0.001320 | 0.001224 | `CancelledError` |
+| join | 0.001122 | 0.001135 | `CancelledError` |
+| after-worker-exit | 0.000639 | 0.000926 | `CancelledError` |
+| healthy-part-way | 0.002245 | 0.002583 | `CancelledError` after closing the one native handle |
+
+The ten existing worker controls ran alongside the six schedules on both driver versions. The four failed-open entry points delivered the stable problem and each healthy database upgraded and checked cleanly. The two deliberately stalled worker controls still returned the original SQLite failure within the configured bound, and the missing-detail controls retained the original exception object. [Cancellation schedules](../../tests/integration/test_storage_open_cancellation.py) · [Failed and healthy controls](../../tests/integration/test_storage_worker.py)
+
+## R10. PostgreSQL evidence for individual cases
+
+A JUnit copy retained the `eaief_bind_tenant(text)` grant case and omitted only `test_tenant_function_requires_its_grant[asyncio-eaief_current_tenant()]`. The baseline checker accepted 47 PostgreSQL cases with exit 0. The new checker pins all 19 required pytest case names including their parameter IDs. The same 47-case input exited 1 with `Missing PostgreSQL cases ['test_tenant_function_requires_its_grant[asyncio-eaief_current_tenant()]'], unsuccessful cases []`. The complete 48-case PostgreSQL run exited 0 with `48 PostgreSQL tests executed successfully; 0 skipped.` [Gate](../../tools/check_postgres_run.py) · [Missing-parameter and skipped-case controls](../../tests/contract/test_postgres_evidence.py)
+
+## Historical raw observations and delivered outcomes
+
+The following are the original observations for revision integrity, R1, R2–R5 and R6–R7. Each block labels its revision and separates filesystem, database and worker observations from values delivered to callers. The original remediation comments retain the corresponding test summaries. [R1 comment 7333251181](https://github.com/FBAMBOO/eaief-product/pull/6#issuecomment-7333251181) · [R2–R5 comment 7334130267](https://github.com/FBAMBOO/eaief-product/pull/6#issuecomment-7334130267) · [R6–R7 comment 7334594434](https://github.com/FBAMBOO/eaief-product/pull/6#issuecomment-7334594434)
+
+<details>
+<summary>Canonical revision reads</summary>
+
+**Raw wire records**
+
+```text
+intact = {"created_at":"2025-01-01T00:00:00Z","created_by":"curator","digest":"sha256:d40e31625ba94a43b39bad315982c06a3494f6f58b3ae3ba5f8c90c0ef35d165","id":"prm_00000000-0000-7000-8000-000000000001","revision":1,"tenant":"workshop","text":"Reviewed reading"}
+edited = {"created_at":"2025-01-01T00:00:00Z","created_by":"curator","digest":"sha256:d40e31625ba94a43b39bad315982c06a3494f6f58b3ae3ba5f8c90c0ef35d165","id":"prm_00000000-0000-7000-8000-000000000002","revision":1,"tenant":"workshop","text":"Changed reading"}
+```
+
+**Delivered reads**
+
+```text
+intact = {"created_at":"2025-01-01T00:00:00Z","created_by":"curator","digest":"sha256:d40e31625ba94a43b39bad315982c06a3494f6f58b3ae3ba5f8c90c0ef35d165","id":"prm_00000000-0000-7000-8000-000000000001","revision":1,"tenant":"workshop","text":"Reviewed reading"}
+edited = {"detail":"The stored wire record failed integrity verification.","status":500,"title":"Stored data failed verification","type":"urn:eaief:problem:storage-integrity"}
+```
+
+</details>
+
+<details>
+<summary>R1 publication</summary>
+
+**Raw baseline 547a58b**
+
+```text
+files_in_other_namespace_after_interrupt = 0
+get_other_after_interrupt_cause = {"errno":null,"type":"NoneType"}
+get_other_before_put_cause = {"errno":null,"type":"NoneType"}
+interrupted_put_cause = {"errno":null,"type":"NoneType"}
+staged_before_claim = "An intact English observation."
+state_before_interrupt = {"final_exists":false,"stage":"An intact English observation."}
+winner_after_claim = "An intact English observation."
+winner_before_claim = "Edited observation."
+```
+
+**Delivered baseline 547a58b**
+
+```text
+fresh_get = "An intact English observation."
+fresh_put = "sha256:5f3804a6f8953cf88cf58881c9379ea9af41aac980dd53941aa92f99b98496ed"
+get_after_claim = "An intact English observation."
+get_other_after_interrupt = {"detail":"Blob unavailable.","status":404,"title":"Record unavailable","type":"urn:eaief:problem:record-not-found"}
+get_other_before_put = {"detail":"Blob unavailable.","status":404,"title":"Record unavailable","type":"urn:eaief:problem:record-not-found"}
+interrupted_put = {"detail":"Could not publish the blob.","status":500,"title":"Storage failure","type":"urn:eaief:problem:storage-error"}
+put_over_competing_bytes = "sha256:5f3804a6f8953cf88cf58881c9379ea9af41aac980dd53941aa92f99b98496ed"
+```
+
+**Raw repair 2d28399**
+
+```text
+files_in_other_namespace_after_interrupt = 0
+get_after_claim_cause = {"errno":null,"type":"NoneType"}
+get_other_after_interrupt_cause = {"errno":2,"type":"FileNotFoundError"}
+get_other_before_put_cause = {"errno":2,"type":"FileNotFoundError"}
+interrupted_put_cause = {"errno":13,"type":"PermissionError"}
+put_over_competing_bytes_cause = {"errno":null,"type":"NoneType"}
+staged_before_claim = "An intact English observation."
+state_before_interrupt = {"final_exists":false,"stage":"An intact English observation."}
+winner_after_claim = "Edited observation."
+winner_before_claim = "Edited observation."
+```
+
+**Delivered repair 2d28399**
+
+```text
+fresh_get = "An intact English observation."
+fresh_put = "sha256:5f3804a6f8953cf88cf58881c9379ea9af41aac980dd53941aa92f99b98496ed"
+get_after_claim = {"detail":"Stored bytes disagree with the blob address.","status":500,"title":"Stored data failed verification","type":"urn:eaief:problem:storage-integrity"}
+get_other_after_interrupt = {"detail":"Blob unavailable.","status":404,"title":"Record unavailable","type":"urn:eaief:problem:record-not-found"}
+get_other_before_put = {"detail":"Blob unavailable.","status":404,"title":"Record unavailable","type":"urn:eaief:problem:record-not-found"}
+interrupted_put = {"detail":"Could not publish the blob.","status":500,"title":"Storage failure","type":"urn:eaief:problem:storage-error"}
+put_over_competing_bytes = {"detail":"Existing bytes disagree with the blob address.","status":500,"title":"Stored data failed verification","type":"urn:eaief:problem:storage-integrity"}
+```
+
+</details>
+
+<details>
+<summary>R2–R5 durability, operator commands and privileges</summary>
+
+**Raw baseline 2d28399**
+
+```text
+barriers_before_release = [{"entry":"staged-file","final_visible":false}]
+bytes_after_refusal = "A durable English observation."
+eaief_bind_tenant(text)_ungranted_sqlstate = "00000"
+eaief_current_tenant()_ungranted_sqlstate = "00000"
+function_acl = [["eaief_bind_tenant",true,false,true],["eaief_current_tenant",true,false,true]]
+successful_barriers = []
+```
+
+**Delivered baseline 2d28399**
+
+```text
+eaief_bind_tenant(text)_ungranted = "call succeeded"
+eaief_current_tenant()_ungranted = "call succeeded"
+get_after_release = "A durable English observation."
+granted_tenant = "Library"
+interrupted = "sha256:057a2364924706da2923a02c8ffe39eaa3c959e239474abfd93b9f64ad5ad59c"
+put_after_release = "sha256:057a2364924706da2923a02c8ffe39eaa3c959e239474abfd93b9f64ad5ad59c"
+still_interrupted = "sha256:057a2364924706da2923a02c8ffe39eaa3c959e239474abfd93b9f64ad5ad59c"
+```
+
+**Raw repair d162d39**
+
+```text
+barriers_before_release = [{"entry":"preexisting-parent","final_visible":false},{"entry":".","final_visible":false},{"entry":"new","final_visible":false},{"entry":"staged-file","final_visible":false},{"entry":"new/store/4c6962726172794c6962726172794c6962726172794c6962726172794c696272/6172794c6962726172794c6962726172794c696272617279/blobs","final_visible":true},{"entry":"new","final_visible":true},{"entry":"new/store/4c6962726172794c6962726172794c6962726172794c6962726172794c696272/6172794c6962726172794c6962726172794c696272617279/blobs","final_visible":true}]
+bytes_after_refusal = "A durable English observation."
+eaief_bind_tenant(text)_ungranted_sqlstate = "42501"
+eaief_current_tenant()_ungranted_sqlstate = "42501"
+function_acl = [["eaief_bind_tenant",false,true,true],["eaief_current_tenant",false,true,true]]
+interrupted_cause = ["OSError",5]
+still_interrupted_cause = ["OSError",5]
+successful_barriers = [{"entry":"new","final_visible":true},{"entry":"new/store/4c6962726172794c6962726172794c6962726172794c6962726172794c696272/6172794c6962726172794c6962726172794c696272617279/blobs","final_visible":true},{"entry":"new/store/4c6962726172794c6962726172794c6962726172794c6962726172794c696272/6172794c6962726172794c6962726172794c696272617279","final_visible":true},{"entry":"new/store/4c6962726172794c6962726172794c6962726172794c6962726172794c696272","final_visible":true},{"entry":"new/store","final_visible":true}]
+```
+
+**Delivered repair d162d39**
+
+```text
+eaief_bind_tenant(text)_ungranted = "permission denied"
+eaief_current_tenant()_ungranted = "permission denied"
+get_after_release = "A durable English observation."
+granted_tenant = "Library"
+interrupted = {"detail":"Could not publish the blob.","status":500,"title":"Storage failure","type":"urn:eaief:problem:storage-error"}
+put_after_release = "sha256:057a2364924706da2923a02c8ffe39eaa3c959e239474abfd93b9f64ad5ad59c"
+still_interrupted = {"detail":"Could not publish the blob.","status":500,"title":"Storage failure","type":"urn:eaief:problem:storage-error"}
+```
+
+**Delivered operator commands**
+
+```text
+migrate = [1,{"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}]
+audit = [1,{"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}]
+upgrade = [0,"0001 (head)"]
+check = [0,"No new upgrade operations detected."]
+```
+
+</details>
+
+<details>
+<summary>R6–R7 permissions and worker shutdown</summary>
+
+**Raw baseline d162d39**
+
+```text
+euid = 1001
+driver = "0.22.1"
+parent_mode = "0o311"
+list_parent_errno = 13
+second_put_cause = ["PermissionError",13]
+opened_parent_on_second_put = true
+parents_flushed_at_creation = ["above supplied ancestor",".","new"]
+thread-exit = {"elapsed_seconds":3.0019,"watchdog_released_worker":true,"blocked_before_return":true,"alive_on_return":false,"join_timeouts":[null],"sqlite_error":"SQLITE_CANTOPEN"}
+driver-notification = {"elapsed_seconds":3.0019,"watchdog_released_worker":true,"blocked_before_return":true,"alive_on_return":false,"join_timeouts":[null],"sqlite_error":"SQLITE_CANTOPEN"}
+missing_driver_detail = {"native_code":"SQLITE_CANTOPEN","delivered_error_class":"AttributeError","same_native_cause":false}
+```
+
+**Delivered baseline d162d39**
+
+```text
+first_put = "sha256:153030c6b1edc8ae54d525c1af3f9018d6ed44443b87fe5854818b773de63ef7"
+second_put = {"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"Could not publish the blob."}
+first_read = "First English observation."
+created_put = "sha256:38c5915ebd8193e52986339fb97eeee6bb13c2b7897615ab4f7a3133abd3c87d"
+thread-exit = {"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}
+driver-notification = {"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}
+missing_driver_detail = {"exception":"AttributeError"}
+upgrade = "0001 (head)"
+check = "No new upgrade operations detected."
+```
+
+**Raw repair 2e61663**
+
+```text
+euid = 1001
+driver = "0.22.1"
+parent_mode = "0o311"
+list_parent_errno = 13
+opened_parent_on_second_put = false
+parents_flushed_at_creation = [".","new"]
+thread-exit = {"elapsed_seconds":1.0014,"watchdog_released_worker":false,"blocked_before_return":true,"alive_on_return":true,"join_timeouts":[0.9985673860646784],"sqlite_error":"SQLITE_CANTOPEN"}
+driver-notification = {"elapsed_seconds":1.0011,"watchdog_released_worker":false,"blocked_before_return":true,"alive_on_return":true,"join_timeouts":[0.9993086750619113],"sqlite_error":"SQLITE_CANTOPEN"}
+missing_driver_detail = {"native_code":"SQLITE_CANTOPEN","delivered_error_class":"StorageError","same_native_cause":true}
+```
+
+**Delivered repair 2e61663**
+
+```text
+first_put = "sha256:153030c6b1edc8ae54d525c1af3f9018d6ed44443b87fe5854818b773de63ef7"
+second_put = "sha256:e69181cbcd84f113fb1ce67fc1a4f46aeefece93035d5838ef28b7fdf171fd15"
+second_read = "Second English observation."
+first_read = "First English observation."
+created_put = "sha256:38c5915ebd8193e52986339fb97eeee6bb13c2b7897615ab4f7a3133abd3c87d"
+thread-exit = {"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}
+driver-notification = {"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}
+missing_driver_detail = {"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}
+upgrade = "0001 (head)"
+check = "No new upgrade operations detected."
+```
+
+**Raw minimum driver 0.22.0**
+
+```text
+euid = 1001
+driver = "0.22.0"
+parent_mode = "0o311"
+list_parent_errno = 13
+opened_parent_on_second_put = false
+parents_flushed_at_creation = [".","new"]
+thread-exit = {"elapsed_seconds":1.0014,"watchdog_released_worker":false,"blocked_before_return":true,"alive_on_return":true,"join_timeouts":[0.9981475149979815],"sqlite_error":"SQLITE_CANTOPEN"}
+driver-notification = {"elapsed_seconds":1.0031,"watchdog_released_worker":false,"blocked_before_return":true,"alive_on_return":true,"join_timeouts":[],"sqlite_error":"SQLITE_CANTOPEN"}
+missing_driver_detail = {"native_code":"SQLITE_CANTOPEN","delivered_error_class":"StorageError","same_native_cause":true}
+```
+
+**Delivered minimum driver 0.22.0**
+
+```text
+first_put = "sha256:153030c6b1edc8ae54d525c1af3f9018d6ed44443b87fe5854818b773de63ef7"
+second_put = "sha256:e69181cbcd84f113fb1ce67fc1a4f46aeefece93035d5838ef28b7fdf171fd15"
+second_read = "Second English observation."
+first_read = "First English observation."
+created_put = "sha256:38c5915ebd8193e52986339fb97eeee6bb13c2b7897615ab4f7a3133abd3c87d"
+thread-exit = {"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}
+driver-notification = {"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}
+missing_driver_detail = {"type":"urn:eaief:problem:storage-error","title":"Storage failure","status":500,"detail":"The database operation failed."}
+upgrade = "0001 (head)"
+check = "No new upgrade operations detected."
+```
+
+</details>
