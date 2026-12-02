@@ -97,3 +97,36 @@ def test_sortedcontainers_review_is_release_specific(monkeypatch):
     assert review({**scoped, "version": "2.4.0"})[2] == "Apache-2.0"
     unknown = review({**scoped, "version": "0.0.0"})[2]
     assert not review.__globals__["permitted"](unknown)
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected"), [({1}, pytest.ExitCode.TESTS_FAILED), ({1, 2, 3}, 0)]
+)
+def test_model_coverage_gate_withholds_below_floor_and_accepts_control(
+    tmp_path, monkeypatch, lines, expected
+):
+    from types import SimpleNamespace
+
+    from coverage import CoverageData
+
+    module = tmp_path / "eaief" / "model" / "sample.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("one = 1\ntwo = 2\nthree = 3\n", encoding="utf-8")
+    path = tmp_path / ".coverage"
+    data = CoverageData(basename=str(path))
+    data.add_lines({str(module): lines})
+    data.write()
+    rcfile = tmp_path / "coverage.ini"
+    rcfile.write_text("[report]\nprecision = 2\n", encoding="utf-8")
+    monkeypatch.setenv("COVERAGE_FILE", str(path))
+    monkeypatch.setenv("COVERAGE_RCFILE", str(rcfile))
+    options = {"no_cov": False, "cov_source": ["eaief"], "cov_fail_under": 85}
+    session = SimpleNamespace(
+        exitstatus=0,
+        config=SimpleNamespace(
+            getoption=options.get, pluginmanager=SimpleNamespace(getplugin=lambda name: None)
+        ),
+    )
+    finish = runpy.run_path(str(TOOLS.parent / "tests" / "conftest.py"))["pytest_sessionfinish"]
+    finish(session, 0)
+    assert session.exitstatus == expected
