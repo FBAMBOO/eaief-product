@@ -43,6 +43,7 @@ class Workshop:
                             "status": {"type": "string"},
                             "start": {"type": "string"},
                             "end": {},
+                            "previous": {},
                         },
                     }
                 )
@@ -58,7 +59,11 @@ class Workshop:
             "memory",
             self.configuration(records),
             {},
-            AuthorityScope(domain="Workshop", subjects=tuple(subjects), predicates=(predicate,)),
+            AuthorityScope(
+                domain="Workshop",
+                subjects=tuple(subjects),
+                predicates=(predicate,) if isinstance(predicate, str) else tuple(predicate),
+            ),
             ceiling,
         )
         for state in (SourceState.VALIDATED, SourceState.ACTIVE):
@@ -93,3 +98,28 @@ def finding(subjects=("kiln",), value="sealed", status="final"):
         "conclusion": value,
         "status": status,
     }
+
+
+def builtin_binding(tenant, name):
+    return Binding(
+        type_key=TypeKey(tenant=tenant, name="eaief." + name, version="1.0"),
+        input="json_array",
+        subjects="subjects",
+        predicate="predicate",
+        conclusion="conclusion",
+        status="status",
+        valid_from="valid_from",
+        valid_until="valid_until",
+    )
+
+
+async def witnesses(world):
+    from eaief.kernel.refs import Ref
+    from eaief.model import Evidence
+    from eaief.ports import transaction
+
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        return [
+            (e, Ref("evidence", e.id, 1, e.tenant))
+            for e in await (await unit.repository(Evidence)).list()
+        ]

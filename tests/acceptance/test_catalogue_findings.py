@@ -37,6 +37,8 @@ async def source_case(world, tmp_path):
     for ref in refs:
         assert await workshop.derive(ref) > 0
         assert await workshop.derive(ref) == 0
+    # Include both independent commits, even under the frozen physical clock.
+    workshop.later()
     return workshop, questions
 
 

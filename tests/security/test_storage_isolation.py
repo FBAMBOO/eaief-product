@@ -312,6 +312,14 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
 
             if table in catalogue_indexes:
                 sample = {
+                    "catalogue_clock": {"recorded_at": 1, "audit_sequence": 0},
+                    "catalogue_records": {
+                        "kind": "rule",
+                        "key": "mapping",
+                        "identifier": prompt.id,
+                        "recorded_at": 1,
+                        "document": b"{}",
+                    },
                     "catalogue_bindings": {"binding": "mapping", "document": b"{}"},
                     "catalogue_positions": {
                         "binding": "mapping",
@@ -324,6 +332,7 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
                         "identifier": prompt.id,
                         "object_id": prompt.id,
                         "claim": "claim",
+                        "predicate": "reading",
                         "valid_from": 0,
                         "recorded_at": 1,
                     },

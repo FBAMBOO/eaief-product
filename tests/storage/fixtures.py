@@ -173,7 +173,9 @@ async def postgres_database(addresses, clock):
 
             for name in (*source_indexes, *catalogue_indexes):
                 grants = (
-                    "SELECT, INSERT" if name == "catalogue_bindings" else "SELECT, INSERT, UPDATE"
+                    "SELECT, INSERT"
+                    if name in {"catalogue_bindings", "catalogue_records"}
+                    else "SELECT, INSERT, UPDATE"
                 )
                 await con.exec_driver_sql(f"GRANT {grants} ON {name} TO {role}")
             await con.exec_driver_sql(f"GRANT DELETE ON leases TO {role}")

@@ -1,0 +1,288 @@
+"""Batch independently drawn histories through real ingestion, notice transactions and public reads."""
+
+import hashlib
+import json
+import os
+from collections import defaultdict
+from dataclasses import asdict, dataclass
+from datetime import timedelta
+from functools import partial
+from pathlib import Path
+
+import pytest
+from hypothesis import HealthCheck, Phase, given, seed, settings, statistics
+from hypothesis import strategies as st
+
+from eaief.kernel.canonical import canonical_json
+from eaief.model import JsonObject
+from eaief.services.catalog import Binding
+from tests.catalog.examples import Workshop, builtin_binding, finding, witnesses
+from tests.oracles.catalogue_histories import Link, Reading, enumerate_answer
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.anyio,
+    pytest.mark.ac("AC-04"),
+    pytest.mark.case("T-AC04-R"),
+]
+US = timedelta(microseconds=1)
+SECOND = 1_000_000
+BATCH = int(os.environ.get("EAIEF_CATALOGUE_BATCH", "5"))
+SHARDS = int(os.environ.get("EAIEF_CATALOGUE_SHARDS", "20"))
+SEED = int(os.environ.get("EAIEF_CATALOGUE_SEED", "170038"))
+
+
+@dataclass(frozen=True)
+class Example:
+    value: int
+    start: int
+    width: int
+    gap: int
+    correction: int
+    different: bool
+    switch: int
+    random_valid: int
+    random_known: int
+
+
+def histories_for(shard):
+    return st.builds(
+        Example,
+        st.integers(shard * 200_001 - 100_000, shard * 200_001 + 100_000),
+        st.integers(-2, 0),
+        st.integers(4, 7),
+        st.integers(0, 3),
+        st.integers(1, 15),
+        st.booleans(),
+        st.integers(2, 5),
+        st.integers(-8, 14),
+        st.integers(0, 5 * SECOND),
+    )
+
+
+def add_reading(
+    readings, predicate, valid, group, name, rev, sub, value, status, start, end, k, scoped=True
+):
+    locator = f"{name}.json#/{len(group)}"
+    readings.append(
+        Reading(
+            locator,
+            rev,
+            sub,
+            predicate,
+            value,
+            status,
+            start,
+            end,
+            k,
+            scoped,
+            (locator, rev - 1) if rev > 1 else None,
+        )
+    )
+    group.append(
+        finding((sub,), value, status)
+        | {
+            "predicate": predicate,
+            "start": valid(start).isoformat(),
+            "end": valid(end).isoformat() if end is not None else None,
+        }
+    )
+
+
+def draw_histories(shard):
+    histories = []
+
+    @seed(SEED + shard)
+    @settings(
+        max_examples=BATCH,
+        database=None,
+        deadline=None,
+        phases=(Phase.generate,),
+        suppress_health_check=[HealthCheck.too_slow],
+    )
+    @given(example=histories_for(shard))
+    def collect(example):
+        histories.append(example)
+
+    if os.environ.get("EAIEF_CATALOGUE_STATISTICS"):
+        with statistics.collector.with_value(
+            lambda stats: print(statistics.describe_statistics(stats))
+        ):
+            collect()
+    else:
+        collect()
+    assert len(set(histories)) == BATCH
+    return histories
+
+
+@pytest.mark.parametrize(
+    "shard",
+    range(
+        int(os.environ.get("EAIEF_CATALOGUE_FIRST_SHARD", "0")),
+        int(os.environ.get("EAIEF_CATALOGUE_FIRST_SHARD", "0")) + SHARDS,
+    ),
+)
+async def test_generated_source_histories_match_independent_enumeration(world, shard):
+    samples = draw_histories(shard)
+    record = os.environ.get("EAIEF_CATALOGUE_EVIDENCE")
+    output = Path(record) if record else None
+    label = f"{world.database.name}-{shard:04d}.json"
+    if output:
+        (output / "raw").mkdir(parents=True, exist_ok=True)
+        (output / "raw" / label).write_text(
+            json.dumps(
+                {"seed": SEED + shard, "histories": [asdict(x) for x in samples]}, sort_keys=True
+            )
+        )
+    delivered_digest = hashlib.sha256()
+    expected_digest = hashlib.sha256()
+    w = await Workshop(world).install()
+    base = world.database.clock.now()
+    vbase = base - timedelta(days=1)
+
+    def valid(n):
+        return vbase + n * US
+
+    def known(n):
+        return base + n * US
+
+    def advance(n):
+        world.database.clock.set(known(n))
+
+    bound = Binding.model_validate_json(
+        canonical_json(
+            w.binding.model_dump(mode="json")
+            | {"input": "json_array", "valid_from": "start", "valid_until": "end"}
+        )
+    )
+    eq = builtin_binding(world.ctx.tenant, "equivalence")
+    primary, other, observers, edges = [], [], [], []
+    corrections, retractions = [], []
+    histories = []
+    predicates = []
+    subjects = []
+    for i, s in enumerate(samples):
+        uid = f"{shard}-{i}"
+        a, b, alias = ("press-" + uid, "oven-" + uid, "unit-" + uid)
+        predicate = "reading-" + uid
+        predicates.append(predicate)
+        subjects.extend((a, b, alias))
+        readings = []
+        links = []
+
+        row = partial(add_reading, readings, predicate, valid)
+
+        end = s.start + s.width
+        # The later effective period already exists when the old period is corrected and withdrawn.
+        row(primary, "main", 1, a, s.value, "final", s.start, end, SECOND)
+        row(other, "others", 1, a, s.value + int(s.different), "final", s.start + 2, end, SECOND)
+        row(other, "others", 1, a, s.value + 12, "final", end + s.gap, None, SECOND)
+        row(other, "others", 1, a, s.value + 2, "draft", s.start - 1, None, SECOND)
+        row(other, "others", 1, b, s.value - 7, "final", s.start, None, SECOND)
+        row(
+            observers, "observer", 1, a, s.value + 23, "final", s.start - 3, None, SECOND + 1, False
+        )
+        row(corrections, "main", 2, a, s.value + s.correction, "final", s.start, end, 3 * SECOND)
+        row(
+            retractions, "main", 3, a, s.value + s.correction, "withdrawn", s.start, end, 4 * SECOND
+        )
+        for name, begin, until in ((a, s.start, s.switch), (b, s.switch, None)):
+            links.append(Link(alias, name, begin, until, 2 * SECOND, f"links.json#/{len(edges)}"))
+            edges.append(
+                {
+                    "subjects": [alias, name],
+                    "predicate": "equivalence",
+                    "status": "final",
+                    "conclusion": "same",
+                    "valid_from": valid(begin).isoformat(),
+                    "valid_until": valid(until).isoformat() if until is not None else None,
+                }
+            )
+        histories.append((s, a, alias, predicate, readings, links))
+    source = await w.source({"main": primary, "others": other}, subjects, predicates, binding=bound)
+    observer = await w.source({"observer": observers}, [], predicates, binding=bound)
+    linker = await w.source({"links": edges}, subjects, "equivalence", binding=eq)
+    await w.catalogue.register_rule(world.request(), linker)
+    for ref in (source, observer, linker):
+        await w.ingest(ref)
+    advance(SECOND)
+    await w.derive(source)
+    await w.derive(observer)
+    advance(2 * SECOND)
+    await w.catalogue.derive(world.request(), linker, eq.type_key)
+    for step, rows in [(3, corrections), (4, retractions)]:
+        advance(step * SECOND)
+        source = await w.sources.configure(
+            world.request(), source, w.configuration({"main": rows, "others": other}), {}
+        )
+        await w.ingest(source)
+        await w.derive(source)
+    refs = {ref.id: (e.locator, e.object_ref.revision) for e, ref in await witnesses(world)}
+
+    async def check(points, held=()):
+        cases = [(v, k, sub, h) for (v, k), group in sorted(points.items()) for sub, h in group]
+        for offset in range(0, len(cases), 1024):
+            batch = cases[offset : offset + 1024]
+            queries = tuple((sub, h[3], valid(v), known(k)) for v, k, sub, h in batch)
+            outcomes = await w.catalogue.resolve_history(world.request(), queries)
+            for result, (v, k, sub, h) in zip(outcomes, batch, strict=True):
+                observed = (
+                    result.kind,
+                    getattr(result, "reason", None),
+                    getattr(result, "value", None),
+                    sorted(refs[r.id] for r in result.witnesses),
+                )
+                expected = enumerate_answer(h[4], h[5], sub, h[3], v, k, held)
+                delivered_digest.update(json.dumps([sub, v, k, sorted(held), observed]).encode())
+                expected_digest.update(json.dumps([sub, v, k, sorted(held), expected]).encode())
+                assert observed == expected, (shard, h[0], sub, v, k, held, observed, expected)
+        return len(cases)
+
+    advance(5 * SECOND)
+    hold = defaultdict(list)
+    for h in histories:
+        hold[(h[0].start, SECOND)].append((h[1], h))
+    conf = w.configuration({"main": retractions, "others": other}).unpack()
+    conf["records"]["main.json"] = "{broken"
+    source = await w.sources.configure(world.request(), source, JsonObject(conf), {})
+    await w.ingest(source)
+    await w.derive(source)
+    await check(hold, {"main.json"})
+    advance(6 * SECOND)
+    source = await w.sources.configure(
+        world.request(), source, w.configuration({"main": retractions, "others": other}), {}
+    )
+    await w.ingest(source)
+    await w.derive(source)
+    await check(hold)
+    points = defaultdict(list)
+    for h in histories:
+        sample, a, alias, predicate, reads, links = h
+        boundaries = {n for row in [*reads, *links] for n in (row.start, row.end) if n is not None}
+        coords = {(v + d, 3 * SECOND) for v in boundaries for d in (-1, 0, 1)}
+        coords.update(
+            (sample.start + 2, k + d)
+            for k in {r.recorded for r in [*reads, *links]}
+            for d in (-1, 0, 1)
+        )
+        coords.add((sample.random_valid, sample.random_known))
+        for v, k in coords:
+            for sub in (a, alias):
+                points[v, k].append((sub, h))
+    n = await check(points)
+    if output:
+        (output / "delivered").mkdir(parents=True, exist_ok=True)
+        (output / "delivered" / label).write_text(
+            json.dumps(
+                {
+                    "seed": SEED + shard,
+                    "histories": len(histories),
+                    "comparisons": n + 2 * BATCH,
+                    "returned_sha256": delivered_digest.hexdigest(),
+                    "oracle_sha256": expected_digest.hexdigest(),
+                }
+            )
+        )
+    print(
+        f"{world.database.name} shard {shard} seed {SEED + shard}: {len(histories)} histories, {n + 2 * BATCH} comparisons"
+    )

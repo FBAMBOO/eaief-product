@@ -1,135 +1,195 @@
-"""Bitemporal resolution and disclosure of the witnesses on which the result depends."""
+"""Governed temporal queries over evidence, identity, decisions and metric definitions."""
 
 import json
-from dataclasses import dataclass
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from typing import Literal
 
-from pydantic import JsonValue
-
+from eaief.kernel.canonical import canonical_json
 from eaief.kernel.clock import as_utc
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, PolicyDenied, StorageIntegrity
+from eaief.kernel.errors import InvalidValue, StorageIntegrity
 from eaief.kernel.refs import Ref
-from eaief.model import Evidence, InformationObject
-from eaief.model.base import Instant, Value
-from eaief.model.policy import Lattice, compiled_bundle
-from eaief.model.references import ConflictRef, EvidenceRef
+from eaief.model import Relation, Validity
+from eaief.model.base import Instant
 from eaief.ports import SecurityUnit, transaction
-from eaief.ports.catalogue_storage import EvidenceHit, catalogue_data
-from eaief.ports.source_storage import source_data
-from eaief.services.policy.enforcement import authority
+from eaief.ports.catalogue_storage import CatalogueData, catalogue_data
 from eaief.services.registry.catalog import tenant_ref
-from eaief.services.sources.objects import object_head
 
-from .derivation import Derivation
-
-
-class Fact(Value):
-    """The canonical value supported by every applicable final authoritative witness."""
-
-    kind: Literal["fact"] = "fact"
-    value: JsonValue
-    witnesses: tuple[EvidenceRef, ...]
-
-
-class ConflictResult(Value):
-    """Every applicable witness to incompatible values, in stable identifier order."""
-
-    kind: Literal["conflict"] = "conflict"
-    witnesses: tuple[EvidenceRef, ...]
-    conflict: ConflictRef | None = None
+from .administration import Administration
+from .conflicts import Decision, Opening, agreement, cohort, comparator
+from .governance import RelationMarker, entries, visible
+from .matching import IdentityGraph, MatchProposal
+from .results import ConflictResult as ConflictResult
+from .results import Fact as Fact
+from .results import Resolution as Resolution
+from .results import Unknown as Unknown
+from .results import disclosure, ordered
+from .witnesses import Audience, Observation, audience, authorized, in_span, observation
 
 
-class Unknown(Value):
-    """A closed reason and the readable witnesses that explain it."""
+@dataclass
+class Answer:
+    unit: SecurityUnit
+    data: CatalogueData
+    view: Audience
+    graph: IdentityGraph
+    at: datetime
+    known: datetime
+    cache: dict[Ref, Observation] = field(default_factory=dict)
 
-    kind: Literal["unknown"] = "unknown"
-    reason: Literal[
-        "no_record",
-        "no_authoritative_record",
-        "not_final",
-        "witness_withheld",
-        "restricted",
-        "ambiguous_subject",
-    ]
-    witnesses: tuple[EvidenceRef, ...] = ()
+    async def observe(self, ref: Ref) -> Observation:
+        if ref not in self.cache:
+            self.cache[ref] = await observation(
+                self.unit, self.view, await self.data.witness_hit(ref.id)
+            )
+        return self.cache[ref]
 
-
-Resolution = Fact | ConflictResult | Unknown
-
-
-@dataclass(frozen=True)
-class Observation:
-    ref: Ref
-    evidence: Evidence
-    readable: bool
-    withheld: bool
-
-
-def readable(caller: RequestContext, lattice: Lattice, obj: InformationObject) -> bool:
-    clearance = caller.attributes.get("clearance", "public")
-    audience = {caller.principal, *caller.roles}
-    return (
-        isinstance(clearance, str)
-        and obj.classification in lattice.lower.get(clearance, frozenset())
-        and (not obj.acl or not audience.isdisjoint(obj.acl))
-    )
-
-
-def resolve_observations(rows: tuple[Observation, ...]) -> Resolution:
-    if not rows:
-        return Unknown(reason="no_record")
-    authoritative = [
-        row
-        for row in rows
-        if row.evidence.predicate in row.evidence.authority.predicates
-        and set(row.evidence.subjects) <= set(row.evidence.authority.subjects)
-    ]
-    candidates = [row for row in authoritative if row.evidence.record_status == "final"]
-    explaining = candidates or authoritative or list(rows)
-    witnesses = tuple(row.ref for row in explaining if row.readable and not row.withheld)
-    if any(not row.readable for row in explaining):
-        return Unknown(reason="restricted", witnesses=witnesses)
-    if any(row.withheld for row in explaining):
-        return Unknown(reason="witness_withheld", witnesses=witnesses)
-    if not candidates:
-        return Unknown(
-            reason="not_final" if authoritative else "no_authoritative_record", witnesses=witnesses
+    async def release(self, result: Resolution, dependencies: tuple[Ref, ...] = ()) -> Resolution:
+        refs = ordered((*result.witnesses, *dependencies))
+        rows = tuple([await self.observe(ref) for ref in refs])
+        denied = disclosure(rows)
+        if denied is not None or result.witnesses == refs:
+            return denied or result
+        return type(result).model_validate_json(
+            canonical_json(
+                result.model_dump(mode="json") | {"witnesses": [asdict(ref) for ref in refs]}
+            )
         )
-    conclusions = {row.evidence.conclusion for row in candidates}
-    if len(conclusions) == 1:
-        return Fact(value=json.loads(candidates[0].evidence.conclusion), witnesses=witnesses)
-    return ConflictResult(witnesses=witnesses)
+
+    async def resolve(self, subject: str | tuple[str, ...], attribute: str) -> Resolution:
+        raw = (subject,) if isinstance(subject, str) else subject
+        if (
+            not isinstance(raw, tuple)
+            or not raw
+            or not all(isinstance(s, str) and s.strip() for s in raw)
+        ):
+            raise InvalidValue("A catalogue query requires nonempty subject identifiers.")
+        if not isinstance(attribute, str) or not attribute.strip():
+            raise InvalidValue("A catalogue query requires a named attribute.")
+        terms = tuple(sorted(set(raw)))
+        names, identity, ambiguous = self.graph.map(terms)
+        if ambiguous:
+            return await self.release(
+                Unknown(reason="ambiguous_subject", candidates=ambiguous), identity
+            )
+        if attribute == "equivalence":
+            return await self.release(self.graph.equivalence(terms))
+        expanded = any(s in self.graph.neighbours or s in self.graph.keys for s in terms)
+        hits = await self.data.applicable(
+            None if expanded else names, attribute, self.at, self.known
+        )
+        rows = []
+        dependencies = set(identity)
+        for hit in hits:
+            ref = Ref("evidence", hit.identifier, 1, self.view.caller.tenant)
+            if ref not in self.cache:
+                self.cache[ref] = await observation(self.unit, self.view, hit)
+            row = self.cache[ref]
+            if row.evidence.predicate != attribute or (
+                not expanded and row.evidence.subjects != names
+            ):
+                raise StorageIntegrity("A temporal index points to different evidence.")
+            found, support, blocked = self.graph.map(row.evidence.subjects)
+            if found == names and not blocked:
+                rows.append(row)
+                dependencies.update(support)
+        if not rows:
+            return await self.release(Unknown(reason="no_record"), tuple(dependencies))
+        eligible = [row for row in rows if authorized(row.evidence)]
+        final = [row for row in eligible if row.evidence.record_status == "final"]
+        explaining = final or eligible or rows
+        refs = ordered(tuple(row.ref for row in explaining))
+        if not final:
+            return await self.release(
+                Unknown(
+                    reason="not_final" if eligible else "no_authoritative_record", witnesses=refs
+                ),
+                tuple(dependencies),
+            )
+        rule, definitions = await comparator(
+            self.unit, self.data, self.view.caller.tenant, attribute, self.at, self.known
+        )
+        dependencies.update(definitions)
+        same, value = agreement(tuple(row.evidence.conclusion for row in final), rule)
+        if same:
+            return await self.release(Fact(value=value, witnesses=refs), tuple(dependencies))
+        key = cohort(refs)
+        decisions = await entries(self.data, Decision, "conflict-decision", key, self.known)
+        for dec in reversed(decisions):
+            if in_span(dec.validity.valid_from, dec.validity.valid_until, self.at):
+                winning = next(row for row in final if row.ref == dec.prevailing)
+                return await self.release(
+                    Fact(value=json.loads(winning.evidence.conclusion), witnesses=refs),
+                    tuple(dependencies),
+                )
+        opened = await entries(self.data, Opening, "conflict", key, self.known)
+        result = ConflictResult(witnesses=refs, conflict=opened[-1].conflict if opened else None)
+        return await self.release(result, tuple(dependencies))
 
 
-class Catalogue(Derivation):
-    """Register evidence bindings, consume source notices, and resolve governed catalogue observations."""
+@dataclass
+class Snapshot:
+    unit: SecurityUnit
+    data: CatalogueData
+    view: Audience
+    latest: datetime
+    answers: dict[tuple[datetime, datetime], Answer] = field(default_factory=dict)
+    standing: dict[Ref, Observation] = field(default_factory=dict)
+    periods: dict[Ref, Validity] = field(default_factory=dict)
 
-    async def _observation(
+    async def at(self, as_of: Instant, known_at: Instant) -> Answer:
+        if not isinstance(as_of, datetime) or not isinstance(known_at, datetime):
+            raise InvalidValue("A catalogue query requires two explicit instants.")
+        at, known = as_utc(as_of), as_utc(known_at)
+        if known > self.latest:
+            raise InvalidValue("Knowledge time cannot be later than the clock.")
+        key = (at, known)
+        if key not in self.answers:
+            graph = await IdentityGraph.load(self.unit, self.data, at, known, self.periods)
+            self.answers[key] = Answer(
+                self.unit, self.data, self.view, graph, at, known, self.standing
+            )
+        return self.answers[key]
+
+
+class Catalogue(Administration):
+    @asynccontextmanager
+    async def _snapshot(self, ctx: RequestContext) -> AsyncIterator[Snapshot]:
+        decision = await self.policy.enforce(ctx, "catalogue.resolve", tenant_ref(ctx.tenant))
+        async with transaction(self.policy.store, ctx) as unit:
+            view = await audience(unit, ctx, decision.policy_epoch)
+            yield Snapshot(
+                unit,
+                await catalogue_data(unit),
+                view,
+                min(self.policy.clock.now(), decision.created_at),
+            )
+
+    @asynccontextmanager
+    async def _answer(
+        self, ctx: RequestContext, as_of: Instant, known_at: Instant
+    ) -> AsyncIterator[Answer]:
+        async with self._snapshot(ctx) as snapshot:
+            yield await snapshot.at(as_of, known_at)
+
+    async def resolve_history(
         self,
-        unit: SecurityUnit,
-        caller: RequestContext,
-        lattice: Lattice,
-        hit: EvidenceHit,
-        subjects: tuple[str, ...],
-        predicate: str,
-    ) -> Observation:
-        ref = Ref("evidence", hit.identifier, 1, caller.tenant)
-        evidence = await (await unit.repository(Evidence)).get(ref)
-        if evidence.subjects != subjects or evidence.predicate != predicate:
-            raise StorageIntegrity("A temporal index points to different evidence.")
-        objects = await unit.repository(InformationObject)
-        obj = await objects.get(evidence.object_ref)
-        provenance = obj.provenance
-        head = await object_head(await source_data(unit), provenance.source, provenance.locator)
-        if head is None or head.object_ref.id != obj.id:
-            raise StorageIntegrity("A catalogue witness has no matching source object head.")
-        allowed = readable(caller, lattice, obj)
-        if allowed and head.object_ref != evidence.object_ref:
-            latest = await objects.get(head.object_ref)
-            allowed = readable(caller, lattice, latest)
-        return Observation(ref, evidence, allowed, hit.withheld or head.withheld)
+        ctx: RequestContext,
+        queries: tuple[tuple[str | tuple[str, ...], str, Instant, Instant], ...],
+    ) -> tuple[Resolution, ...]:
+        """Resolve explicit temporal queries in one governed snapshot, preserving their input order."""
+        async with self._snapshot(ctx) as snapshot:
+            if not 1 <= len(queries) <= 1024:
+                raise InvalidValue(
+                    "A catalogue history query requires between one and 1024 claims."
+                )
+            results = []
+            for subject, attribute, as_of, known_at in queries:
+                answer = await snapshot.at(as_of, known_at)
+                results.append(await answer.resolve(subject, attribute))
+            return tuple(results)
 
     async def resolve(
         self,
@@ -139,36 +199,164 @@ class Catalogue(Derivation):
         as_of: Instant,
         known_at: Instant,
     ) -> Resolution:
-        """Resolve exact subjects at both supplied instants. Future knowledge and missing authority are refused."""
-        decision = await self.policy.enforce(ctx, "catalogue.resolve", tenant_ref(ctx.tenant))
-        subjects = (subject,) if isinstance(subject, str) else subject
-        if (
-            not isinstance(subjects, tuple)
-            or not subjects
-            or not all(isinstance(s, str) and s.strip() for s in subjects)
-        ):
-            raise InvalidValue("A catalogue query requires nonempty subject identifiers.")
-        if not isinstance(attribute, str) or not attribute.strip():
-            raise InvalidValue("A catalogue query requires a named attribute.")
-        if not isinstance(as_of, datetime) or not isinstance(known_at, datetime):
-            raise InvalidValue("A catalogue query requires two explicit instants.")
-        at, known = as_utc(as_of), as_utc(known_at)
-        if known > self.policy.clock.now():
-            raise InvalidValue("Knowledge time cannot be later than the clock.")
-        terms = tuple(sorted(set(subjects)))
-        # Acquire the tenant lock for one consistent view of ACL, holding state and evidence
-        # on both stores. Only the prior policy enforcement writes any records.
-        async with transaction(self.policy.store, ctx) as unit:
-            access = await authority(unit, ctx)
-            if access.caller is None or access.address != decision.policy_epoch:
-                raise PolicyDenied("Catalogue authority changed before disclosure.")
-            bundle = await (await unit.security()).bundle(access.address)
-            if bundle is None:
-                raise StorageIntegrity("The governing classification lattice is unavailable.")
-            lattice = compiled_bundle(bundle).lattice
-            hits = await (await catalogue_data(unit)).applicable(terms, attribute, at, known)
-            rows = [
-                await self._observation(unit, access.caller, lattice, hit, terms, attribute)
-                for hit in hits
+        async with self._answer(ctx, as_of, known_at) as answer:
+            return await answer.resolve(subject, attribute)
+
+    async def resolve_many(
+        self,
+        ctx: RequestContext,
+        claims: tuple[tuple[str | tuple[str, ...], str], ...],
+        as_of: Instant,
+        known_at: Instant,
+    ) -> tuple[Resolution, ...]:
+        """Answer a bounded list at the same coordinates under one permit and storage snapshot."""
+        async with self._answer(ctx, as_of, known_at) as answer:
+            if not 1 <= len(claims) <= 1024:
+                raise InvalidValue("A catalogue query batch requires between one and 1024 claims.")
+            return tuple(
+                [await answer.resolve(subject, predicate) for subject, predicate in claims]
+            )
+
+    async def suggest_matches(
+        self, ctx: RequestContext, subject: str, as_of: Instant, known_at: Instant
+    ) -> tuple[MatchProposal, ...] | Unknown:
+        """Suggest unconfirmed pairs from the local keys and display names of evidenced entities."""
+        async with self._answer(ctx, as_of, known_at) as answer:
+            names, support, ambiguous = answer.graph.map((subject,))
+            if ambiguous:
+                result = await answer.release(
+                    Unknown(reason="ambiguous_subject", candidates=ambiguous), support
+                )
+                assert isinstance(result, Unknown)
+                return result
+            descriptions: dict[str, list[tuple[str, str, Ref]]] = {}
+            for keys in answer.graph.keys.values():
+                for key in keys:
+                    row = await answer.observe(key.witness)
+                    value = json.loads(row.evidence.conclusion)
+                    descriptions.setdefault(key.name, []).append(
+                        (key.key, value["display_name"], key.witness)
+                    )
+            originals = [
+                x
+                for name, items in descriptions.items()
+                if min(answer.graph.component(name)) in names
+                for x in items
             ]
-            return resolve_observations(tuple(rows))
+            if not originals:
+                return Unknown(reason="no_record")
+            dependencies = {*support, *(item[2] for item in originals)}
+            proposals = []
+            for other, items in sorted(descriptions.items()):
+                if min(answer.graph.component(other)) in names:
+                    continue
+                confidence = 0.0
+                witnesses: set[Ref] = set()
+                for k1, n1, w1 in originals:
+                    for k2, n2, w2 in items:
+                        score = (int(k1 == k2) + int(n1 == n2)) / 2
+                        if score:
+                            confidence = max(confidence, score)
+                            witnesses.update((w1, w2))
+                if confidence:
+                    dependencies.update(witnesses)
+                    proposals.append(
+                        MatchProposal(
+                            subjects=(subject, other),
+                            confidence=confidence,
+                            witnesses=ordered(tuple(witnesses)),
+                        )
+                    )
+            unavailable = disclosure(
+                tuple([await answer.observe(ref) for ref in ordered(tuple(dependencies))])
+            )
+            return unavailable if unavailable else tuple(proposals)
+
+    async def relations(
+        self, ctx: RequestContext, subject: str, predicate: str, as_of: Instant, known_at: Instant
+    ) -> Resolution:
+        """Find the directed, evidenced relations from the subject at both instants."""
+        async with self._answer(ctx, as_of, known_at) as answer:
+            names, support, ambiguous = answer.graph.map((subject,))
+            if ambiguous:
+                return await answer.release(
+                    Unknown(reason="ambiguous_subject", candidates=ambiguous), support
+                )
+            links = []
+            refs = list(support)
+            active = {e.relation for e in answer.graph.edges}
+            for item in await entries(answer.data, RelationMarker, "relation", None, answer.known):
+                if item.predicate != predicate or not in_span(
+                    item.validity.valid_from, item.validity.valid_until, answer.at
+                ):
+                    continue
+                origins, ids, blocked = answer.graph.map((item.subjects[0],))
+                if (
+                    origins != names
+                    or blocked
+                    or (predicate == "equivalence" and item.relation not in active)
+                ):
+                    continue
+                if await visible(answer.unit, item.witness, answer.at, answer.known):
+                    refs.extend((*ids, item.witness))
+                    links.append(item.relation)
+            if not links:
+                return await answer.release(Unknown(reason="no_record"), tuple(refs))
+            return await answer.release(
+                Fact(
+                    value=[asdict(ref) for ref in ordered(tuple(links))],
+                    witnesses=ordered(tuple(refs)),
+                )
+            )
+
+    async def read_relation(
+        self, ctx: RequestContext, ref: Ref, as_of: Instant, known_at: Instant
+    ) -> Resolution:
+        async with self._answer(ctx, as_of, known_at) as answer:
+            record = await (await answer.unit.repository(Relation)).get(ref)
+            span = record.validity
+            if (
+                span is None
+                or span.recorded_at > answer.known
+                or not in_span(span.valid_from, span.valid_until, answer.at)
+            ):
+                return Unknown(reason="no_record")
+            for witness in record.evidence:
+                if not await visible(answer.unit, witness, answer.at, answer.known):
+                    return Unknown(reason="no_record")
+            if record.predicate == "equivalence" and all(
+                edge.relation != ref for edge in answer.graph.edges
+            ):
+                return Unknown(reason="no_authoritative_record")
+            return await answer.release(
+                Fact(value=record.model_dump(mode="json"), witnesses=record.evidence)
+            )
+
+    async def metric(
+        self, ctx: RequestContext, subject: str, name: str, as_of: Instant, known_at: Instant
+    ) -> Resolution:
+        """Sum the named numeric terms of the governed definition in force at both instants."""
+        async with self._answer(ctx, as_of, known_at) as answer:
+            definition = await answer.resolve(name, "definition")
+            if not isinstance(definition, Fact):
+                return definition
+            spec = definition.value
+            terms = spec.get("terms") if isinstance(spec, dict) else None
+            if not isinstance(terms, list):
+                raise StorageIntegrity("The metric definition does not contain a closed term list.")
+            witnesses = list(definition.witnesses)
+            total: int | float = 0
+            for term in terms:
+                if not isinstance(term, str):
+                    raise StorageIntegrity("Metric terms must name attributes.")
+                part = await answer.resolve(subject, term)
+                if not isinstance(part, Fact):
+                    return await answer.release(part, tuple(witnesses))
+                number = part.value
+                if isinstance(number, bool) or not isinstance(number, (int, float)):
+                    return Unknown(
+                        reason="not_final", witnesses=ordered((*witnesses, *part.witnesses))
+                    )
+                total += number
+                witnesses.extend(part.witnesses)
+            return Fact(value=total, witnesses=ordered(tuple(witnesses)))

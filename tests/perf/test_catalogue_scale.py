@@ -1,5 +1,6 @@
 """Bound the governed query over one indexed 5,000-record subject history on either store."""
 
+import json
 from datetime import timedelta
 from time import perf_counter
 
@@ -8,10 +9,11 @@ from sqlalchemy import event, insert
 
 from eaief.adapters.storage.records import wire
 from eaief.adapters.storage.schema import catalogue_indexes, revisions
-from eaief.kernel.canonical import canonical_json, digest
+from eaief.kernel.canonical import canonical_json
 from eaief.model import Evidence
 from eaief.ports import transaction
 from eaief.ports.catalogue_storage import claim_key, micros
+from eaief.ports.source_manifest import byte_address
 from eaief.services.catalog.derivation import binding_key
 from tests.catalog.examples import Workshop, finding
 
@@ -35,7 +37,7 @@ async def test_governed_resolve_on_five_thousand_records(world):
     archives = {}
     for number in range(4999):
         start = base + timedelta(days=number)
-        archives.setdefault(f"history-{number // 100}", []).append(
+        archives.setdefault(f"history-{number // 500}", []).append(
             finding(value=number)
             | {"start": start.isoformat(), "end": (start + timedelta(days=1)).isoformat()}
         )
@@ -54,6 +56,7 @@ async def test_governed_resolve_on_five_thousand_records(world):
         history = catalogue_indexes["catalogue_evidence"]
         positions = catalogue_indexes["catalogue_positions"]
         objects = await (await unit.repository(InformationObject)).list()
+        claim = claim_key(("kiln",), "inspection")
         for obj in objects:
             if obj.provenance.source != archive:
                 continue
@@ -68,7 +71,7 @@ async def test_governed_resolve_on_five_thousand_records(world):
             revision_rows, index_rows = [], []
             for index, row in enumerate(source_rows):
                 record = Evidence.model_validate_json(
-                    canonical_json(
+                    json.dumps(
                         common
                         | {
                             "id": world.service.ids.new("evd"),
@@ -83,6 +86,7 @@ async def test_governed_resolve_on_five_thousand_records(world):
                         }
                     )
                 )
+                encoded = wire(record)
                 revision_rows.append(
                     {
                         "tenant": world.ctx.tenant,
@@ -90,8 +94,8 @@ async def test_governed_resolve_on_five_thousand_records(world):
                         "identifier": record.id,
                         "revision": 1,
                         "digest": record.digest,
-                        "wire": wire(record),
-                        "wire_digest": digest(record.model_dump(mode="json")),
+                        "wire": encoded,
+                        "wire_digest": byte_address(encoded),
                         "state": None,
                     }
                 )
@@ -101,7 +105,8 @@ async def test_governed_resolve_on_five_thousand_records(world):
                         "identifier": record.id,
                         "binding": key,
                         "object_id": obj.id,
-                        "claim": claim_key(("kiln",), "inspection"),
+                        "claim": claim,
+                        "predicate": "inspection",
                         "recorded_at": micros(now),
                         "valid_from": micros(record.validity.valid_from),
                         "valid_until": micros(record.validity.valid_until),

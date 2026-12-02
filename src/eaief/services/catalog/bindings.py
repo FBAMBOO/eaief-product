@@ -12,6 +12,8 @@ from eaief.model.base import Instant, Value
 from eaief.model.references import InformationRef
 from eaief.services.registry import Definition, TypeKey
 
+from .semantic import local_locator
+
 FieldName = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,127}$")]
 
 
@@ -19,19 +21,36 @@ class Binding(Value):
     """Select one registered type and exact property names. JSON reads the original source bytes."""
 
     type_key: TypeKey
-    input: Literal["payload", "json_object", "json_array"]
+    input: Literal["payload", "json_object", "json_array", "semantic_model"]
+    locator: str | None = None
     subjects: FieldName
     predicate: FieldName
     conclusion: FieldName
     status: FieldName
     valid_from: FieldName | None = None
     valid_until: FieldName | None = None
+    predecessor: FieldName | None = None
 
     def check(self, definition: Definition) -> None:
         """Reject absent fields before registration. The binding cannot assign authority or access."""
+        if self.input == "semantic_model":
+            if (
+                self.type_key.name not in {"eaief.definition", "eaief.relation"}
+                or self.locator is None
+                or not local_locator(self.locator)
+            ):
+                raise InvalidValue(
+                    "A semantic binding requires a local file and a registered semantic type."
+                )
+        elif self.locator is not None:
+            raise InvalidValue("A file selector is only valid for a local semantic model.")
         properties = definition.payload_schema.unpack().get("properties")
         names = [self.subjects, self.predicate, self.conclusion, self.status]
-        names.extend(name for name in (self.valid_from, self.valid_until) if name is not None)
+        names.extend(
+            name
+            for name in (self.valid_from, self.valid_until, self.predecessor)
+            if name is not None
+        )
         if not isinstance(properties, dict) or any(name not in properties for name in names):
             raise InvalidValue("Every bound field must be declared by the exact payload type.")
         if len(set(names)) != len(names):
@@ -103,6 +122,7 @@ def make_evidence(
                 "validity": validity.model_dump(mode="json"),
                 "record_status": status,
                 "locator": locator,
+                "predecessor": fields.get(binding.predecessor) if binding.predecessor else None,
             }
         )
     )

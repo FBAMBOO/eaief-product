@@ -73,8 +73,8 @@ if __name__ == "__main__":
                 "from eaief.model.payloads import registered_builtins, SOURCE_DOCUMENT; "
                 "from eaief.services.registry import TypeRegistry; "
                 "definitions = dict(registered_builtins()); "
-                "assert len(definitions) == 33 and "
-                "{SOURCE_DOCUMENT, 'eaief.entity', 'eaief.definition', 'eaief.equivalence'} <= definitions.keys()",
+                "assert len(definitions) == 34 and "
+                "{SOURCE_DOCUMENT, 'eaief.entity', 'eaief.definition', 'eaief.equivalence', 'eaief.relation'} <= definitions.keys()",
             ],
             cwd=root,
             env=environment_vars,

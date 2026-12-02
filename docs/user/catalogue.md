@@ -39,8 +39,55 @@ Call `await catalogue.resolve(ctx, subject, attribute, as_of, known_at)`. Pass a
 | `not_final` | The authoritative evidence at those times has draft or withdrawn status. |
 | `no_authoritative_record` | The source registrations do not cover the claim. |
 | `witness_withheld` | A needed object is withheld by the source or the binding rejected its replacement. |
+| `ambiguous_subject` | A local key names several entities, or an identity chain contradicts a recorded distinct decision. Readable candidates are listed. |
 | `restricted` | A needed witness is outside the caller's access. Only readable, available witness references are returned. |
 
-The actions are `catalogue.resolve`, `admin.catalogue.binding.register` and `admin.catalogue.derive`. Reading requires an ordinary permit and uses the active policy lattice and the principal's stored `clearance` attribute. Its default is `public`. An object's nonempty ACL must contain the caller's principal identifier or an enabled role name. An empty list adds no restriction to the classification and action checks. Both the historical object and the current head must permit access. A contradictory private record therefore prevents delivery of a public fact. Details of proposals, conflict decisions and semantic-model import will accompany those operations.
+Reading requires an ordinary permit and uses the active policy lattice and the principal's stored `clearance` attribute. Its default is `public`. An object's nonempty ACL must contain the caller's principal identifier or an enabled role name. An empty list adds no restriction to the classification and action checks. Both the historical object and the current head must permit access. A contradictory private record therefore prevents delivery of a public fact. A classification absent from the governing lattice makes its witness unreadable. The same checks apply to identity, definition and conflict-decision witnesses.
 
-The temporal lookup uses a tenant, claim and recorded-start B-tree. Its worst-case work is logarithmic index seek time plus the matching history prefix and the cost of loading applicable witnesses. The public query also authorizes the caller and checks current witness access. The scale test times that whole operation with 5,000 records for one subject and a five-second ceiling. Fixture construction is outside the timed section.
+A binding can name a `predecessor` field containing an exact evidence reference. Its new observation must cover the same set of subjects and predicate with registered authority. A cross-object correction closes that one predecessor in the insertion transaction. Use an explicit effective start when a newly received document reports an earlier event.
+
+The database serializes catalogue writes per tenant. The writer reads the tail of the ordinary policy audit and assigns an instant later than the previous catalogue write and every previously served knowledge time. Several rows in one derivation batch share that instant. A frozen or backward clock can place the next commit a microsecond ahead of physical time. A correction at its predecessor's physical tick can be retried with the same unconsumed notice. Reads take a consistent tenant snapshot. A repeated historical answer can be withheld when present access or quarantine standing changes.
+
+## Matching entities
+
+Register `eaief.entity` descriptions with a stable identifier, namespace, local key and display name. `suggest_matches(ctx, subject, as_of, known_at)` returns proposed pairs and their supporting descriptions. Matching a local key or a display name scores 0.5. Matching both scores 1.0. `propose_equivalence(ctx, left, right, confidence, witness)` records a pair-specific suggestion. Neither form changes the identity graph.
+
+An administrator can call `register_rule(ctx, source_ref)` to authorize the registered source's final, scoped `eaief.equivalence` observations. An administrator can also call `decide_equivalence(ctx, witness, "same", start, end)` or record `"distinct"`. Each decision needs evidence about both exact identifiers and must fit its effective span. The resolver follows applicable authoritative links at both supplied times. An incompatible distinct decision makes the component ambiguous. An unqualified local key such as `kiln` can return several candidates. Use the qualified identifier to select the intended station.
+
+For directed relations, `relations(ctx, source_identifier, predicate, as_of, known_at)` returns the matching relation references. `read_relation(ctx, ref, as_of, known_at)` returns the governed record. Its evidence identifies the information-object revision, source registration, snapshot, locator and original bytes. An imported relation can be traced to a JSON pointer such as `model.json#/relations/0`.
+
+## Conflict administration
+
+Contradictory final witnesses open a `Conflict` and publish its opening in their writing transaction. A replay of that witness set reuses the opening. The resolver also detects a contradiction from the observations if an aggregate is unavailable. To adjudicate an existing conflict, pass its current reference, one of its witnesses and the effective span to `resolve_conflict(ctx, conflict, prevailing, start, end)`. The decision appends a resolved revision, publishes the transition and preserves every competing witness. Before the decision's recorded time, or outside its effective span, the original contradiction still applies. Further contradicting evidence can reopen the conflict. The permitted transitions are `open → resolved` and `resolved → open`.
+
+A definition may declare a `comparison` object. Mode `exact` uses canonical JSON equality. Mode `casefold` compares string case folds. Mode `absolute_tolerance` compares the largest and smallest numeric values against its nonnegative `tolerance`. Use `metric(ctx, subject, name, as_of, known_at)` to sum the component attributes named in a versioned definition's `terms` list. The answer cites the definition and all component observations. A missing definition returns `unknown/no_record`.
+
+## Importing a local model
+
+Register a filesystem source with an administrator-assigned authority scope, validate it and activate it. Place the model under its registered root and call `import_semantic_model(ctx, source_ref, "model.json")`. The WP-05 connector snapshots the registered directory. The catalogue projects only the selected relative JSON file. The format has exactly three top-level fields. Use empty arrays when the model supplies no definitions or no relations.
+
+```json
+{
+  "version": 1,
+  "definitions": [{
+    "subjects": ["sample-count"], "predicate": "definition", "status": "final",
+    "valid_from": "2025-01-01T00:00:00Z",
+    "conclusion": {"terms": ["accepted", "provisional"]}
+  }],
+  "relations": [{
+    "subjects": ["east-unit", "west-unit"], "predicate": "neighbour", "status": "final",
+    "valid_from": "2025-01-01T00:00:00Z",
+    "conclusion": {"source": "east-unit", "target": "west-unit"}
+  }]
+}
+```
+
+Both arrays use registered version 1.0 schemas. Each row can add `valid_until`. Extra fields, external references, executable expressions and nonlocal source locators are outside the format. A rejected replacement withholds the dependent projection. The S2 observations and definitions can be used directly without importing a model.
+
+## Permissions and cost
+
+Single reads, homogeneous claim batches and historical batches use the ordinary `catalogue.resolve` permit. Every query supplies both instants. `resolve_many` uses common coordinates and `resolve_history` accepts up to 1,024 individual subject, predicate and time tuples. All answers in a batch share one snapshot. Administrative actions are `admin.catalogue.binding.register`, `admin.catalogue.derive`, `admin.catalogue.rule.register`, `admin.catalogue.equivalence.propose`, `admin.catalogue.equivalence.decide`, `admin.catalogue.conflict.resolve` and `admin.catalogue.model.import`.
+
+An exact temporal lookup costs a tenant-and-claim B-tree seek plus scanning the indexed history prefix and loading applicable witnesses. For an authoritative alias, the resolver checks the indexed predicate's applicable observations against the identity graph. The identity graph is built from visible rules, entity descriptions and decisions in the tenant. Every delivered result checks the current access and withholding of every witness it depends on. The scale test bounds the complete governed lookup at five seconds for a single subject with 5,000 records.
+
+Each binding scans tenant information notices independently. On a local Linux run, one ingested JSON array yielded 32 durable observations in 0.472 s on SQLite (67.9/s) and 0.523 s on PostgreSQL (61.2/s). The measurement includes authorization, verified archive reads, type validation, conflict checks, publication and commit. It excludes source ingestion. Throughput varies with unrelated notices, the number of identity rules and the number of overlapping observations.

@@ -97,6 +97,26 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "comparison": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "exact",
+                  "casefold",
+                  "absolute_tolerance"
+                ]
+              },
+              "tolerance": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -157,6 +177,73 @@
           "same",
           "distinct"
         ]
+      },
+      "valid_from": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "status": {
+        "enum": [
+          "draft",
+          "final",
+          "withdrawn"
+        ]
+      },
+      "valid_until": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "subjects",
+      "predicate",
+      "conclusion",
+      "valid_from",
+      "status"
+    ],
+    "additionalProperties": false
+  },
+  "eaief.relation": {
+    "type": "object",
+    "properties": {
+      "subjects": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "predicate": {
+        "type": "string",
+        "minLength": 1
+      },
+      "conclusion": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "additionalProperties": false
       },
       "valid_from": {
         "type": "string",

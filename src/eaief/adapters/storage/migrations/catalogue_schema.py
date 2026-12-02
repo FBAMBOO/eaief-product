@@ -40,6 +40,7 @@ def catalogue_tables(metadata: MetaData) -> dict[str, Table]:
         Column("binding", String, nullable=False),
         Column("object_id", String, nullable=False),
         Column("claim", String, nullable=False),
+        Column("predicate", String, nullable=False),
         Column("valid_from", BigInteger, nullable=False),
         Column("valid_until", BigInteger),
         Column("recorded_at", BigInteger, nullable=False),
@@ -55,4 +56,24 @@ def catalogue_tables(metadata: MetaData) -> dict[str, Table]:
         evidence.c.object_id,
         evidence.c.superseded_at,
     )
-    return {t.name: t for t in (bindings, positions, evidence)}
+    Index("ix_catalogue_predicate", evidence.c.tenant, evidence.c.predicate, evidence.c.recorded_at)
+    clock = Table(
+        "catalogue_clock",
+        metadata,
+        Column("tenant", String, primary_key=True),
+        Column("recorded_at", BigInteger, nullable=False),
+        Column("audit_sequence", BigInteger, nullable=False),
+        CheckConstraint("audit_sequence >= 0"),
+    )
+    records = Table(
+        "catalogue_records",
+        metadata,
+        Column("tenant", String, primary_key=True),
+        Column("kind", String, primary_key=True),
+        Column("key", String, primary_key=True),
+        Column("identifier", String, primary_key=True),
+        Column("recorded_at", BigInteger, nullable=False),
+        Column("document", LargeBinary, nullable=False),
+    )
+    Index("ix_catalogue_records_time", records.c.tenant, records.c.kind, records.c.recorded_at)
+    return {t.name: t for t in (bindings, positions, evidence, clock, records)}
