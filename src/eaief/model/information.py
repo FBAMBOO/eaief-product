@@ -1,15 +1,17 @@
 """Source authority, provenance, temporal validity and assertions about the world."""
 
 from enum import StrEnum
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import ValidationInfo, model_validator
+from pydantic import AfterValidator, Field, ValidationInfo, model_validator
 
 from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
+from eaief.kernel.secrets import SecretReference
 
 from .base import Digest, Instant, Revision, Text, Value
 from .payloads import TypedPayload
+from .references import EvidenceRef, InformationRef, PolicyRef, SnapshotRef, SourceRef
 from .state_machines import SourceState
 
 
@@ -54,6 +56,18 @@ class SourceCapabilities(Value):
     consistency: Literal["transactional", "version_pinned", "watermark_only", "unversioned"]
 
 
+def _secret_uri(value: str) -> str:
+    SecretReference.parse(value)
+    return value
+
+
+SecretURI = Annotated[
+    Text,
+    Field(pattern=r"^secret://[a-z][a-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$"),
+    AfterValidator(_secret_uri),
+]
+
+
 class Source(Revision):
     """Register an assigned authority and classification ceiling for a connector."""
 
@@ -64,14 +78,14 @@ class Source(Revision):
     capabilities: SourceCapabilities
     state: SourceState
     configuration_ref: Ref | None = None
-    secret_refs: tuple[Text, ...] = ()
+    secret_refs: tuple[SecretURI, ...] = ()
 
 
 class Snapshot(Revision):
     """Identify the source version observed at an instant."""
 
     prefix = "snp"
-    source: Ref
+    source: SourceRef
     version: Text
     observed_at: Instant
 
@@ -80,7 +94,7 @@ class ChangeCursor(Revision):
     """Resume a source change feed from an opaque position."""
 
     prefix = "cur"
-    source: Ref
+    source: SourceRef
     position: Text
 
 
@@ -88,7 +102,7 @@ class Tombstone(Revision):
     """Record a source deletion and its effective instant."""
 
     prefix = "tmb"
-    source: Ref
+    source: SourceRef
     locator: Text
     deleted_at: Instant
 
@@ -96,12 +110,12 @@ class Tombstone(Revision):
 class Provenance(Value):
     """Bind a source, snapshot, locator and access decision to the retrieved bytes."""
 
-    source: Ref
-    snapshot: Ref
+    source: SourceRef
+    snapshot: SnapshotRef
     locator: Text
     content_digest: Digest
     retrieved_at: Instant
-    access_decision: Ref
+    access_decision: PolicyRef
 
 
 class Validity(Value):
@@ -147,14 +161,14 @@ class Relation(Revision):
     source: Ref
     predicate: Text
     target: Ref
-    evidence: tuple[Ref, ...]
+    evidence: tuple[EvidenceRef, ...]
 
 
 class Evidence(Revision):
     """A citable observation with authority, validity and record status."""
 
     prefix = "evd"
-    object_ref: Ref
+    object_ref: InformationRef
     subjects: tuple[Text, ...]
     predicate: Text
     conclusion: Text
@@ -170,5 +184,5 @@ class Conflict(Revision):
     prefix = "cnf"
     subjects: tuple[Text, ...]
     predicate: Text
-    witnesses: tuple[Ref, ...]
+    witnesses: tuple[EvidenceRef, ...]
     status: Literal["open", "resolved"]

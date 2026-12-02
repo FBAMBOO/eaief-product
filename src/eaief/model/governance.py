@@ -10,6 +10,23 @@ from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Revision, Text, Value
 from .information import EpistemicStatus, LifecycleStatus
+from .references import (
+    ActionIntentRef,
+    ApprovalRef,
+    ApprovalRequestRef,
+    BudgetRef,
+    CapabilityRef,
+    ClaimAssessmentRef,
+    ClaimRef,
+    ContextRef,
+    EvidenceRef,
+    ExecutionRef,
+    InputRecordRef,
+    KnowledgeRef,
+    PlanRef,
+    PolicyRef,
+    TaskRef,
+)
 from .state_machines import ApprovalState, ExecutionState, KnowledgeState, transition
 
 
@@ -20,7 +37,7 @@ class Claim(Revision):
     subjects: tuple[Text, ...]
     predicate: Text
     conclusion: Text
-    citations: tuple[Ref, ...]
+    citations: tuple[EvidenceRef, ...]
     material: bool
     epistemic_status: EpistemicStatus
     lifecycle_status: LifecycleStatus
@@ -30,14 +47,29 @@ class ClaimAssessment(Revision):
     """Record the evidence, identity, authority, finality and support checks on a claim."""
 
     prefix = "asm"
-    claim: Ref
-    witnesses: tuple[Ref, ...]
+    claim: ClaimRef
+    witnesses: tuple[EvidenceRef, ...]
     identity_matches: bool
     authoritative: bool
     final_in_force: bool
     conclusion_supported: bool
-    competing_evidence: tuple[Ref, ...]
+    competing_evidence: tuple[EvidenceRef, ...]
     outcome: Literal["supported", "unsupported", "contradicted", "not_verifiable"]
+
+    @model_validator(mode="after")
+    def _supported(self) -> Self:
+        if self.outcome == "supported" and not (
+            self.witnesses
+            and self.identity_matches
+            and self.authoritative
+            and self.final_in_force
+            and self.conclusion_supported
+            and not self.competing_evidence
+        ):
+            raise InvalidValue(
+                "A supported assessment requires a witness and every supporting check."
+            )
+        return self
 
 
 class ReasoningCertificate(Revision):
@@ -45,7 +77,7 @@ class ReasoningCertificate(Revision):
 
     prefix = "crt"
     premises: tuple[Ref, ...]
-    counterevidence: tuple[Ref, ...]
+    counterevidence: tuple[EvidenceRef, ...]
     procedure: Ref
     parameters_digest: Digest
     result: Ref
@@ -57,7 +89,7 @@ class Validation(Revision):
     prefix = "val"
     target: Ref
     outcome: Literal["passed", "failed", "unknown"]
-    evidence: tuple[Ref, ...]
+    evidence: tuple[EvidenceRef, ...]
     detail: Text
 
 
@@ -65,11 +97,11 @@ class Delivery(Revision):
     """Preserve the raw answer and the independently observable delivered answer."""
 
     prefix = "dlv"
-    task: Ref
+    task: TaskRef
     raw_answer: Text
     delivered_answer: Text | None
     disposition: Literal["released", "qualified", "withheld", "escalated"]
-    assessments: tuple[Ref, ...]
+    assessments: tuple[ClaimAssessmentRef, ...]
     reasons: tuple[Text, ...]
 
     @model_validator(mode="after")
@@ -102,7 +134,7 @@ class PlanStep(Value):
     """Name a step, its dependencies, capability, controls and acceptance criteria."""
 
     key: Text
-    capability: Ref
+    capability: CapabilityRef
     dependencies: tuple[Text, ...]
     criteria: tuple[Text, ...]
     control_points: tuple[Text, ...]
@@ -112,18 +144,18 @@ class Plan(Revision):
     """Version a task's plan and its dependency graph."""
 
     prefix = "pln"
-    task: Ref
+    task: TaskRef
     steps: tuple[PlanStep, ...]
-    previous: Ref | None = None
+    previous: PlanRef | None = None
 
 
 class ActionIntent(Revision):
     """Bind the intended target, parameters and expected effect to a plan revision."""
 
     prefix = "act"
-    task: Ref
-    plan: Ref
-    capability: Ref
+    task: TaskRef
+    plan: PlanRef
+    capability: CapabilityRef
     target: Ref
     parameters: JsonObject
     expected_effect: Digest
@@ -147,8 +179,8 @@ class ApprovalBinding(Value):
     """Bind the intent content, plan revision and policy decision being approved."""
 
     intent_digest: Digest
-    plan: Ref
-    policy_decision: Ref
+    plan: PlanRef
+    policy_decision: PolicyRef
 
 
 class ApprovalRequest(Revision):
@@ -161,12 +193,18 @@ class ApprovalRequest(Revision):
     quorum: Positive
     expires_at: Instant
 
+    @model_validator(mode="after")
+    def _quorum(self) -> Self:
+        if len(set(self.approvers)) != len(self.approvers) or self.quorum > len(self.approvers):
+            raise InvalidValue("A quorum requires enough distinct eligible approvers.")
+        return self
+
 
 class Approval(Revision):
     """Record an approver's decision about exactly one binding."""
 
     prefix = "apr"
-    request: Ref
+    request: ApprovalRequestRef
     binding: ApprovalBinding
     approver: Text
     state: ApprovalState
@@ -176,10 +214,10 @@ class Execution(Revision):
     """Journal a fenced attempt against a plan and idempotency key."""
 
     prefix = "exe"
-    intent: Ref
-    plan: Ref
-    decision: Ref
-    approvals: tuple[Ref, ...]
+    intent: ActionIntentRef
+    plan: PlanRef
+    decision: PolicyRef
+    approvals: tuple[ApprovalRef, ...]
     state: ExecutionState
     idempotency_key: Text
     fence: Positive
@@ -189,18 +227,18 @@ class Receipt(Revision):
     """Describe the effect observed at readback and the evidence for it."""
 
     prefix = "rcp"
-    execution: Ref
+    execution: ExecutionRef
     observed_at: Instant
     effect_digest: Digest
-    evidence: tuple[Ref, ...]
+    evidence: tuple[EvidenceRef, ...]
 
 
 class KnowledgeItem(Revision):
     """A governed claim with supporting evidence and lifecycle dependencies."""
 
     prefix = "knw"
-    claim: Ref
-    evidence: tuple[Ref, ...]
+    claim: ClaimRef
+    evidence: tuple[EvidenceRef, ...]
     dependencies: tuple[Ref, ...]
     state: KnowledgeState
 
@@ -209,7 +247,7 @@ class KnowledgeTransition(Revision):
     """Record a legal lifecycle change and the reviews that support it."""
 
     prefix = "knt"
-    item: Ref
+    item: KnowledgeRef
     previous: KnowledgeState
     current: KnowledgeState
     reviews: tuple[Ref, ...]
@@ -228,7 +266,7 @@ class Feedback(Revision):
     target: Ref
     category: Text
     detail: Text
-    evidence: tuple[Ref, ...]
+    evidence: tuple[EvidenceRef, ...]
 
 
 class InvalidationNotice(Revision):
@@ -253,11 +291,11 @@ class Handoff(Revision):
     """Transfer bounded responsibility and context between principals."""
 
     prefix = "hnd"
-    task: Ref
+    task: TaskRef
     sender: Text
     recipient: Text
     scope: tuple[Text, ...]
-    context: Ref
+    context: ContextRef
     expires_at: Instant
     status: Literal["offered", "accepted", "declined", "expired", "revoked"]
 
@@ -280,7 +318,7 @@ class ModelObservation(Revision):
 
     prefix = "obs"
     model: Text
-    input_record: Ref
+    input_record: InputRecordRef
     output: str | None
     unobservable: tuple[Text, ...]
 
@@ -293,7 +331,7 @@ class AuditRecord(Revision):
     action: Text
     resource: Ref
     outcome: Text
-    decision: Ref
+    decision: PolicyRef
     previous_digest: Digest | None
 
 
@@ -311,7 +349,7 @@ class Reservation(Revision):
     """Reserve units against a ledger until settlement or expiry."""
 
     prefix = "rsv"
-    budget: Ref
+    budget: BudgetRef
     amount: Count
     expires_at: Instant
     state: Literal["reserved", "settled", "expired"]

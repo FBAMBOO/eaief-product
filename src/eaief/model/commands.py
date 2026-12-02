@@ -8,6 +8,23 @@ from .base import Digest, Instant, Positive, Revision, Text
 from .governance import ActionIntent, ApprovalBinding, Capability, Handoff, Plan
 from .information import AuthorityScope, InformationObject, Relation
 from .payloads import TypeDefinition
+from .references import (
+    AdapterRef,
+    ApprovalRef,
+    ApprovalRequestRef,
+    ClaimRef,
+    ConflictRef,
+    EvidenceRef,
+    ExecutionRef,
+    HandoffRef,
+    KnowledgeRef,
+    PlanRef,
+    PromptRef,
+    RequirementRef,
+    SourceRef,
+    TaskRef,
+    ValidationRef,
+)
 from .tasks import Requirement
 
 
@@ -22,7 +39,7 @@ class CreateTask(Command):
     """Request intake of a prompt and task envelope."""
 
     kind: Literal["create_task"] = "create_task"
-    prompt: Ref
+    prompt: PromptRef
     request: Ref
 
 
@@ -30,7 +47,7 @@ class ClarifyTask(Command):
     """Supply an answer to an outstanding task question."""
 
     kind: Literal["clarify_task"] = "clarify_task"
-    task: Ref
+    task: TaskRef
     question: Text
     answer: Text
 
@@ -39,7 +56,7 @@ class CancelTask(Command):
     """Cancel a task with a recorded reason."""
 
     kind: Literal["cancel_task"] = "cancel_task"
-    task: Ref
+    task: TaskRef
     reason: Text
 
 
@@ -47,7 +64,7 @@ class ResumeTask(Command):
     """Request resumption of a task after its guards are rechecked."""
 
     kind: Literal["resume_task"] = "resume_task"
-    task: Ref
+    task: TaskRef
     reason: Text
 
 
@@ -64,7 +81,7 @@ class RefreshSource(Command):
     """Request a new observation of a registered source."""
 
     kind: Literal["refresh_source"] = "refresh_source"
-    source: Ref
+    source: SourceRef
     reason: Text
 
 
@@ -72,7 +89,7 @@ class RevokeSource(Command):
     """Withdraw the source from future use."""
 
     kind: Literal["revoke_source"] = "revoke_source"
-    source: Ref
+    source: SourceRef
     reason: Text
 
 
@@ -101,9 +118,9 @@ class ResolveConflict(Command):
     """Select evidenced revisions to resolve a named conflict."""
 
     kind: Literal["resolve_conflict"] = "resolve_conflict"
-    conflict: Ref
+    conflict: ConflictRef
     chosen: tuple[Ref, ...]
-    evidence: tuple[Ref, ...]
+    evidence: tuple[EvidenceRef, ...]
     reason: Text
 
 
@@ -111,7 +128,7 @@ class ProposeRequirements(Command):
     """Propose evidence requirements for a task."""
 
     kind: Literal["propose_requirements"] = "propose_requirements"
-    task: Ref
+    task: TaskRef
     requirements: tuple[Requirement, ...]
 
 
@@ -119,8 +136,8 @@ class ReportGap(Command):
     """Identify an unmet requirement and describe the gap."""
 
     kind: Literal["report_gap"] = "report_gap"
-    task: Ref
-    requirement: Ref
+    task: TaskRef
+    requirement: RequirementRef
     detail: Text
 
 
@@ -128,7 +145,7 @@ class EvaluateGate(Command):
     """Request a sufficiency assessment at a stage."""
 
     kind: Literal["evaluate_gate"] = "evaluate_gate"
-    task: Ref
+    task: TaskRef
     stage: Text
 
 
@@ -137,7 +154,7 @@ class SearchInformation(Command):
 
     kind: Literal["search_information"] = "search_information"
     query: Text
-    sources: tuple[Ref, ...]
+    sources: tuple[SourceRef, ...]
     limit: Positive
 
 
@@ -145,9 +162,9 @@ class ProjectContext(Command):
     """Project a context for a task and named adapter."""
 
     kind: Literal["project_context"] = "project_context"
-    task: Ref
+    task: TaskRef
     stage: Text
-    adapter: Ref
+    adapter: AdapterRef
 
 
 class ProposePlan(Command):
@@ -161,7 +178,7 @@ class ValidatePlan(Command):
     """Request validation against a test profile."""
 
     kind: Literal["validate_plan"] = "validate_plan"
-    plan: Ref
+    plan: PlanRef
     profile: Ref
 
 
@@ -170,7 +187,7 @@ class RegisterCapability(Command):
 
     kind: Literal["register_capability"] = "register_capability"
     capability: Capability
-    adapter: Ref
+    adapter: AdapterRef
 
 
 class RequestApproval(Command):
@@ -185,7 +202,7 @@ class DecideApproval(Command):
     """Record a decision on a particular pending binding."""
 
     kind: Literal["decide_approval"] = "decide_approval"
-    request: Ref
+    request: ApprovalRequestRef
     binding_digest: Digest
     decision: Literal["approved", "rejected"]
     reason: Text
@@ -195,7 +212,7 @@ class RevokeApproval(Command):
     """Withdraw an approval with an explicit reason."""
 
     kind: Literal["revoke_approval"] = "revoke_approval"
-    approval: Ref
+    approval: ApprovalRef
     reason: Text
 
 
@@ -210,7 +227,7 @@ class ReconcileExecution(Command):
     """Request readback for an execution with uncertain effect."""
 
     kind: Literal["reconcile_execution"] = "reconcile_execution"
-    execution: Ref
+    execution: ExecutionRef
     reason: Text
 
 
@@ -218,7 +235,7 @@ class RequestCompensation(Command):
     """Propose a compensating intent for a prior attempt."""
 
     kind: Literal["request_compensation"] = "request_compensation"
-    execution: Ref
+    execution: ExecutionRef
     compensation: ActionIntent
     reason: Text
 
@@ -234,7 +251,7 @@ class AcceptHandoff(Command):
     """Accept the offered handoff."""
 
     kind: Literal["accept_handoff"] = "accept_handoff"
-    handoff: Ref
+    handoff: HandoffRef
     reason: Text
 
 
@@ -244,22 +261,22 @@ class SubmitFeedback(Command):
     kind: Literal["submit_feedback"] = "submit_feedback"
     target: Ref
     detail: Text
-    evidence: tuple[Ref, ...]
+    evidence: tuple[EvidenceRef, ...]
 
 
 class ProposeKnowledge(Command):
     """Nominate an evidenced claim for governed use."""
 
     kind: Literal["propose_knowledge"] = "propose_knowledge"
-    claim: Ref
-    evidence: tuple[Ref, ...]
+    claim: ClaimRef
+    evidence: tuple[EvidenceRef, ...]
 
 
 class VerifyKnowledge(Command):
     """Request verification of a knowledge revision."""
 
     kind: Literal["verify_knowledge"] = "verify_knowledge"
-    item: Ref
+    item: KnowledgeRef
     profile: Ref
 
 
@@ -267,7 +284,7 @@ class AcceptKnowledge(Command):
     """Accept a particular knowledge digest."""
 
     kind: Literal["accept_knowledge"] = "accept_knowledge"
-    item: Ref
+    item: KnowledgeRef
     content_digest: Digest
     reason: Text
 
@@ -276,7 +293,7 @@ class PublishKnowledge(Command):
     """Publish an accepted knowledge revision."""
 
     kind: Literal["publish_knowledge"] = "publish_knowledge"
-    item: Ref
+    item: KnowledgeRef
     content_digest: Digest
     reason: Text
 
@@ -285,7 +302,7 @@ class RevokeKnowledge(Command):
     """Withdraw a knowledge revision."""
 
     kind: Literal["revoke_knowledge"] = "revoke_knowledge"
-    item: Ref
+    item: KnowledgeRef
     reason: Text
 
 
@@ -293,7 +310,7 @@ class ProbeAdapter(Command):
     """Request a bounded capability probe."""
 
     kind: Literal["probe_adapter"] = "probe_adapter"
-    adapter: Ref
+    adapter: AdapterRef
     expires_at: Instant
 
 
@@ -301,6 +318,6 @@ class ReleaseResult(Command):
     """Request delivery after verification."""
 
     kind: Literal["release_result"] = "release_result"
-    task: Ref
+    task: TaskRef
     result: Ref
-    validations: tuple[Ref, ...]
+    validations: tuple[ValidationRef, ...]

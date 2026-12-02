@@ -205,7 +205,7 @@ MACHINES: Mapping[str, StateMachine] = MappingProxyType(
             "registered",
             MappingProxyType(
                 {
-                    "registered": ("validating", "revoked"),
+                    "registered": ("validating", "validated", "revoked"),
                     "validating": ("validated", "suspended", "revoked"),
                     "validated": ("active", "suspended", "revoked"),
                     "active": ("degraded", "suspended", "revoked"),

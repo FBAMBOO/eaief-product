@@ -10,6 +10,22 @@ from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, Positive, Revision, Score, Text, Value
 from .information import AuthorityScope, Classification, LifecycleStatus
+from .references import (
+    BudgetRef,
+    CommandRef,
+    ContextRef,
+    EvidenceRef,
+    GapRef,
+    PolicyRef,
+    ProfileRef,
+    PromptRef,
+    RequestRef,
+    RequirementRef,
+    RetrievalPlanRef,
+    SourceRef,
+    SpecificationRef,
+    TaskRef,
+)
 from .state_machines import TaskState
 
 
@@ -24,7 +40,7 @@ class RequestEnvelope(Revision):
     """Bind a prompt to the principal, purpose and requested control mode."""
 
     prefix = "req"
-    prompt: Ref
+    prompt: PromptRef
     principal: Text
     purpose: Text
     control_mode: ControlMode
@@ -46,8 +62,8 @@ class Task(Revision):
     """Track an intake envelope and specification through the task state machine."""
 
     prefix = "tsk"
-    request: Ref
-    specification: Ref
+    request: RequestRef
+    specification: SpecificationRef
     state: TaskState
 
 
@@ -55,7 +71,7 @@ class Operation(Revision):
     """Track the asynchronous outcome of a command."""
 
     prefix = "opr"
-    command: Ref
+    command: CommandRef
     status: Literal["pending", "running", "completed", "failed", "cancelled"]
     result: Ref | None = None
     problem_code: Text | None = None
@@ -99,7 +115,7 @@ class RequirementProfile(Revision):
 
     prefix = "prf"
     task_type: Text
-    requirements: tuple[Ref, ...]
+    requirements: tuple[RequirementRef, ...]
     lifecycle_status: LifecycleStatus
 
 
@@ -107,8 +123,8 @@ class Gap(Revision):
     """Explain a task's unmet requirement."""
 
     prefix = "gap"
-    task: Ref
-    requirement: Ref
+    task: TaskRef
+    requirement: RequirementRef
     reason: Literal["missing", "unknown", "expired", "conflicting", "inaccessible", "unverified"]
     detail: Text
 
@@ -117,13 +133,13 @@ class SufficiencyReport(Revision):
     """Record a sufficiency assessment, evidence, gaps and disclosure conditions."""
 
     prefix = "suf"
-    task: Ref
-    profile: Ref
+    task: TaskRef
+    profile: ProfileRef
     decision: Literal[
         "ready", "conditional", "blocked", "awaiting_input", "not_applicable", "not_evaluated"
     ]
-    gaps: tuple[Ref, ...]
-    evidence: tuple[Ref, ...]
+    gaps: tuple[GapRef, ...]
+    evidence: tuple[EvidenceRef, ...]
     conditions: tuple[Text, ...]
 
 
@@ -131,12 +147,12 @@ class RetrievalPlan(Revision):
     """Bound an evidence search by method, source, budget, filters and stop conditions."""
 
     prefix = "rtp"
-    task: Ref
-    sources: tuple[Ref, ...]
+    task: TaskRef
+    sources: tuple[SourceRef, ...]
     methods: tuple[Literal["live", "lexical", "vector", "catalogue", "relation"], ...]
     query: Text
     filters: tuple[Predicate, ...]
-    budget: Ref
+    budget: BudgetRef
     stop_conditions: tuple[Text, ...]
 
 
@@ -144,18 +160,18 @@ class RetrievalResult(Revision):
     """Explain a hit or refusal from one source at a specific revision."""
 
     prefix = "rtr"
-    plan: Ref
-    source: Ref
-    access_decision: Ref
+    plan: RetrievalPlanRef
+    source: SourceRef
+    access_decision: PolicyRef
     outcome: Literal["found", "empty", "inaccessible", "unavailable"]
-    evidence: tuple[Ref, ...]
+    evidence: tuple[EvidenceRef, ...]
     score: Score | None = None
 
 
 class ContextItem(Value):
     """Ordered, citable item with pinning, trust and compression information."""
 
-    evidence: Ref
+    evidence: EvidenceRef
     citation: Text
     text: Text
     pinned: bool
@@ -181,19 +197,19 @@ class ContextPackage(Revision):
     """Freeze the ordered items, token accounting and egress decision for a model input."""
 
     prefix = "ctx"
-    task: Ref
+    task: TaskRef
     items: tuple[ContextItem, ...]
     tokens: TokenUsage
     classification: Classification
-    egress_decision: Ref
+    egress_decision: PolicyRef
 
 
 class ContextDiff(Revision):
     """Identify how a context revision differs from its predecessor."""
 
     prefix = "dif"
-    previous: Ref
-    current: Ref
+    previous: ContextRef
+    current: ContextRef
     additions: tuple[Ref, ...]
     retentions: tuple[Ref, ...]
     removals: tuple[Ref, ...]
@@ -205,7 +221,7 @@ class ModelInputRecord(Revision):
     """Record the actual input when observable and name unobservable components."""
 
     prefix = "inp"
-    context: Ref
+    context: ContextRef
     observed_at: Instant
     observed_input: str | None
     input_digest: Digest | None

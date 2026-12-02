@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal, cast
 
+from jsonschema import Draft202012Validator, SchemaError
 from pydantic import JsonValue
 from pydantic.json_schema import models_json_schema
 
@@ -188,4 +189,8 @@ def read_bundle(path: Path) -> JSONSchema:
         raise InvalidValue("Invalid JSON in schema bundle.") from None
     if not isinstance(value, dict) or not isinstance(value.get("$defs"), dict):
         raise InvalidValue("A schema bundle requires a $defs object.")
+    try:
+        Draft202012Validator.check_schema(value)
+    except SchemaError:
+        raise InvalidValue("Invalid schema in contract bundle.") from None
     return cast(JSONSchema, value)

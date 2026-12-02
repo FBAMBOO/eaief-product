@@ -6,6 +6,7 @@ from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Text, Value
 from .governance import Capability
+from .references import SnapshotRef
 from .tasks import Predicate
 
 
@@ -20,7 +21,7 @@ class SourceRecord(Value):
     """A located observation from a source snapshot before ingestion."""
 
     locator: Text
-    snapshot: Ref
+    snapshot: SnapshotRef
     media_type: Text
     content: str
     acl: tuple[Text, ...]
