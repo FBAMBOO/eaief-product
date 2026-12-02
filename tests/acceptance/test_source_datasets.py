@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -165,3 +166,16 @@ def test_three_sql_sources_versioned_metric_and_late_correction(tmp_path):
         }
         assert final - early == key["late_correction"] > 0
         assert sum(key["components"].values()) == key["change_at_period_3"] == final - first < 0
+
+
+def test_reference_gate_rejects_changed_manifest_digest_and_accepts_control(tmp_path):
+    program = tmp_path / "generate.py"
+    shutil.copyfile(GENERATOR, program)
+    reference = GENERATOR.with_name("reference-digests.json")
+    checked = tmp_path / reference.name
+    original = read(reference)
+    checked.write_text(json.dumps(original | {"S1": original["S2"]}), encoding="ascii")
+    result = subprocess.run([sys.executable, program, "--check"], capture_output=True)
+    assert result.returncode and b"differ from the reviewed reference" in result.stderr
+    shutil.copyfile(reference, checked)
+    subprocess.run([sys.executable, program, "--check"], check=True)

@@ -61,7 +61,7 @@ jobs:
       - name: Enforce coverage of each implemented package
         shell: bash
         run: |
-          for package in kernel services engine adapters cli ports; do
+          for package in kernel services engine adapters cli ports adapters/parsers; do
             python -m coverage report --include="*/eaief/$package/*" --fail-under=85
           done
 

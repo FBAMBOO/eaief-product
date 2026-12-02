@@ -44,6 +44,19 @@ def test_wrong_parser_fails_kit_with_valid_plugin_control():
 
     with pytest.raises(InvalidValue, match="should be refused"):
         asyncio.run(parser_kit.check_behaviour(Wrong(), CTX, ex))
+
+    class WrongDeclaration:
+        parse = adapter.parse
+
+        def __init__(self, supported):
+            self.supported = supported
+
+        async def supports(self, context, media_type):
+            return self.supported
+
+    for status, error in ((False, "rejected the supported"), (True, "accepted the unsupported")):
+        with pytest.raises(InvalidValue, match=error):
+            asyncio.run(parser_kit.check_behaviour(WrongDeclaration(status), CTX, ex))
     for bad, message in [
         (replace(ex, expected=()), "uniquely"),
         (replace(ex, malformed=ex.unsupported), "supported media"),
