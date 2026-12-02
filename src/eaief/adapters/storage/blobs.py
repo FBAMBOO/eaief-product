@@ -11,7 +11,13 @@ from tempfile import NamedTemporaryFile
 import anyio
 
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, MissingRecord, StorageError, StorageIntegrity
+from eaief.kernel.errors import (
+    ConfigurationError,
+    InvalidValue,
+    MissingRecord,
+    StorageError,
+    StorageIntegrity,
+)
 from eaief.ports.storage import BlobStore
 
 
@@ -55,29 +61,35 @@ def _sync_directory(directory: Path) -> None:
         os.close(descriptor)
 
 
-def _prepare_root(root: Path) -> None:
-    if root.is_dir():
-        return
-    _prepare_root(root.parent)
-    try:
-        root.mkdir()
-    except FileExistsError:
-        if root.is_dir():  # A competing creator owns the parent flush.
-            return
-        raise
-    try:
+def _provision(root: Path) -> None:
+    if not root.is_dir():
+        _provision(root.parent)
+        root.mkdir(exist_ok=True)
+    if os.name == "posix":
+        # Each provisioner confirms the name, including when a competing mkdir won
+        # or the preceding attempt stopped after mkdir and before a successful flush.
         _sync_directory(root.parent)
-    except OSError as sync_error:
-        # A later put must not mistake our failed, empty creation for a supplied root.
-        # rmdir never removes another writer's files.
-        try:
-            root.rmdir()
-        except OSError as cleanup_error:
-            raise sync_error from cleanup_error
-        raise
 
 
-def _claim(destination: Path, content: bytes) -> None:
+def provision_blob_root(root: Path) -> None:
+    """Create and persist the configured root before starting any blob-store clients."""
+    try:
+        _provision(root.resolve())
+    except OSError as error:
+        raise StorageError("Could not provision the blob root.") from error
+
+
+def _require_root(root: Path) -> None:
+    message = "Provision an existing directory as the blob root before use."
+    try:
+        exists = root.is_dir()
+    except OSError as error:
+        raise ConfigurationError(message) from error
+    if not exists:
+        raise ConfigurationError(message)
+
+
+def _claim(root: Path, destination: Path, content: bytes) -> None:
     try:
         _verify_existing(destination, content)
     except FileNotFoundError:
@@ -85,7 +97,10 @@ def _claim(destination: Path, content: bytes) -> None:
     else:
         return
 
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    parent = root
+    for component in destination.parent.relative_to(root).parts:
+        parent /= component
+        parent.mkdir(exist_ok=True)
     with ExitStack() as cleanup:
         with NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
             staged = Path(stream.name)
@@ -103,9 +118,8 @@ def _claim(destination: Path, content: bytes) -> None:
 
 
 def _publish(root: Path, destination: Path, content: bytes) -> None:
-    if os.name == "posix":
-        _prepare_root(root)
-    _claim(destination, content)
+    _require_root(root)
+    _claim(root, destination, content)
     if os.name == "posix":
         # Also sync on a verified duplicate: its winner may still be flushing, or may have
         # reported a failed flush. Include newly created tenant directories through the root.
@@ -139,16 +153,26 @@ class FileBlobStore(BlobStore):
 
         try:
             await anyio.to_thread.run_sync(_publish, self.root, destination, content)
+        except (FileNotFoundError, NotADirectoryError) as error:
+            _require_root(self.root)
+            raise StorageError("Could not publish the blob.") from error
         except OSError as error:
             raise StorageError("Could not publish the blob.") from error
         return address
 
+    def _load(self, context: RequestContext, address: str) -> bytes:
+        _require_root(self.root)
+        return _read_bytes(self._path(context, address))
+
     async def get(self, context: RequestContext, address: str) -> bytes:
-        path = self._path(context, address)
         try:
-            value = await anyio.to_thread.run_sync(_read_bytes, path)
+            value = await anyio.to_thread.run_sync(self._load, context, address)
         except FileNotFoundError as error:
+            _require_root(self.root)
             raise MissingRecord("Blob unavailable.") from error
+        except NotADirectoryError as error:
+            _require_root(self.root)
+            raise StorageError("Could not read the blob.") from error
         except OSError as error:
             raise StorageError("Could not read the blob.") from error
         if "sha256:" + sha256(value).hexdigest() != address:

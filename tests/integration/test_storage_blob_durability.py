@@ -46,7 +46,7 @@ async def test_existing_root_accepts_put_below_a_search_only_parent(tmp_path):
         parent.chmod(mode)
 
 
-async def test_only_new_root_entries_flush_their_parents(tmp_path, monkeypatch):
+async def test_provision_flushes_new_parents_and_confirms_the_root_on_repeat(tmp_path, monkeypatch):
     from eaief.adapters.storage import blobs
 
     root = tmp_path / "new" / "store"
@@ -60,8 +60,13 @@ async def test_only_new_root_entries_flush_their_parents(tmp_path, monkeypatch):
             flushed.append(directory)
 
     monkeypatch.setattr(blobs, "_sync_directory", observe)
-    assert await store.put(context(), CONTENT) == ADDRESS
-    assert flushed == ([tmp_path, root.parent] if os.name == "posix" else [])
+    blobs.provision_blob_root(root)
+    assert root.is_dir()
+    if os.name == "posix":
+        assert flushed[-2:] == [tmp_path, root.parent]
+    flushed.clear()
+    blobs.provision_blob_root(root)
+    assert flushed == ([root.parent] if os.name == "posix" else [])
     flushed.clear()
     assert await store.put(context(), CONTENT) == ADDRESS
     assert flushed == []
@@ -69,7 +74,10 @@ async def test_only_new_root_entries_flush_their_parents(tmp_path, monkeypatch):
 
 
 async def test_publication_syncs_the_name_and_new_ancestors(tmp_path, monkeypatch):
+    from eaief.adapters.storage.blobs import provision_blob_root
+
     root = tmp_path / "new" / "store"
+    provision_blob_root(root)
     owner = context("Library" * 8)
     store = FileBlobStore(root)
     synced = []
@@ -88,8 +96,9 @@ async def test_publication_syncs_the_name_and_new_ancestors(tmp_path, monkeypatc
     if os.name == "posix":
         for directory in final.parents:
             assert any(os.path.samestat(info, directory.stat()) for info, _ in synced), directory
-            if directory == tmp_path:
+            if directory == root:
                 break
+        assert not any(os.path.samestat(info, root.parent.stat()) for info, _ in synced)
         assert any(
             os.path.samestat(info, final.parent.stat()) and visible for info, visible in synced
         )
@@ -97,18 +106,19 @@ async def test_publication_syncs_the_name_and_new_ancestors(tmp_path, monkeypatc
         assert not any(stat.S_ISDIR(info.st_mode) for info, _ in synced)
 
 
-@pytest.mark.parametrize("barrier", ["published-name", "tenant-parent", "root-creation"])
+@pytest.mark.parametrize("barrier", ["published-name", "tenant-parent", "store-root"])
 async def test_failed_durability_barrier_withholds_success_until_fresh_put(
     tmp_path, monkeypatch, barrier
 ):
     root = tmp_path / "store"
+    root.mkdir()
     owner = context()
     store = FileBlobStore(root)
     leaf = root / owner.tenant.encode().hex() / "blobs"
     directory = {
         "published-name": leaf,
         "tenant-parent": leaf.parent,
-        "root-creation": root.parent,
+        "store-root": root,
     }[barrier]
     error = OSError(errno.EIO, "Synthetic flush failure", str(directory))
     sync = os.fsync
@@ -136,7 +146,7 @@ async def test_failed_durability_barrier_withholds_success_until_fresh_put(
                 refused.value.problem_details()
                 == StorageError("Could not publish the blob.").problem_details()
             )
-        if os.name == "posix" and barrier != "root-creation":
+        if os.name == "posix":
             assert (leaf / ADDRESS[7:]).read_bytes() == CONTENT
             assert await store.get(owner, ADDRESS) == CONTENT
         else:
