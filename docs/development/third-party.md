@@ -56,3 +56,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [types-pyyaml](https://pypi.org/project/types-pyyaml/6.0.12.20261122/) | 6.0.12.20261122 | Apache-2.0 | Build / development | — |
 | [typing-extensions](https://pypi.org/project/typing-extensions/4.16.0/) | 4.16.0 | PSF-2.0 | Shipped | — |
 | [typing-inspection](https://pypi.org/project/typing-inspection/0.4.5/) | 0.4.5 | MIT | Shipped | — |
+
+## External conformance tools
+
+The real OPA conformance job uses the OPA 1.23.0 executable under Apache-2.0. CI verifies the published binary's SHA-256 before use. [Release and licence](https://github.com/open-policy-agent/opa/blob/v1.23.0/LICENSE)
