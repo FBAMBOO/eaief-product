@@ -6,13 +6,23 @@ from eaief.kernel.errors import (
     IllegalTransition,
     InvalidPlugin,
     InvalidValue,
+    MissingRecord,
     SecretUnavailable,
+    StorageBusy,
+    StorageConflict,
+    StorageError,
+    StorageIntegrity,
     UnknownPayloadType,
 )
 
 pytestmark = pytest.mark.unit
 
 CASES = [
+    (StorageError, "storage-error", "Storage failure", 500),
+    (MissingRecord, "record-not-found", "Record unavailable", 404),
+    (StorageBusy, "storage-busy", "Storage temporarily busy", 503),
+    (StorageConflict, "storage-conflict", "Storage conflict", 409),
+    (StorageIntegrity, "storage-integrity", "Stored data failed verification", 500),
     (IllegalTransition, "illegal-transition", "Illegal state transition", 409),
     (UnknownPayloadType, "unknown-payload-type", "Unknown payload type", 422),
     (EAIEFError, "internal-error", "Internal error", 500),

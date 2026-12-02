@@ -1,0 +1,79 @@
+import tomllib
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from eaief.adapters.storage.connection import database_engine
+from eaief.adapters.storage.operations import migrate
+from eaief.cli import main
+from eaief.kernel.errors import ConfigurationError, StorageError
+from tests.storage.examples import context
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.ac("WP03-A6"),
+    pytest.mark.case("installed-migrations"),
+]
+
+
+@pytest.mark.anyio
+async def test_upgrade_current_and_metadata_drift(database):
+    assert "0001" in await migrate(database.admin, "current")
+    assert "0001" in await migrate(database.admin, "upgrade")
+    assert "No new upgrade operations" in await migrate(database.admin, "check")
+    async with database.admin.begin() as con:
+        await con.exec_driver_sql("ALTER TABLE revisions ADD COLUMN unexpected TEXT")
+    with pytest.raises(StorageError, match="pending"):
+        await migrate(database.admin, "check")
+    async with database.admin.begin() as con:
+        await con.exec_driver_sql("ALTER TABLE revisions DROP COLUMN unexpected")
+    assert "No new upgrade operations" in await migrate(database.admin, "check")
+
+
+def test_cli_uses_installed_migrations_and_reports_pending_schema(tmp_path):
+    env = {"EAIEF_DATABASE_URL": str(tmp_path / "from-wheel.sqlite")}
+    for args, code, text in [
+        (["migrate", "check"], 1, "storage-error"),
+        (["migrate", "upgrade"], 0, "0001"),
+        (["migrate", "current"], 0, "0001"),
+        (["migrate", "check"], 0, "No new upgrade operations"),
+        (["audit", "verify", "--tenant", context().tenant], 0, "Verified 0"),
+    ]:
+        observed = CliRunner().invoke(main, args, env=env)
+        assert observed.exit_code == code and text in observed.output, observed.output
+
+
+@pytest.mark.anyio
+async def test_storage_configuration_refuses_unsupported_driver_and_non_wal(
+    tmp_path, anyio_backend
+):
+    with pytest.raises(ConfigurationError):
+        database_engine("unknown://")
+    with pytest.raises(ConfigurationError):
+        database_engine("sqlite://", timeout_ms=0)
+    engine = database_engine("sqlite://")
+    try:
+        with pytest.raises(ConfigurationError, match="file-backed"):
+            await migrate(engine, "upgrade")
+    finally:
+        await engine.dispose()
+
+
+def test_coverage_omissions_remain_empty():
+    config = tomllib.loads((Path(__file__).resolve().parents[2] / "pyproject.toml").read_text())
+    coverage = config["tool"]["coverage"]
+    assert not coverage["run"].get("omit") and not coverage["report"].get("omit")
+    workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
+    assert "--omit" not in workflow
+    assert "*/eaief/adapters/storage/postgres/*" in workflow and "--fail-under=85" in workflow
+
+
+def test_postgres_version_guard_accepts_minimum_and_later_majors():
+    from eaief.adapters.storage.postgres import require_supported_version
+
+    for version in ((13, 99), None):
+        with pytest.raises(ConfigurationError):
+            require_supported_version(version)
+    for version in ((14,), (18, 1), (25, 7)):
+        require_supported_version(version)
