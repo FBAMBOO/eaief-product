@@ -163,5 +163,8 @@ async def test_second_process_reads_active_revision_on_every_decision(world):
             assert await read() == ["permit", address]
             await world.policies.activate(world.request(), world.tenant, epoch(default_bundle()))
             assert await read() == ["deny", epoch(default_bundle())]
+            # Re-select the permitting address on the same long-lived adapter.
+            await world.policies.activate(world.request(), world.tenant, address)
+            assert await read() == ["permit", address]
             await child.stdin.aclose()
             assert await child.wait() == 0

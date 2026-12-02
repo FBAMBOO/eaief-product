@@ -21,7 +21,7 @@ pytestmark = [
 ]
 
 
-async def test_six_slow_decisions_overlap_and_load_revision_once(world):
+async def test_six_slow_decisions_overlap_and_load_revision_once(world, request):
     await world.install(permit("read"))
     loads, raw = [], []
 
@@ -47,6 +47,14 @@ async def test_six_slow_decisions_overlap_and_load_revision_once(world):
     )
     elapsed = anyio.current_time() - start
     delivered = [getattr(result, "effect", type(result).__name__) for result in results]
+    request.node.user_properties.extend(
+        [
+            ("seconds_for_six", elapsed),
+            ("loads", len(loads)),
+            ("raw_permits", raw.count("permit")),
+            ("delivered_permits", delivered.count("permit")),
+        ]
+    )
     assert (delivered, len(raw), len(loads)) == (["permit"] * 6, 6, 1), (
         delivered,
         raw,
@@ -83,30 +91,35 @@ async def test_writer_can_change_state_before_inflight_decision_commits(world, m
         world.database.store, world.database.clock, lambda: Paused(world.database.clock)
     )
     task = asyncio.create_task(service.enforce(ctx, "read", world.tenant))
-    try:
-        with anyio.fail_after(3):
-            await entered.wait()
-        with anyio.move_on_after(1.5) as change:
-            if mutation == "unrelated-write":
-                async with transaction(world.database.store, world.ctx) as unit:
-                    await (await unit.security()).put(
-                        "example", "status", JsonObject({"ready": True})
-                    )
-            elif mutation == "activation":
-                from eaief.model.policy import epoch
-                from eaief.services.policy import default_bundle
 
-                await world.policies.activate(
-                    world.request(), world.tenant, epoch(default_bundle())
-                )
-            elif mutation == "remove-role":
-                await world.identity.assign_roles(world.request(), reader, ())
-            else:
-                await world.identity.set_enabled(world.request(), reader, False)
+    async def concurrent_change():
+        if mutation == "unrelated-write":
+            async with transaction(world.database.store, world.ctx) as unit:
+                await (await unit.security()).put("example", "status", JsonObject({"ready": True}))
+        elif mutation == "activation":
+            from eaief.model.policy import epoch
+            from eaief.services.policy import default_bundle
+
+            await world.policies.activate(world.request(), world.tenant, epoch(default_bundle()))
+        elif mutation == "remove-role":
+            await world.identity.assign_roles(world.request(), reader, ())
+        else:
+            await world.identity.set_enabled(world.request(), reader, False)
+
+    with anyio.fail_after(3):
+        await entered.wait()
+    writer = asyncio.create_task(concurrent_change())
+    try:
+        finished, _ = await asyncio.wait({writer}, timeout=1.5)
     finally:
         resume.set()
-        (outcome,) = await asyncio.gather(task, return_exceptions=True)
-    assert not change.cancel_called, (mutation, raw, getattr(outcome, "effect", None))
+        outcome, changed = await asyncio.gather(task, writer, return_exceptions=True)
+    assert writer in finished and changed is None, (
+        mutation,
+        raw,
+        getattr(outcome, "effect", None),
+        changed,
+    )
     assert raw[0] == "permit"
     if mutation == "unrelated-write":
         assert outcome.effect == "permit"
@@ -163,3 +176,36 @@ async def test_administrative_deadline_is_a_stable_problem_and_rolls_back(
         ).principal == ctx.principal
     else:
         await world.identity.set_role(world.request(), world.tenant, "operator", True)
+
+
+async def test_engine_load_decide_and_explain_have_no_open_database_unit(world, monkeypatch):
+    units, observed = [], []
+    begin = world.database.store.begin
+
+    async def opened(*args, **kwargs):
+        unit = await begin(*args, **kwargs)
+        units.append(unit)
+        return unit
+
+    class Observed(BuiltinEngine):
+        async def load(self, ctx, document):
+            observed.append(("load", sum(not u.scope.closed for u in units)))
+            await super().load(ctx, document)
+
+        async def decide(self, ctx, request):
+            observed.append(("decide", sum(not u.scope.closed for u in units)))
+            return await super().decide(ctx, request)
+
+        async def explain(self, ctx, decision):
+            observed.append(("explain", sum(not u.scope.closed for u in units)))
+            return await super().explain(ctx, decision)
+
+    before = await world.chain()
+    monkeypatch.setattr(world.database.store, "begin", opened)
+    service = Enforcement(
+        world.database.store, world.database.clock, lambda: Observed(world.database.clock)
+    )
+    assert (await service.enforce(world.ctx, "admin.inspect", world.tenant)).effect == "permit"
+    assert observed == [("load", 0), ("decide", 0), ("explain", 0)]
+    assert [unit.scope.write for unit in units] == [False, True]
+    assert await world.chain() == before + 1

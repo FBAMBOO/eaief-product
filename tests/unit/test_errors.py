@@ -9,6 +9,7 @@ from eaief.kernel.errors import (
     InvalidPlugin,
     InvalidValue,
     MissingRecord,
+    OperationTimeout,
     PolicyDenied,
     SecretUnavailable,
     StorageBusy,
@@ -21,6 +22,7 @@ from eaief.kernel.errors import (
 pytestmark = pytest.mark.unit
 
 CASES = [
+    (OperationTimeout, "operation-timeout", "Operation timed out", 504),
     (PolicyDenied, "policy-denied", "Access denied", 403),
     (AuthenticationFailed, "authentication-failed", "Authentication failed", 401),
     (DeliveryFailed, "delivery-failed", "Event delivery failed", 503),

@@ -111,3 +111,18 @@ def test_alternative_engines_guide_explains_authoring_and_evaluation_boundary():
         "issues/12",
     ):
         assert concept in intro
+
+
+@pytest.mark.anyio
+async def test_administration_requires_exact_selector_or_admin_namespace(example_request):
+    clock, ctx, ref = example_request
+    for engine in portable(clock):
+        req = PolicyRequest(action="admin.key.issue", resource=ref, attributes=JsonObject({}))
+        for selector, effect in [
+            ("*", "deny"),
+            ("admin.key.*", "deny"),
+            ("admin.*", "permit"),
+            ("admin.key.issue", "permit"),
+        ]:
+            await engine.load(ctx, document(permit(selector)))
+            assert (await engine.decide(ctx, req)).effect == effect

@@ -125,3 +125,46 @@ def audit() -> None:
 def verify(database: str, tenant: str) -> None:
     """Verify the whole tenant log and its head, returning the first failing sequence."""
     _operate("verify", database, tenant)
+
+
+@main.group()
+def admin() -> None:
+    """Run offline identity administration with direct database access."""
+
+
+@admin.command()
+@_database_option
+@click.option("--tenant", required=True)
+@click.option("--principal", required=True)
+@click.option("--name", required=True)
+@click.option(
+    "--request-id", required=True, help="Reuse this identifier to retry the same recovery."
+)
+@click.option(
+    "--policy-revision",
+    default=None,
+    help="Stored content address. Defaults to the packaged policy.",
+)
+@click.option(
+    "--role", default=None, help="Recovery role. Defaults to the tenant's bootstrap role."
+)
+def recover(
+    database: str,
+    tenant: str,
+    principal: str,
+    name: str,
+    request_id: str,
+    policy_revision: str | None,
+    role: str | None,
+) -> None:
+    """Restore policy administration and disclose the newly issued key once on stdout."""
+    from eaief.engine import EAIEFError, recover_administrator
+
+    try:
+        result = recover_administrator(
+            database, tenant, principal, name, request_id, policy_revision, role
+        )
+    except EAIEFError as error:
+        click.echo(json.dumps(error.problem_details()), err=True)
+        raise click.exceptions.Exit(1) from None
+    click.echo(result)

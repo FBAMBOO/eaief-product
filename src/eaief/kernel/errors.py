@@ -139,6 +139,14 @@ class PolicyDenied(EAIEFError):
         return problem
 
 
+class OperationTimeout(EAIEFError):
+    """The configured operation deadline expired."""
+
+    code = "operation-timeout"
+    title = "Operation timed out"
+    status = 504
+
+
 class AuthenticationFailed(EAIEFError):
     """Uniform API-key authentication refusal."""
 

@@ -123,6 +123,8 @@ async def test_interrupted_enforcement_never_delivers_late_permit(world, monkeyp
     if stage in ("during-commit", "after-commit"):
 
         async def commit(unit):
+            if not unit.scope.write:
+                return await original_commit(unit)
             if stage == "after-commit":
                 await original_commit(unit)
             entered.set()
@@ -161,11 +163,13 @@ async def test_interrupted_enforcement_never_delivers_late_permit(world, monkeyp
 
 async def test_activation_serializes_with_inflight_evaluation(world):
     previous = await world.install(permit("read"))
-    entered, release, started = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    entered, release = asyncio.Event(), asyncio.Event()
+    observed = []
 
     class Paused(BuiltinEngine):
         async def decide(self, ctx, request):
             result = await super().decide(ctx, request)
+            observed.append((result.effect, result.policy_epoch))
             entered.set()
             await release.wait()
             return result
@@ -174,23 +178,18 @@ async def test_activation_serializes_with_inflight_evaluation(world):
         world.database.store, world.database.clock, lambda: Paused(world.database.clock)
     )
     inflight = asyncio.create_task(service.enforce(world.ctx, "read", world.tenant))
-
-    async def activate():
-        started.set()
-        return await world.policies.activate(world.request(), world.tenant, epoch(default_bundle()))
-
-    with anyio.fail_after(5):
-        await entered.wait()
-        change = asyncio.create_task(activate())
-        await started.wait()
+    await entered.wait()
+    current = epoch(default_bundle())
+    try:
+        with anyio.fail_after(3):
+            await world.policies.activate(world.request(), world.tenant, current)
+    finally:
         release.set()
-        assert (await inflight).policy_epoch == previous
-        await change
-        with pytest.raises(PolicyDenied) as denied:
-            await service.enforce(world.ctx, "read", world.tenant)
-        assert (await world.evidence(denied.value.decision))[0].policy_epoch == epoch(
-            default_bundle()
-        )
+        (outcome,) = await asyncio.gather(inflight, return_exceptions=True)
+    assert observed == [("permit", previous), ("deny", current)]
+    assert isinstance(outcome, PolicyDenied)
+    decision, audit, _ = await world.evidence(outcome.decision)
+    assert decision.policy_epoch == current and audit.outcome == "deny"
 
 
 @pytest.mark.parametrize(
@@ -256,6 +255,8 @@ async def test_cancel_consumed_while_confirming_real_commit_still_withholds_perm
 
     async def late_ack(unit):
         await original(unit)
+        if not unit.scope.write:
+            return
         committed.set()
         try:
             await asyncio.Future()

@@ -10,7 +10,18 @@ from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue, PolicyDenied
 from eaief.kernel.ids import IdGenerator
 from eaief.model import JsonObject, PolicyDecision, PolicyRequest
-from eaief.model.policy import INACTIVE, Bundle, Effect, Rule, attribute, epoch, policy_decision
+from eaief.model.policy import (
+    INACTIVE,
+    AttributeCondition,
+    Bundle,
+    Condition,
+    Effect,
+    Rule,
+    attribute,
+    compiled_bundle,
+    epoch,
+    policy_decision,
+)
 
 Attributes: TypeAlias = dict[str, str | list[str]]
 
@@ -26,6 +37,11 @@ def inputs(context: RequestContext, request: PolicyRequest, rules: list[Rule]) -
     result: Attributes = {}
     for rule in rules:
         for term in rule.when:
+            if isinstance(term, AttributeCondition):
+                right = attribute(context, request, term.value_attribute)
+                if not isinstance(right, str):
+                    raise InvalidValue(f"Wrong type for attribute {term.value_attribute}.")
+                result[term.value_attribute] = right
             value = attribute(context, request, term.attribute)
             if term.op == "equals" and isinstance(value, str):
                 result[term.attribute] = value
@@ -40,6 +56,16 @@ def inputs(context: RequestContext, request: PolicyRequest, rules: list[Rule]) -
     return result
 
 
+def operand(term: Condition | AttributeCondition, attributes: Attributes) -> str:
+    """Get the string operand after validating all comparison inputs."""
+    if isinstance(term, Condition):
+        return term.value
+    value = attributes[term.value_attribute]
+    if not isinstance(value, str):
+        raise InvalidValue(f"Wrong type for attribute {term.value_attribute}.")
+    return value
+
+
 class BuiltinEngine:
     """Evaluate loaded tenant bundles. Each decision is bound to its content digest."""
 
@@ -51,7 +77,7 @@ class BuiltinEngine:
 
     async def load(self, context: RequestContext, policy: JsonObject) -> None:
         """Install only a fully validated revision for this explicit tenant."""
-        self._bundles[context.tenant] = epoch(policy), Bundle.read(policy)
+        self._bundles[context.tenant] = epoch(policy), compiled_bundle(policy)
 
     async def match(self, rules: list[Rule], attributes: Attributes, address: str) -> Match:
         """Evaluate a bounded conjunction of literal comparisons for each candidate."""
@@ -59,9 +85,9 @@ class BuiltinEngine:
         for rule in rules:
             if all(
                 (
-                    attributes[t.attribute] == t.value
+                    attributes[t.attribute] == operand(t, attributes)
                     if t.op == "equals"
-                    else t.value in attributes[t.attribute]
+                    else operand(t, attributes) in attributes[t.attribute]
                 )
                 for t in rule.when
             ):

@@ -9,9 +9,10 @@ from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from eaief.kernel.errors import InvalidValue
 from eaief.model import JsonObject
-from eaief.model.policy import MAX_BUNDLE_BYTES, Bundle
+from eaief.model.policy import MAX_BUNDLE_BYTES, Bundle, Condition
 
 MAX_BYTES = MAX_BUNDLE_BYTES
+DEFAULT_ADMIN_ROLE = "administrator"
 MAX_DEPTH = 24
 MAX_NODES = 4096
 
@@ -69,6 +70,25 @@ def load_bundle(source: str) -> JsonObject:
     return document
 
 
-def default_bundle() -> JsonObject:
-    """Read and validate the default policy included in installed packages."""
-    return load_bundle(files(__package__).joinpath("default.yaml").read_text(encoding="utf-8"))
+def default_bundle(role: str = DEFAULT_ADMIN_ROLE) -> JsonObject:
+    """Bind the packaged administrative rules to the operator's chosen bootstrap role."""
+    document = load_bundle(files(__package__).joinpath("default.yaml").read_text(encoding="utf-8"))
+    if role == DEFAULT_ADMIN_ROLE:
+        return document
+    if not role.strip():
+        raise InvalidValue("The bootstrap role needs a name.")
+    data = Bundle.read(document)
+    rules = []
+    for rule in data.rules:
+        terms = [
+            term.model_copy(update={"value": role})
+            if isinstance(term, Condition)
+            and term.attribute == "principal.roles"
+            and term.value == DEFAULT_ADMIN_ROLE
+            else term
+            for term in rule.when
+        ]
+        rules.append(rule.model_copy(update={"when": terms}))
+    bound = JsonObject(data.model_copy(update={"rules": rules}).model_dump(mode="json"))
+    Bundle.read(bound)
+    return bound

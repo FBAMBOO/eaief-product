@@ -42,6 +42,57 @@ async def check_policy(adapter: PolicyEngine, ctx: RequestContext, resource: Ref
         ("evaluation error", [rule, error], {"status": ["closed"]}, "deny", ()),
         ("valid attribute", [rule, error], {"status": "open"}, "permit", ()),
     ]
+    for op in ("equals", "contains"):
+        left: JSONSchema = {"owner": ctx.principal if op == "equals" else [ctx.principal]}
+        for effect in ("permit", "forbid"):
+            pair: JSONSchema = {
+                "id": "owner-rule",
+                "action": "read",
+                "effect": effect,
+                "when": [
+                    {
+                        "attribute": "resource.attributes.owner",
+                        "op": op,
+                        "value_attribute": "principal.id",
+                    }
+                ],
+            }
+            both: list[JSONSchema] = [rule, pair] if effect == "forbid" else [pair]
+            prefix = f"{op} {effect}"
+            wrong: JSONSchema = {"owner": 1}
+            rows[0:0] = [
+                (
+                    prefix + " matching attributes",
+                    both,
+                    left,
+                    "deny" if effect == "forbid" else "permit",
+                    (),
+                ),
+                (
+                    prefix + " unmatched attributes",
+                    both,
+                    {"owner": "other" if op == "equals" else ["other"]},
+                    "permit" if effect == "forbid" else "deny",
+                    (),
+                ),
+                (prefix + " absent left", both, {}, "deny", ()),
+                (prefix + " wrong left", both, wrong, "deny", ()),
+            ]
+            pair = dict(
+                pair,
+                when=[
+                    {
+                        "attribute": "resource.attributes.owner",
+                        "op": op,
+                        "value_attribute": "resource.attributes.subject",
+                    }
+                ],
+            )
+            both = [rule, pair] if effect == "forbid" else [pair]
+            rows[0:0] = [
+                (prefix + " absent right", both, left, "deny", ()),
+                (prefix + " wrong right", both, left | {"subject": [ctx.principal]}, "deny", ()),
+            ]
     for label, rules, attrs, effect, obligations in rows:
         # The fixture travels over the public JSON boundary, as it would from external policy data.
         data = JsonObject(

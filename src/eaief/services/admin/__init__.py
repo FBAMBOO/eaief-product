@@ -8,6 +8,9 @@ from .identity import Authenticator as Authenticator
 from .identity import Bootstrap as Bootstrap
 from .identity import Identity as Identity
 from .identity import IssuedKey as IssuedKey
+from .recovery import OfflineRecovery as OfflineRecovery
+from .recovery import StoreOpener as StoreOpener
+from .recovery import recover_database as recover_database
 
 
 def configuration_json() -> str:

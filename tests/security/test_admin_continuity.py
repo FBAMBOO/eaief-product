@@ -1,10 +1,13 @@
 """Normal administrative operations, explicit lock-out and direct-store recovery."""
 
+import json
 from dataclasses import replace
 
 import pytest
 import yaml
+from sqlalchemy import select
 
+from eaief.adapters.storage.schema import audit_entries
 from eaief.kernel.errors import EAIEFError, InvalidValue, PolicyDenied, StorageConflict
 from eaief.model import PolicyAuditRecord
 from eaief.model.policy import epoch
@@ -35,11 +38,24 @@ async def change_that_removes_authority(world, path):
     return lambda **options: world.identity.set_enabled(world.request(), target, False, **options)
 
 
+async def current_bindings(world):
+    async with transaction(world.database.store, world.ctx, write=False) as unit:
+        state = await unit.security()
+        keys = [
+            ("tenant", "self"),
+            ("principal", world.admin.id),
+            ("role", "administrator"),
+            ("policy", "active"),
+        ]
+        return [await state.get(namespace, key) for namespace, key in keys]
+
+
 @pytest.mark.parametrize("path", ["role", "principal", "tenant", "policy"])
 async def test_loss_of_authority_rolls_back_and_audits_refusal(world, path):
     await world.identity.set_role(world.request(), world.tenant, "operator", True)
     change = await change_that_removes_authority(world, path)
     before = await world.chain()
+    originally = await current_bindings(world)
     try:
         await change()
     except StorageConflict as error:
@@ -53,12 +69,20 @@ async def test_loss_of_authority_rolls_back_and_audits_refusal(world, path):
     else:
         usable = True
     assert (status, usable) == (409, True)
+    assert await current_bindings(world) == originally
     # Pre-change permission, staged-state refusal and the successful inspection.
     assert await world.chain() == before + 3
     async with transaction(world.database.store, world.ctx, write=False) as unit:
         records = await (await unit.repository(PolicyAuditRecord)).list()
         refusals = [a for a in records if a.outcome == "deny"]
         assert len(refusals) == 1
+        rows = await unit.scope.db.scalars(
+            select(audit_entries.c.wire)
+            .where(audit_entries.c.tenant == world.ctx.tenant, audit_entries.c.sequence > before)
+            .order_by(audit_entries.c.sequence)
+        )
+        actions = [json.loads(wire)["action"] for wire in rows]
+        assert actions == [refusals[0].action, refusals[0].action, "admin.inspect"]
         assert "post-change" in " ".join(refusals[0].details.unpack()["explanation"]).lower()
     await world.identity.set_role(world.request(), world.tenant, "operator", False)
 

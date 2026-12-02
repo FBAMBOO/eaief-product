@@ -34,6 +34,7 @@ opa = "eaief.adapters.policy.plugins:opa"
 
 [project.entry-points."eaief.storage"]
 sql = "eaief.adapters.storage.operations:operate"
+open = "eaief.adapters.storage.operations:operator_store"
 
 # Integration dependencies arrive with the packages that implement each adapter.
 [project.optional-dependencies]

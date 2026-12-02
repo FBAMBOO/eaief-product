@@ -16,7 +16,9 @@ class Policies:
     def __init__(self, enforcement: Enforcement) -> None:
         self.enforcement = enforcement
 
-    async def install(self, ctx: RequestContext, tenant: Ref, source: str) -> str:
+    async def install(
+        self, ctx: RequestContext, tenant: Ref, source: str, *, acknowledge_lockout: bool = False
+    ) -> str:
         """Safely parse YAML and save its immutable revision after authorisation."""
         document = load_bundle(source)
         address = epoch(document)
@@ -26,11 +28,18 @@ class Policies:
             return JsonObject({"epoch": address})
 
         await self.enforcement.change(
-            ctx, "admin.policy.install", tenant, JsonObject({"epoch": address}), save
+            ctx,
+            "admin.policy.install",
+            tenant,
+            JsonObject({"epoch": address}),
+            save,
+            acknowledge_lockout=acknowledge_lockout,
         )
         return address
 
-    async def activate(self, ctx: RequestContext, tenant: Ref, address: str) -> str:
+    async def activate(
+        self, ctx: RequestContext, tenant: Ref, address: str, *, acknowledge_lockout: bool = False
+    ) -> str:
         """Atomically select a stored revision. Selecting an earlier address performs rollback."""
 
         async def select(unit: SecurityUnit) -> JsonObject:
@@ -41,6 +50,11 @@ class Policies:
             return value
 
         await self.enforcement.change(
-            ctx, "admin.policy.activate", tenant, JsonObject({"epoch": address}), select
+            ctx,
+            "admin.policy.activate",
+            tenant,
+            JsonObject({"epoch": address}),
+            select,
+            acknowledge_lockout=acknowledge_lockout,
         )
         return address

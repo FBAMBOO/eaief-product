@@ -2,7 +2,9 @@
 
 from collections.abc import Mapping
 from functools import cached_property
+from threading import Lock
 from typing import Annotated, Literal, Self
+from weakref import WeakValueDictionary
 
 from pydantic import (
     BaseModel,
@@ -37,18 +39,32 @@ class _Syntax(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True, hide_input_in_errors=True)
 
 
-class Condition(_Syntax):
-    """One typed comparison of a named request attribute to a string literal."""
+AttributePath = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^(principal\.(roles|id|attributes\.[a-zA-Z][\w-]*)|resource\.(id|kind|attributes\.[a-zA-Z][\w-]*)|context\.(purpose|control_mode))$",
+        max_length=128,
+    ),
+]
 
-    attribute: Annotated[
-        str,
-        StringConstraints(
-            pattern=r"^(principal\.(roles|id|attributes\.[a-zA-Z][\w-]*)|resource\.(id|kind|attributes\.[a-zA-Z][\w-]*)|context\.(purpose|control_mode))$",
-            max_length=128,
-        ),
-    ]
+
+class Comparison(_Syntax):
+    """A typed comparison on a documented request namespace."""
+
+    attribute: AttributePath
     op: Literal["equals", "contains"]
+
+
+class Condition(Comparison):
+    """Compare with a string literal."""
+
     value: Annotated[str, StringConstraints(max_length=256)]
+
+
+class AttributeCondition(Comparison):
+    """Compare with the string value of another request attribute."""
+
+    value_attribute: AttributePath
 
 
 class Rule(_Syntax):
@@ -58,14 +74,19 @@ class Rule(_Syntax):
     effect: Literal["permit", "forbid"]
     action: ActionPattern
     kind: str = "*"
-    when: Annotated[list[Condition], Field(max_length=16)] = Field(default_factory=list)
+    when: Annotated[list[Condition | AttributeCondition], Field(max_length=16)] = Field(
+        default_factory=list
+    )
     obligations: Annotated[list[Name], Field(max_length=16)] = Field(default_factory=list)
 
     def applies(self, request: PolicyRequest) -> bool:
         """Match only the selector, before evaluating any attributes."""
-        return self.kind in ("*", request.resource.kind) and (
-            self.action in ("*", request.action)
-            or (self.action.endswith(".*") and request.action.startswith(self.action[:-1]))
+        if self.kind not in ("*", request.resource.kind):
+            return False
+        if request.action.startswith("admin."):
+            return self.action in ("admin.*", request.action)
+        return self.action in ("*", request.action) or (
+            self.action.endswith(".*") and request.action.startswith(self.action[:-1])
         )
 
 
@@ -146,6 +167,20 @@ class Bundle(_Syntax):
             and isinstance(level, str)
             and level in self.lattice.lower[ceiling]
         )
+
+
+_syntax: WeakValueDictionary[JsonObject, Bundle] = WeakValueDictionary()
+_syntax_lock = Lock()
+
+
+def compiled_bundle(document: JsonObject) -> Bundle:
+    """Share canonical syntax while a loaded revision still owns it."""
+    with _syntax_lock:
+        parsed = _syntax.get(document)
+        if parsed is None:
+            parsed = Bundle.read(document)
+            _syntax[document] = parsed
+        return parsed
 
 
 # This immutable, storable empty policy identifies decisions made before first activation.

@@ -116,6 +116,7 @@ async def test_uniform_key_refusal_and_valid_control(world, case):
                 "disabled-key": target,
             }[case],
             False,
+            acknowledge_lockout=case in ("disabled-principal", "disabled-tenant"),
         )
     elif case == "wrong-secret":
         token = SecretStr(issued.identifier + ".different")
@@ -234,7 +235,7 @@ async def test_permissive_bundle_cannot_authorise_role_self_escalation(world):
     await world.identity.create_principal(world.request(), ref, "Reader")
     key = (await world.identity.issue_key(world.request(), ref)).take()
     reader = await world.authenticate(key)
-    await world.install(permit("admin.*", id="broad-rule"))
+    await world.install(permit("*", id="broad-rule"))
     with pytest.raises(PolicyDenied):
         await world.identity.assign_roles(world.request(reader), ref, ("administrator",))
     assert not (await world.authenticate(key)).roles

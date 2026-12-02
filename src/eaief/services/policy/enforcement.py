@@ -1,8 +1,9 @@
 """The single audited decision boundary for service calls."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from dataclasses import replace
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from math import isfinite
 
 import anyio
@@ -11,7 +12,13 @@ from pydantic import JsonValue
 from eaief.kernel.canonical import digest
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ConfigurationError, InvalidValue, PolicyDenied, StorageConflict
+from eaief.kernel.errors import (
+    ConfigurationError,
+    InvalidValue,
+    OperationTimeout,
+    PolicyDenied,
+    StorageConflict,
+)
 from eaief.kernel.ids import IdGenerator
 from eaief.kernel.refs import Ref
 from eaief.model import (
@@ -23,7 +30,7 @@ from eaief.model import (
     Principal,
     RevisionNotice,
 )
-from eaief.model.policy import INACTIVE, Bundle, policy_decision, reference
+from eaief.model.policy import INACTIVE, Bundle, compiled_bundle, epoch, policy_decision, reference
 from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, transaction
 from eaief.ports.security import SecurityState
 
@@ -51,19 +58,87 @@ async def identity(unit: SecurityUnit, ctx: RequestContext) -> RequestContext | 
     return replace(ctx, roles=frozenset(roles), attributes=record.attributes.unpack())
 
 
-async def active(state: SecurityState) -> tuple[str, JsonObject] | None:
-    """Resolve the active content address on this transaction's current tenant snapshot."""
+async def active_address(state: SecurityState) -> str | None:
+    """Read the current revision address inside the caller's transaction."""
     binding = await state.get("policy", "active")
     if binding is None:
         return None
     address = binding.unpack().get("epoch")
     if not isinstance(address, str):
         raise InvalidValue("Invalid active revision.")
-    return address, await state.bundle(address)
+    return address
+
+
+@dataclass(frozen=True)
+class Authority:
+    address: str | None
+    caller: RequestContext | None
+    binding: str | None
+
+    @property
+    def stamp(self) -> tuple[str | None, str | None]:
+        return self.address, self.binding
+
+
+async def authority(unit: SecurityUnit, ctx: RequestContext) -> Authority:
+    caller = await identity(unit, ctx)
+    return Authority(
+        await active_address(await unit.security()),
+        caller,
+        await identity_binding(unit, caller) if caller else None,
+    )
+
+
+@dataclass
+class LoadedEngine:
+    engine: PolicyEngine
+    tenant_addresses: dict[str, str] = field(default_factory=dict)
+    lock: anyio.Lock = field(default_factory=anyio.Lock)
+
+
+@dataclass(frozen=True)
+class CompiledRevision:
+    policy: Bundle
+    adapter: LoadedEngine
+
+
+@dataclass(frozen=True)
+class Evaluation:
+    decision: PolicyDecision
+    raw: PolicyDecision | None
+    explanation: tuple[str, ...]
+
+
+async def checkpoint(deadline: float) -> None:
+    await anyio.lowlevel.checkpoint()
+    task = asyncio.current_task()
+    if task and task.cancelling():
+        raise asyncio.CancelledError
+    if anyio.current_time() >= deadline:
+        raise TimeoutError
+
+
+@contextmanager
+def operation_deadline(seconds: float) -> Iterator[anyio.CancelScope]:
+    """Translate this operation's expiry and preserve external cancellation."""
+    try:
+        with anyio.fail_after(seconds) as scope:
+            yield scope
+            if scope.cancel_called or anyio.current_time() >= scope.deadline:
+                raise TimeoutError
+    except TimeoutError:
+        raise OperationTimeout("The administrative deadline expired.") from None
+
+
+class _Lockout(Exception):
+    """Roll back the savepoint before recording the staged evaluation in the outer writer."""
+
+    def __init__(self, evaluation: Evaluation) -> None:
+        self.evaluation = evaluation
 
 
 class Enforcement:
-    """Evaluate under the tenant writer and commit evidence before releasing a decision."""
+    """Bind an evaluation to current authority at audit commit before releasing a decision."""
 
     def __init__(
         self,
@@ -79,6 +154,8 @@ class Enforcement:
         self.clock = clock
         self.ids = IdGenerator(clock)
         self.engine = engine
+        self._revisions: dict[str, CompiledRevision] = {}
+        self._adapters: dict[int, LoadedEngine] = {}
         self.timeout = timeout
 
     async def record(
@@ -146,6 +223,114 @@ class Enforcement:
                 )
             )
 
+    async def _prepare(
+        self, caller: RequestContext, address: str, document: JsonObject
+    ) -> CompiledRevision:
+        # Installed, evaluated revisions live with this enforcement instance. The
+        # active address is always fetched from storage, even for a cached revision.
+        revision = self._revisions.get(address)
+        if revision is None:
+            policy = compiled_bundle(document)
+            engine = self.engine()
+            # A factory may return a preconfigured singleton. Its tenant binding
+            # follows that instance across addresses, including after rollback.
+            adapter = self._adapters.get(id(engine))
+            if adapter is None:
+                adapter = self._adapters[id(engine)] = LoadedEngine(engine)
+            revision = self._revisions[address] = CompiledRevision(policy, adapter)
+        adapter = revision.adapter
+        if adapter.tenant_addresses.get(caller.tenant) != address:
+            async with adapter.lock:
+                if adapter.tenant_addresses.get(caller.tenant) != address:
+                    await adapter.engine.load(caller, document)
+                    adapter.tenant_addresses[caller.tenant] = address
+        return revision
+
+    async def _evaluate(
+        self,
+        ctx: RequestContext,
+        request: PolicyRequest,
+        snapshot: Authority,
+        document: JsonObject | None,
+        same_tenant: bool,
+        supported: frozenset[str],
+        deadline: float,
+        identifier: str,
+    ) -> Evaluation:
+        caller = snapshot.caller
+        address = snapshot.address or epoch(INACTIVE)
+        raw = None
+        explanation: tuple[str, ...] = ()
+        if document is None:
+            reason = "No active policy."
+        elif caller is None or not same_tenant:
+            reason = "Identity or resource unavailable."
+        elif not valid_target(request.action, request.resource):
+            reason = "Invalid administrative resource."
+        else:
+            try:
+                # Leave time for the evidence transaction when an engine times out.
+                with anyio.fail_after(max(0, (deadline - anyio.current_time()) / 2)) as evaluation:
+                    revision = await self._prepare(caller, address, document)
+                    engine = revision.adapter.engine
+                    raw = await engine.decide(caller, request)
+                    explanation = await engine.explain(caller, raw)
+                    await anyio.lowlevel.checkpoint()
+                if evaluation.cancel_called or anyio.current_time() >= evaluation.deadline:
+                    raise TimeoutError
+                if (raw.tenant, raw.principal, raw.action, raw.resource, raw.policy_epoch) != (
+                    ctx.tenant,
+                    ctx.principal,
+                    request.action,
+                    request.resource,
+                    address,
+                ):
+                    reason = "Decision binding differs from the request."
+                elif (
+                    request.action == "egress" or request.action.startswith("egress.")
+                ) and not revision.policy.destination_allows(request):
+                    reason = "Destination classification is not permitted."
+                elif (raw.effect == "permit_with_obligations") != bool(raw.obligations) or not set(
+                    raw.obligations
+                ) <= supported:
+                    reason = "Unsupported or inconsistent obligations."
+                else:
+                    reason = ""
+            except Exception:
+                reason = "Policy engine unavailable."
+        await checkpoint(deadline)
+        decision = policy_decision(
+            self.clock,
+            self.ids,
+            ctx,
+            request,
+            address,
+            raw.effect if raw and not reason else "deny",
+            raw.rules if raw else (),
+            raw.obligations if raw and not reason else (),
+            identifier,
+        )
+        return Evaluation(decision, raw, (*explanation, reason) if reason else explanation)
+
+    async def evaluate_staged(
+        self, unit: SecurityUnit, ctx: RequestContext, request: PolicyRequest, deadline: float
+    ) -> Evaluation:
+        """Evaluate an administrative operation against its own staged identity and policy."""
+        snapshot = await authority(unit, ctx)
+        document = (
+            await (await unit.security()).bundle(snapshot.address) if snapshot.address else None
+        )
+        return await self._evaluate(
+            ctx,
+            request,
+            snapshot,
+            document,
+            request.resource.tenant == ctx.tenant,
+            frozenset(),
+            deadline,
+            self.ids.new("pol"),
+        )
+
     async def enforce(
         self,
         ctx: RequestContext,
@@ -155,109 +340,72 @@ class Enforcement:
         attributes: JsonObject | None = None,
         supported: frozenset[str] = frozenset(),
     ) -> PolicyDecision:
-        """Return a durably audited permit or raise a generic refusal. Cancellation propagates."""
+        """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
         identifier = self.ids.new("pol")
         try:
-            task = asyncio.current_task()
-            with anyio.fail_after(self.timeout) as deadline:
-                await anyio.lowlevel.checkpoint()
-                async with transaction(self.store, ctx) as unit:
-                    state = await unit.security()
-                    current = await active(state)
-                    address = current[0] if current else await state.save_bundle(INACTIVE)
-                    caller = await identity(unit, ctx)
-                    same_tenant = resource.tenant == ctx.tenant
-                    local = (
-                        resource
-                        if same_tenant
-                        else Ref("operation", self.ids.new("opr"), 1, ctx.tenant)
-                    )
-                    request = PolicyRequest(
-                        action=action, resource=local, attributes=attributes or JsonObject({})
-                    )
-                    raw = None
-                    explanation: tuple[str, ...] = ()
-                    if current is None:
-                        reason = "No active policy."
-                    elif caller is None or not same_tenant:
-                        reason = "Identity or resource unavailable."
-                    elif not valid_target(action, resource):
-                        reason = "Invalid administrative resource."
-                    elif action.startswith("admin.") and "administrator" not in caller.roles:
-                        reason = "Administration requires an enabled administrator."
-                    else:
-                        try:
-                            engine = self.engine()
-                            # Reserve part of the remaining overall budget for recording an engine timeout.
-                            with anyio.fail_after(
-                                (deadline.deadline - anyio.current_time()) / 2
-                            ) as evaluation:
-                                await engine.load(caller, current[1])
-                                raw = await engine.decide(caller, request)
-                                explanation = await engine.explain(caller, raw)
-                                await anyio.lowlevel.checkpoint()
-                            if (
-                                evaluation.cancel_called
-                                or anyio.current_time() >= evaluation.deadline
-                            ):
-                                raise TimeoutError
-                            if (
-                                raw.tenant,
-                                raw.principal,
-                                raw.action,
-                                raw.resource,
-                                raw.policy_epoch,
-                            ) != (ctx.tenant, ctx.principal, action, local, address):
-                                reason = "Decision binding differs from the request."
-                            elif (
-                                action == "egress" or action.startswith("egress.")
-                            ) and not Bundle.read(current[1]).destination_allows(request):
-                                reason = "Destination classification is not permitted."
-                            elif (raw.effect == "permit_with_obligations") != bool(
-                                raw.obligations
-                            ) or not set(raw.obligations) <= supported:
-                                reason = "Unsupported or inconsistent obligations."
-                            else:
-                                reason = ""
-                        except Exception:
-                            reason = "Policy engine unavailable."
-                    # An adapter can swallow cancellation or return synchronously past a deadline.
-                    await anyio.lowlevel.checkpoint()
-                    if task and task.cancelling():
-                        raise asyncio.CancelledError
-                    if anyio.current_time() >= deadline.deadline:
-                        raise TimeoutError
-                    decision = policy_decision(
-                        self.clock,
-                        self.ids,
+            same_tenant = resource.tenant == ctx.tenant
+            local = (
+                resource if same_tenant else Ref("operation", self.ids.new("opr"), 1, ctx.tenant)
+            )
+            request = PolicyRequest(
+                action=action, resource=local, attributes=attributes or JsonObject({})
+            )
+            with anyio.fail_after(self.timeout) as budget:
+                await checkpoint(budget.deadline)
+                while True:
+                    async with transaction(self.store, ctx, write=False) as reader:
+                        snapshot = await authority(reader, ctx)
+                        document = (
+                            await (await reader.security()).bundle(snapshot.address)
+                            if snapshot.address
+                            else None
+                        )
+                    result = await self._evaluate(
                         ctx,
                         request,
-                        address,
-                        raw.effect if raw and not reason else "deny",
-                        raw.rules if raw else (),
-                        raw.obligations if raw and not reason else (),
+                        snapshot,
+                        document,
+                        same_tenant,
+                        supported,
+                        budget.deadline,
                         identifier,
                     )
-                    if (
-                        caller is not None
-                        and action.startswith("admin.")
-                        and decision.effect != "deny"
-                    ):
-                        await state.put(
-                            "identity-decision",
-                            identifier,
-                            JsonObject({"binding": await identity_binding(unit, caller)}),
-                        )
-                    await self.record(
-                        unit, ctx, decision, raw, (*explanation, reason) if reason else explanation
-                    )
-                    await anyio.lowlevel.checkpoint()
-                # A commit can win a race with cancellation. Never deliver a late permit.
-                await anyio.lowlevel.checkpoint()
-                if task and task.cancelling():
-                    raise asyncio.CancelledError
-                if anyio.current_time() >= deadline.deadline:
-                    raise TimeoutError
+                    async with transaction(self.store, ctx) as writer:
+                        current = await authority(writer, ctx)
+                        if current.stamp != snapshot.stamp:
+                            # Never put a superseded evaluation in the decision chain.
+                            if anyio.current_time() < budget.deadline - min(self.timeout / 10, 0.1):
+                                continue
+                            result = Evaluation(
+                                policy_decision(
+                                    self.clock,
+                                    self.ids,
+                                    ctx,
+                                    request,
+                                    current.address or epoch(INACTIVE),
+                                    "deny",
+                                    identifier=identifier,
+                                ),
+                                None,
+                                (
+                                    "Authority changed before commit and the retry deadline expired.",
+                                ),
+                            )
+                        state = await writer.security()
+                        if current.address is None:
+                            await state.save_bundle(INACTIVE)
+                        decision = result.decision
+                        if action.startswith("admin.") and decision.effect != "deny":
+                            await state.put(
+                                "identity-decision",
+                                identifier,
+                                JsonObject({"binding": current.binding}),
+                            )
+                        await self.record(writer, ctx, decision, result.raw, result.explanation)
+                        await checkpoint(budget.deadline)
+                    # A commit may finish after the caller has already cancelled.
+                    await checkpoint(budget.deadline)
+                    break
         except Exception:
             raise PolicyDenied(decision=identifier) from None
         if decision.effect == "deny":
@@ -285,6 +433,8 @@ class Enforcement:
         resource: Ref,
         arguments: JsonObject,
         operation: Operation,
+        *,
+        acknowledge_lockout: bool = False,
     ) -> JsonObject:
         """Apply an idempotent administrative change while the authorising revision and identity still hold."""
         if not action.startswith("admin."):
@@ -296,23 +446,19 @@ class Enforcement:
                 "resource": resource.id,
                 "revision": resource.revision,
                 "arguments": arguments.unpack(),
+                **({"acknowledge_lockout": True} if acknowledge_lockout is True else {}),
             }
         )
-        with anyio.fail_after(self.timeout):
+        with operation_deadline(self.timeout) as budget:
             while True:
                 decision = await self.enforce(ctx, action, resource, attributes=arguments)
                 async with transaction(self.store, ctx) as unit:
                     state = await unit.security()
-                    current = await active(state)
-                    caller = await identity(unit, ctx)
-                    if current is None or current[0] != decision.policy_epoch or caller is None:
+                    snapshot = await authority(unit, ctx)
+                    if snapshot.address != decision.policy_epoch or snapshot.caller is None:
                         continue
-                    # Revalidate the same principal revision and role enablement at the writer.
-                    # The decision records a digest of the principal attributes used to authorise it.
                     binding = await state.get("identity-decision", decision.id)
-                    if binding is None or binding.unpack().get("binding") != await identity_binding(
-                        unit, caller
-                    ):
+                    if binding is None or binding.unpack().get("binding") != snapshot.binding:
                         continue
                     request_key = digest({"actor": ctx.principal, "request": ctx.request_id})
                     old = await state.get("administrative-request", request_key)
@@ -326,7 +472,44 @@ class Enforcement:
                         if not isinstance(result, dict):
                             raise InvalidValue("Invalid administrative response.")
                         return JsonObject(result)
-                    outcome = await operation(unit)
+                    request = PolicyRequest(action=action, resource=resource, attributes=arguments)
+                    try:
+                        async with unit.savepoint():
+                            outcome = await operation(unit)
+                            # Administrative changes alone need to see their own uncommitted state.
+                            checked = await self.evaluate_staged(
+                                unit, ctx, request, budget.deadline
+                            )
+                            if (
+                                checked.decision.effect == "deny"
+                                and acknowledge_lockout is not True
+                            ):
+                                raise _Lockout(checked)
+                    except _Lockout as refusal:
+                        evaluation = refusal.evaluation
+                        # Its policy may itself have been created in the rolled-back savepoint.
+                        # Bind the refusal to the durable pre-change revision and name the staged one.
+                        stored = policy_decision(
+                            self.clock,
+                            self.ids,
+                            ctx,
+                            request,
+                            decision.policy_epoch,
+                            "deny",
+                            evaluation.decision.rules,
+                            identifier=evaluation.decision.id,
+                        )
+                        await self.record(
+                            unit,
+                            ctx,
+                            stored,
+                            evaluation.raw,
+                            (
+                                *evaluation.explanation,
+                                f"Post-change authority denied under {evaluation.decision.policy_epoch}.",
+                            ),
+                        )
+                        break
                     await state.put(
                         "administrative-request",
                         request_key,
@@ -338,8 +521,19 @@ class Enforcement:
                             }
                         ),
                     )
-                    await self.change_record(unit, ctx, decision, outcome)
+                    details = outcome
+                    if acknowledge_lockout is True:
+                        details = JsonObject(
+                            outcome.unpack()
+                            | {
+                                "acknowledge_lockout": True,
+                                "post_change_epoch": checked.decision.policy_epoch,
+                                "post_change_effect": checked.decision.effect,
+                            }
+                        )
+                    await self.change_record(unit, ctx, decision, details)
                     return outcome
+        raise StorageConflict("The change would remove the caller's authority.")
 
     async def change_record(
         self, unit: SecurityUnit, ctx: RequestContext, decision: PolicyDecision, outcome: JsonObject
@@ -374,6 +568,8 @@ async def identity_binding(unit: SecurityUnit, ctx: RequestContext) -> str:
 
 def valid_target(action: str, resource: Ref) -> bool:
     """Bind each privileged operation to the type and identity it will actually modify."""
+    if action in ("admin.recover", "admin.bootstrap"):
+        return False
     if action in {
         "admin.policy.activate",
         "admin.policy.install",

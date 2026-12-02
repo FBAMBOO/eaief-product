@@ -1,5 +1,8 @@
 """SQLAlchemy Core implementation of the transactional storage ports."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 import anyio
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -46,6 +49,21 @@ class SQLUnit(SecurityUnit):
 
     async def leases(self) -> Leases:
         return FencedLeases(self.scope)
+
+    @asynccontextmanager
+    async def savepoint(self) -> AsyncIterator[None]:
+        with self.scope.operation(write=True):
+            nested = await self.scope.db.begin_nested()
+        try:
+            yield
+        except BaseException:
+            with anyio.CancelScope(shield=True):
+                async with connection_errors():
+                    await nested.rollback()
+            raise
+        else:
+            async with connection_errors():
+                await nested.commit()
 
     async def security(self) -> SQLSecurity:
         return SQLSecurity(self.scope)

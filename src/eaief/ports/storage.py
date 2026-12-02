@@ -1,7 +1,7 @@
 """Async unit-of-work contracts shared by transactional storage adapters."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from typing import Protocol, TypeVar
 
@@ -161,6 +161,10 @@ class UnitOfWork(Protocol):
 
 class SecurityUnit(UnitOfWork, Protocol):
     """Extend a storage transaction with tenant policy content and security bindings."""
+
+    def savepoint(self) -> AbstractAsyncContextManager[None]:
+        """Roll back staged administration on error while retaining the outer audit writer."""
+        ...
 
     async def security(self) -> SecurityState:
         """Open the tenant policy and identity bindings."""

@@ -108,6 +108,7 @@ async def test_cedar_raw_allow_with_diagnostic_is_denied_and_clean_allow_deliver
     clock, ctx, req, bundle = example()
 
     class Binding:
+        PolicySet = SimpleNamespace(from_str=str)
         Decision = SimpleNamespace(NoDecision="NoDecision")
 
         def __init__(self):

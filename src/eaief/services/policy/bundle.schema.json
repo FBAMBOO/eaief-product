@@ -1,0 +1,192 @@
+{
+  "$defs": {
+    "AttributeCondition": {
+      "additionalProperties": false,
+      "description": "Compare with the string value of another request attribute.",
+      "properties": {
+        "attribute": {
+          "maxLength": 128,
+          "pattern": "^(principal\\.(roles|id|attributes\\.[a-zA-Z][\\w-]*)|resource\\.(id|kind|attributes\\.[a-zA-Z][\\w-]*)|context\\.(purpose|control_mode))$",
+          "title": "Attribute",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "equals",
+            "contains"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "value_attribute": {
+          "maxLength": 128,
+          "pattern": "^(principal\\.(roles|id|attributes\\.[a-zA-Z][\\w-]*)|resource\\.(id|kind|attributes\\.[a-zA-Z][\\w-]*)|context\\.(purpose|control_mode))$",
+          "title": "Value Attribute",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attribute",
+        "op",
+        "value_attribute"
+      ],
+      "title": "AttributeCondition",
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "description": "Compare with a string literal.",
+      "properties": {
+        "attribute": {
+          "maxLength": 128,
+          "pattern": "^(principal\\.(roles|id|attributes\\.[a-zA-Z][\\w-]*)|resource\\.(id|kind|attributes\\.[a-zA-Z][\\w-]*)|context\\.(purpose|control_mode))$",
+          "title": "Attribute",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "equals",
+            "contains"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 256,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attribute",
+        "op",
+        "value"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
+    "Lattice": {
+      "additionalProperties": false,
+      "description": "A finite partial order. Each level lists its immediate lower levels.",
+      "properties": {
+        "default": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,95}$",
+          "title": "Default",
+          "type": "string"
+        },
+        "levels": {
+          "maxProperties": 64,
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_.-]{0,95}$": {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,95}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Levels",
+          "type": "object"
+        }
+      },
+      "required": [
+        "default",
+        "levels"
+      ],
+      "title": "Lattice",
+      "type": "object"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "description": "An action and resource selector with a conjunction of typed conditions.",
+      "properties": {
+        "action": {
+          "pattern": "^(\\*|[a-zA-Z][a-zA-Z0-9_.-]{0,95}(\\.\\*)?)$",
+          "title": "Action",
+          "type": "string"
+        },
+        "effect": {
+          "enum": [
+            "permit",
+            "forbid"
+          ],
+          "title": "Effect",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,95}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "default": "*",
+          "title": "Kind",
+          "type": "string"
+        },
+        "obligations": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,95}$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Obligations",
+          "type": "array"
+        },
+        "when": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Condition"
+              },
+              {
+                "$ref": "#/$defs/AttributeCondition"
+              }
+            ]
+          },
+          "maxItems": 16,
+          "title": "When",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "effect",
+        "action"
+      ],
+      "title": "Rule",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Validated, bounded policy data shared by the portable engine adapters.",
+  "properties": {
+    "destinations": {
+      "additionalProperties": {
+        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,95}$",
+        "type": "string"
+      },
+      "maxProperties": 128,
+      "title": "Destinations",
+      "type": "object"
+    },
+    "lattice": {
+      "$ref": "#/$defs/Lattice"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "maxItems": 128,
+      "title": "Rules",
+      "type": "array"
+    }
+  },
+  "required": [
+    "rules",
+    "lattice",
+    "destinations"
+  ],
+  "title": "Bundle",
+  "type": "object"
+}

@@ -151,7 +151,9 @@ async def test_native_cedar_erroring_forbid_diagnostic_overrides_allow(policy_ex
 
     def observed(request, policy, entities):
         if faulty:
-            policy += ' forbid(principal,action,resource) when { context.unavailable == "closed" };'
+            policy = policy.with_added_str(
+                'forbid(principal,action,resource) when { context.unavailable == "closed" };'
+            )
         result = native(request, policy, entities)
         raw.append((result.allowed, bool(result.diagnostics.errors)))
         return result
