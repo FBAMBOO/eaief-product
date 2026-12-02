@@ -126,17 +126,9 @@ class OfflineRecovery:
                 operator = await self._principal(unit, ctx, name, assigned)
                 await state.put("policy", "active", JsonObject({"epoch": address}))
                 arguments = JsonObject({"epoch": address})
-                for action in ("admin.policy.install", "admin.policy.activate"):
-                    checked = await self.enforcement.evaluate_staged(
-                        unit,
-                        ctx,
-                        PolicyRequest(action=action, resource=target, attributes=arguments),
-                        deadline.deadline,
-                    )
-                    if checked.decision.effect != "permit":
-                        raise StorageConflict(
-                            "The chosen recovery policy does not restore policy administration."
-                        )
+                await self.enforcement.verify_recovery_policy(
+                    unit, ctx, target, address, deadline.deadline
+                )
                 key = await issue_credential(unit, operator, None, self.enforcement.ids)
                 await state.put(
                     "offline-recovery",

@@ -312,7 +312,7 @@ class Enforcement:
         )
         return Evaluation(decision, raw, (*explanation, reason) if reason else explanation)
 
-    async def evaluate_staged(
+    async def _evaluate_staged(
         self, unit: SecurityUnit, ctx: RequestContext, request: PolicyRequest, deadline: float
     ) -> Evaluation:
         """Evaluate an administrative operation against its own staged identity and policy."""
@@ -330,6 +330,20 @@ class Enforcement:
             deadline,
             self.ids.new("pol"),
         )
+
+    async def verify_recovery_policy(
+        self, unit: SecurityUnit, ctx: RequestContext, tenant: Ref, address: str, deadline: float
+    ) -> None:
+        """Require the staged recovery principal to be able to install and activate policy."""
+        for action in ("admin.policy.install", "admin.policy.activate"):
+            request = PolicyRequest(
+                action=action, resource=tenant, attributes=JsonObject({"epoch": address})
+            )
+            checked = await self._evaluate_staged(unit, ctx, request, deadline)
+            if checked.decision.effect != "permit":
+                raise StorageConflict(
+                    "The chosen recovery policy does not restore policy administration."
+                )
 
     async def enforce(
         self,
@@ -477,7 +491,7 @@ class Enforcement:
                         async with unit.savepoint():
                             outcome = await operation(unit)
                             # Administrative changes alone need to see their own uncommitted state.
-                            checked = await self.evaluate_staged(
+                            checked = await self._evaluate_staged(
                                 unit, ctx, request, budget.deadline
                             )
                             if (
