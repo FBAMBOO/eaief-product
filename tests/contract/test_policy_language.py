@@ -116,13 +116,35 @@ def test_alternative_engines_guide_explains_authoring_and_evaluation_boundary():
 @pytest.mark.anyio
 async def test_administration_requires_exact_selector_or_admin_namespace(example_request):
     clock, ctx, ref = example_request
+    from eaief.ports.testing.policy import check_action_selectors
+
     for engine in portable(clock):
-        req = PolicyRequest(action="admin.key.issue", resource=ref, attributes=JsonObject({}))
-        for selector, effect in [
-            ("*", "deny"),
-            ("admin.key.*", "deny"),
-            ("admin.*", "permit"),
-            ("admin.key.issue", "permit"),
-        ]:
-            await engine.load(ctx, document(permit(selector)))
-            assert (await engine.decide(ctx, req)).effect == effect
+        await check_action_selectors(engine, ctx, ref)
+
+
+def test_identity_guide_explains_last_key_loss_next_to_acknowledgement():
+    guide = (Path(__file__).resolve().parents[2] / "docs/user/identity.md").read_text(
+        encoding="utf-8"
+    )
+    nearby = (
+        guide.split("acknowledge_lockout=True", 1)[1].split("The `Authenticator`", 1)[0].lower()
+    )
+    for term in (
+        "authority",
+        "credentials",
+        "last key",
+        "revok",
+        "rotat",
+        "expir",
+        "offline recovery",
+    ):
+        assert term in nearby
+
+
+def test_policy_guide_explains_shared_engine_budget_and_timeout_result():
+    guide = (Path(__file__).resolve().parents[2] / "docs/user/policy.md").read_text(
+        encoding="utf-8"
+    )
+    paragraph = next(p.lower() for p in guide.split("\n\n") if "one third" in p)
+    for term in ("remaining", "load", "decide", "explain", "audit", "403", "policy-denied"):
+        assert term in paragraph

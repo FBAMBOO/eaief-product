@@ -2,16 +2,25 @@
 
 import json
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 import yaml
 from sqlalchemy import select
 
 from eaief.adapters.storage.schema import audit_entries
-from eaief.kernel.errors import EAIEFError, InvalidValue, PolicyDenied, StorageConflict
+from eaief.kernel.errors import (
+    AuthenticationFailed,
+    EAIEFError,
+    InvalidValue,
+    PolicyDenied,
+    StorageConflict,
+)
+from eaief.kernel.refs import Ref
 from eaief.model import PolicyAuditRecord
 from eaief.model.policy import epoch
 from eaief.ports import transaction
+from eaief.services.admin import OfflineRecovery
 from eaief.services.policy import default_bundle
 from tests.policy.examples import permit
 
@@ -90,17 +99,19 @@ async def test_loss_of_authority_rolls_back_and_audits_refusal(world, path):
 @pytest.mark.parametrize("path", ["role", "principal", "tenant", "policy"])
 async def test_acknowledged_change_and_offline_recovery_restore_admin(world, path):
     chosen = await world.install(permit("document.read"))
+    assert (
+        await world.service.enforce(world.ctx, "document.read", world.tenant)
+    ).effect == "permit"
     change = await change_that_removes_authority(world, path)
     await change(acknowledge_lockout=True)
     with pytest.raises(PolicyDenied):
         await world.service.enforce(world.ctx, "admin.inspect", world.tenant)
-    from eaief.services.admin import OfflineRecovery
-
     recover = OfflineRecovery(world.service).recover
     target = world.admin if path == "principal" else world.target(prefix="pri")
     request = world.service.ids.new("req")
     args = (world.ctx.tenant, target.id, "Recovery curator", request)
-    options = {"revision": chosen} if path in ("role", "policy") else {}
+    options = {"revision": chosen} if path == "policy" else {}
+    original = (await current_bindings(world))[-1].unpack()["epoch"]
     before = await world.chain()
     key = await recover(*args, **options)
     replay = await recover(*args, **options)
@@ -114,17 +125,19 @@ async def test_acknowledged_change_and_offline_recovery_restore_admin(world, pat
     with pytest.raises(InvalidValue):
         key.take()
     inspection = await world.service.enforce(ctx, "admin.inspect", world.tenant)
-    assert inspection.policy_epoch == options.get("revision", epoch(default_bundle()))
+    reading = await world.service.enforce(ctx, "document.read", world.tenant)
+    assert inspection.policy_epoch == reading.policy_epoch == chosen
+    assert (await current_bindings(world))[-1].unpack()["epoch"] == chosen
     await world.identity.set_role(world.request(ctx), world.tenant, "operator", True)
     async with transaction(world.database.store, ctx, False) as unit:
         records = await (await unit.repository(PolicyAuditRecord)).list()
         (audit,) = [a for a in records if a.action == "admin.recover"]
         assert audit.actor == target.id and audit.outcome == "permit"
+        assert audit.details.unpack()["revision_before"] == original
+        assert audit.details.unpack()["revision_after"] == chosen
 
 
 async def test_offline_recovery_refuses_unknown_tenant_or_unusable_revision(world):
-    from eaief.services.admin import OfflineRecovery
-
     recover = OfflineRecovery(world.service).recover
     before = await world.chain()
     with pytest.raises(EAIEFError):
@@ -191,3 +204,134 @@ async def test_bootstrap_uses_operator_supplied_role_in_default_policy(world):
     await world.identity.set_role(world.request(caller), result.tenant, "reader", True)
     with pytest.raises(StorageConflict):
         await world.identity.bootstrap(ctx, "Annex", "Steward", role="other")
+
+
+@pytest.mark.parametrize("selection", ["stored", "packaged"])
+async def test_unusable_active_revision_requires_explicit_recovery_choice(world, selection):
+    chosen = await world.install(permit("read"))
+    assert (await world.service.enforce(world.ctx, "read", world.tenant)).effect == "permit"
+    change = await change_that_removes_authority(world, "policy")
+    await change(acknowledge_lockout=True)
+    bindings = await current_bindings(world)
+    before = bindings[-1].unpack()["epoch"]
+    assert before != chosen
+    head = await world.chain()
+    target = world.target(prefix="pri")
+    args = (world.ctx.tenant, target.id, "Recovery curator", world.service.ids.new("req"))
+    recover = OfflineRecovery(world.service).recover
+    with pytest.raises(StorageConflict) as refusal:
+        await recover(*args)
+    assert "--policy-revision" in str(refusal.value) and "--packaged-policy" in str(refusal.value)
+    assert await current_bindings(world) == bindings and await world.chain() == head
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        state = await unit.security()
+        assert await state.get("principal", target.id) is None
+        assert await state.get("offline-recovery", args[3]) is None
+
+    after = chosen if selection == "stored" else epoch(default_bundle())
+    options = {"revision": chosen} if selection == "stored" else {"packaged_policy": True}
+    with pytest.raises(InvalidValue):
+        await recover(*args, revision=chosen, packaged_policy=True)
+    key = await recover(*args, **options)
+    replay = await recover(*args, **options)
+    assert replay.identifier == key.identifier
+    with pytest.raises(InvalidValue):
+        replay.take()
+    for other in ({}, {"packaged_policy": True} if selection == "stored" else {"revision": after}):
+        with pytest.raises(StorageConflict):
+            await recover(*args, **other)
+    assert await world.chain() == head + 1
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        records = await (await unit.repository(PolicyAuditRecord)).list()
+        (record,) = [a for a in records if a.action == "admin.recover"]
+        assert (
+            record.details.unpack()["revision_before"],
+            record.details.unpack()["revision_after"],
+        ) == (before, after)
+    ctx = await world.authenticate(key.take())
+    assert (await world.service.enforce(ctx, "admin.inspect", world.tenant)).policy_epoch == after
+    if selection == "stored":
+        assert (await world.service.enforce(ctx, "read", world.tenant)).policy_epoch == chosen
+    else:
+        with pytest.raises(PolicyDenied):
+            await world.service.enforce(ctx, "read", world.tenant)
+
+
+async def test_global_forbid_covers_delegated_key_issuance(world):
+    await world.identity.set_role(world.request(), world.tenant, "keymaster", True)
+    target = world.target(prefix="pri")
+    await world.identity.create_principal(world.request(), target, "Key curator", ("keymaster",))
+    ctx = await world.authenticate((await world.identity.issue_key(world.request(), target)).take())
+    condition = [{"attribute": "principal.roles", "op": "contains", "value": "keymaster"}]
+    await world.install(
+        permit("*"),
+        permit("*", id="stop", effect="forbid", when=condition),
+        permit("admin.key.issue", id="delegated", when=condition),
+    )
+    with pytest.raises(PolicyDenied):
+        await world.service.enforce(ctx, "document.read", world.tenant)
+    control = await world.identity.issue_key(world.request(), target)
+    assert (await world.authenticate(control.take())).principal == target.id
+    with pytest.raises(PolicyDenied) as denied:
+        await world.identity.issue_key(world.request(ctx), target)
+    decision, audit, _ = await world.evidence(denied.value.decision)
+    assert "stop" in decision.rules and audit.outcome == "deny"
+
+
+async def test_global_forbid_activation_is_audited_and_requires_acknowledgement(world):
+    original = await world.install(permit("read"))
+    data = default_bundle().unpack()
+    data["rules"].append(permit("*", id="freeze", effect="forbid"))
+    address = await world.policies.install(world.request(), world.tenant, yaml.safe_dump(data))
+    head = await world.chain()
+    with pytest.raises(StorageConflict):
+        await world.policies.activate(world.request(), world.tenant, address)
+    assert (await current_bindings(world))[-1].unpack()["epoch"] == original
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        rows = await unit.scope.db.scalars(
+            select(audit_entries.c.wire)
+            .where(audit_entries.c.tenant == world.ctx.tenant, audit_entries.c.sequence > head)
+            .order_by(audit_entries.c.sequence)
+        )
+        events = [json.loads(wire) for wire in rows]
+        assert [(e["action"], e["outcome"]) for e in events] == [
+            ("admin.policy.activate", "permit"),
+            ("admin.policy.activate", "deny"),
+        ]
+        assert events[-1]["details"]["raw_effect"] == "deny"
+    assert (await world.service.enforce(world.ctx, "read", world.tenant)).policy_epoch == original
+    assert (
+        await world.policies.activate(
+            world.request(), world.tenant, address, acknowledge_lockout=True
+        )
+        == address
+    )
+    assert (await current_bindings(world))[-1].unpack()["epoch"] == address
+    with pytest.raises(PolicyDenied):
+        await world.service.enforce(world.ctx, "admin.inspect", world.tenant)
+
+
+@pytest.mark.parametrize("loss", ["revoke", "rotate", "expire"])
+async def test_last_administrator_key_loss_and_offline_recovery(world, loss):
+    key = world.key
+    credential = key.take()
+    ctx = await world.authenticate(credential)
+    ref = Ref("other_registered", key.identifier, 1, ctx.tenant)
+    if loss == "revoke":
+        await world.identity.revoke_key(world.request(ctx), ref)
+    else:
+        lifetime = timedelta(seconds=3)
+        expires = world.database.clock.now() + lifetime if loss == "expire" else None
+        replacement = await world.identity.rotate_key(world.request(ctx), ref, expires=expires)
+        rotated = replacement.take()
+        assert (await world.authenticate(rotated)).principal == ctx.principal
+        if loss == "expire":
+            credential = rotated
+            world.database.clock.advance(lifetime)
+    with pytest.raises(AuthenticationFailed):
+        await world.authenticate(credential)
+    recovered = await OfflineRecovery(world.service).recover(
+        ctx.tenant, ctx.principal, "First curator", world.service.ids.new("req")
+    )
+    restored = await world.authenticate(recovered.take())
+    assert (await world.service.enforce(restored, "admin.inspect", world.tenant)).effect == "permit"

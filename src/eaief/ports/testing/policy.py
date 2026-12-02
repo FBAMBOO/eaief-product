@@ -14,6 +14,74 @@ from eaief.ports.adapters import EventSink, PolicyEngine
 from .storage import require
 
 
+async def check_action_selectors(adapter: PolicyEngine, ctx: RequestContext, resource: Ref) -> None:
+    """Check wildcard scope for both effects, including a control with the condition false."""
+    actions = {
+        "admin.key.issue",
+        "admin.key.revoke",
+        "admin.role.set",
+        "report.read",
+        "document.read",
+    }
+    administrative = {"admin.key.issue", "admin.key.revoke", "admin.role.set"}
+    # Each row lists the actions the selector can grant and those it can forbid.
+    scopes = [
+        ("*", {"report.read", "document.read"}, actions),
+        ("admin.*", administrative, administrative),
+        (
+            "admin.key.*",
+            {"admin.key.issue", "admin.key.revoke"},
+            {"admin.key.issue", "admin.key.revoke"},
+        ),
+        ("admin.key.issue", {"admin.key.issue"}, {"admin.key.issue"}),
+        ("report.*", {"report.read"}, {"report.read"}),
+    ]
+    for selector, grants, forbids in scopes:
+        for effect, matches in (("permit", grants), ("forbid", forbids)):
+            rules: list[JSONSchema] = []
+            if effect == "forbid":
+                rules.extend(
+                    [
+                        {"id": "ordinary", "action": "*", "effect": "permit"},
+                        {"id": "administrator", "action": "admin.*", "effect": "permit"},
+                    ]
+                )
+            rules.append(
+                {
+                    "id": "candidate",
+                    "action": selector,
+                    "effect": effect,
+                    "when": [
+                        {
+                            "attribute": "resource.attributes.state",
+                            "op": "equals",
+                            "value": "selected",
+                        }
+                    ],
+                }
+            )
+            document = JsonObject(
+                {
+                    "rules": rules,
+                    "lattice": {"default": "ordinary", "levels": {"ordinary": []}},
+                    "destinations": {},
+                }
+            )
+            await adapter.load(ctx, document)
+            for action in sorted(actions):
+                for state in ("selected", "control"):
+                    applies = action in matches and state == "selected"
+                    permitted = applies if effect == "permit" else not applies
+                    request = PolicyRequest(
+                        action=action, resource=resource, attributes=JsonObject({"state": state})
+                    )
+                    decision = await adapter.decide(ctx, request)
+                    require(
+                        decision.effect == ("permit" if permitted else "deny"),
+                        f"Unexpected {effect} decision for {selector} on {action} ({state}).",
+                    )
+
+
 async def check_policy(adapter: PolicyEngine, ctx: RequestContext, resource: Ref) -> None:
     """Use a fresh adapter. Check all eight A1 rows and that invalid loads preserve the last revision."""
     rule: JSONSchema = {"id": "read", "action": "read", "effect": "permit"}
@@ -148,6 +216,7 @@ async def check_policy(adapter: PolicyEngine, ctx: RequestContext, resource: Ref
     else:
         raise AssertionError("Foreign caller received a decision explanation.")
     require(bool(await adapter.explain(ctx, control)), "Owning tenant lost its explanation.")
+    await check_action_selectors(adapter, ctx, resource)
 
 
 async def check_events(
