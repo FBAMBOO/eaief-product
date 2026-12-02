@@ -14091,6 +14091,15 @@
           "title": "Content",
           "type": "string"
         },
+        "content_encoding": {
+          "default": "utf-8",
+          "enum": [
+            "utf-8",
+            "base64"
+          ],
+          "title": "Content Encoding",
+          "type": "string"
+        },
         "locator": {
           "minLength": 1,
           "pattern": "\\S",
@@ -14688,7 +14697,7 @@
     },
     "TextSegment": {
       "additionalProperties": false,
-      "description": "Parsed text and the locator used to cite it.",
+      "description": "Untrusted source text and its reference within the original record.",
       "properties": {
         "locator": {
           "minLength": 1,
@@ -14698,6 +14707,12 @@
         },
         "text": {
           "title": "Text",
+          "type": "string"
+        },
+        "trust": {
+          "const": "untrusted",
+          "default": "untrusted",
+          "title": "Trust",
           "type": "string"
         }
       },

@@ -28,6 +28,18 @@ dependencies = [
 [project.scripts]
 eaief = "eaief.cli:main"
 
+[project.entry-points."eaief.parsers"]
+text = "eaief.adapters.parsers.plugins:text"
+markdown = "eaief.adapters.parsers.plugins:markdown"
+html = "eaief.adapters.parsers.plugins:html"
+csv = "eaief.adapters.parsers.plugins:csv"
+json = "eaief.adapters.parsers.plugins:json"
+jsonl = "eaief.adapters.parsers.plugins:jsonl"
+pdf = "eaief.adapters.parsers.plugins:pdf"
+docx = "eaief.adapters.parsers.plugins:docx"
+xlsx = "eaief.adapters.parsers.plugins:xlsx"
+pptx = "eaief.adapters.parsers.plugins:pptx"
+
 [project.entry-points."eaief.policy"]
 builtin = "eaief.adapters.policy.plugins:builtin"
 cedar = "eaief.adapters.policy.plugins:cedar"
@@ -50,7 +62,7 @@ cedar = ["cedarpy>=4.12.2,<5"]
 opa = []
 temporal = []
 litellm = []
-docs = []
+docs = ["defusedxml>=0.7.1,<1", "pypdf>=7.2,<8"]
 dev = [
   "build>=1.2",
   "hatchling>=1.27",
