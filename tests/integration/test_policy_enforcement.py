@@ -120,21 +120,24 @@ async def test_rejected_bundle_preserves_active_revision_and_rollback_is_audited
 
 async def test_concurrent_enforcement_produces_one_record_per_call(world):
     before = await world.chain()
-    ids = set()
+    deliveries = {}
 
     async def run(i):
         try:
             result = await world.service.enforce(
                 world.ctx, "admin.inspect" if i % 2 else "read", world.tenant
             )
-            ids.add(result.id)
+            deliveries[result.id] = (i, "returned", result.effect)
         except PolicyDenied as problem:
-            ids.add(problem.decision)
+            deliveries[problem.decision] = (i, "refused", "deny")
 
     await together(12, run)
-    assert len(ids) == 12 and await world.chain() == before + 12
-    effects = [(await world.evidence(i))[0].effect for i in ids]
-    assert effects.count("permit") == effects.count("deny") == 6
+    assert len(deliveries) == 12 and await world.chain() == before + 12
+    for identifier, (i, delivery, effect) in deliveries.items():
+        assert (delivery, effect) == (("returned", "permit") if i % 2 else ("refused", "deny"))
+        decision, audit, bundle = await world.evidence(identifier)
+        assert decision.effect == audit.outcome == effect
+        assert decision.policy_epoch == epoch(bundle)
 
 
 async def test_second_process_reads_active_revision_on_every_decision(world):
