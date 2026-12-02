@@ -17,7 +17,7 @@ from eaief.kernel.errors import (
 )
 from eaief.kernel.plugins import Plugin, discover_plugins
 from eaief.kernel.refs import Ref
-from eaief.kernel.secrets import SecretProvider, SecretReference
+from eaief.kernel.secrets import SecretProvider
 from eaief.kernel.source_errors import SourceRefused, SourceRule, reject_authority
 from eaief.model import (
     AuthorityScope,
@@ -44,6 +44,7 @@ from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import active_address
 
 from .archive import StoredArchive
+from .settings import load_options, save_settings
 
 
 @runtime_checkable
@@ -86,12 +87,6 @@ class Registration:
 
 def source_ref(source: Source) -> Ref:
     return Ref("source", source.id, source.revision, source.tenant)
-
-
-def _settings(config: JsonObject, secrets: Mapping[str, str]) -> JsonObject:
-    for ref in secrets.values():
-        SecretReference.parse(ref)
-    return JsonObject({"configuration": config.unpack(), "secrets": dict(secrets)})
 
 
 class Sources:
@@ -170,20 +165,16 @@ class Sources:
 
     async def _read(self, unit: SecurityUnit, target: Ref) -> Registration:
         source = await (await unit.repository(Source)).get(target)
-        settings = await (await source_data(unit)).get(
-            "source_settings", target.id, str(target.revision)
-        )
+        data = await source_data(unit)
+        settings = await data.get("source_settings", target.id, str(target.revision))
         if settings is None:
             raise MissingRecord("Source configuration unavailable.")
-        fields = settings.unpack()
-        config, refs = fields["configuration"], fields["secrets"]
-        if (
-            not isinstance(config, dict)
-            or not isinstance(refs, dict)
-            or not all(isinstance(v, str) for v in refs.values())
-        ):
-            raise InvalidValue("Invalid stored source configuration.")
-        return Registration(source, JsonObject(config), cast(dict[str, str], refs))
+        refs = settings.unpack().get("secrets")
+        if not isinstance(refs, dict) or not all(isinstance(v, str) for v in refs.values()):
+            raise InvalidValue("Invalid stored source credential references.")
+        return Registration(
+            source, await load_options(data, target.id, settings), cast(dict[str, str], refs)
+        )
 
     async def read(self, context: RequestContext, target: Ref) -> Registration:
         """Read an exact registered revision after an ordinary source.read decision."""
@@ -380,7 +371,9 @@ class Sources:
             "source_settings",
             ref.id,
             str(ref.revision),
-            _settings(record.configuration, record.secrets),
+            await save_settings(
+                data, ref.id, source.connector, record.configuration, record.secrets
+            ),
         )
         await data.put(
             "source_settings",

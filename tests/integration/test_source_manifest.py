@@ -11,7 +11,7 @@ from eaief.adapters.storage.blobs import FileBlobStore
 from eaief.adapters.storage.schema import source_indexes
 from eaief.kernel.errors import MissingRecord, StorageConflict, StorageIntegrity
 from eaief.kernel.refs import Ref
-from eaief.model import ChangeCursor
+from eaief.model import ChangeCursor, JsonObject
 from eaief.model.state_machines import SourceState
 from eaief.ports import transaction
 from eaief.ports.source_manifest import MANIFEST_PAGE_SIZE
@@ -280,3 +280,44 @@ async def test_competing_publication_keeps_the_newer_completed_capture(
         10
     ) == b"First"
     assert len(await stored(world, "source_entries")) == 2
+
+
+async def test_memory_input_settings_are_bounded_and_reused_across_source_revisions(world):
+    await world.install(permit("source.read"))
+    service = Sources(world.service, {})
+    values = {f"fixture-{i:03}.txt": f"Fixture document {i}" for i in range(MANIFEST_PAGE_SIZE + 3)}
+    target = await activate(world, service, "memory", {"records": values})
+    rows = await stored(world, "source_settings")
+    headers = [
+        json.loads(r["document"]) for r in rows if r["owner"] == target.id and r["key"].isdigit()
+    ]
+    assert len(headers) == 3 and all("records" not in h["configuration"] for h in headers)
+    inputs = [json.loads(r["document"]) for r in rows if r["owner"].startswith(target.id + "/")]
+    texts = {
+        r["key"]: json.loads(r["document"])["value"]
+        for r in rows
+        if r["owner"] == "memory-input-values"
+    }
+    assert {row["locator"]: texts[row["value_ref"]] for row in inputs} == values
+    assert len(inputs) == len(texts) == len(values)
+    assert (await service.read(world.request(), target)).configuration.unpack() == {
+        "records": values
+    }
+    first = await service.snapshot(world.request(), target)
+    replacement = {"revised.txt": "Next edition"}
+    changed = await service.configure(
+        world.request(), target, JsonObject({"records": replacement}), {}
+    )
+    second = await service.snapshot(world.request(), changed)
+    assert (await service.read(world.request(), target)).configuration.unpack() == {
+        "records": values
+    }
+    assert (await service.read(world.request(), changed)).configuration.unpack() == {
+        "records": replacement
+    }
+    assert (await service.fetch(world.request(), changed, ref(first), "fixture-000.txt")).raw_bytes(
+        80
+    ) == b"Fixture document 0"
+    assert (await service.fetch(world.request(), changed, ref(second), "revised.txt")).raw_bytes(
+        80
+    ) == b"Next edition"
