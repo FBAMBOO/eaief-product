@@ -20,6 +20,8 @@ def test_wheel_check_accepts_package_and_rejects_foreign_members(tmp_path, unexp
     entries = (
         "eaief/__init__.py",
         "eaief/kernel/__init__.py",
+        "eaief/model/data/payloads.json",
+        "eaief/ports/testing/__init__.py",
         "eaief/py.typed",
         "eaief-1.dist-info/entry_points.txt",
         "eaief-1.dist-info/METADATA",

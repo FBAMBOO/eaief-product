@@ -21,6 +21,8 @@ def check_wheel(wheel: Path) -> int:
     required = {
         "eaief/__init__.py",
         "eaief/kernel/__init__.py",
+        "eaief/model/data/payloads.json",
+        "eaief/ports/testing/__init__.py",
         "eaief/py.typed",
         f"{metadata}/entry_points.txt",
         f"{metadata}/METADATA",
