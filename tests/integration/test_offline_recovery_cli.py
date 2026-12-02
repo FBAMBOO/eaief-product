@@ -2,6 +2,7 @@
 
 import json
 import sys
+import sysconfig
 from pathlib import Path
 
 import anyio
@@ -38,7 +39,9 @@ async def test_operator_cli_restores_administration_and_replays_only_identifier(
     store = SQLStore(engine, clock)
     service = Enforcement(store, clock, lambda: BuiltinEngine(clock))
     identity = Identity(service)
-    executable = Path(sys.executable).with_name("eaief.exe" if sys.platform == "win32" else "eaief")
+    executable = Path(sysconfig.get_path("scripts")) / (
+        "eaief.exe" if sys.platform == "win32" else "eaief"
+    )
     ctx = context(service.ids.new("ten"), service.ids.new("pri"))
     target = service.ids.new("pri")
     args = [
