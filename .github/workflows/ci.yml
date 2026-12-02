@@ -119,3 +119,26 @@ jobs:
       - run: python tools/review_dependencies.py
       - if: always()
         run: git diff --exit-code -- docs/development/third-party.md
+
+  postgres:
+    name: PostgreSQL ${{ matrix.database }} (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ["14", "19"]
+        python: ["3.11", "3.15"]
+    env:
+      EAIEF_TEST_PG_MAJOR: ${{ matrix.database }}
+      EAIEF_TEST_REQUIRE_POSTGRES: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/python
+        with:
+          python: ${{ matrix.python }}
+      - run: uv sync --locked --extra dev --extra postgres
+      - run: uv run --no-sync pytest --junitxml=postgres-results.xml
+      - run: uv run --no-sync python tools/check_postgres_run.py postgres-results.xml
+      - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
