@@ -3,6 +3,7 @@
 import errno
 import multiprocessing
 import os
+import stat
 import threading
 from contextlib import contextmanager
 from hashlib import sha256
@@ -108,6 +109,8 @@ async def test_corrupt_winner_is_preserved_and_refused(tmp_path, monkeypatch):
 
     def publish_corruption(fd):
         sync(fd)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return
         (staged,) = (p for p in tmp_path.rglob("*") if p.is_file())
         staged.with_name(ADDRESS[7:]).write_bytes(b"Edited observation.")
 
@@ -164,7 +167,8 @@ def publish_in_child(root, staged):
 
     def meet_at_publication(fd):
         sync(fd)
-        staged.wait(timeout=45)
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            staged.wait(timeout=45)
 
     store = FileBlobStore(root)
     with patch.object(os, "fsync", meet_at_publication):

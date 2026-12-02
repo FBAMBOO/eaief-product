@@ -47,7 +47,24 @@ def _verify_existing(destination: Path, content: bytes) -> None:
         raise StorageIntegrity("Existing bytes disagree with the blob address.")
 
 
-def _publish(destination: Path, content: bytes) -> None:
+def _sync_directory(directory: Path) -> None:
+    descriptor = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _prepare_root(root: Path) -> None:
+    # Persist each new directory's name before making children in it. A concurrent creator
+    # or a previous failed sync may already have installed the name.
+    if not root.is_dir():
+        _prepare_root(root.parent)
+        root.mkdir(exist_ok=True)
+    _sync_directory(root.parent)
+
+
+def _claim(destination: Path, content: bytes) -> None:
     try:
         _verify_existing(destination, content)
     except FileNotFoundError:
@@ -70,6 +87,19 @@ def _publish(destination: Path, content: bytes) -> None:
                 os.link(staged, destination)
         except FileExistsError:
             _verify_existing(destination, content)
+
+
+def _publish(root: Path, destination: Path, content: bytes) -> None:
+    if os.name == "posix":
+        _prepare_root(root)
+    _claim(destination, content)
+    if os.name == "posix":
+        # Also sync on a verified duplicate: its winner may still be flushing, or may have
+        # reported a failed flush. Include newly created tenant directories through the root.
+        for directory in destination.parents:
+            _sync_directory(directory)
+            if directory == root:
+                break
 
 
 class FileBlobStore(BlobStore):
@@ -95,7 +125,7 @@ class FileBlobStore(BlobStore):
         destination = self._path(context, address)
 
         try:
-            await anyio.to_thread.run_sync(_publish, destination, content)
+            await anyio.to_thread.run_sync(_publish, self.root, destination, content)
         except OSError as error:
             raise StorageError("Could not publish the blob.") from error
         return address
