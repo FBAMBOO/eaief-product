@@ -12,7 +12,7 @@ Use `TypeRegistry(enforcement)` from `eaief.services.registry`. A `TypeKey` cont
 | `dry_run(ctx, migration, object_refs)` | `type.migration.preview` | Target typed payloads in selection order |
 | `apply(ctx, migration, object_refs)` | `admin.type.migration.apply` | References to the persisted object revisions, in selection order |
 
-Preview and dry run each record one policy decision and its chained audit entry, including on denial. WP-04 publishes its usual policy notices. Type definitions, plans, objects, quarantine, cursors and domain notices stay unchanged. Preview and apply permissions can be granted independently. Administrative actions require an explicit administrative permit. [Policy and identity](policy.md)
+Preview and dry run each record one policy decision and its chained audit entry, including on denial. WP-04 publishes its usual policy notices. Type definitions, plans, objects, quarantine, cursors and domain notices stay unchanged. Preview and dry run return transformed object payload data. Grant `type.migration.preview` only to principals authorized to see those payloads. Preview and apply permissions can be granted independently. Administrative actions require an explicit administrative permit. [Policy and identity](policy.md)
 
 ## Names, versions and compatibility
 

@@ -11,6 +11,7 @@ from eaief.kernel.canonical import canonical_json
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
     DeliveryFailed,
+    EAIEFError,
     InvalidValue,
     MissingRecord,
     StorageConflict,
@@ -104,6 +105,14 @@ class _Run:
 Result = TypeVar("Result")
 
 
+class _InspectionFault(Exception):
+    """Carry a parser fault past the connector's per-record refusal handler."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error = error
+
+
 async def _levels(
     unit: SecurityUnit, decision: PolicyDecision, record: Registration
 ) -> frozenset[str]:
@@ -168,8 +177,9 @@ class Ingestion:
                 self.lease_seconds,
             )
             active = await data.get("ingestion_runs", target.id, "current")
+            tracking = active.unpack() if active else {}
             if active:
-                previous = str(active.unpack()["id"])
+                previous = str(tracking["id"])
                 row = await data.get("ingestion_runs", target.id, previous)
                 if row and row.unpack()["status"] == "running":
                     await data.put(
@@ -178,7 +188,8 @@ class Ingestion:
                         previous,
                         JsonObject(row.unpack() | {"status": "interrupted"}),
                     )
-            await data.put("ingestion_runs", target.id, "current", JsonObject({"id": lease.holder}))
+            tracking["id"] = lease.holder
+            await data.put("ingestion_runs", target.id, "current", JsonObject(tracking))
             await data.put(
                 "ingestion_runs",
                 target.id,
@@ -191,8 +202,15 @@ class Ingestion:
                     }
                 ),
             )
-            saved = await data.get("ingestion_cursors", target.id, "current")
-            cursor = Cursor.model_validate_json(canonical_json(saved.unpack())) if saved else None
+            checkpoint = tracking.get("pending_cursor")
+            if checkpoint is None:
+                saved = await data.get("ingestion_cursors", target.id, "current")
+                checkpoint = saved.unpack() if saved else None
+            cursor = (
+                Cursor.model_validate_json(canonical_json(checkpoint))
+                if checkpoint is not None
+                else None
+            )
             run = _Run(
                 ctx,
                 record,
@@ -218,6 +236,17 @@ class Ingestion:
                     JsonObject(row.unpack() | {"status": status}),
                 )
                 if run.lease.expires_at > self.policy.clock.now():
+                    pending = active.unpack().get("pending_cursor")
+                    if status == "interrupted" and pending is not None:
+                        # Cancellation leaves its initial position visible to a resuming worker.
+                        cursor = Cursor.model_validate_json(canonical_json(pending))
+                        await self._save_cursor(data, run.target, cursor)
+                        await data.put(
+                            "ingestion_runs",
+                            run.target.id,
+                            "current",
+                            JsonObject({"id": run.lease.holder}),
+                        )
                     await (await unit.leases()).release(run.lease)
 
     async def _health(self, run: _Run, state: SourceState) -> Ref:
@@ -268,7 +297,18 @@ class Ingestion:
                         cursor = Cursor(
                             before=cursor.snapshot.id if cursor else None, snapshot=snap
                         )
-                        await self._save_cursor(data, target, cursor)
+                        # Pin the input for retry. Only a committed batch advances its cursor.
+                        await data.put(
+                            "ingestion_runs",
+                            target.id,
+                            "current",
+                            JsonObject(
+                                {
+                                    "id": run.lease.holder,
+                                    "pending_cursor": cursor.model_dump(mode="json"),
+                                }
+                            ),
+                        )
                 cursor = await self._drain(run, connector, cursor)
             current = await self._health(run, SourceState.ACTIVE)
             status = "completed"
@@ -277,9 +317,11 @@ class Ingestion:
             status = "refused"
             await self.sources._refusal(ctx, target, "source.ingest", error.rule)
             raise
-        except (DeliveryFailed, InvalidValue):
+        except (_InspectionFault, EAIEFError, OSError, MemoryError, RecursionError) as failure:
             status = "failed"
             await self._health(run, SourceState.DEGRADED)
+            if isinstance(failure, _InspectionFault):
+                raise failure.error from None
             raise
         finally:
             with anyio.CancelScope(shield=True):
@@ -368,6 +410,13 @@ class Ingestion:
                     else:
                         await writer.delete(unit, deletion)
                 await self._save_cursor(data, run.target, following)
+                if cursor.phase == "changes" and cursor.position is None:
+                    await data.put(
+                        "ingestion_runs",
+                        run.target.id,
+                        "current",
+                        JsonObject({"id": run.lease.holder}),
+                    )
             cursor = following
         return cursor
 
@@ -399,9 +448,13 @@ class Ingestion:
                 raise SourceRefused(SourceRule.IDENTITY) from None
             if len(raw) != entry.size or byte_address(raw) != entry.content_digest:
                 raise SourceRefused(SourceRule.IDENTITY)
-        result = await run.documents.inspect(
-            run.ctx, record, entry, run.registration.source.classification_ceiling, run.allowed
-        )
+        try:
+            result = await run.documents.inspect(
+                run.ctx, record, entry, run.registration.source.classification_ceiling, run.allowed
+            )
+        except SourceRefused as error:
+            # A parser's transport refusal is an operational fault, not connector evidence.
+            raise _InspectionFault(error) from error
         return result, entry.size
 
     @staticmethod

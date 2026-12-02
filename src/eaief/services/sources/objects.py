@@ -1,5 +1,7 @@
 """Transactional revisions, withdrawals and quarantine observations for a source locator."""
 
+from pydantic import Field
+
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import MissingRecord, StorageIntegrity
@@ -38,6 +40,7 @@ class QuarantineItem(Value):
     snapshot: Ref
     locator: str
     reason: str
+    exception_type: str | None = Field(default=None, exclude_if=lambda value: value is None)
     content_digest: str | None
     observed_size: int | None
     decision: Ref
@@ -135,6 +138,7 @@ class ObjectWriter:
                     snapshot=record.snapshot,
                     locator=record.locator,
                     reason=observation.reason,
+                    exception_type=observation.exception_type,
                     content_digest=observation.address,
                     observed_size=observed_size,
                     decision=self.decision,

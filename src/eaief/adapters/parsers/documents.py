@@ -4,10 +4,11 @@ import io
 import posixpath
 import re
 import zipfile
+import zlib
 from collections.abc import Iterator
 from importlib import import_module
 from urllib.parse import urlsplit
-from xml.etree.ElementTree import Element
+from xml.etree.ElementTree import Element, ParseError
 
 from eaief.kernel.errors import ConfigurationError, InvalidValue
 from eaief.kernel.source_errors import DocumentLimit
@@ -45,8 +46,27 @@ class _OfficePackage:
                 raise InvalidValue("Ambiguous office package part.")
             if member.file_size > remaining:
                 raise DocumentLimit("expanded_size")
+            if member.flag_bits & 1:
+                raise InvalidValue("Encrypted office package parts are unsupported.")
+            codec_error: type[Exception] = zlib.error
+            if member.compress_type == zipfile.ZIP_LZMA:
+                codec_error = import_module("lzma").LZMAError
+            elif member.compress_type == getattr(zipfile, "ZIP_ZSTANDARD", None):
+                codec_error = import_module("compression.zstd").ZstdError
             with archive.open(member) as stream:
-                data = stream.read(min(member.file_size, remaining) + 1)
+                try:
+                    data = stream.read(min(member.file_size, remaining) + 1)
+                except codec_error:
+                    raise InvalidValue("Malformed compressed office package part.") from None
+                except OSError as error:
+                    # libbz2 reports invalid in-memory input as a bare OSError.
+                    if (
+                        member.compress_type != zipfile.ZIP_BZIP2
+                        or type(error) is not OSError
+                        or error.errno is not None
+                    ):
+                        raise
+                    raise InvalidValue("Invalid bzip2 office package part.") from None
             if len(data) != member.file_size or len(data) > remaining:
                 raise InvalidValue("Invalid office package size.")
             remaining -= len(data)
@@ -172,28 +192,31 @@ def _pdf(raw: bytes, limits: ParseLimits) -> Iterator[Segment]:
         stream_parsing_work_maximum_count=cap,
         xform_maximum_invocations_per_extraction=limits.segments,
     ):
-        reader = pdf.PdfReader(io.BytesIO(raw), strict=True)
-        if reader.is_encrypted:
-            raise InvalidValue("Encrypted PDF documents are unsupported.")
-        # Inspect every cross-referenced stream before extracting any page. Only the
-        # byte-preserving and Flate filters are supported in this text extraction profile.
-        remaining = cap
-        for generation, entries in reader.xref.items():
-            for number in entries:
-                if number == 0 or reader.xref_free_entry.get(generation, {}).get(number):
-                    continue
-                obj = reader.get_object(generic.IndirectObject(number, generation, reader))
-                _check_pdf_nesting(obj, limits.depth)
-                if isinstance(obj, generic.StreamObject):
-                    if obj.get("/Filter") not in (None, "/FlateDecode") or "/F" in obj:
-                        raise InvalidValue("Unsupported PDF stream filter or external stream.")
-                    remaining -= len(obj.get_data())
-                    if remaining < 0:
-                        raise DocumentLimit("expanded_size")
-        for number in reader.xref_objStm:
-            _check_pdf_nesting(reader.get_object(number), limits.depth)
-        for index, page in enumerate(reader.pages, 1):
-            yield f"page:{index}", page.extract_text()
+        try:
+            reader = pdf.PdfReader(io.BytesIO(raw), strict=True)
+            if reader.is_encrypted:
+                raise InvalidValue("Encrypted PDF documents are unsupported.")
+            # Inspect every cross-referenced stream before extracting any page. Only the
+            # byte-preserving and Flate filters are supported in this text extraction profile.
+            remaining = cap
+            for generation, entries in reader.xref.items():
+                for number in entries:
+                    if number == 0 or reader.xref_free_entry.get(generation, {}).get(number):
+                        continue
+                    obj = reader.get_object(generic.IndirectObject(number, generation, reader))
+                    _check_pdf_nesting(obj, limits.depth)
+                    if isinstance(obj, generic.StreamObject):
+                        if obj.get("/Filter") not in (None, "/FlateDecode") or "/F" in obj:
+                            raise InvalidValue("Unsupported PDF stream filter or external stream.")
+                        remaining -= len(obj.get_data())
+                        if remaining < 0:
+                            raise DocumentLimit("expanded_size")
+            for number in reader.xref_objStm:
+                _check_pdf_nesting(reader.get_object(number), limits.depth)
+            for index, page in enumerate(reader.pages, 1):
+                yield f"page:{index}", page.extract_text()
+        except pdf.errors.PyPdfError:
+            raise InvalidValue("Malformed or unsupported PDF document.") from None
 
 
 def binary_segments(family: str, raw: bytes, limits: ParseLimits) -> Iterator[Segment]:
@@ -208,7 +231,13 @@ def binary_segments(family: str, raw: bytes, limits: ParseLimits) -> Iterator[Se
         raise ConfigurationError(
             "Install the docs extra to parse PDF and Office documents."
         ) from None
-    except InvalidValue:
-        raise
-    except Exception:
+    except (
+        zipfile.BadZipFile,
+        EOFError,
+        LookupError,
+        ValueError,
+        ParseError,
+        zlib.error,
+        NotImplementedError,
+    ):
         raise InvalidValue("Malformed or unsupported binary document.") from None

@@ -239,7 +239,7 @@ class DocumentParser:
                 if size > self.limits.expanded_bytes or len(result) >= self.limits.segments:
                     raise DocumentLimit("output_limit")
                 result.append(TextSegment(locator=locator, text=value))
-        except (csv.Error, ValueError, UnicodeError, RecursionError):
+        except (csv.Error, ValueError):
             raise InvalidValue("Malformed document.") from None
         return tuple(result)
 

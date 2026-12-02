@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Self, cast
 
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ConfigurationError, InvalidValue
+from eaief.kernel.errors import ConfigurationError, DeliveryFailed, EAIEFError, InvalidValue
 from eaief.kernel.plugins import Plugin
 from eaief.kernel.source_errors import DocumentLimit
 from eaief.model import JsonObject, SourceRecord, TextSegment, TypedPayload
@@ -41,6 +41,7 @@ class Observation:
     classification: Classification
     payload: TypedPayload | None = None
     reason: str | None = None
+    exception_type: str | None = None
 
 
 class Documents:
@@ -68,8 +69,8 @@ class Documents:
         declared = record.classification or ceiling
         sha = entry.content_digest
 
-        def refused(reason: str) -> Observation:
-            return Observation(record, sha, declared, reason=reason)
+        def refused(reason: str, exception_type: str | None = None) -> Observation:
+            return Observation(record, sha, declared, reason=reason, exception_type=exception_type)
 
         if entry.refusal is not None:
             return refused(entry.refusal.reason)
@@ -84,24 +85,12 @@ class Documents:
             return refused("unsupported_media")
         try:
             raw = record.raw_bytes(self.rules.raw_bytes)
+        except InvalidValue:
+            return refused("parse_failure")
+        try:
             if not await parser.supports(ctx, record.media_type):
                 return refused("unsupported_media")
             segments = await parser.parse(ctx, record)
-            if type(segments) is not tuple or len(segments) > self.rules.segments:
-                return refused("output_limit")
-            seen: set[str] = set()
-            size = 0
-            for segment in segments:
-                if (
-                    type(segment) is not TextSegment
-                    or segment.trust != "untrusted"
-                    or segment.locator in seen
-                ):
-                    return refused("parse_failure")
-                seen.add(segment.locator)
-                size += len(segment.text.encode("utf-8"))
-            if size > self.rules.expanded_bytes:
-                return refused("output_limit")
         except DocumentLimit as error:
             # Only these names are safe to store, including for third-party parsers.
             return refused(
@@ -109,15 +98,40 @@ class Documents:
                 if error.reason in {"undecodable", "expanded_size", "nesting", "output_limit"}
                 else "parse_failure"
             )
+        except DeliveryFailed:
+            # Destination and response-budget errors also inherit content/configuration types.
+            raise
         except ConfigurationError:
             return refused("parser_unavailable")
-        except Exception:
+        except InvalidValue:
             return refused("parse_failure")
+        except (EAIEFError, OSError, MemoryError, RecursionError):
+            raise
+        except Exception as error:
+            return refused("parser_exception", type(error).__name__)
+        if type(segments) is not tuple or len(segments) > self.rules.segments:
+            return refused("output_limit")
+        seen: set[str] = set()
+        size = 0
+        for segment in segments:
+            if (
+                type(segment) is not TextSegment
+                or segment.trust != "untrusted"
+                or segment.locator in seen
+            ):
+                return refused("parse_failure")
+            seen.add(segment.locator)
+            try:
+                size += len(segment.text.encode("utf-8"))
+            except UnicodeEncodeError:
+                return refused("parse_failure")
+        if size > self.rules.expanded_bytes:
+            return refused("output_limit")
         if media == "application/json" and self.rules.json_schema is not None:
             try:
                 encoding = parameters.partition("=")[2].strip().strip('"') or "utf-8"
                 validate_instance(self.rules.json_schema, json.loads(raw.decode(encoding)))
-            except (InvalidValue, ValueError, LookupError, RecursionError):
+            except (InvalidValue, ValueError, LookupError):
                 return refused("schema_failure")
         content = JsonObject(
             {
