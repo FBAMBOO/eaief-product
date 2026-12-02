@@ -4,8 +4,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol, runtime_checkable
 
-from pydantic import JsonValue
-
 from eaief.kernel.canonical import digest
 from eaief.kernel.clock import as_utc
 from eaief.kernel.errors import ConfigurationError
@@ -21,7 +19,7 @@ def micros(instant: datetime) -> int:
 
 def claim_key(subjects: tuple[str, ...], predicate: str) -> str:
     """Address a set of exact subject identifiers and a predicate without collation or length limits."""
-    return digest([list[JsonValue](sorted(set(subjects))), predicate])
+    return digest([[*sorted(set(subjects))], predicate])
 
 
 @dataclass(frozen=True)
