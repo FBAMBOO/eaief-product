@@ -81,6 +81,7 @@ async def test_caller_holding_writer_gets_bounded_refusal_and_rollback_control(w
         "after-commit",
         "cancelled-engine-returns",
         "timeout",
+        "audit-timeout",
         "engine-raises",
     ],
 )
@@ -95,25 +96,27 @@ async def test_interrupted_enforcement_never_delivers_late_permit(world, monkeyp
             engine_raw.append(result.effect)
             if stage == "engine-raises":
                 raise ValueError("Synthetic evaluation error")
-            if stage in ("cancelled-engine-returns", "timeout"):
+            if stage == "timeout":
+                # A bounded engine expires while a healthy audit store still has time.
+                with anyio.fail_after(0.3):
+                    await asyncio.Future()
+            if stage == "cancelled-engine-returns":
                 entered.set()
                 try:
                     await asyncio.Future()
                 except asyncio.CancelledError:
-                    if stage == "cancelled-engine-returns":
-                        return result
-                    raise
+                    return result
             return result
 
     service = Enforcement(
         world.database.store,
         world.database.clock,
         lambda: Engine(world.database.clock),
-        timeout=0.3 if stage == "timeout" else 4,
+        timeout=1 if stage == "audit-timeout" else 4,
     )
     original_append = AuditChain.append
     original_commit = SQLUnit.commit
-    if stage == "before-audit":
+    if stage in ("before-audit", "audit-timeout"):
 
         async def append(chain, record):
             entered.set()
@@ -142,7 +145,7 @@ async def test_interrupted_enforcement_never_delivers_late_permit(world, monkeyp
 
     task = asyncio.create_task(call())
     with anyio.fail_after(6):
-        if stage not in ("timeout", "engine-raises"):
+        if stage not in ("timeout", "audit-timeout", "engine-raises"):
             await entered.wait()
             task.cancel()
             with pytest.raises(asyncio.CancelledError):
