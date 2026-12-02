@@ -21,9 +21,12 @@ pytestmark = [
 ]
 
 
-async def test_six_slow_decisions_overlap_and_load_revision_once(world, request):
+async def test_six_slow_decisions_overlap_and_load_revision_once(world, request, concurrent_policy):
     await world.install(permit("read"))
     loads, raw = [], []
+    cohort = 6
+    in_flight = peak = 0
+    all_inside = anyio.Event()
 
     class Measured(BuiltinEngine):
         async def load(self, ctx, document):
@@ -32,17 +35,23 @@ async def test_six_slow_decisions_overlap_and_load_revision_once(world, request)
             await super().load(ctx, document)
 
         async def decide(self, ctx, req):
-            await anyio.sleep(1)
-            result = await super().decide(ctx, req)
-            raw.append(result.effect)
-            return result
+            nonlocal in_flight, peak
+            in_flight += 1
+            try:
+                peak = max(peak, in_flight)
+                if in_flight == cohort:
+                    all_inside.set()
+                await all_inside.wait()
+                result = await super().decide(ctx, req)
+                raw.append(result.effect)
+                return result
+            finally:
+                in_flight -= 1
 
-    service = Enforcement(
-        world.database.store, world.database.clock, lambda: Measured(world.database.clock)
-    )
+    service = concurrent_policy(lambda: Measured(world.database.clock))
     start = anyio.current_time()
     results = await asyncio.gather(
-        *(service.enforce(world.ctx, "read", world.tenant) for _ in range(6)),
+        *(service.enforce(world.ctx, "read", world.tenant) for _ in range(cohort)),
         return_exceptions=True,
     )
     elapsed = anyio.current_time() - start
@@ -50,18 +59,15 @@ async def test_six_slow_decisions_overlap_and_load_revision_once(world, request)
     request.node.user_properties.extend(
         [
             ("seconds_for_six", elapsed),
+            ("peak_evaluations", peak),
             ("loads", len(loads)),
             ("raw_permits", raw.count("permit")),
             ("delivered_permits", delivered.count("permit")),
         ]
     )
-    assert (delivered, len(raw), len(loads)) == (["permit"] * 6, 6, 1), (
-        delivered,
-        raw,
-        loads,
-        elapsed,
-    )
-    assert elapsed < 2.5, elapsed
+    assert peak == cohort
+    assert len(loads) == 1
+    assert raw == delivered == ["permit"] * cohort
 
 
 @pytest.mark.parametrize(
