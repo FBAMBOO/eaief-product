@@ -20,6 +20,7 @@ The foundation runs locally on Linux, macOS and Windows. Start with the
 [foundation guide](docs/user/foundation.md) for configuration, secret references, identifiers and plugins.
 Use the [domain contracts guide](docs/user/domain-contracts.md) for revision digests, payload validation,
 state changes, contract export and adapter conformance kits.
+For bounded HTTP reads, parser plugins and reproducible example data, see [source inputs](docs/user/source-inputs.md).
 See the [architecture](docs/architecture/architecture.md),
 [acceptance framework](docs/acceptance/acceptance-framework.md) and
 [development manual](docs/development/development-manual.md) for the design and contribution process.
