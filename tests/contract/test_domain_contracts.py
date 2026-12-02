@@ -473,3 +473,30 @@ def test_each_builtin_accepts_a_witness_and_rejects_a_missing_required_field(typ
     del positive[schema["required"][0]]
     with pytest.raises(InvalidValue, match="does not satisfy"):
         registry.validate("workshop", type_id["type_id"], 1, JsonObject(positive))
+
+
+@pytest.mark.parametrize("with_existing", [False, True])
+def test_export_restores_previous_pair_after_failed_replace_and_retry(
+    tmp_path, monkeypatch, with_existing
+):
+    from eaief.model.contracts import export_contracts
+
+    before = (
+        {BUNDLE: b"previous bundle\n", CATALOGUE: b"previous catalogue\n"} if with_existing else {}
+    )
+    for name, value in before.items():
+        (tmp_path / name).write_bytes(value)
+    replace = Path.replace
+
+    def fail_catalogue(path, target):
+        if path.name == CATALOGUE:
+            raise OSError("simulated disk error")
+        return replace(path, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", fail_catalogue)
+        with pytest.raises(OSError, match="simulated disk error"):
+            export_contracts(tmp_path)
+    assert {file.name: file.read_bytes() for file in tmp_path.iterdir()} == before
+    export_contracts(tmp_path)
+    assert drift(tmp_path) == ()

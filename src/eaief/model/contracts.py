@@ -1,8 +1,10 @@
 """Deterministic contract generation and comparison of published wire shapes."""
 
 import json
+import shutil
 from collections.abc import Sequence
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal, cast
 
 from jsonschema import Draft202012Validator, SchemaError
@@ -118,8 +120,30 @@ def export_contracts(directory: Path) -> None:
     """Write both contracts to a directory, reporting filesystem failures to the caller."""
     rendered = generated_files()
     directory.mkdir(parents=True, exist_ok=True)
-    for name, content in rendered.items():
-        (directory / name).write_bytes(content)
+    with TemporaryDirectory(dir=directory) as temporary:
+        staging = Path(temporary)
+        previous = staging / "previous"
+        previous.mkdir()
+        for name, content in rendered.items():
+            destination = directory / name
+            staged = staging / name
+            staged.write_bytes(content)
+            if destination.exists():
+                shutil.copy2(destination, previous / name)
+                shutil.copymode(destination, staged)
+        installed = []
+        try:
+            for name in rendered:
+                (staging / name).replace(directory / name)
+                installed.append(name)
+        except OSError:
+            for name in reversed(installed):
+                original = previous / name
+                if original.exists():
+                    original.replace(directory / name)
+                else:
+                    (directory / name).unlink()
+            raise
 
 
 def drift(directory: Path, models: Sequence[type[Value]] = CONTRACT_MODELS) -> tuple[str, ...]:
