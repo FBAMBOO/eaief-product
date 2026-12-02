@@ -28,6 +28,7 @@ from .coordination import FencedLeases, RequestBindings
 from .outbox import EventQueue
 from .records import RevisionRepository
 from .security import SQLSecurity
+from .sources import SQLSourceData
 
 
 class SQLUnit(SecurityUnit):
@@ -67,6 +68,9 @@ class SQLUnit(SecurityUnit):
 
     async def security(self) -> SQLSecurity:
         return SQLSecurity(self.scope)
+
+    async def source_data(self) -> SQLSourceData:
+        return SQLSourceData(self.scope)
 
     async def audit(self) -> AuditLog:
         return AuditChain(self.scope)

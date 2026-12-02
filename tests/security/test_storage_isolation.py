@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 
 from eaief.adapters.storage import SQLStore
 from eaief.adapters.storage.records import wire
-from eaief.adapters.storage.schema import leases, metadata, revisions
+from eaief.adapters.storage.schema import leases, metadata, revisions, source_indexes
 from eaief.kernel.errors import (
     ConfigurationError,
     InvalidValue,
@@ -298,6 +298,11 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
             security = await unit.security()
             await security.save_bundle(JsonObject({"rules": []}))
             await security.put("role", "reader", JsonObject({"enabled": True}))
+
+            if table in source_indexes:
+                await (await unit.source_data()).put(
+                    table, "owner", "key", JsonObject({"present": True})
+                )
 
             async def effect(record=prompt):
                 return reference(record)

@@ -2,8 +2,10 @@
 
 from .migrations.initial_schema import initial_metadata
 from .migrations.policy_schema import policy_tables
+from .migrations.source_schema import source_tables
 
 metadata = initial_metadata()
+source_indexes = source_tables(metadata)
 policy_bundles, security_state = policy_tables(metadata)
 revisions = metadata.tables["revisions"]
 bindings = metadata.tables["request_bindings"]
