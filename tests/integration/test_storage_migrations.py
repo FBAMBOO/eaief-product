@@ -44,6 +44,33 @@ def test_cli_uses_installed_migrations_and_reports_pending_schema(tmp_path):
         assert observed.exit_code == code and text in observed.output, observed.output
 
 
+def test_unopenable_sqlite_file_preserves_driver_error_and_redacts_cli_problem(tmp_path):
+    import sqlite3
+
+    import anyio
+    from sqlalchemy.exc import OperationalError
+
+    from eaief.adapters.storage.operations import operate
+
+    parent = tmp_path / "private-synthetic-location"
+    parent.write_text("An ordinary file.")
+    database = str(parent / "store.sqlite")
+    with pytest.raises(StorageError) as refused:
+        anyio.run(operate, "upgrade", database, None)
+    driver = refused.value.__cause__
+    assert isinstance(driver, OperationalError)
+    assert driver.orig.sqlite_errorcode & 255 == sqlite3.SQLITE_CANTOPEN
+    assert parent.name not in str(refused.value.problem_details())
+    result = CliRunner().invoke(main, ["migrate", "upgrade", "--database", database])
+    assert result.exit_code == 1 and "storage-error" in result.output
+    assert parent.name not in result.output and "Traceback" not in result.output
+
+    parent.unlink()
+    parent.mkdir()
+    assert "0001" in anyio.run(operate, "upgrade", database, None)
+    assert "No new upgrade operations" in anyio.run(operate, "check", database, None)
+
+
 @pytest.mark.anyio
 async def test_storage_configuration_refuses_unsupported_driver_and_non_wal(
     tmp_path, anyio_backend

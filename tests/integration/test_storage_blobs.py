@@ -53,20 +53,30 @@ async def test_failed_publication_leaves_no_partial_blob_and_retry_succeeds(
     tmp_path, anyio_backend, monkeypatch
 ):
     import os
+    from errno import EACCES
 
     from eaief.kernel.errors import StorageError
 
     store = FileBlobStore(tmp_path)
     ctx = context()
+    fault = PermissionError(EACCES, "Synthetic publication error", str(tmp_path / "private-name"))
 
     def interrupt(source, destination):
         assert source.is_file() and not destination.exists()
-        raise OSError("Simulated interruption")
+        raise fault
 
     with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", interrupt)
-        with pytest.raises(StorageError):
+        for operation in ("replace", "rename" if os.name == "nt" else "link"):
+            patch.setattr(os, operation, interrupt)
+        with pytest.raises(StorageError) as refused:
             await store.put(ctx, b"Synthetic bytes")
+    assert refused.value.__cause__ is fault
+    assert refused.value.problem_details() == {
+        "type": "urn:eaief:problem:storage-error",
+        "status": 500,
+        "title": "Storage failure",
+        "detail": "Could not publish the blob.",
+    }
     assert not [p for p in tmp_path.rglob("*") if p.is_file()]
     address = await store.put(ctx, b"Synthetic bytes")
     assert await store.get(ctx, address) == b"Synthetic bytes"
