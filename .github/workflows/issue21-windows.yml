@@ -33,7 +33,7 @@ jobs:
       - name: Repeat the two SQLite items on freshly migrated fixtures with CI coverage
         shell: pwsh
         run: |
-          uv run --no-sync pytest -o addopts= --strict-markers --strict-config --import-mode=importlib --cov=eaief --cov-report= -q -s --tb=short -p tests.issue21_probe tests/integration/test_policy_enforcement.py::test_concurrent_enforcement_produces_one_record_per_call tests/resilience/test_policy_decision_window.py::test_six_slow_decisions_overlap_and_load_revision_once -k "sqlite and asyncio"
+          uv run --no-sync python -m pytest -o addopts= --strict-markers --strict-config --import-mode=importlib --cov=eaief --cov-report= -q -s --tb=short -p tests.issue21_probe tests/integration/test_policy_enforcement.py::test_concurrent_enforcement_produces_one_record_per_call tests/resilience/test_policy_decision_window.py::test_six_slow_decisions_overlap_and_load_revision_once -k "sqlite and asyncio"
           $result = $LASTEXITCODE
           if ($result -eq 1) {
             # Ordinary baseline assertion failures are evidence. A safety stop, missing items,
