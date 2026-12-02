@@ -2,7 +2,7 @@
 
 import asyncio
 import sqlite3
-from threading import Event, Thread, current_thread
+from threading import Event, Lock, Thread, current_thread
 from typing import Any
 
 import anyio
@@ -31,24 +31,34 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
     loop = asyncio.get_running_loop()
     worker: Thread | None = None
     started = Event()
+    ownership = Lock()
+    caller_released = False
+    handle_in_transit = False
     native_error: Exception | None = None
     failed_at: float | None = None
     failed: asyncio.Future[None] = loop.create_future()
     factory = params.get("factory", sqlite3.Connection)
 
     def open_file(*args: Any, **kwargs: Any) -> sqlite3.Connection:
-        nonlocal worker, native_error, failed_at
+        nonlocal worker, native_error, failed_at, handle_in_transit
         worker = current_thread()
         started.set()
         try:
             connection: sqlite3.Connection = factory(*args, **kwargs)
         except Exception as error:
-            native_error = error
-            failed_at = loop.time()
-            # The floor driver awaits its own stop callback before connect() raises.
-            loop.call_soon_threadsafe(failed.set_result, None)
+            with ownership:
+                if not caller_released:
+                    native_error = error
+                    failed_at = loop.time()
+                    # The floor driver awaits its stop callback before connect() raises.
+                    loop.call_soon_threadsafe(failed.set_result, None)
             raise
-        return connection
+        with ownership:
+            if not caller_released:
+                handle_in_transit = True
+                return connection
+        connection.close()
+        raise sqlite3.OperationalError("The SQLite open ended before the connection was ready.")
 
     # Own the physical open separately, so cancellation cannot discard a healthy native
     # handle still in transit. A successful result transfers ownership to SQLAlchemy.
@@ -82,7 +92,9 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
     # Joining the native worker and letting the driver shut down must progress in parallel.
     # Waiting on the group via asyncio.wait leaves it intact when a caller cancels its wait.
     owner = asyncio.create_task(close_unclaimed())
-    cleanup = asyncio.gather(owner, asyncio.to_thread(finish_worker), return_exceptions=True)
+    cleanup = asyncio.gather(
+        owner, loop.run_in_executor(None, finish_worker), return_exceptions=True
+    )
     cancelled = failure if isinstance(failure, asyncio.CancelledError) else None
     with anyio.CancelScope(shield=True):
         while not cleanup.done():
@@ -95,10 +107,19 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
                 # Direct Task.cancel() is independent of AnyIO's enclosing shield.
                 cancelled = error
 
-    if not cleanup.done() and native_error is not None:
-        # The native open failed, so no handle can still arrive. The floor driver can
-        # be awaiting its own stalled stop notification. Do not extend the deadline.
-        owner.cancel()
+        if not cleanup.done():
+            with ownership:
+                caller_released = True
+                cancel_owner = not handle_in_transit
+            if cancel_owner:
+                owner.cancel()
+                # 0.22.0 queues its stop and then awaits the worker again. Release that
+                # await on the next turn and dispatch cancellation without waiting for I/O.
+                loop.call_soon(physical.cancel)
+                try:
+                    await asyncio.wait((owner,), timeout=0)
+                except asyncio.CancelledError as error:
+                    cancelled = error
     await anyio.lowlevel.checkpoint()  # Deliver level cancellation requested during cleanup.
     if cancelled is not None:
         raise cancelled
