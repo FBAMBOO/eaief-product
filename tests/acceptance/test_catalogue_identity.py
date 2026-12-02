@@ -7,7 +7,7 @@ from itertools import combinations
 import pytest
 
 from tests.acceptance.test_source_datasets import generate
-from tests.catalog.examples import Workshop, builtin_binding, witnesses
+from tests.catalog.examples import Workshop, builtin_binding, install_local_context, witnesses
 
 pytestmark = [
     pytest.mark.acceptance,
@@ -17,9 +17,10 @@ pytestmark = [
 ]
 
 
+@pytest.mark.parametrize("with_model", [False, True], ids=["without-model", "local-model"])
 @pytest.mark.parametrize("known_range", [(0, 2), (3, 5)])
 async def test_every_distinct_pair_and_authoritative_link_through_resolve(
-    world, tmp_path, known_range
+    world, tmp_path, known_range, with_model
 ):
     folder = tmp_path / "fixture"
     generate(folder, 41)
@@ -27,6 +28,8 @@ async def test_every_distinct_pair_and_authoritative_link_through_resolve(
     truth = json.loads((folder / "S2/catalogue-answer-key.json").read_bytes())["identity"]
     w = await Workshop(world).install()
     base = world.database.clock.now()
+    if with_model:
+        await install_local_context(w, tmp_path, base)
 
     def tick(n):
         return base + timedelta(seconds=10 * n)

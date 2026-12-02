@@ -60,6 +60,19 @@ async def test_conflict_open_decide_reopen_and_retain_every_witness(world):
     async with transaction(world.database.store, world.ctx, False) as unit:
         history = await (await unit.repository(Conflict)).history(decision.id)
     assert [r.status for r in history] == ["open", "resolved", "open"]
+    assert (
+        history[1].prevailing == by_name["a.json"]
+        and history[1].decision_validity.recorded_at == now
+    )
+    from eaief.model import Validation
+
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        decisions = [
+            item
+            for item in await (await unit.repository(Validation)).list()
+            if item.target == decision
+        ]
+    assert len(decisions) == 1 and decisions[0].evidence == (by_name["a.json"],)
     assert history[0].witnesses == history[1].witnesses == first.witnesses
 
 

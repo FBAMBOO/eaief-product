@@ -188,9 +188,6 @@ MACHINES: Mapping[str, StateMachine] = MappingProxyType(
                 }
             ),
         ),
-        "conflict": StateMachine(
-            "open", MappingProxyType({"open": ("resolved",), "resolved": ("open",)})
-        ),
         "approval": StateMachine(
             "pending",
             MappingProxyType(

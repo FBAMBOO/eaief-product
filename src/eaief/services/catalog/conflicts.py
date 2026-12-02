@@ -1,7 +1,7 @@
 """Persist, decide and reopen contradictions without editing their original witnesses."""
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -13,9 +13,7 @@ from eaief.kernel.errors import IllegalTransition, InvalidValue, PolicyDenied
 from eaief.kernel.refs import Ref
 from eaief.model import Conflict, Evidence, Validity
 from eaief.model.base import Value
-from eaief.model.events import Event, StateChange
 from eaief.model.references import ConflictRef, EvidenceRef
-from eaief.model.state_machines import transition
 from eaief.ports import SecurityUnit
 from eaief.ports.catalogue_storage import CatalogueData
 from eaief.services.policy import Enforcement
@@ -26,8 +24,12 @@ from .matching import IdentityGraph
 from .results import ordered
 from .witnesses import audience, authorized, in_span, observation
 
-FIRST = datetime.min.replace(tzinfo=UTC)
-LAST = datetime.max.replace(tzinfo=UTC)
+TRANSITIONS = frozenset({("open", "resolved"), ("resolved", "open")})
+
+
+def check_transition(current: str, requested: str) -> None:
+    if (current, requested) not in TRANSITIONS:
+        raise IllegalTransition("The conflict transition is not permitted.")
 
 
 class Comparison(Value):
@@ -92,31 +94,6 @@ async def comparator(
     ), refs
 
 
-async def publish_transition(
-    unit: SecurityUnit,
-    policy: Enforcement,
-    ctx: RequestContext,
-    record: Conflict,
-    previous: str,
-    reason: str,
-) -> None:
-    current = transition("conflict", previous, record.status)
-    at = record.created_at
-    event = Event(
-        id=policy.ids.new("evt"),
-        tenant=ctx.tenant,
-        revision=1,
-        createdat=at,
-        createdby=ctx.principal,
-        time=at,
-        subject=record.id,
-        source="urn:eaief:catalogue",
-        type=f"eaief.conflict.{previous}_to_{current}.v1",
-        data=StateChange(kind="transition", previous=previous, current=current, reason=reason),
-    )
-    await (await unit.outbox()).append(event)
-
-
 async def open_conflict(
     unit: SecurityUnit,
     data: CatalogueData,
@@ -155,11 +132,9 @@ async def open_conflict(
         witnesses=refs,
         status="open",
     )
-    await repo.append(record, revision - 1)
     if old:
-        await publish_transition(
-            unit, policy, ctx, record, old.status, "Further contradicting evidence."
-        )
+        check_transition(old.status, record.status)
+    await repo.append(record, revision - 1)
     target = Ref("conflict", record.id, revision, ctx.tenant)
     item = Opening(conflict=target, witnesses=refs)
     await remember(data, "conflict", key, key, now, item)
@@ -265,7 +240,7 @@ async def decide(
     latest = (await repo.history(target.id))[-1]
     if conflict != latest:
         raise IllegalTransition("Only the current open conflict may be resolved.")
-    transition("conflict", conflict.status, "resolved")
+    check_transition(conflict.status, "resolved")
     if prevailing not in conflict.witnesses:
         raise InvalidValue("The prevailing witness must belong to this conflict.")
     span = Validity(valid_from=start, valid_until=end, recorded_at=at)
@@ -293,16 +268,10 @@ async def decide(
         predicate=conflict.predicate,
         witnesses=conflict.witnesses,
         status="resolved",
+        prevailing=prevailing,
+        decision_validity=span,
     )
     await repo.append(new, target.revision)
-    await publish_transition(
-        unit,
-        policy,
-        ctx,
-        new,
-        conflict.status,
-        "A prevailing witness was selected for the recorded validity span.",
-    )
     result = Ref("conflict", new.id, new.revision, ctx.tenant)
     await remember(
         data,
@@ -318,5 +287,6 @@ async def decide(
         ctx,
         result,
         "Applied the prevailing witness within the recorded decision span.",
+        evidence=(prevailing,),
     )
     return result

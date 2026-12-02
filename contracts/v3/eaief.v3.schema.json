@@ -1446,6 +1446,17 @@
           "title": "Created By",
           "type": "string"
         },
+        "decision_validity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Validity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "digest": {
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
@@ -1462,6 +1473,25 @@
           "pattern": "\\S",
           "title": "Predicate",
           "type": "string"
+        },
+        "prevailing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "evidence"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "revision": {
           "minimum": 1,
@@ -2235,13 +2265,7 @@
           "$ref": "#/$defs/EventBudgetChanged"
         },
         {
-          "$ref": "#/$defs/EventConflictOpenToResolved"
-        },
-        {
           "$ref": "#/$defs/EventConflictOpened"
-        },
-        {
-          "$ref": "#/$defs/EventConflictResolvedToOpen"
         },
         {
           "$ref": "#/$defs/EventContextInvalidated"
@@ -2866,32 +2890,6 @@
         }
       }
     },
-    "EventConflictOpenToResolved": {
-      "allOf": [
-        {
-          "$ref": "#/$defs/EventEnvelope"
-        }
-      ],
-      "properties": {
-        "data": {
-          "$ref": "#/$defs/StateChange",
-          "properties": {
-            "current": {
-              "const": "resolved"
-            },
-            "previous": {
-              "const": "open"
-            }
-          }
-        },
-        "subject": {
-          "pattern": "^cnf_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-        },
-        "type": {
-          "const": "eaief.conflict.open_to_resolved.v1"
-        }
-      }
-    },
     "EventConflictOpened": {
       "allOf": [
         {
@@ -2907,32 +2905,6 @@
         },
         "type": {
           "const": "eaief.conflict.opened.v1"
-        }
-      }
-    },
-    "EventConflictResolvedToOpen": {
-      "allOf": [
-        {
-          "$ref": "#/$defs/EventEnvelope"
-        }
-      ],
-      "properties": {
-        "data": {
-          "$ref": "#/$defs/StateChange",
-          "properties": {
-            "current": {
-              "const": "open"
-            },
-            "previous": {
-              "const": "resolved"
-            }
-          }
-        },
-        "subject": {
-          "pattern": "^cnf_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-        },
-        "type": {
-          "const": "eaief.conflict.resolved_to_open.v1"
         }
       }
     },

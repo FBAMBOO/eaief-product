@@ -9,13 +9,12 @@ import pytest
 
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.errors import InvalidValue
-from eaief.model import AuthorityScope, Evidence, InformationObject, JsonObject, Relation
-from eaief.model.state_machines import SourceState
+from eaief.model import Evidence, InformationObject, Relation
 from eaief.ports import transaction
 from eaief.ports.source_manifest import byte_address
 from eaief.services.catalog import Binding
 from tests.acceptance.test_source_datasets import generate
-from tests.catalog.examples import Workshop, builtin_binding, finding
+from tests.catalog.examples import Workshop, builtin_binding, finding, local_source
 
 pytestmark = [
     pytest.mark.acceptance,
@@ -23,22 +22,6 @@ pytestmark = [
     pytest.mark.ac("AC-01"),
     pytest.mark.case("T-AC01-P"),
 ]
-
-
-async def local_source(w, root, subjects, predicates):
-    world = w.world
-    source = await w.sources.register(
-        world.request(),
-        world.target("source", "src"),
-        "filesystem",
-        JsonObject({"root": str(root)}),
-        {},
-        AuthorityScope(domain="Workshop", subjects=tuple(subjects), predicates=tuple(predicates)),
-        "public",
-    )
-    for state in (SourceState.VALIDATED, SourceState.ACTIVE):
-        source = await w.sources.transition(world.request(), source, state)
-    return source
 
 
 @pytest.mark.parametrize("with_model", [False, True], ids=["without-model", "local-model"])

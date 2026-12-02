@@ -123,3 +123,40 @@ async def witnesses(world):
             (e, Ref("evidence", e.id, 1, e.tenant))
             for e in await (await unit.repository(Evidence)).list()
         ]
+
+
+async def local_source(w, root, subjects, predicates):
+    world = w.world
+    source = await w.sources.register(
+        world.request(),
+        world.target("source", "src"),
+        "filesystem",
+        JsonObject({"root": str(root)}),
+        {},
+        AuthorityScope(domain="Workshop", subjects=tuple(subjects), predicates=tuple(predicates)),
+        "public",
+    )
+    for state in (SourceState.VALIDATED, SourceState.ACTIVE):
+        source = await w.sources.transition(world.request(), source, state)
+    return source
+
+
+async def install_local_context(workshop, root, start):
+    """A real optional model describing the fixture's metric, through the filesystem connector."""
+    folder = root / "local-context"
+    folder.mkdir()
+    row = {
+        "subjects": ["sample-count"],
+        "predicate": "definition",
+        "status": "final",
+        "conclusion": {"terms": ["accepted"]},
+        "valid_from": start.isoformat(),
+    }
+    (folder / "context.json").write_text(
+        json.dumps({"version": 1, "definitions": [row], "relations": []})
+    )
+    source = await local_source(workshop, folder, ["sample-count"], ["definition"])
+    received = await workshop.catalogue.import_semantic_model(
+        workshop.world.request(), source, "context.json"
+    )
+    assert received.unpack()["definitions"] == 1

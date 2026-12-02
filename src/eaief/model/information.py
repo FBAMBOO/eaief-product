@@ -189,3 +189,5 @@ class Conflict(Revision):
     predicate: Text
     witnesses: tuple[EvidenceRef, ...]
     status: Literal["open", "resolved"]
+    prevailing: EvidenceRef | None = Field(default=None, exclude_if=lambda value: value is None)
+    decision_validity: Validity | None = Field(default=None, exclude_if=lambda value: value is None)

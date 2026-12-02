@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
@@ -15,6 +15,7 @@ from eaief.model import Relation, Validity
 from eaief.model.base import Instant
 from eaief.ports import SecurityUnit, transaction
 from eaief.ports.catalogue_storage import CatalogueData, catalogue_data
+from eaief.services.policy.enforcement import operation_deadline
 from eaief.services.registry.catalog import tenant_ref
 
 from .administration import Administration
@@ -82,6 +83,7 @@ class Answer:
         )
         rows = []
         dependencies = set(identity)
+        identity_support: dict[Ref, tuple[Ref, ...]] = {}
         for hit in hits:
             ref = Ref("evidence", hit.identifier, 1, self.view.caller.tenant)
             if ref not in self.cache:
@@ -94,13 +96,15 @@ class Answer:
             found, support, blocked = self.graph.map(row.evidence.subjects)
             if found == names and not blocked:
                 rows.append(row)
-                dependencies.update(support)
+                identity_support[row.ref] = support
         if not rows:
             return await self.release(Unknown(reason="no_record"), tuple(dependencies))
         eligible = [row for row in rows if authorized(row.evidence)]
         final = [row for row in eligible if row.evidence.record_status == "final"]
         explaining = final or eligible or rows
         refs = ordered(tuple(row.ref for row in explaining))
+        for ref in refs:
+            dependencies.update(identity_support[ref])
         if not final:
             return await self.release(
                 Unknown(
@@ -157,15 +161,17 @@ class Snapshot:
 class Catalogue(Administration):
     @asynccontextmanager
     async def _snapshot(self, ctx: RequestContext) -> AsyncIterator[Snapshot]:
-        decision = await self.policy.enforce(ctx, "catalogue.resolve", tenant_ref(ctx.tenant))
-        async with transaction(self.policy.store, ctx) as unit:
-            view = await audience(unit, ctx, decision.policy_epoch)
-            yield Snapshot(
-                unit,
-                await catalogue_data(unit),
-                view,
-                min(self.policy.clock.now(), decision.created_at),
-            )
+        async with AsyncExitStack() as stack:
+            # A second writer may arrive between the committed policy audit and this snapshot.
+            with operation_deadline(self.policy.timeout):
+                decision = await self.policy.enforce(
+                    ctx, "catalogue.resolve", tenant_ref(ctx.tenant)
+                )
+                unit = await stack.enter_async_context(transaction(self.policy.store, ctx))
+                view = await audience(unit, ctx, decision.policy_epoch)
+                data = await catalogue_data(unit)
+                latest = min(self.policy.clock.now(), decision.created_at)
+            yield Snapshot(unit, data, view, latest)
 
     @asynccontextmanager
     async def _answer(
@@ -248,7 +254,7 @@ class Catalogue(Administration):
             dependencies = {*support, *(item[2] for item in originals)}
             proposals = []
             for other, items in sorted(descriptions.items()):
-                if min(answer.graph.component(other)) in names:
+                if other == subject:
                     continue
                 confidence = 0.0
                 witnesses: set[Ref] = set()
@@ -259,7 +265,12 @@ class Catalogue(Administration):
                             confidence = max(confidence, score)
                             witnesses.update((w1, w2))
                 if confidence:
-                    dependencies.update(witnesses)
+                    existing = answer.graph.equivalence(tuple(sorted((subject, other))))
+                    dependencies.update((*witnesses, *existing.witnesses))
+                    if isinstance(existing, Fact) or (
+                        isinstance(existing, Unknown) and existing.reason == "ambiguous_subject"
+                    ):
+                        continue
                     proposals.append(
                         MatchProposal(
                             subjects=(subject, other),
