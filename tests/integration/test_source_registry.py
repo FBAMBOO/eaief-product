@@ -100,3 +100,8 @@ async def test_read_and_admin_actions_use_distinct_permissions(world):
     with pytest.raises(PolicyDenied):
         await sources.assign(world.request(ctx), ref, authority(), "restricted")
     assert (await sources.read(world.request(), ref)).source.classification_ceiling == "internal"
+    validated = await sources.transition(world.request(), ref, SourceState.VALIDATED)
+    active = await sources.transition(world.request(), validated, SourceState.ACTIVE)
+    with pytest.raises(PolicyDenied):
+        await sources.transition(world.request(ctx), active, SourceState.REVOKED)
+    assert (await sources.snapshot(world.request(ctx), active)).source == active
