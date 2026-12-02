@@ -267,12 +267,9 @@ async def test_cancellation_resumes_after_failed_worker_cleanup(tmp_path, monkey
     monkeypatch.setattr(threading.Thread, "join", cancel_during_join)
     try:
         with anyio.CancelScope() as caller:
-            with pytest.raises(StorageError) as refused:
-                async with connection_errors():
-                    await engine.connect()
-            assert refused.value.__cause__.orig.sqlite_errorcode == sqlite3.SQLITE_CANTOPEN
-            await anyio.lowlevel.checkpoint()
-            pytest.fail("The caller's cancellation did not resume after failed-open cleanup.")
+            async with connection_errors():
+                await engine.connect()
+            pytest.fail("The cancelled connection returned to its caller.")
         assert caller.cancelled_caught
     finally:
         await engine.dispose()

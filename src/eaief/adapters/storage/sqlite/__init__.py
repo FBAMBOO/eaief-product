@@ -2,7 +2,7 @@
 
 import asyncio
 import sqlite3
-from threading import Thread, current_thread
+from threading import Event, Thread, current_thread
 from typing import Any
 
 import anyio
@@ -10,7 +10,7 @@ from sqlalchemy.engine import Dialect
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.pool import ConnectionPoolEntry
-from sqlalchemy.util import await_only
+from sqlalchemy.util import await_only, greenlet_spawn
 
 from eaief.kernel.errors import ConfigurationError
 
@@ -23,43 +23,90 @@ def connect(
     args: tuple[Any, ...],
     params: dict[str, Any],
 ) -> DBAPIConnection:
-    """Give a failed connection's worker a bounded time to finish on its owner's loop."""
+    """Give the caller ownership only after a successful physical open."""
+    return await_only(_open(dialect, args, params))
+
+
+async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any]) -> DBAPIConnection:
     loop = asyncio.get_running_loop()
-    failure: tuple[Thread, Exception, float] | None = None
+    worker: Thread | None = None
+    started = Event()
+    native_error: Exception | None = None
+    failed_at: float | None = None
+    failed: asyncio.Future[None] = loop.create_future()
     factory = params.get("factory", sqlite3.Connection)
 
     def open_file(*args: Any, **kwargs: Any) -> sqlite3.Connection:
-        nonlocal failure
+        nonlocal worker, native_error, failed_at
+        worker = current_thread()
+        started.set()
         try:
             connection: sqlite3.Connection = factory(*args, **kwargs)
         except Exception as error:
-            deadline = loop.time() + FAILED_OPEN_WAIT_SECONDS
-            failure = current_thread(), error, deadline
-            # 0.22.0 can still be awaiting the stop notification inside dialect.connect().
-            loop.call_soon_threadsafe(setattr, opening, "deadline", deadline)
+            native_error = error
+            failed_at = loop.time()
+            # The floor driver awaits its own stop callback before connect() raises.
+            loop.call_soon_threadsafe(failed.set_result, None)
             raise
         return connection
 
-    with anyio.CancelScope() as opening:
-        try:
-            return dialect.connect(*args, **{**params, "factory": open_file})
-        except Exception:
-            if failure is None:
-                raise
-
-    # The scope's deadline can only be armed by a failed native open. Preserve that error
-    # even if the driver's shutdown code raises another exception or its worker is stuck.
-    assert failure is not None
-    worker, original, deadline = failure
-
-    def join_before_deadline() -> None:
-        worker.join(max(0.0, deadline - loop.time()))
-
+    # Own the physical open separately, so cancellation cannot discard a healthy native
+    # handle still in transit. A successful result transfers ownership to SQLAlchemy.
+    physical = asyncio.create_task(
+        greenlet_spawn(dialect.connect, *args, **{**params, "factory": open_file})
+    )
     try:
-        with anyio.CancelScope(deadline=deadline, shield=True):
-            await_only(asyncio.to_thread(join_before_deadline))
-    except Exception as cleanup_error:
-        raise original from cleanup_error
+        await asyncio.wait((physical, failed), return_when=asyncio.FIRST_COMPLETED)
+        if failed.done() and native_error is not None:
+            raise native_error
+        return physical.result()
+    except BaseException as error:
+        failure = error
+
+    stop_by = (loop.time() if failed_at is None else failed_at) + FAILED_OPEN_WAIT_SECONDS
+    physical_finished_without_worker = physical.done() and worker is None
+
+    def finish_worker() -> None:
+        if not physical_finished_without_worker:
+            started.wait(max(0.0, stop_by - loop.time()))
+        if worker is not None:
+            worker.join(max(0.0, stop_by - loop.time()))
+
+    async def close_unclaimed() -> None:
+        try:
+            db = await physical
+        except (Exception, asyncio.CancelledError):
+            return
+        await greenlet_spawn(db.close)
+
+    # Joining the native worker and letting the driver shut down must progress in parallel.
+    # Waiting on the group via asyncio.wait leaves it intact when a caller cancels its wait.
+    owner = asyncio.create_task(close_unclaimed())
+    cleanup = asyncio.gather(owner, asyncio.to_thread(finish_worker), return_exceptions=True)
+    cancelled = failure if isinstance(failure, asyncio.CancelledError) else None
+    with anyio.CancelScope(shield=True):
+        while not cleanup.done():
+            remaining = stop_by - loop.time()
+            if remaining <= 0:
+                break
+            try:
+                await asyncio.wait((cleanup,), timeout=remaining)
+            except asyncio.CancelledError as error:
+                # Direct Task.cancel() is independent of AnyIO's enclosing shield.
+                cancelled = error
+
+    if not cleanup.done() and native_error is not None:
+        # The native open failed, so no handle can still arrive. The floor driver can
+        # be awaiting its own stalled stop notification. Do not extend the deadline.
+        owner.cancel()
+    await anyio.lowlevel.checkpoint()  # Deliver level cancellation requested during cleanup.
+    if cancelled is not None:
+        raise cancelled
+    original = native_error if native_error is not None else failure
+    if cleanup.done():
+        for detail in cleanup.result():
+            if isinstance(detail, Exception):
+                raise original from detail
     raise original
 
 
