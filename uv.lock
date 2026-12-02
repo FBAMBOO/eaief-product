@@ -388,7 +388,7 @@ postgres = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aiosqlite", specifier = ">=0.20" },
+    { name = "aiosqlite", specifier = ">=0.22,<1" },
     { name = "alembic", specifier = ">=1.14,<2" },
     { name = "anyio", specifier = ">=4" },
     { name = "asyncpg", marker = "extra == 'postgres'", specifier = ">=0.30,<1" },

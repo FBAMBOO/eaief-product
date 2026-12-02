@@ -1,5 +1,6 @@
 """File-backed WAL transactions on SQLite."""
 
+import asyncio
 import sqlite3
 from threading import Thread, current_thread
 from typing import Any
@@ -13,6 +14,8 @@ from sqlalchemy.util import await_only
 
 from eaief.kernel.errors import ConfigurationError
 
+FAILED_OPEN_WAIT_SECONDS = 1.0
+
 
 def connect(
     dialect: Dialect,
@@ -20,28 +23,44 @@ def connect(
     args: tuple[Any, ...],
     params: dict[str, Any],
 ) -> DBAPIConnection:
-    """Finish the failed physical open before returning its error to a possibly one-shot loop."""
-    failed_worker: Thread | None = None
+    """Give a failed connection's worker a bounded time to finish on its owner's loop."""
+    loop = asyncio.get_running_loop()
+    failure: tuple[Thread, Exception, float] | None = None
     factory = params.get("factory", sqlite3.Connection)
 
     def open_file(*args: Any, **kwargs: Any) -> sqlite3.Connection:
-        nonlocal failed_worker
+        nonlocal failure
         try:
             connection: sqlite3.Connection = factory(*args, **kwargs)
-        except Exception:
-            failed_worker = current_thread()
+        except Exception as error:
+            deadline = loop.time() + FAILED_OPEN_WAIT_SECONDS
+            failure = current_thread(), error, deadline
+            # 0.22.0 can still be awaiting the stop notification inside dialect.connect().
+            loop.call_soon_threadsafe(setattr, opening, "deadline", deadline)
             raise
         return connection
 
+    with anyio.CancelScope() as opening:
+        try:
+            return dialect.connect(*args, **{**params, "factory": open_file})
+        except Exception:
+            if failure is None:
+                raise
+
+    # The scope's deadline can only be armed by a failed native open. Preserve that error
+    # even if the driver's shutdown code raises another exception or its worker is stuck.
+    assert failure is not None
+    worker, original, deadline = failure
+
+    def join_before_deadline() -> None:
+        worker.join(max(0.0, deadline - loop.time()))
+
     try:
-        return dialect.connect(*args, **{**params, "factory": open_file})
-    except Exception:
-        # aiosqlite has enqueued its stop but may still need this loop for its last callback.
-        # Only the failed connection's worker is joined. Yield the loop while it finishes.
-        if failed_worker is not None:
-            with anyio.CancelScope(shield=True):
-                await_only(anyio.to_thread.run_sync(failed_worker.join))
-        raise
+        with anyio.CancelScope(deadline=deadline, shield=True):
+            await_only(asyncio.to_thread(join_before_deadline))
+    except Exception as cleanup_error:
+        raise original from cleanup_error
+    raise original
 
 
 async def bind_context(connection: AsyncConnection, write: bool, timeout_ms: int) -> None:
