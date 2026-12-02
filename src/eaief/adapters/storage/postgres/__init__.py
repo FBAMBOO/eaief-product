@@ -8,9 +8,9 @@ from eaief.kernel.errors import ConfigurationError
 from ..schema import metadata
 
 
-def require_supported_version(version: tuple[int, ...] | None) -> None:
+def require_supported_version(version: tuple[int | str, ...] | None) -> None:
     """Refuse unknown or older server versions before reading or migrating store tables."""
-    if not version or version < (14,):
+    if not version or not isinstance(version[0], int) or version[0] < 14:
         raise ConfigurationError("PostgreSQL storage requires server version 14 or later.")
 
 

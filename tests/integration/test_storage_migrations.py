@@ -72,8 +72,8 @@ def test_coverage_omissions_remain_empty():
 def test_postgres_version_guard_accepts_minimum_and_later_majors():
     from eaief.adapters.storage.postgres import require_supported_version
 
-    for version in ((13, 99), None):
+    for version in ((13, 99), ("unknown",), None):
         with pytest.raises(ConfigurationError):
             require_supported_version(version)
-    for version in ((14,), (18, 1), (25, 7)):
+    for version in ((14,), (18, 1), (25, "beta")):
         require_supported_version(version)
