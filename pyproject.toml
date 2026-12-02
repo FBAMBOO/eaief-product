@@ -9,6 +9,8 @@ description = "Evidence and governance primitives for AI agents"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+  "aiosqlite>=0.20",
+  "alembic>=1.14,<2",
   "anyio>=4",
   "click>=8.1",
   "jsonschema>=4.18",
@@ -17,15 +19,19 @@ dependencies = [
   "pydantic-settings>=2.7,<3",
   "referencing>=0.35",
   "rfc8785>=0.1.4",
+  "sqlalchemy[asyncio]>=2.0,<3",
 ]
 
 [project.scripts]
 eaief = "eaief.cli:main"
 
+[project.entry-points."eaief.storage"]
+sql = "eaief.adapters.storage.operations:operate"
+
 # Integration dependencies arrive with the packages that implement each adapter.
 [project.optional-dependencies]
 server = []
-postgres = []
+postgres = ["asyncpg>=0.30,<1"]
 vector = []
 mcp = []
 sql = []

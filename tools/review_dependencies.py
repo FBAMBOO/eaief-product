@@ -16,21 +16,23 @@ ExceptionKey = tuple[str, str, str]
 
 # These wheels predate SPDX metadata. The exact releases' bundled licence texts were read.
 REVIEWED = {
+    ("aiosqlite", "0.22.1"): "MIT",
     ("colorama", "0.4.6"): "BSD-3-Clause",
     ("pathspec", "1.1.1"): "MPL-2.0",
     ("rfc8785", "0.1.4"): "Apache-2.0",
     ("sortedcontainers", "2.4.0"): "Apache-2.0",
     ("trove-classifiers", "2026.9.21.13"): "Apache-2.0",
 }
-PERMITTED = {"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "PSF-2.0"}
+PERMITTED = {"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "PSF-2.0", "Python-2.0"}
 
 
 def permitted(expression: str) -> bool:
-    """Accept reviewed simple SPDX alternatives. Unrecognised expressions need review."""
-    return (
-        any(option in PERMITTED for option in expression.split(" OR "))
-        if "(" not in expression and ")" not in expression
-        else False
+    """Accept a simple SPDX alternative only when all its conjuncts are permitted."""
+    if "(" in expression or ")" in expression:
+        return False
+    return any(
+        all(term in PERMITTED for term in alternative.split(" AND "))
+        for alternative in expression.split(" OR ")
     )
 
 
