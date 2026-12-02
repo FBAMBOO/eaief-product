@@ -87,14 +87,18 @@ async def test_every_repository_method_is_tenant_filtered(database, method):
         assert await repo.history(record.id) == (record, second) and await repo.count() == 2
 
 
-async def test_database_refuses_edits_and_deletion_of_revisions(database):
+@pytest.mark.parametrize("table", ["revisions", "audit_entries"])
+async def test_database_refuses_edits_and_deletion_of_immutable_rows(database, table):
     ctx = context()
-    record = Examples(database.clock, ctx).prompt()
+    examples = Examples(database.clock, ctx)
+    record = examples.prompt()
     async with transaction(database.store, ctx) as unit:
         await (await unit.repository(OriginalPrompt)).append(record, 0)
-    commands = [update(revisions).values(digest="changed"), delete(revisions)]
+        await (await unit.audit()).append(examples.audit(None))
+    target = metadata.tables[table]
+    commands = [update(target).values(wire=b"changed"), delete(target)]
     if database.name == "sqlite":
-        commands.append(text("INSERT OR REPLACE INTO revisions SELECT * FROM revisions"))
+        commands.append(text(f"INSERT OR REPLACE INTO {table} SELECT * FROM {table}"))
     for statement in commands:
         with pytest.raises(DBAPIError):
             async with database.admin.begin() as con:
@@ -102,6 +106,7 @@ async def test_database_refuses_edits_and_deletion_of_revisions(database):
                 await con.execute(statement)
     async with transaction(database.store, ctx, write=False) as unit:
         assert await (await unit.repository(OriginalPrompt)).get(reference(record)) == record
+        assert await (await unit.audit()).verify() == 1
 
 
 @pytest.mark.parametrize("damage", ["content", "metadata", "absent-digest", "authorship", "state"])
@@ -291,3 +296,18 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
     async with db.store.engine.begin() as con:
         await con.execute(text("SELECT eaief_bind_tenant(:tenant)"), {"tenant": a.tenant})
         assert dict((await con.execute(select(target))).mappings().one()) == row
+
+
+@pytest.mark.postgres
+async def test_application_role_rejects_direct_binding_table_grants(pg_database):
+    db = pg_database
+    async with db.store.engine.begin() as con:
+        role = await con.scalar(text("SELECT quote_ident(current_user)"))
+    async with db.admin.begin() as con:
+        await con.exec_driver_sql(f"GRANT SELECT ON transaction_scope TO {role}")
+    with pytest.raises(ConfigurationError):
+        await db.store.begin(context())
+    async with db.admin.begin() as con:
+        await con.exec_driver_sql(f"REVOKE SELECT ON transaction_scope FROM {role}")
+    async with transaction(db.store, context(), write=False) as unit:
+        assert await (await unit.repository(OriginalPrompt)).count() == 0

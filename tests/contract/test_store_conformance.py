@@ -149,3 +149,22 @@ async def test_read_validates_custom_payloads_against_the_authoritative_tenant_r
             await (await unit.repository(InformationObject)).get(ref)
     async with transaction(store, ctx, write=False) as unit:
         assert await (await unit.repository(InformationObject)).get(ref) == record
+
+
+async def test_feedback_reference_must_have_the_registered_kind(database):
+    from dataclasses import replace
+
+    from eaief.kernel.refs import Ref
+    from eaief.model import Feedback
+    from tests.unit.test_revision_digest import example_json
+
+    raw = json.loads(example_json(Feedback))
+    ctx = context(raw["tenant"])
+    record = Feedback.model_validate_json(json.dumps(raw | {"revision": 1}))
+    ref = Ref("feedback", record.id, 1, ctx.tenant)
+    async with transaction(database.store, ctx) as unit:
+        repo = await unit.repository(Feedback)
+        await repo.append(record, 0)
+        assert await repo.get(ref) == record
+        with pytest.raises(MissingRecord):
+            await repo.get(replace(ref, kind="other_registered"))

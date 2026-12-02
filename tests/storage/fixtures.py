@@ -53,6 +53,7 @@ def pg_urls(tmp_path_factory):
     project = "eaief-" + uuid4().hex
     owner = "fixture_owner"
     app = "fixture_application"
+    migrator = "fixture_migrator"
     secret = secrets.token_hex(24)
     version = os.environ.get("EAIEF_TEST_PG_MAJOR", "19")
     assert version.isdecimal()
@@ -80,7 +81,11 @@ def pg_urls(tmp_path_factory):
         # A local disposable password travels on stdin, outside the checkout and command line.
         subprocess.run(
             [*cli, "exec", "-T", "db", "psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", owner],
-            input=f"CREATE ROLE {app} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '{secret}';",
+            input=(
+                f"CREATE ROLE {app} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '{secret}';"
+                f"CREATE ROLE {migrator} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '{secret}';"
+                f"GRANT CREATE ON DATABASE {owner} TO {migrator};"
+            ),
             text=True,
             check=True,
             stdout=subprocess.DEVNULL,
@@ -98,7 +103,7 @@ def pg_urls(tmp_path_factory):
             port=int(port),
             database=owner,
         )
-        yield address, address.set(username=app)
+        yield address.set(username=migrator), address.set(username=app)
     finally:
         subprocess.run([*cli, "down", "--volumes", "--remove-orphans"], check=True, timeout=60)
         config.unlink(missing_ok=True)

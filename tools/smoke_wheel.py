@@ -17,7 +17,7 @@ if __name__ == "__main__":
     print(f"{wheel.name}: {count} package and metadata entries", flush=True)
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
-        environment = venv.EnvBuilder(with_pip=True)
+        environment = venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt")
         environment.create(root / "venv")
         paths = environment.ensure_directories(root / "venv")
         arguments = [paths.env_exec_cmd, "-m", "pip", "install", str(wheel)]

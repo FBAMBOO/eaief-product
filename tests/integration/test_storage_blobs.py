@@ -19,7 +19,6 @@ async def test_filesystem_blobs_are_atomic_isolated_and_verified(tmp_path, anyio
     store = FileBlobStore(tmp_path)
     owner, other = context("../escaped"), context("STUDIO")
     content = b"English synthetic observation."
-    await check_blobs(store, owner, other, content)
     results = []
 
     async def store_again(_):
@@ -27,6 +26,7 @@ async def test_filesystem_blobs_are_atomic_isolated_and_verified(tmp_path, anyio
 
     await together(12, store_again)
     assert len(set(results)) == 1
+    await check_blobs(store, owner, other, content)
     address = results[0]
     assert await store.put(other, content) == address
     files = list(tmp_path.rglob(address[7:]))
@@ -40,6 +40,8 @@ async def test_filesystem_blobs_are_atomic_isolated_and_verified(tmp_path, anyio
     assert files[0].read_bytes() == b"Changed bytes"
     with pytest.raises(StorageIntegrity):
         await store.get(tenants[0], address)
+    with pytest.raises(StorageIntegrity):
+        await store.put(tenants[0], content)
     assert await store.get(tenants[1], address) == content
     with pytest.raises(MissingRecord):
         await store.get(context("studio"), address)
