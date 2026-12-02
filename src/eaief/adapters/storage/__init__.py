@@ -28,7 +28,7 @@ from .coordination import FencedLeases, RequestBindings
 from .outbox import EventQueue
 from .records import RevisionRepository
 from .security import SQLSecurity
-from .sources import SQLSourceData
+from .sources import SQLBlobStore, SQLSourceData
 
 
 class SQLUnit(SecurityUnit):
@@ -93,6 +93,7 @@ class SQLStore(SecurityStore):
         timeout_ms: int = 5000,
         registry: PayloadRegistry | None = None,
     ) -> None:
+        self.blobs = SQLBlobStore(self)
         self.engine = engine
         self.clock = clock
         self.timeout_ms = timeout_ms

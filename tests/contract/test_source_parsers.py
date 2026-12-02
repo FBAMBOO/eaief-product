@@ -198,3 +198,28 @@ def test_binary_locators_round_trip(name, value):
     segments = asyncio.run(parser.parse(CTX, record(CASES[name][0], raw)))
     assert all(cited_text(raw, segment.locator) == segment.text for segment in segments)
     assert (segments[0].locator, segments[0].text) == (CASES[name][2][0][0], value)
+
+
+def test_source_record_preserves_the_legacy_wire_and_exposes_refused_observations(revisions):
+
+    from eaief.kernel.refs import Ref
+    from eaief.model import RecordRefusal
+
+    identity = revisions("snp")
+    snapshot = Ref("other_registered", identity["id"], 1, identity["tenant"])
+    old = SourceRecord(
+        locator="blank.txt", snapshot=snapshot, acl=(), media_type="text/plain", content=""
+    )
+    assert old.raw_bytes(0) == b"" and "refusal" not in json.loads(old.model_dump_json())
+    failed = SourceRecord(
+        locator="blank.txt",
+        snapshot=snapshot,
+        acl=(),
+        media_type="text/plain",
+        content="",
+        refusal=RecordRefusal(reason="unreadable"),
+    )
+    restored = SourceRecord.model_validate_json(failed.model_dump_json())
+    assert restored.refusal.reason == "unreadable" and restored.refusal.content_digest is None
+    with pytest.raises(InvalidValue, match="unreadable"):
+        restored.raw_bytes(0)

@@ -11804,6 +11804,58 @@
       "title": "ReconcileExecution",
       "type": "object"
     },
+    "RecordRefusal": {
+      "additionalProperties": false,
+      "description": "A record-local capture outcome. A missing digest means the bytes were not obtained.",
+      "properties": {
+        "content_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Digest"
+        },
+        "observed_size": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed Size"
+        },
+        "reason": {
+          "enum": [
+            "oversized",
+            "unreadable",
+            "changed",
+            "undecodable",
+            "invalid_record",
+            "invalid_locator",
+            "duplicate_locator",
+            "authority_assignment",
+            "invalid_identity"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "title": "RecordRefusal",
+      "type": "object"
+    },
     "Ref": {
       "additionalProperties": false,
       "description": "Identify a tenant, kind, prefixed identifier and positive immutable revision.",
@@ -14111,6 +14163,17 @@
           "pattern": "\\S",
           "title": "Media Type",
           "type": "string"
+        },
+        "refusal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecordRefusal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "snapshot": {
           "$ref": "#/$defs/Ref",

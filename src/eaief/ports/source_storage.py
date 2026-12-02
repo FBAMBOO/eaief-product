@@ -10,6 +10,8 @@ from .storage import UnitOfWork
 Collection = Literal[
     "source_settings",
     "source_views",
+    "source_entries",
+    "source_pages",
     "ingestion_runs",
     "ingestion_cursors",
     "object_heads",
@@ -28,6 +30,12 @@ class SourceData(Protocol):
 
     async def put(self, collection: Collection, owner: str, key: str, value: JsonObject) -> None:
         """Write the tenant's value atomically with the rest of this transaction."""
+        ...
+
+    async def page(
+        self, collection: Collection, owner: str, after: str, limit: int
+    ) -> dict[str, JsonObject]:
+        """Seek a bounded page of tenant-local entries in binary key order."""
         ...
 
 

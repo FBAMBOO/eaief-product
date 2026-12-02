@@ -5,7 +5,7 @@ from sqlalchemy import Column, LargeBinary, MetaData, String, Table
 
 def source_tables(metadata: MetaData) -> dict[str, Table]:
     """Build the tenant/owner/key indexes used alongside immutable v3 revisions."""
-    return {
+    tables = {
         name: Table(
             name,
             metadata,
@@ -17,6 +17,8 @@ def source_tables(metadata: MetaData) -> dict[str, Table]:
         for name in (
             "source_settings",
             "source_views",
+            "source_pages",
+            "source_blobs",
             "ingestion_runs",
             "ingestion_cursors",
             "object_heads",
@@ -25,3 +27,16 @@ def source_tables(metadata: MetaData) -> dict[str, Table]:
             "type_migrations",
         )
     }
+
+    # A portable locator can exceed PostgreSQL's B-tree item limit. Preserve it for
+    # exact comparison and paging, and index a fixed-size address for point reads.
+    tables["source_entries"] = Table(
+        "source_entries",
+        metadata,
+        Column("tenant", String, primary_key=True),
+        Column("owner", String, primary_key=True),
+        Column("key_digest", String, primary_key=True),
+        Column("key", String, nullable=False),
+        Column("document", LargeBinary, nullable=False),
+    )
+    return tables

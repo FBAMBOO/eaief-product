@@ -3,6 +3,8 @@
 import base64
 from typing import Literal, Self
 
+from pydantic import Field
+
 from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
 
@@ -19,6 +21,27 @@ class Health(Value):
     detail: Text | None = None
 
 
+RefusalReason = Literal[
+    "oversized",
+    "unreadable",
+    "changed",
+    "undecodable",
+    "invalid_record",
+    "invalid_locator",
+    "duplicate_locator",
+    "authority_assignment",
+    "invalid_identity",
+]
+
+
+class RecordRefusal(Value):
+    """A record-local capture outcome. A missing digest means the bytes were not obtained."""
+
+    reason: RefusalReason
+    observed_size: Count | None = None
+    content_digest: Digest | None = None
+
+
 class SourceRecord(Value):
     """A located observation from a source snapshot before ingestion."""
 
@@ -28,6 +51,8 @@ class SourceRecord(Value):
     content: str
     acl: tuple[Text, ...]
     content_encoding: Literal["utf-8", "base64"] = "utf-8"
+
+    refusal: RecordRefusal | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @classmethod
     def from_bytes(
@@ -51,6 +76,8 @@ class SourceRecord(Value):
 
     def raw_bytes(self, maximum: int) -> bytes:
         """Recover the exact bytes within a size limit or raise a redacted kernel problem."""
+        if self.refusal is not None:
+            raise InvalidValue("The snapshot record was refused: " + self.refusal.reason + ".")
         if maximum < 0:
             raise InvalidValue("Choose a nonnegative byte limit.")
         try:

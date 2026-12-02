@@ -12,6 +12,7 @@ from eaief.kernel.errors import InvalidValue, SecretUnavailable
 from eaief.kernel.refs import Ref
 from eaief.kernel.secrets import SecretProvider, SecretReference, resolve_secret
 from eaief.model import JsonObject, Snapshot
+from eaief.ports.source_manifest import ManifestArchive
 
 
 class SnapshotArchive(Protocol):
@@ -34,6 +35,8 @@ class SourceBinding:
     references: Mapping[str, str] = field(repr=False)
     providers: Mapping[str, SecretProvider] = field(repr=False)
 
+    manifests: ManifestArchive | None = field(default=None, repr=False)
+
     async def secret(self, name: str) -> str:
         """Resolve a credential only when used and redact every provider failure."""
         try:
@@ -49,7 +52,7 @@ class SourceBinding:
 def check_locator(locator: str) -> None:
     """Require a portable, relative, slash-separated logical key."""
     if (
-        not locator
+        not locator.strip()
         or "\\" in locator
         or PureWindowsPath(locator).drive
         or any(ord(c) < 32 or ord(c) == 127 for c in locator)
