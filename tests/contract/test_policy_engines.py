@@ -18,6 +18,7 @@ from eaief.kernel.clock import ControllableClock
 from eaief.kernel.ids import IdGenerator
 from eaief.kernel.refs import Ref
 from eaief.ports.testing import policy_engine_kit
+from tests.policy.portable import literal_property
 from tests.storage.examples import context
 
 pytestmark = [
@@ -44,7 +45,9 @@ async def test_cedar_shared_decision_table(policy_example):
     if os.environ.get("EAIEF_TEST_REQUIRE_CEDAR") != "1":
         pytest.importorskip("cedarpy", reason="Install the cedar extra for native conformance.")
     clock, ctx, ref = policy_example
-    await policy_engine_kit.check_behaviour(CedarEngine(clock), ctx, ref)
+    adapter = CedarEngine(clock)
+    await literal_property(clock, ctx, ref, adapter)
+    await policy_engine_kit.check_behaviour(adapter, ctx, ref)
 
 
 async def test_real_opa_shared_decision_table(policy_example):
@@ -88,7 +91,16 @@ async def test_real_opa_shared_decision_table(policy_example):
             Limits(),
             allow_http=True,
         )
-        await policy_engine_kit.check_behaviour(adapter, ctx, ref)
+
+        async def drain_logs():
+            async for _ in process.stdout:
+                pass
+
+        async with anyio.create_task_group() as group:
+            group.start_soon(drain_logs)
+            await literal_property(clock, ctx, ref, adapter)
+            await policy_engine_kit.check_behaviour(adapter, ctx, ref)
+            group.cancel_scope.cancel()
     finally:
         if process.returncode is None:
             process.terminate()
