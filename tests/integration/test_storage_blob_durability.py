@@ -23,6 +23,51 @@ CONTENT = b"A durable English observation."
 ADDRESS = "sha256:" + sha256(CONTENT).hexdigest()
 
 
+@pytest.mark.skipif(
+    os.name == "nt" or os.geteuid() == 0,
+    reason="Search-only directory permissions require POSIX and a non-root effective user.",
+)
+async def test_existing_root_accepts_put_below_a_search_only_parent(tmp_path):
+    parent = tmp_path / "operator-managed"
+    root = parent / "store"
+    root.mkdir(parents=True)
+    store = FileBlobStore(root)
+    owner = context()
+    first = await store.put(owner, CONTENT)
+    mode = stat.S_IMODE(parent.stat().st_mode)
+    try:
+        parent.chmod(0o311)
+        with pytest.raises(PermissionError):
+            list(parent.iterdir())
+        assert await store.get(owner, first) == CONTENT
+        second = await store.put(owner, b"A second observation.")
+        assert await store.get(owner, second) == b"A second observation."
+    finally:
+        parent.chmod(mode)
+
+
+async def test_only_new_root_entries_flush_their_parents(tmp_path, monkeypatch):
+    from eaief.adapters.storage import blobs
+
+    root = tmp_path / "new" / "store"
+    store = FileBlobStore(root)
+    flushed = []
+    sync = blobs._sync_directory
+
+    def observe(directory):
+        sync(directory)
+        if directory in root.parents:
+            flushed.append(directory)
+
+    monkeypatch.setattr(blobs, "_sync_directory", observe)
+    assert await store.put(context(), CONTENT) == ADDRESS
+    assert flushed == ([tmp_path, root.parent] if os.name == "posix" else [])
+    flushed.clear()
+    assert await store.put(context(), CONTENT) == ADDRESS
+    assert flushed == []
+    assert await store.get(context(), ADDRESS) == CONTENT
+
+
 async def test_publication_syncs_the_name_and_new_ancestors(tmp_path, monkeypatch):
     root = tmp_path / "new" / "store"
     owner = context("Library" * 8)

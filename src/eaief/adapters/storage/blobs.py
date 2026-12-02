@@ -56,12 +56,25 @@ def _sync_directory(directory: Path) -> None:
 
 
 def _prepare_root(root: Path) -> None:
-    # Persist each new directory's name before making children in it. A concurrent creator
-    # or a previous failed sync may already have installed the name.
-    if not root.is_dir():
-        _prepare_root(root.parent)
-        root.mkdir(exist_ok=True)
-    _sync_directory(root.parent)
+    if root.is_dir():
+        return
+    _prepare_root(root.parent)
+    try:
+        root.mkdir()
+    except FileExistsError:
+        if root.is_dir():  # A competing creator owns the parent flush.
+            return
+        raise
+    try:
+        _sync_directory(root.parent)
+    except OSError as sync_error:
+        # A later put must not mistake our failed, empty creation for a supplied root.
+        # rmdir never removes another writer's files.
+        try:
+            root.rmdir()
+        except OSError as cleanup_error:
+            raise sync_error from cleanup_error
+        raise
 
 
 def _claim(destination: Path, content: bytes) -> None:
