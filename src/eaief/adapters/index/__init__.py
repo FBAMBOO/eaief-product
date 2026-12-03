@@ -105,6 +105,22 @@ class LexicalProjection:
                 )
             )
 
+            if self.postgres and generation != prior.generation:
+                # A posting with no segment in this tenant cannot be reached by a segment's
+                # delete trigger. Collect it in the same transaction as the successful swap.
+                postings = retrieval_indexes["index_postings"]
+                owned_segment = (
+                    select(segments.c.segment_id)
+                    .where(
+                        segments.c.tenant == postings.c.tenant,
+                        segments.c.segment_id == postings.c.segment_id,
+                    )
+                    .exists()
+                )
+                await self.scope.db.execute(
+                    delete(postings).where(postings.c.tenant == self.scope.tenant, ~owned_segment)
+                )
+
     async def put(self, generation: str, entry: IndexEntry) -> bool:
         """Address the segment using its authoritative source locator and immutable revision."""
         with self.scope.operation(write=True):
