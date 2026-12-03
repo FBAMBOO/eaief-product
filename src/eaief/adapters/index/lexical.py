@@ -99,18 +99,40 @@ def lexical_statement(
     active_revision = f"CAST({field(head, 'object_ref', 'revision')} AS INTEGER)"
     until = f"rtrim({field(obj, 'validity', 'valid_until')}, 'Z')"
     start = f"rtrim({field(obj, 'validity', 'valid_from')}, 'Z')"
-    join = "" if postgres else "JOIN segment_fts ON segment_fts.rowid = s.segment_id"
-    match = "segment_fts MATCH :terms"
+    if postgres:
+        # Each point lookup depends on one candidate. OFFSET 0 retains that boundary
+        # when a bulk-loaded relation has no statistics and the planner could flatten it.
+        candidates = """(SELECT DISTINCT segment_id FROM index_postings
+                WHERE tenant = :tenant AND lexeme = ANY(CAST(:keys AS text[])) OFFSET 0) AS matches
+            CROSS JOIN LATERAL (SELECT * FROM index_segments
+                WHERE segment_id = matches.segment_id AND tenant = :tenant OFFSET 0) AS s"""
+        relations = (
+            ("index_segments AS s" if vector else candidates)
+            + f"""
+            CROSS JOIN LATERAL (SELECT document FROM object_heads WHERE tenant = s.tenant
+                AND owner = s.source_id AND key = s.head_key OFFSET 0) AS h
+            CROSS JOIN LATERAL (SELECT state, wire FROM revisions WHERE tenant = s.tenant
+                AND model = 'InformationObject' AND identifier = s.object_id
+                AND revision = s.revision OFFSET 0) AS r
+            CROSS JOIN LATERAL (SELECT revision, wire FROM revisions WHERE tenant = s.tenant
+                AND model = 'InformationObject' AND identifier = s.object_id
+                AND revision = {active_revision} OFFSET 0) AS c"""
+        )
+        match = "s.lexemes @@ to_tsquery('simple', :terms)"
+        if not vector:
+            params["keys"] = lexemes(terms)
+    else:
+        fts = "" if vector else "JOIN segment_fts ON segment_fts.rowid = s.segment_id"
+        relations = f"""index_segments AS s {fts}
+            JOIN object_heads AS h ON h.tenant = s.tenant AND h.owner = s.source_id AND h.key = s.head_key
+            JOIN revisions AS r ON r.tenant = s.tenant AND r.model = 'InformationObject'
+                AND r.identifier = s.object_id AND r.revision = s.revision
+            JOIN revisions AS c ON c.tenant = s.tenant AND c.model = r.model
+                AND c.identifier = s.object_id AND c.revision = {active_revision}"""
+        match = "segment_fts MATCH :terms"
     if vector:
-        join = ""
         match = "s.embedding IS NOT NULL AND s.embedder = :embedder AND s.dimension = :dimension"
         params.update(embedder=query.embedder, dimension=query.dimension)
-    elif postgres:
-        params["keys"] = lexemes(terms)
-        match = """s.segment_id IN (
-            SELECT p.segment_id FROM index_postings AS p
-            WHERE p.tenant = :tenant AND p.lexeme = ANY(CAST(:keys AS text[]))
-        ) AND s.lexemes @@ to_tsquery('simple', :terms)"""
     source_revision = f"CAST({field(obj, 'provenance', 'source', 'revision')} AS INTEGER)"
     narrow = []
     if query.sources:
@@ -130,12 +152,7 @@ def lexical_statement(
     sql = f"""
         SELECT s.object_id, s.revision, s.locator, s.body, r.state, s.embedding, s.source_id, {source_revision} AS source_revision,
                s.revision <> c.revision AS old, {until} <= :at AS expired
-          FROM index_segments AS s {join}
-          JOIN object_heads AS h ON h.tenant = s.tenant AND h.owner = s.source_id AND h.key = s.head_key
-          JOIN revisions AS r ON r.tenant = s.tenant AND r.model = 'InformationObject'
-                AND r.identifier = s.object_id AND r.revision = s.revision
-          JOIN revisions AS c ON c.tenant = s.tenant AND c.model = r.model
-                AND c.identifier = s.object_id AND c.revision = {active_revision}
+          FROM {relations}
          WHERE s.tenant = :tenant AND {match} {allowed_filter}
            AND s.generation = COALESCE((SELECT generation FROM index_positions WHERE tenant = :tenant), 'initial')
            AND {field(head, "object_ref", "tenant")} = s.tenant

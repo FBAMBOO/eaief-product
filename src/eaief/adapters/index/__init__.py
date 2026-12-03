@@ -6,9 +6,10 @@ from heapq import nsmallest
 from struct import unpack
 from typing import Any, Literal
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.errors import ConfigurationError, InvalidValue, StorageConflict
@@ -16,13 +17,15 @@ from eaief.kernel.refs import Ref
 from eaief.model import IndexEntry, IndexHit, InformationObject, SearchQuery
 from eaief.model.object_access import Audience
 from eaief.model.payloads import SOURCE_DOCUMENT
-from eaief.ports.index_storage import IndexState
+from eaief.ports.index_storage import IndexState, statement_deadline
 from eaief.ports.ranking import vector_bytes
 
 from ..storage.connection import Scope
 from ..storage.records import RevisionRepository
 from ..storage.schema import retrieval_indexes
+from .deadline import query_rows
 from .lexical import lexemes, lexical_statement, score, words
+from .statistics import refresh_statistics
 from .vector import distance_expression
 
 segments = retrieval_indexes["index_segments"]
@@ -50,10 +53,16 @@ def segment_locator(obj: InformationObject, entry: IndexEntry) -> str:
 class LexicalProjection:
     """Read or replace segments in the active store transaction. Errors invalidate failed writes."""
 
-    def __init__(self, scope: Scope) -> None:
+    def __init__(self, scope: Scope, statistics_engine: AsyncEngine | None = None) -> None:
         self.scope = scope
+        self.statistics_engine = statistics_engine
         self.postgres = scope.db.dialect.name == "postgresql"
         self._vector_sql: str | None = None
+
+    async def refresh_statistics(self) -> None:
+        """Refresh costs for committed projection rows; caller data never uses this role."""
+        with self.scope.operation(write=True):
+            await refresh_statistics(self.scope.db, self.statistics_engine)
 
     async def _distance(self) -> str | None:
         if self._vector_sql is None:
@@ -198,7 +207,7 @@ class LexicalProjection:
             sql, params = lexical_statement(self.postgres, view, query, terms)
             if not terms:
                 return ()
-            rows = (await self.scope.db.execute(text(sql), params)).mappings()
+            rows = await query_rows(self.scope, sql, params, statement_deadline())
             hits = []
             for row in rows:
                 hits.append(_hit(self.scope.tenant, row, score(terms, row["body"]), "lexical"))
@@ -234,7 +243,7 @@ class LexicalProjection:
             params["limit"] = query.limit
             collation = '"C"' if self.postgres else "BINARY"
             statement = f"WITH eligible AS MATERIALIZED ({sql}) SELECT eligible.*, {distance} AS distance FROM eligible ORDER BY distance, object_id COLLATE {collation}, revision, locator COLLATE {collation} LIMIT :limit"
-            rows = (await self.scope.db.execute(text(statement), params)).mappings()
+            rows = await query_rows(self.scope, statement, params, statement_deadline())
             return tuple(
                 _hit(self.scope.tenant, row, 1 / (1 + row["distance"]), "vector") for row in rows
             )

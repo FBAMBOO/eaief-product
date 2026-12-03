@@ -1,7 +1,14 @@
 """Transaction-local projection used by the governed Index port."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
+from math import isfinite
+from time import monotonic
 from typing import Protocol, runtime_checkable
+
+import anyio
 
 from eaief.kernel.errors import ConfigurationError, InvalidValue
 from eaief.kernel.refs import Ref
@@ -10,6 +17,29 @@ from eaief.model.information import LifecycleStatus
 from eaief.model.object_access import Audience
 
 from .storage import UnitOfWork
+
+_query_deadline: ContextVar[float | None] = ContextVar("retrieval_deadline", default=None)
+
+
+@contextmanager
+def query_budget(deadline: float) -> Iterator[None]:
+    """Carry the plan's absolute monotonic deadline through plugin and native index calls."""
+    outer = _query_deadline.get()
+    token = _query_deadline.set(deadline if outer is None else min(outer, deadline))
+    try:
+        yield
+    finally:
+        _query_deadline.reset(token)
+
+
+def statement_deadline() -> float | None:
+    """Honor the plan and any tighter caller cancellation scope without inventing a time limit."""
+    deadline = _query_deadline.get()
+    outer = anyio.current_effective_deadline()
+    if isfinite(outer):
+        caller_deadline = monotonic() + (outer - anyio.current_time())
+        return caller_deadline if deadline is None else min(caller_deadline, deadline)
+    return deadline
 
 
 def validate_query(query: SearchQuery) -> None:
@@ -37,6 +67,7 @@ class IndexState:
 class IndexData(Protocol):
     """Access the current tenant's segments inside one transaction."""
 
+    async def refresh_statistics(self) -> None: ...
     async def state(self) -> IndexState: ...
     async def publish(self, prior: IndexState, generation: str, consumed: int = 0) -> None: ...
     async def put(self, generation: str, entry: IndexEntry) -> bool: ...

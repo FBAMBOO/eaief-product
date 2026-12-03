@@ -59,4 +59,9 @@ def check(path: Path) -> int:
 
 
 if __name__ == "__main__":
-    print(f"{check(Path(sys.argv[1]))} PostgreSQL tests executed successfully; 0 skipped.")
+    report = Path(sys.argv[1])
+    cases = ElementTree.parse(report).findall(".//testcase")
+    print("25 longest complete-suite test items (setup, call and teardown together)")
+    for item in sorted(cases, key=lambda c: float(c.attrib.get("time", "0")), reverse=True)[:25]:
+        print(f"{item.attrib.get('time', '0')}s  {item.get('classname')}::{item.get('name')}")
+    print(f"{check(report)} PostgreSQL tests executed successfully; 0 skipped.")

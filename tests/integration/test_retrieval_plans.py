@@ -110,3 +110,94 @@ async def test_read_stored_result_checks_current_acl_standing_and_original_decis
         assert (
             await service.read_result(w.request(), other, as_of=at)
         ).object_ref == sibling.revision_ref
+
+
+async def test_plan_cancels_native_statement_saves_unavailable_and_releases_next_query(
+    database, monkeypatch, request
+):
+    import json
+    import sqlite3
+
+    from sqlalchemy import event
+
+    from eaief.model import PolicyAuditRecord, PolicyDecision
+    from tests.integration.test_type_registry import snapshot
+
+    w = await workshop(database, 1)
+    ctx = w.ctx
+    index = GovernedIndex(w.service)
+    service = Retrieval(index)
+    (entry,) = await store_documents(w, [{"id": 1, "text": "Amber field manual."}])
+    await index.upsert(ctx, (entry,))
+
+    def plan(seconds):
+        return RetrievalPlan(
+            tenant=ctx.tenant,
+            id=w.service.ids.new("rtp"),
+            revision=1,
+            created_by=ctx.principal,
+            created_at=database.clock.now(),
+            as_of=database.clock.now(),
+            task=Ref("task", identifier("tsk", 1), 1, ctx.tenant),
+            budget=Ref("other_registered", identifier("bdg", 1), 1, ctx.tenant),
+            sources=(Ref("source", identifier("src", 1), 1, ctx.tenant),),
+            methods=("lexical",),
+            query="amber",
+            filters=(),
+            stop_conditions=("limit",),
+            deadline_seconds=seconds,
+            limit=2,
+        )
+
+    raw_errors = []
+
+    def capture(exception):
+        orig = exception.original_exception
+        raw_errors.append(
+            (getattr(orig, "sqlstate", None), getattr(orig, "sqlite_errorcode", None))
+        )
+
+    engine = database.store.engine.sync_engine
+    # Each native statement would last well beyond the declared one second without cancellation.
+    slow = (
+        "SELECT pg_sleep(10)"
+        if database.name == "postgres"
+        else "WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<1000000000) SELECT max(n) FROM nums"
+    )
+
+    def slow_query(conn, cursor, statement, parameters, context, executemany):
+        if "FROM " in statement and " AS source_revision," in statement:
+            return slow, ()
+        return statement, parameters
+
+    before, prior_policy, prior_history = await snapshot(w)
+    prior = plan(1)
+    event.listen(engine, "handle_error", capture)
+    event.listen(engine, "before_cursor_execute", slow_query, retval=True)
+    try:
+        (negative,) = await service.execute(ctx, prior)
+    finally:
+        event.remove(engine, "before_cursor_execute", slow_query)
+        event.remove(engine, "handle_error", capture)
+    assert (
+        negative.outcome == "unavailable" and negative.returned == 0 and negative.object_ref is None
+    )
+    assert any(code == "57014" or number == sqlite3.SQLITE_INTERRUPT for code, number in raw_errors)
+    request.node.user_properties.append(("native_error", json.dumps(raw_errors)))
+    (positive,) = await service.execute(ctx, plan(10))
+    assert positive.outcome == "found" and positive.object_ref == entry.revision_ref
+    assert (positive.returned, positive.shortfall) == (1, 1)
+    async with transaction(database.store, ctx, False) as unit:
+        decision = await (await unit.repository(PolicyDecision)).get(negative.access_decision)
+        assert decision.action == "retrieval.query" and decision.effect != "deny"
+        audits = await (await unit.repository(PolicyAuditRecord)).list()
+        assert any(a.decision == negative.access_decision for a in audits)
+        assert await (await unit.repository(RetrievalPlan)).get(negative.plan) == prior
+    after, new_policy, new_history = await snapshot(w)
+    assert before.keys() == after.keys()
+    assert all(before[name] == after[name] for name in before if name != "revisions")
+    # The two plan/result pairs account for the four non-policy revisions.
+    assert after["revisions"][0] == before["revisions"][0] + 4
+    assert prior_policy["outbox"] == new_policy["outbox"] and before["outbox"] == after["outbox"]
+    assert len(new_policy["revisions"] - prior_policy["revisions"]) == 4
+    assert new_history["chain"] == prior_history["chain"] + 2

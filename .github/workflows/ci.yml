@@ -150,7 +150,7 @@ jobs:
         with:
           python: ${{ matrix.python }}
       - run: uv sync --locked --extra dev --extra postgres ${{ matrix.database == '19' && matrix.python == '3.11' && '--extra vector' || '' }}
-      - run: uv run --no-sync pytest -o faulthandler_timeout=300 --junitxml=postgres-results.xml
+      - run: uv run --no-sync pytest -o faulthandler_timeout=300 --durations=25 --durations-min=0 --junitxml=postgres-results.xml
       - run: uv run --no-sync python tools/check_postgres_run.py postgres-results.xml
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
 

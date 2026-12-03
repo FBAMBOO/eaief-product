@@ -35,12 +35,14 @@ from eaief.services.registry.catalog import tenant_ref
 from .maintenance import object_entries
 from .ranking import fuse
 
+_BATCH_SIZE = 32
+
 
 async def _batches(entries: AsyncIterable[IndexEntry]) -> AsyncIterator[list[IndexEntry]]:
     batch = []
     async for entry in entries:
         batch.append(entry)
-        if len(batch) == 32:
+        if len(batch) == _BATCH_SIZE:
             yield batch
             batch = []
     if batch:
@@ -154,6 +156,10 @@ class GovernedIndex:
             if changed:
                 await data.publish(state, state.generation)
 
+        if len(entries) >= _BATCH_SIZE:
+            async with self._writer(context, decision) as data:
+                await data.refresh_statistics()
+
     async def delete(self, context: RequestContext, revisions: tuple[Ref, ...]) -> None:
         """Remove only the specified local object revisions."""
         decision = await self.policy.enforce(
@@ -195,6 +201,7 @@ class GovernedIndex:
                         await data.put(generation, entry)
                 staged = True
             async with self._writer(context, decision) as data:
+                await data.refresh_statistics()
                 await data.publish(prior, generation)
                 await data.discard(prior.generation)
         except BaseException:
@@ -222,6 +229,7 @@ class GovernedIndex:
             key = "eaief.retrieval.index"
             pending = await streams.pending(key, limit)
             state = await data.state()
+            segments_written = 0
             for notice in pending:
                 event = notice.event
                 if (
@@ -237,12 +245,16 @@ class GovernedIndex:
                     data,
                     await object_entries(unit, event.subject, event.data.record.revision),
                 )
+                segments_written += len(entries)
                 for entry in entries:
                     await data.put(state.generation, entry)
                 await streams.advance(key, notice, False)
             if pending:
                 await data.publish(state, state.generation, len(pending))
-            return len(pending)
+        if max(len(pending), segments_written) >= _BATCH_SIZE:
+            async with self._writer(context, decision) as data:
+                await data.refresh_statistics()
+        return len(pending)
 
     async def rebuild_from_store(self, context: RequestContext) -> None:
         """Read one store snapshot, then stage its contents outside the read transaction."""

@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import cache
 from math import isfinite
@@ -39,6 +39,7 @@ from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, Telemetry, tr
 from eaief.ports.security import SecurityState
 
 Operation = Callable[[SecurityUnit], Awaitable[JsonObject]]
+RetrievalWrite = Callable[[SecurityUnit, PolicyDecision], Awaitable[JsonObject]]
 
 
 @cache
@@ -207,6 +208,7 @@ class Enforcement:
         explanation: tuple[str, ...],
         *,
         details: JsonObject | None = None,
+        publish_notices: bool = True,
     ) -> None:
         """Stage one immutable decision, chained audit record and catalogued notices together."""
         await (await unit.repository(PolicyDecision)).append(decision, 0)
@@ -240,6 +242,8 @@ class Enforcement:
         )
         await chain.append(audit)
         await (await unit.repository(PolicyAuditRecord)).append(audit, 0)
+        if not publish_notices:
+            return
         queue = await unit.outbox()
         notices = [("eaief.policy.decided.v1", decision_ref)]
         audit_ref = Ref("other_registered", audit.id, 1, ctx.tenant)
@@ -401,8 +405,11 @@ class Enforcement:
         *,
         attributes: JsonObject | None = None,
         supported: frozenset[str] = frozenset(),
+        store_retrieval: RetrievalWrite | None = None,
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
+        if store_retrieval is not None and action != "retrieval.query":
+            raise InvalidValue("Only retrieval.query can record a retrieval plan.")
         identifier = self.ids.new("pol")
         phase = "reader"
         deadline = anyio.current_time()
@@ -415,7 +422,8 @@ class Enforcement:
             request = PolicyRequest(
                 action=action, resource=local, attributes=attributes or JsonObject({})
             )
-            with anyio.fail_after(self.timeout) as budget:
+            with ExitStack() as deadlines:
+                budget = deadlines.enter_context(anyio.fail_after(self.timeout))
                 deadline = budget.deadline
                 await checkpoint(budget.deadline)
                 while True:
@@ -471,8 +479,29 @@ class Enforcement:
                                 identifier,
                                 JsonObject({"binding": current.binding}),
                             )
+                        details = None
+                        if store_retrieval is not None and decision.effect != "deny":
+                            # The ordinary authorization is complete. Retrieval enforces its own
+                            # declared deadline, including native cancellation and partial failure.
+                            await checkpoint(budget.deadline)
+                            deadlines.close()
+                            phase = "retrieval"
+                            details = await store_retrieval(writer, decision)
+                            budget = deadlines.enter_context(anyio.fail_after(self.timeout))
+                            deadline = budget.deadline
                         phase = "record"
-                        await self.record(writer, ctx, decision, result.raw, result.explanation)
+                        if store_retrieval is None:
+                            await self.record(writer, ctx, decision, result.raw, result.explanation)
+                        else:
+                            await self.record(
+                                writer,
+                                ctx,
+                                decision,
+                                result.raw,
+                                result.explanation,
+                                details=details,
+                                publish_notices=False,
+                            )
                         phase = "commit"
                         await checkpoint(budget.deadline)
                     # A commit may finish after the caller has already cancelled.

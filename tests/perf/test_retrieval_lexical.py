@@ -54,23 +54,36 @@ async def test_selective_query_uses_native_indexes_over_ten_thousand_segments(da
                 }
             )
         docs.append({"id": n, "text": passages[0]["text"], "segments": passages})
-    await store_documents(w, docs)
+    entries = await store_documents(w, docs)
     async with transaction(database.store, w.ctx) as unit:
         await unit.scope.db.execute(insert(retrieval_indexes["index_segments"]), rows)
-    postgres = database.name == "postgres"
-    async with database.admin.begin() as con:
-        tables = ["index_segments", "revisions", "object_heads"]
-        if postgres:
-            tables.append("index_postings")
-        for name in tables:
-            await con.exec_driver_sql(f"ANALYZE {name}")
+    index = GovernedIndex(w.service)
     query = SearchQuery(text="amber", as_of=database.clock.now(), limit=3)
+    for state in ("fresh", "analyzed"):
+        if state == "analyzed":
+            # An ordinary, repeatable maintenance batch invokes the product's statistics path.
+            await index.upsert(w.ctx, entries[:32])
+        await assert_native_plan(database, w, index, query, state, request)
+
+
+async def assert_native_plan(database, w, index, query, state, request):
+    postgres = database.name == "postgres"
     start = perf_counter()
-    hits = await GovernedIndex(w.service).query(w.ctx, query)
+    hits = await index.query(w.ctx, query)
     elapsed = perf_counter() - start
     assert [(h.revision_ref, h.locator) for h in hits] == [(ref(w.ctx.tenant, 99), "line:7")]
     assert elapsed < 5, elapsed
     async with transaction(database.store, w.ctx, write=False) as unit:
+        con = unit.scope.db
+        if postgres:
+            n = await con.scalar(
+                text("SELECT reltuples FROM pg_class WHERE oid='index_segments'::regclass")
+            )
+        else:
+            n = await con.scalar(
+                text("SELECT count(*) FROM sqlite_schema WHERE name='sqlite_stat1'")
+            )
+        assert (n > 0) == (state == "analyzed")
         view = await audience(unit, w.ctx)
         sql, params = lexical_statement(postgres, view, query, {"amber"})
         explain = "EXPLAIN (FORMAT JSON)" if postgres else "EXPLAIN QUERY PLAN"
@@ -90,7 +103,10 @@ async def test_selective_query_uses_native_indexes_over_ten_thousand_segments(da
             "segment_fts VIRTUAL TABLE INDEX" in row[3] and "M" in row[3].split("INDEX", 1)[1]
             for row in plan
         ), plan
-    request.node.user_properties.append(("governed_query_seconds", elapsed))
+    request.node.user_properties.append((f"governed_query_seconds_{state}", elapsed))
     request.node.user_properties.append(
-        ("native_plan", json.dumps(plan[0][0] if postgres else [list(row) for row in plan]))
+        (
+            f"native_plan_{state}",
+            json.dumps(plan[0][0] if postgres else [list(row) for row in plan]),
+        )
     )

@@ -37,8 +37,9 @@ from .sources import SQLBlobStore, SQLSourceData
 class SQLUnit(SecurityUnit):
     """Bind every repository and coordination port to one connection and explicit tenant."""
 
-    def __init__(self, scope: Scope) -> None:
+    def __init__(self, scope: Scope, statistics_engine: AsyncEngine | None = None) -> None:
         self.scope = scope
+        self.statistics_engine = statistics_engine
 
     async def repository(self, model: type[Record]) -> Repository[Record]:
         if model not in CONTRACT_MODELS or not issubclass(model, Revision):
@@ -78,7 +79,7 @@ class SQLUnit(SecurityUnit):
     async def index_data(self) -> IndexData:
         from ..index import LexicalProjection
 
-        return LexicalProjection(self.scope)
+        return LexicalProjection(self.scope, self.statistics_engine)
 
     async def catalogue_data(self) -> SQLCatalogueData:
         return SQLCatalogueData(self.scope)
@@ -103,12 +104,14 @@ class SQLStore(SecurityStore):
         *,
         timeout_ms: int = 5000,
         registry: PayloadRegistry | None = None,
+        projection_statistics_engine: AsyncEngine | None = None,
     ) -> None:
         self.blobs = SQLBlobStore(self)
         self.engine = engine
         self.clock = clock
         self.timeout_ms = timeout_ms
         self.registry = registry
+        self.statistics_engine = projection_statistics_engine
 
     @asynccontextmanager
     async def catalogue_snapshot(self, ctx: RequestContext) -> AsyncIterator[SQLUnit]:
@@ -121,7 +124,7 @@ class SQLStore(SecurityStore):
             await reserve_sqlite_snapshot(connection, self.timeout_ms)
             scope = Scope(connection, ctx, self.clock, False, self.registry)
             try:
-                yield SQLUnit(scope)
+                yield SQLUnit(scope, self.statistics_engine)
             finally:
                 scope.closed = True
 
@@ -140,4 +143,6 @@ class SQLStore(SecurityStore):
                 with anyio.CancelScope(shield=True):
                     await connection.close()
                 raise
-        return SQLUnit(Scope(connection, context, self.clock, write, self.registry))
+        return SQLUnit(
+            Scope(connection, context, self.clock, write, self.registry), self.statistics_engine
+        )
