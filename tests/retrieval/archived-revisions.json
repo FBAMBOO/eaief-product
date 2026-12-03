@@ -1,0 +1,164 @@
+[
+  {
+    "model": "AdapterManifest",
+    "wire": {
+      "capabilities": [],
+      "control_modes": [],
+      "created_at": "2025-01-01T00:00:00Z",
+      "created_by": "sample",
+      "digest": "sha256:80783039bf0069fc6142ad95be2e22ecedcc653bcc615fc8e8e7116c6c567ec5",
+      "id": "adp_00000000-0000-7000-8000-000000000000",
+      "limitations": [],
+      "name": "sample",
+      "observable_fields": [],
+      "port": "sample",
+      "revision": 1,
+      "tenant": "workshop",
+      "version": "sample"
+    },
+    "written_by": "b9e115859f0d50360cd986eacdd9edccc8ecf86d"
+  },
+  {
+    "model": "RetrievalPlan",
+    "wire": {
+      "budget": {
+        "id": "bdg_00000000-0000-7000-8000-000000000000",
+        "kind": "other_registered",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "created_at": "2025-01-01T00:00:00Z",
+      "created_by": "sample",
+      "digest": "sha256:e8e388518105877a12999bcf2b4d56b21e92c16b2095d9e74a7df0fd46884431",
+      "filters": [],
+      "id": "rtp_00000000-0000-7000-8000-000000000000",
+      "methods": [],
+      "query": "sample",
+      "revision": 1,
+      "sources": [],
+      "stop_conditions": [],
+      "task": {
+        "id": "tsk_00000000-0000-7000-8000-000000000000",
+        "kind": "task",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "tenant": "workshop"
+    },
+    "written_by": "b9e115859f0d50360cd986eacdd9edccc8ecf86d"
+  },
+  {
+    "model": "RetrievalResult",
+    "wire": {
+      "access_decision": {
+        "id": "pol_00000000-0000-7000-8000-000000000000",
+        "kind": "policy_decision",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "created_at": "2025-01-01T00:00:00Z",
+      "created_by": "sample",
+      "digest": "sha256:6b68c4d3d28e236ea2f377c519a2ee12a8be864576420bc30ae0146188346242",
+      "evidence": [],
+      "id": "rtr_00000000-0000-7000-8000-000000000000",
+      "outcome": "found",
+      "plan": {
+        "id": "rtp_00000000-0000-7000-8000-000000000000",
+        "kind": "retrieval_plan",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "revision": 1,
+      "score": null,
+      "source": {
+        "id": "src_00000000-0000-7000-8000-000000000000",
+        "kind": "source",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "tenant": "workshop"
+    },
+    "written_by": "b9e115859f0d50360cd986eacdd9edccc8ecf86d"
+  },
+  {
+    "model": "AdapterManifest",
+    "wire": {
+      "capabilities": [],
+      "control_modes": [],
+      "created_at": "2025-01-01T00:00:00Z",
+      "created_by": "sample",
+      "digest": "sha256:80783039bf0069fc6142ad95be2e22ecedcc653bcc615fc8e8e7116c6c567ec5",
+      "id": "adp_00000000-0000-7000-8000-000000000000",
+      "limitations": [],
+      "name": "sample",
+      "observable_fields": [],
+      "port": "sample",
+      "revision": 1,
+      "tenant": "workshop",
+      "version": "sample"
+    },
+    "written_by": "307c7c6da1dd8ff7718db2d8cd72eac4342c71ef"
+  },
+  {
+    "model": "RetrievalPlan",
+    "wire": {
+      "budget": {
+        "id": "bdg_00000000-0000-7000-8000-000000000000",
+        "kind": "other_registered",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "created_at": "2025-01-01T00:00:00Z",
+      "created_by": "sample",
+      "digest": "sha256:e8e388518105877a12999bcf2b4d56b21e92c16b2095d9e74a7df0fd46884431",
+      "filters": [],
+      "id": "rtp_00000000-0000-7000-8000-000000000000",
+      "methods": [],
+      "query": "sample",
+      "revision": 1,
+      "sources": [],
+      "stop_conditions": [],
+      "task": {
+        "id": "tsk_00000000-0000-7000-8000-000000000000",
+        "kind": "task",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "tenant": "workshop"
+    },
+    "written_by": "307c7c6da1dd8ff7718db2d8cd72eac4342c71ef"
+  },
+  {
+    "model": "RetrievalResult",
+    "wire": {
+      "access_decision": {
+        "id": "pol_00000000-0000-7000-8000-000000000000",
+        "kind": "policy_decision",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "created_at": "2025-01-01T00:00:00Z",
+      "created_by": "sample",
+      "digest": "sha256:6b68c4d3d28e236ea2f377c519a2ee12a8be864576420bc30ae0146188346242",
+      "evidence": [],
+      "id": "rtr_00000000-0000-7000-8000-000000000000",
+      "outcome": "found",
+      "plan": {
+        "id": "rtp_00000000-0000-7000-8000-000000000000",
+        "kind": "retrieval_plan",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "revision": 1,
+      "score": null,
+      "source": {
+        "id": "src_00000000-0000-7000-8000-000000000000",
+        "kind": "source",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      "tenant": "workshop"
+    },
+    "written_by": "307c7c6da1dd8ff7718db2d8cd72eac4342c71ef"
+  }
+]

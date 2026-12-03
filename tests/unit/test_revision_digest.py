@@ -20,6 +20,7 @@ from eaief.model import (
     Event,
     KnowledgeTransition,
     Requirement,
+    RetrievalPlan,
     Revision,
     Tombstone,
     TypeDefinition,
@@ -28,9 +29,11 @@ from eaief.model import (
 
 from .domain_examples import (
     CATALOGUE_EXTENSIONS,
+    RETRIEVAL_EXTENSIONS,
     WORDS,
     field_value,
     present_catalogue_field,
+    present_retrieval_field,
     shape,
     wire_instance,
 )
@@ -160,6 +163,14 @@ def field_witnesses(model, field):
     elif model is Tombstone and field == "position":
         # Compare two present values so this single-field test keeps identical wire keys.
         values = WORDS
+    elif model is RetrievalPlan and field == "history":
+        # False is absent from the wire. True is its only valid present value.
+        return (
+            model.model_validate_json(json.dumps(wire | {"history": False})),
+            model.model_validate_json(json.dumps(wire | {"history": True})),
+        )
+    elif field in RETRIEVAL_EXTENSIONS.get(model, ()):
+        values = present_retrieval_field(model, field)
     elif field in CATALOGUE_EXTENSIONS.get(model, ()):
         values = present_catalogue_field(model, field)
     elif model is TypeDefinition and field == "payload_schema":
@@ -187,8 +198,12 @@ def test_changing_one_domain_field_changes_the_revision_digest(model, field):
     left, right = field_witnesses(model, field)
     before, after = (json.loads(record.model_dump_json(by_alias=True)) for record in (left, right))
     del before["digest"], after["digest"]
-    assert before.keys() == after.keys()
-    assert {key for key in before if before[key] != after[key]} == {wire_name(model, field)}
+    if model is RetrievalPlan and field == "history":
+        assert "history" not in before and after["history"] is True
+        assert before == {key: value for key, value in after.items() if key != "history"}
+    else:
+        assert before.keys() == after.keys()
+        assert {key for key in before if before[key] != after[key]} == {wire_name(model, field)}
     assert left.digest != right.digest
     content = wire_content(right)
     expected = digest(content)
