@@ -67,6 +67,10 @@ SQLite already holds the writer after `BEGIN IMMEDIATE`. PostgreSQL takes a tena
 
 The engine shares one third of the remaining enforcement deadline across load, decide and explain. The rest is reserved for revalidation and the audit commit. If the engine exceeds its budget, the caller receives a 403 `urn:eaief:problem:policy-denied` problem. The writer records a denial when it can commit within the overall deadline. If the writer also times out, enforcement still refuses the action.
 
+An internal enforcement refusal emits the structured warning `eaief.policy.enforcement.failure` through `Telemetry.log`. Its two attributes are `exception_type` (the exception class name) and `phase` (`reader`, `evaluation`, `writer`, `record` or `commit`). The reader covers request preparation and the authority snapshot. The writer acquires the audit transaction and rechecks authority. The record phase appends the decision, audit and outbox notices. Commit includes the deadline checks immediately before and after the write commits. An engine exception that produces a committed denial is reported as `evaluation`. Policy decisions themselves produce no failure warning.
+
+The default `logging` telemetry adapter writes a JSON point at WARNING to the Python logger `eaief.telemetry`. Pass `telemetry=exporter` to `Enforcement` to use another implementation of the port. If export raises or exhausts the remaining request budget, the built-in adapter attempts the same local warning. The public refusal contains the usual 403 detail and opaque decision ID.
+
 ## Alternative engines
 
 Policies are authored only in the portable language. Cedar and OPA evaluate rule conditions only. EAIEF performs rule selection and combination, assembles obligations for the caller and enforces the classification lattice. Native Cedar and Rego authoring is tracked in [issue #12](https://github.com/FBAMBOO/eaief-product/issues/12).
