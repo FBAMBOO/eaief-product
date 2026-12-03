@@ -1,6 +1,7 @@
 """Check the frozen English S1 retrieval labels without consulting an index."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,12 @@ def test_committed_judgements_match_seed_and_editorial_assignments(tmp_path):
         assert set(question["relevant"]) == expected
     withdrawn = {d["id"] for d in docs if d["purpose"] == "night bell"}
     assert withdrawn and all(not q["relevant"] for q in key["queries"] if q["id"] in withdrawn)
+    indexed_words = {d["id"]: set(re.findall(r"[a-z]+", d["text"].lower())) for d in docs}
+    for key_id, matching in (("archive-keywords", withdrawn), ("absent-keywords", set())):
+        query = next(q for q in key["queries"] if q["id"] == key_id)
+        terms = set(query["text"].split())
+        assert {name for name, tokens in indexed_words.items() if tokens & terms} == matching
+        assert query["relevant"] == []
     assert all(d["text"].isascii() for d in docs) and all(
         q["text"].isascii() for q in key["queries"]
     )

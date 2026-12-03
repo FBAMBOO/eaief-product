@@ -892,6 +892,16 @@
       "id": "willow-unanswered",
       "relevant": [],
       "text": "Who tunes the observatory telescope at Willow?"
+    },
+    {
+      "id": "archive-keywords",
+      "relevant": [],
+      "text": "night bell"
+    },
+    {
+      "id": "absent-keywords",
+      "relevant": [],
+      "text": "observatory telescope"
     }
   ]
 }

@@ -153,6 +153,13 @@ def retrieval_set(seed: int) -> dict[str, bytes]:
                 ),
             )
         )
+    # These keyword controls also isolate the two kinds of empty result under word matching.
+    queries.extend(
+        (
+            dict(id="archive-keywords", text="night bell", relevant=[]),
+            dict(id="absent-keywords", text="observatory telescope", relevant=[]),
+        )
+    )
     # Physical order and numeric details vary by seed. Access and relevance never use a ranker.
     documents.sort(key=lambda d: (variation(seed, d["id"], 2**48), d["id"]))
     return {
