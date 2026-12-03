@@ -1,0 +1,104 @@
+{
+  "pg14": {
+    "items": [
+      {
+        "error": "eaief.kernel.errors.OperationTimeout: The administrative deadline expired.",
+        "id": "tests.contract.test_retrieval_vectors::test_equal_vectors_last_bit_and_ties_across_every_cutoff[asyncio-postgres]",
+        "outcome": "failed",
+        "seconds": "5.632"
+      },
+      {
+        "error": "eaief.kernel.errors.OperationTimeout: The administrative deadline expired.",
+        "id": "tests.contract.test_retrieval_vectors::test_native_exact_vector_and_fusion_noninterference[asyncio-postgres]",
+        "outcome": "failed",
+        "seconds": "5.590"
+      },
+      {
+        "error": "eaief.kernel.errors.OperationTimeout: The administrative deadline expired.",
+        "id": "tests.contract.test_retrieval_vectors::test_hidden_only_and_absent_paths_execute_identical_statements[asyncio-postgres]",
+        "outcome": "failed",
+        "seconds": "5.593"
+      }
+    ],
+    "original_junit_sha256": "14a1c9430d5c0f6e287084b7941dd0817b920a8549ea7aa97c556d0a3011ae86",
+    "original_log_sha256": "dbaf14b23a2c045cf3320747852e488e6ae360af92186935a8a05189f011a2aa"
+  },
+  "pg14-retry": {
+    "items": [
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_equal_vectors_last_bit_and_ties_across_every_cutoff[asyncio-postgres]",
+        "outcome": "passed",
+        "seconds": "1.983"
+      },
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_native_exact_vector_and_fusion_noninterference[asyncio-postgres]",
+        "outcome": "passed",
+        "seconds": "7.522"
+      },
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_hidden_only_and_absent_paths_execute_identical_statements[asyncio-postgres]",
+        "outcome": "passed",
+        "seconds": "1.304"
+      }
+    ],
+    "original_junit_sha256": "49e4b9e76c5d9ae962d0e19fca704602fba1e9cfaf973bfe7e2c5db32e1205cb",
+    "original_log_sha256": "5923cc345957a9f7a1a6445b31b3b91fcd9f8ad50b98e1771d7e6fc6bc5bfb12"
+  },
+  "pg19": {
+    "items": [
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_equal_vectors_last_bit_and_ties_across_every_cutoff[asyncio-postgres]",
+        "outcome": "passed",
+        "seconds": "1.617"
+      },
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_native_exact_vector_and_fusion_noninterference[asyncio-postgres]",
+        "outcome": "passed",
+        "seconds": "6.457"
+      },
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_hidden_only_and_absent_paths_execute_identical_statements[asyncio-postgres]",
+        "outcome": "passed",
+        "seconds": "1.077"
+      }
+    ],
+    "original_junit_sha256": "f5415e8102abed07f45802ec2077ccd91dfd3b1697a960586ded188a5fe3a021",
+    "original_log_sha256": "130201851b414e6eb4258b6031f717f6c8a76e857a021d5648e9412aa4068db2"
+  },
+  "sqlite": {
+    "items": [
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_equal_vectors_last_bit_and_ties_across_every_cutoff[asyncio-sqlite]",
+        "outcome": "passed",
+        "seconds": "1.467"
+      },
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_out_of_tree_embedder_and_reranker_controls[asyncio]",
+        "outcome": "passed",
+        "seconds": "0.005"
+      },
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_native_exact_vector_and_fusion_noninterference[asyncio-sqlite]",
+        "outcome": "passed",
+        "seconds": "7.476"
+      },
+      {
+        "error": null,
+        "id": "tests.contract.test_retrieval_vectors::test_hidden_only_and_absent_paths_execute_identical_statements[asyncio-sqlite]",
+        "outcome": "passed",
+        "seconds": "0.860"
+      }
+    ],
+    "original_junit_sha256": "c9b9bf711d33c3b9ecde8879039705ff20796d10b42eb9369ebe2f67b5c6bf44",
+    "original_log_sha256": "8caaf8005d2c0686b713e5c0a1776dabd40dc3652e22c57e750561e2b580f70c"
+  }
+}

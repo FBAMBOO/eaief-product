@@ -1,0 +1,222 @@
+{
+  "candidates": {
+    "identifier": {
+      "documents_sha256": "5a050a5eb85fc23bd414f88bb5dd78ee20c52f807f775f51ee42e58102d56410",
+      "hybrid_minus_lexical": {
+        "linnet-mending-direct@1": -1
+      },
+      "judgements_sha256": "b170f5aaf2e154647abdc5664a31285054a0be9db7473cc5265a18cd3cbe7241",
+      "measured_commit": "6e2f95d1ab1f5d97e2ba84aff372b96f14eebf33",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 95,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 95,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      }
+    },
+    "lexical-first": {
+      "documents_sha256": "5a050a5eb85fc23bd414f88bb5dd78ee20c52f807f775f51ee42e58102d56410",
+      "hybrid_minus_lexical": {},
+      "judgements_sha256": "b170f5aaf2e154647abdc5664a31285054a0be9db7473cc5265a18cd3cbe7241",
+      "measured_commit": "6e2f95d1ab1f5d97e2ba84aff372b96f14eebf33",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 95,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      }
+    },
+    "vector-first": {
+      "documents_sha256": "5a050a5eb85fc23bd414f88bb5dd78ee20c52f807f775f51ee42e58102d56410",
+      "hybrid_minus_lexical": {
+        "linnet-mending-direct@1": -1
+      },
+      "judgements_sha256": "b170f5aaf2e154647abdc5664a31285054a0be9db7473cc5265a18cd3cbe7241",
+      "measured_commit": "6e2f95d1ab1f5d97e2ba84aff372b96f14eebf33",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 95,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 95,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      }
+    }
+  },
+  "selected": "lexical-first"
+}

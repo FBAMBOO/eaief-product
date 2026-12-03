@@ -1,0 +1,894 @@
+{
+  "checks": {
+    "development-pg14-ordered-and-scores": 1098,
+    "development-pg19-ordered-and-scores": 1098,
+    "development-sqlite-ordered-and-scores": 1098,
+    "holdout-pg14-ordered-and-scores": 1098,
+    "holdout-pg19-ordered-and-scores": 1098,
+    "holdout-sqlite-ordered-and-scores": 1098,
+    "pg14-named-cases": {
+      "alder-inspection-direct@10": 1,
+      "alder-inspection-direct@5": 0,
+      "birch-delivery-direct@1": 0,
+      "birch-inspection-direct@10": 1,
+      "birch-inspection-direct@5": 0,
+      "cedar-delivery-direct@1": 0,
+      "cedar-inspection-direct@10": 1,
+      "cedar-inspection-direct@5": 0,
+      "elm-delivery-direct@1": 0,
+      "hazel-delivery-direct@1": 0,
+      "hazel-inspection-direct@10": 1,
+      "hazel-inspection-direct@5": 1,
+      "larch-inspection-direct@10": 1,
+      "larch-inspection-direct@5": 0,
+      "maple-inspection-direct@1": 0,
+      "maple-inspection-direct@10": 1,
+      "oak-delivery-direct@1": 0,
+      "oak-inspection-direct@10": 1,
+      "pine-inspection-direct@10": 1,
+      "pine-inspection-direct@5": 1,
+      "rowan-inspection-direct@10": 1,
+      "spruce-delivery-direct@1": 0,
+      "spruce-inspection-direct@10": 1,
+      "spruce-inspection-direct@5": 0,
+      "willow-inspection-direct@10": 1,
+      "willow-inspection-direct@5": 0
+    },
+    "pg14-original-lexical": 366,
+    "pg19-named-cases": {
+      "alder-inspection-direct@10": 1,
+      "alder-inspection-direct@5": 0,
+      "birch-delivery-direct@1": 0,
+      "birch-inspection-direct@10": 1,
+      "birch-inspection-direct@5": 0,
+      "cedar-delivery-direct@1": 0,
+      "cedar-inspection-direct@10": 1,
+      "cedar-inspection-direct@5": 0,
+      "elm-delivery-direct@1": 0,
+      "hazel-delivery-direct@1": 0,
+      "hazel-inspection-direct@10": 1,
+      "hazel-inspection-direct@5": 1,
+      "larch-inspection-direct@10": 1,
+      "larch-inspection-direct@5": 0,
+      "maple-inspection-direct@1": 0,
+      "maple-inspection-direct@10": 1,
+      "oak-delivery-direct@1": 0,
+      "oak-inspection-direct@10": 1,
+      "pine-inspection-direct@10": 1,
+      "pine-inspection-direct@5": 1,
+      "rowan-inspection-direct@10": 1,
+      "spruce-delivery-direct@1": 0,
+      "spruce-inspection-direct@10": 1,
+      "spruce-inspection-direct@5": 0,
+      "willow-inspection-direct@10": 1,
+      "willow-inspection-direct@5": 0
+    },
+    "pg19-original-lexical": 366,
+    "s1-pg14-ordered-and-scores": 1098,
+    "s1-pg19-ordered-and-scores": 1098,
+    "s1-sqlite-ordered-and-scores": 1098,
+    "sqlite-named-cases": {
+      "alder-inspection-direct@10": 1,
+      "alder-inspection-direct@5": 0,
+      "birch-delivery-direct@1": 0,
+      "birch-inspection-direct@10": 1,
+      "birch-inspection-direct@5": 0,
+      "cedar-delivery-direct@1": 0,
+      "cedar-inspection-direct@10": 1,
+      "cedar-inspection-direct@5": 0,
+      "elm-delivery-direct@1": 0,
+      "hazel-delivery-direct@1": 0,
+      "hazel-inspection-direct@10": 1,
+      "hazel-inspection-direct@5": 1,
+      "larch-inspection-direct@10": 1,
+      "larch-inspection-direct@5": 0,
+      "maple-inspection-direct@1": 0,
+      "maple-inspection-direct@10": 1,
+      "oak-delivery-direct@1": 0,
+      "oak-inspection-direct@10": 1,
+      "pine-inspection-direct@10": 1,
+      "pine-inspection-direct@5": 1,
+      "rowan-inspection-direct@10": 1,
+      "spruce-delivery-direct@1": 0,
+      "spruce-inspection-direct@10": 1,
+      "spruce-inspection-direct@5": 0,
+      "willow-inspection-direct@10": 1,
+      "willow-inspection-direct@5": 0
+    },
+    "sqlite-original-lexical": 366
+  },
+  "regression_failures": [
+    [
+      "sqlite",
+      "alder-inspection-direct@5",
+      0
+    ],
+    [
+      "sqlite",
+      "birch-inspection-direct@5",
+      0
+    ],
+    [
+      "sqlite",
+      "cedar-inspection-direct@5",
+      0
+    ],
+    [
+      "sqlite",
+      "larch-inspection-direct@5",
+      0
+    ],
+    [
+      "sqlite",
+      "spruce-inspection-direct@5",
+      0
+    ],
+    [
+      "sqlite",
+      "willow-inspection-direct@5",
+      0
+    ],
+    [
+      "pg14",
+      "alder-inspection-direct@5",
+      0
+    ],
+    [
+      "pg14",
+      "birch-inspection-direct@5",
+      0
+    ],
+    [
+      "pg14",
+      "cedar-inspection-direct@5",
+      0
+    ],
+    [
+      "pg14",
+      "larch-inspection-direct@5",
+      0
+    ],
+    [
+      "pg14",
+      "spruce-inspection-direct@5",
+      0
+    ],
+    [
+      "pg14",
+      "willow-inspection-direct@5",
+      0
+    ],
+    [
+      "pg19",
+      "alder-inspection-direct@5",
+      0
+    ],
+    [
+      "pg19",
+      "birch-inspection-direct@5",
+      0
+    ],
+    [
+      "pg19",
+      "cedar-inspection-direct@5",
+      0
+    ],
+    [
+      "pg19",
+      "larch-inspection-direct@5",
+      0
+    ],
+    [
+      "pg19",
+      "spruce-inspection-direct@5",
+      0
+    ],
+    [
+      "pg19",
+      "willow-inspection-direct@5",
+      0
+    ]
+  ],
+  "results": {
+    "development-pg14": {
+      "hybrid_minus_lexical": {},
+      "measured_commit": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 95,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      },
+      "server_version": "14.25 (Debian 14.25-1.pgdg12+1)"
+    },
+    "development-pg19": {
+      "hybrid_minus_lexical": {},
+      "measured_commit": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 95,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      },
+      "server_version": "19.0 (Debian 19.0-1.pgdg13+1)"
+    },
+    "development-sqlite": {
+      "hybrid_minus_lexical": {},
+      "measured_commit": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 95,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      },
+      "server_version": "3.54.1"
+    },
+    "holdout-pg14": {
+      "hybrid_minus_lexical": {},
+      "measured_commit": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      },
+      "server_version": "14.25 (Debian 14.25-1.pgdg12+1)"
+    },
+    "holdout-pg19": {
+      "hybrid_minus_lexical": {},
+      "measured_commit": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      },
+      "server_version": "19.0 (Debian 19.0-1.pgdg13+1)"
+    },
+    "holdout-sqlite": {
+      "hybrid_minus_lexical": {},
+      "measured_commit": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      },
+      "server_version": "3.54.1"
+    },
+    "s1-pg14": {
+      "hybrid_minus_lexical": {
+        "alder-inspection-direct@10": 1,
+        "birch-inspection-direct@10": 1,
+        "cedar-inspection-direct@10": 1,
+        "hazel-inspection-direct@10": 1,
+        "hazel-inspection-direct@5": 1,
+        "larch-inspection-direct@10": 1,
+        "maple-inspection-direct@10": 1,
+        "oak-inspection-direct@10": 1,
+        "pine-inspection-direct@10": 1,
+        "pine-inspection-direct@5": 1,
+        "rowan-inspection-direct@10": 1,
+        "spruce-inspection-direct@10": 1,
+        "willow-inspection-direct@10": 1
+      },
+      "measured_commit": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 107,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 98,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 84,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 107,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 107,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      },
+      "server_version": "14.25 (Debian 14.25-1.pgdg12+1)"
+    },
+    "s1-pg19": {
+      "hybrid_minus_lexical": {
+        "alder-inspection-direct@10": 1,
+        "birch-inspection-direct@10": 1,
+        "cedar-inspection-direct@10": 1,
+        "hazel-inspection-direct@10": 1,
+        "hazel-inspection-direct@5": 1,
+        "larch-inspection-direct@10": 1,
+        "maple-inspection-direct@10": 1,
+        "oak-inspection-direct@10": 1,
+        "pine-inspection-direct@10": 1,
+        "pine-inspection-direct@5": 1,
+        "rowan-inspection-direct@10": 1,
+        "spruce-inspection-direct@10": 1,
+        "willow-inspection-direct@10": 1
+      },
+      "measured_commit": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 107,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 98,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 84,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 107,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 107,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      },
+      "server_version": "19.0 (Debian 19.0-1.pgdg13+1)"
+    },
+    "s1-sqlite": {
+      "hybrid_minus_lexical": {
+        "alder-inspection-direct@10": 1,
+        "birch-inspection-direct@10": 1,
+        "cedar-inspection-direct@10": 1,
+        "hazel-inspection-direct@10": 1,
+        "hazel-inspection-direct@5": 1,
+        "larch-inspection-direct@10": 1,
+        "maple-inspection-direct@10": 1,
+        "oak-inspection-direct@10": 1,
+        "pine-inspection-direct@10": 1,
+        "pine-inspection-direct@5": 1,
+        "rowan-inspection-direct@10": 1,
+        "spruce-inspection-direct@10": 1,
+        "willow-inspection-direct@10": 1
+      },
+      "measured_commit": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+      "metrics": {
+        "fused@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "fused@10": {
+          "relevant": 192,
+          "relevant_returned": 107,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "fused@5": {
+          "relevant": 192,
+          "relevant_returned": 98,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        },
+        "lexical@1": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 122,
+          "returned": 120,
+          "shortfall": 2
+        },
+        "lexical@10": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 1220,
+          "returned": 1200,
+          "shortfall": 20
+        },
+        "lexical@5": {
+          "relevant": 192,
+          "relevant_returned": 96,
+          "requested": 610,
+          "returned": 600,
+          "shortfall": 10
+        },
+        "vector@1": {
+          "relevant": 192,
+          "relevant_returned": 84,
+          "requested": 122,
+          "returned": 122,
+          "shortfall": 0
+        },
+        "vector@10": {
+          "relevant": 192,
+          "relevant_returned": 107,
+          "requested": 1220,
+          "returned": 1220,
+          "shortfall": 0
+        },
+        "vector@5": {
+          "relevant": 192,
+          "relevant_returned": 107,
+          "requested": 610,
+          "returned": 610,
+          "shortfall": 0
+        }
+      },
+      "server_version": "3.54.1"
+    }
+  },
+  "rule": "lexical-first",
+  "selected": "04ff18c600b0a34ee5823a41b89a8ac968d6d814",
+  "stop": [
+    [
+      "s1",
+      "sqlite",
+      5,
+      [
+        "frozen precision/recall"
+      ]
+    ],
+    [
+      "s1",
+      "pg14",
+      5,
+      [
+        "frozen precision/recall"
+      ]
+    ],
+    [
+      "s1",
+      "pg19",
+      5,
+      [
+        "frozen precision/recall"
+      ]
+    ]
+  ]
+}
