@@ -1,15 +1,17 @@
 """Tenant-scoped bitemporal evidence indexes and independent source-notice replay positions."""
 
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol, runtime_checkable
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.clock import as_utc
+from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import ConfigurationError
 from eaief.model import Event, Evidence, JsonObject
 
-from .storage import UnitOfWork
+from .storage import SecurityStore, SecurityUnit, UnitOfWork, transaction
 
 
 def micros(instant: datetime) -> int:
@@ -79,3 +81,19 @@ async def catalogue_data(unit: UnitOfWork) -> CatalogueData:
     if not isinstance(unit, _CatalogueUnit):
         raise ConfigurationError("This store does not provide catalogue storage.")
     return await unit.catalogue_data()
+
+
+@runtime_checkable
+class _CatalogueSnapshots(Protocol):
+    def catalogue_snapshot(
+        self, ctx: RequestContext
+    ) -> AbstractAsyncContextManager[SecurityUnit]: ...
+
+
+def catalogue_snapshot(
+    store: SecurityStore, ctx: RequestContext
+) -> AbstractAsyncContextManager[SecurityUnit]:
+    """Use the store's bounded snapshot admission when available."""
+    if isinstance(store, _CatalogueSnapshots):
+        return store.catalogue_snapshot(ctx)
+    return transaction(store, ctx)

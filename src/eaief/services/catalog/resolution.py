@@ -13,8 +13,8 @@ from eaief.kernel.errors import InvalidValue, StorageIntegrity
 from eaief.kernel.refs import Ref
 from eaief.model import Relation, Validity
 from eaief.model.base import Instant
-from eaief.ports import SecurityUnit, transaction
-from eaief.ports.catalogue_storage import CatalogueData, catalogue_data
+from eaief.ports import SecurityUnit
+from eaief.ports.catalogue_storage import CatalogueData, catalogue_data, catalogue_snapshot
 from eaief.services.policy.enforcement import operation_deadline
 from eaief.services.registry.catalog import tenant_ref
 
@@ -167,7 +167,7 @@ class Catalogue(Administration):
                 decision = await self.policy.enforce(
                     ctx, "catalogue.resolve", tenant_ref(ctx.tenant)
                 )
-                unit = await stack.enter_async_context(transaction(self.policy.store, ctx))
+                unit = await stack.enter_async_context(catalogue_snapshot(self.policy.store, ctx))
                 view = await audience(unit, ctx, decision.policy_epoch)
                 data = await catalogue_data(unit)
                 latest = min(self.policy.clock.now(), decision.created_at)

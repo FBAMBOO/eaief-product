@@ -3,14 +3,17 @@
 import json
 from datetime import UTC, datetime, timedelta
 
+import anyio
 from sqlalchemy import and_, func, insert, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from eaief.kernel.canonical import canonical_json
-from eaief.kernel.errors import StorageConflict, StorageIntegrity
+from eaief.kernel.errors import ConfigurationError, StorageBusy, StorageConflict, StorageIntegrity
 from eaief.model import Evidence, JsonObject, PolicyAuditRecord, PolicyDecision
 from eaief.ports.catalogue_storage import EvidenceHit, PendingNotice, claim_key, micros
 
-from .connection import Scope
+from . import sqlite
+from .connection import Scope, connection_errors
 from .outbox import read_event_row
 from .records import RevisionRepository, decode
 from .schema import audit_entries, catalogue_indexes, outbox
@@ -20,6 +23,25 @@ positions = catalogue_indexes["catalogue_positions"]
 history = catalogue_indexes["catalogue_evidence"]
 clock = catalogue_indexes["catalogue_clock"]
 records = catalogue_indexes["catalogue_records"]
+
+
+async def reserve_sqlite_snapshot(connection: AsyncConnection, configured_timeout: int) -> None:
+    """Try the catalogue reader's reservation and restore this pooled connection's busy handler."""
+    with anyio.CancelScope(shield=True):
+        timeout = (await connection.exec_driver_sql("PRAGMA busy_timeout")).scalar_one()
+        if type(timeout) is not int or timeout != configured_timeout:
+            raise ConfigurationError("The SQLite busy timeout differs from the configured value.")
+        try:
+            await connection.exec_driver_sql("PRAGMA busy_timeout=0")
+            async with connection_errors():
+                await sqlite.bind_context(connection, True, 0)
+        except StorageBusy as error:
+            raise StorageConflict(
+                "The catalogue snapshot conflicts with a writer. Retry the read."
+            ) from error
+        finally:
+            # SQLite does not bind PRAGMA values. Restore the exact integer read from this handle.
+            await connection.exec_driver_sql(f"PRAGMA busy_timeout={timeout:d}")
 
 
 class SQLCatalogueData:
