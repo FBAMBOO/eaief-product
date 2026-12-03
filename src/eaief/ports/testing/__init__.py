@@ -26,6 +26,8 @@ from eaief.ports import (
     WorkflowEngine,
 )
 
+from .index import IndexCase as IndexCase
+from .index import check_noninterference
 from .parsers import ParserExample as ParserExample
 from .parsers import check_parser
 from .policy import check_events, check_policy
@@ -87,6 +89,21 @@ class ParserKit(ConformanceKit[Parser]):
         await check_parser(adapter, context, example)
 
 
+class IndexKit(ConformanceKit[Index]):
+    """Verify index behaviour with an adapter author's own disposable projection."""
+
+    async def check_noninterference(
+        self,
+        adapter: Index,
+        context: RequestContext,
+        cases: tuple[IndexCase, ...],
+        add_hidden: Callable[[], Awaitable[None]],
+    ) -> None:
+        """Check the port surface and compare the readable-only and mixed projections."""
+        self.check_surface(adapter)
+        await check_noninterference(adapter, context, cases, add_hidden)
+
+
 class StoreKit(ConformanceKit[Store]):
     """Check the asynchronous surface and the built-in durable storage behavior cases."""
 
@@ -123,7 +140,7 @@ class EventKit(ConformanceKit[EventSink]):
 store_kit = StoreKit(Store)
 source_connector_kit = SourceKit(SourceConnector)
 parser_kit = ParserKit(Parser)
-index_kit = ConformanceKit[Index](Index)
+index_kit = IndexKit(Index)
 embedder_kit = ConformanceKit[Embedder](Embedder)
 model_provider_kit = ConformanceKit[ModelProvider](ModelProvider)
 reranker_kit = ConformanceKit[Reranker](Reranker)

@@ -7176,6 +7176,20 @@
           "title": "Acl",
           "type": "array"
         },
+        "locator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
         "revision_ref": {
           "$ref": "#/$defs/Ref"
         },
@@ -7204,12 +7218,39 @@
       "additionalProperties": false,
       "description": "Refer to an indexed revision at the returned score.",
       "properties": {
+        "locator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
         "revision_ref": {
           "$ref": "#/$defs/Ref"
         },
         "score": {
           "title": "Score",
           "type": "number"
+        },
+        "standing": {
+          "default": [],
+          "items": {
+            "enum": [
+              "superseded",
+              "revoked",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "title": "Standing",
+          "type": "array"
         }
       },
       "required": [
@@ -13917,6 +13958,19 @@
       "additionalProperties": false,
       "description": "A scoped lexical, vector or structured query with a result limit.",
       "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of"
+        },
         "filters": {
           "default": [],
           "items": {
@@ -13924,6 +13978,11 @@
           },
           "title": "Filters",
           "type": "array"
+        },
+        "history": {
+          "default": false,
+          "title": "History",
+          "type": "boolean"
         },
         "limit": {
           "minimum": 1,

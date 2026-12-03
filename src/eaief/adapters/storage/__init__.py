@@ -10,6 +10,7 @@ from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue
 from eaief.model import CONTRACT_MODELS, PayloadRegistry, Revision
+from eaief.ports.index_storage import IndexData
 from eaief.ports.storage import (
     AuditLog,
     Idempotency,
@@ -73,6 +74,11 @@ class SQLUnit(SecurityUnit):
 
     async def source_data(self) -> SQLSourceData:
         return SQLSourceData(self.scope)
+
+    async def index_data(self) -> IndexData:
+        from ..index import LexicalProjection
+
+        return LexicalProjection(self.scope)
 
     async def catalogue_data(self) -> SQLCatalogueData:
         return SQLCatalogueData(self.scope)

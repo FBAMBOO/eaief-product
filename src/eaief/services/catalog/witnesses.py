@@ -7,18 +7,14 @@ from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import PolicyDenied, StorageIntegrity
 from eaief.kernel.refs import Ref
 from eaief.model import Evidence, InformationObject
-from eaief.model.policy import Lattice, compiled_bundle
+from eaief.model.object_access import Audience as Audience
+from eaief.model.object_access import readable as readable
+from eaief.model.policy import compiled_bundle
 from eaief.ports import SecurityUnit
 from eaief.ports.catalogue_storage import EvidenceHit
 from eaief.ports.source_storage import source_data
 from eaief.services.policy.enforcement import authority
 from eaief.services.sources.objects import object_head
-
-
-@dataclass(frozen=True)
-class Audience:
-    caller: RequestContext
-    lattice: Lattice
 
 
 async def audience(unit: SecurityUnit, ctx: RequestContext, epoch: str | None = None) -> Audience:
@@ -33,17 +29,6 @@ async def audience(unit: SecurityUnit, ctx: RequestContext, epoch: str | None = 
     if bundle is None:
         raise StorageIntegrity("The governing classification lattice is unavailable.")
     return Audience(current.caller, compiled_bundle(bundle).lattice)
-
-
-def readable(view: Audience, obj: InformationObject) -> bool:
-    clearance = view.caller.attributes.get("clearance", "public")
-    levels = view.lattice.lower
-    return (
-        isinstance(clearance, str)
-        and obj.classification in levels
-        and obj.classification in levels.get(clearance, frozenset())
-        and (not obj.acl or not {view.caller.principal, *view.caller.roles}.isdisjoint(obj.acl))
-    )
 
 
 @dataclass(frozen=True)

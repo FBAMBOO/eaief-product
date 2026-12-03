@@ -120,6 +120,8 @@ class SearchQuery(Value):
     vector: tuple[float, ...] = ()
     filters: tuple[Predicate, ...] = ()
     limit: Positive
+    as_of: Instant | None = Field(default=None, exclude_if=lambda value: value is None)
+    history: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class IndexEntry(Value):
@@ -129,6 +131,7 @@ class IndexEntry(Value):
     text: str
     acl: tuple[Text, ...]
     vector: tuple[float, ...] = ()
+    locator: Text | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class IndexHit(Value):
@@ -136,6 +139,10 @@ class IndexHit(Value):
 
     revision_ref: Ref
     score: float
+    locator: Text | None = Field(default=None, exclude_if=lambda value: value is None)
+    standing: tuple[Literal["superseded", "revoked", "expired"], ...] = Field(
+        default=(), exclude_if=lambda value: not value
+    )
 
 
 class TextSegment(Value):

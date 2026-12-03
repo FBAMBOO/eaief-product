@@ -5,6 +5,12 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 REQUIRED = {
+    "test_lexical_noninterference_with_same_stored_inputs[asyncio-postgres]",
+    "test_paused_projection_checks_live_head_and_preserves_visible_sibling[asyncio-postgres]",
+    "test_selective_query_uses_native_indexes_over_ten_thousand_segments[asyncio-postgres]",
+    "test_unfiltered_application_sql_is_scoped_on_each_table[asyncio-index_segments]",
+    "test_unfiltered_application_sql_is_scoped_on_each_table[asyncio-index_positions]",
+    "test_unfiltered_application_sql_is_scoped_on_each_table[asyncio-index_postings]",
     "test_store_conformance[asyncio-postgres]",
     "test_chained_decision_binds_raw_and_delivered_effects[asyncio-postgres]",
     "test_concurrent_enforcement_produces_one_record_per_call[asyncio-postgres]",
