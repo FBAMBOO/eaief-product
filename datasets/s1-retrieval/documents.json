@@ -1,0 +1,3578 @@
+[
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "spruce-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Spruce",
+    "text": "Spruce station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "willow-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "rowan-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Field card for shipping boxes. Use desk 4 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "elm-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Field card for shipping boxes. Use desk 2 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "larch-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "larch-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Larch",
+    "text": "Larch station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "oak-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Oak",
+    "text": "Oak station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "maple-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Delivery procedure for incoming parcels. Use desk 24 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "larch-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Larch",
+    "text": "Larch station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "oak-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "elm-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "hazel-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Storage procedure for storing samples. Use desk 2 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "hazel-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "hazel-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "elm-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Elm",
+    "text": "Elm station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "pine-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Field card for receiving packages. Use desk 23 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "cedar-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Field card for shipping boxes. Use desk 19 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "maple-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "cedar-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Cedar",
+    "text": "Cedar night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "maple-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "larch-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "pine-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Pine",
+    "text": "Pine station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "elm-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Storage procedure for storing samples. Use desk 14 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "pine-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "cedar-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "rowan-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Rowan",
+    "text": "Rowan station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "elm-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Field card for shelving specimens. Use desk 14 and sign the shelf register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "hazel-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "maple-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Maple",
+    "text": "Maple night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "hazel-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "hazel-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Hazel",
+    "text": "Hazel station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "birch-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "pine-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "spruce-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Inspection procedure for checking seals. Use desk 6 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "hazel-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Field card for examining closures. Use desk 23 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "larch-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Field card for receiving packages. Use desk 15 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "maple-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Field card for receiving packages. Use desk 24 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "willow-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Willow",
+    "text": "Willow station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "maple-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Dispatch procedure for sending cartons. Use desk 17 and sign the dispatch ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "oak-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "rowan-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Rowan",
+    "text": "Rowan station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "oak-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Oak",
+    "text": "Oak station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "larch-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Storage procedure for storing samples. Use desk 12 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "spruce-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "alder-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "larch-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Field card for shipping boxes. Use desk 19 and sign the dispatch ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "pine-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "hazel-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Hazel",
+    "text": "Hazel station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "hazel-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "elm-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "hazel-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Field card for shipping boxes. Use desk 12 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "spruce-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "oak-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Dispatch procedure for sending cartons. Use desk 10 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "oak-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Oak",
+    "text": "Oak station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "pine-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Pine",
+    "text": "Pine station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "larch-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Larch",
+    "text": "Larch station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "rowan-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Rowan",
+    "text": "Rowan station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "larch-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Larch",
+    "text": "Larch station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "oak-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Inspection procedure for checking seals. Use desk 2 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "elm-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Elm",
+    "text": "Elm station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "elm-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "spruce-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Field card for shelving specimens. Use desk 20 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "spruce-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Spruce",
+    "text": "Spruce station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "rowan-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Delivery procedure for incoming parcels. Use desk 20 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "rowan-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "cedar-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Cedar",
+    "text": "Cedar station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "spruce-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Spruce",
+    "text": "Spruce station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "oak-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Oak",
+    "text": "Oak station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "birch-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Field card for shelving specimens. Use desk 15 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "willow-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Willow",
+    "text": "Willow station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "birch-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Birch",
+    "text": "Birch station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "spruce-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Field card for shipping boxes. Use desk 9 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "rowan-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "alder-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Alder",
+    "text": "Alder station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "maple-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Field card for shelving specimens. Use desk 4 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "pine-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Inspection procedure for checking seals. Use desk 4 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "birch-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Birch",
+    "text": "Birch station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "oak-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "larch-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Larch",
+    "text": "Larch station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "willow-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Field card for shelving specimens. Use desk 9 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "alder-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "larch-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Larch",
+    "text": "Larch station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "cedar-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Cedar",
+    "text": "Cedar station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "rowan-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "alder-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Alder",
+    "text": "Alder station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "rowan-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Rowan",
+    "text": "Rowan station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "alder-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Alder",
+    "text": "Alder station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "maple-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "hazel-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Hazel",
+    "text": "Hazel station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "oak-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "cedar-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "oak-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "hazel-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "cedar-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "oak-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Oak",
+    "text": "Oak station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "alder-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "alder-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Inspection procedure for checking seals. Use desk 3 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "alder-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Storage procedure for storing samples. Use desk 24 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "elm-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Elm",
+    "text": "Elm station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "oak-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Storage procedure for storing samples. Use desk 24 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "oak-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "hazel-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Inspection procedure for checking seals. Use desk 23 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "willow-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "rowan-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Rowan",
+    "text": "Rowan station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "birch-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Birch",
+    "text": "Birch station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "rowan-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Rowan",
+    "text": "Rowan night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "spruce-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "alder-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Alder",
+    "text": "Alder station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "cedar-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Cedar",
+    "text": "Cedar station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "hazel-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Hazel",
+    "text": "Hazel station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "maple-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Maple",
+    "text": "Maple station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "alder-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "pine-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Field card for examining closures. Use desk 4 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "maple-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "oak-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Oak",
+    "text": "Oak station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "larch-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "cedar-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "spruce-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Spruce",
+    "text": "Spruce station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "rowan-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Dispatch procedure for sending cartons. Use desk 4 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "rowan-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Rowan",
+    "text": "Rowan station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "cedar-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Inspection procedure for checking seals. Use desk 23 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "maple-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Maple",
+    "text": "Maple station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "willow-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "elm-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "alder-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "maple-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "maple-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Maple",
+    "text": "Maple station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "spruce-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "birch-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "hazel-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Hazel",
+    "text": "Hazel station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "rowan-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Field card for shelving specimens. Use desk 15 and sign the shelf register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "rowan-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "cedar-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "birch-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "pine-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Pine",
+    "text": "Pine night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "willow-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Field card for shipping boxes. Use desk 20 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "spruce-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Spruce",
+    "text": "Spruce station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "spruce-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "willow-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Delivery procedure for incoming parcels. Use desk 18 and sign the intake ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "elm-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "birch-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Field card for shipping boxes. Use desk 18 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "willow-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Field card for receiving packages. Use desk 18 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "larch-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Dispatch procedure for sending cartons. Use desk 19 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "maple-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Field card for shipping boxes. Use desk 17 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "elm-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "rowan-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Inspection procedure for checking seals. Use desk 24 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "elm-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Dispatch procedure for sending cartons. Use desk 2 and sign the dispatch ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "willow-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "oak-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Oak",
+    "text": "Oak station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "hazel-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Dispatch procedure for sending cartons. Use desk 12 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "cedar-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Cedar",
+    "text": "Cedar station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "rowan-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Rowan",
+    "text": "Rowan station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "birch-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Field card for receiving packages. Use desk 21 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "spruce-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Storage procedure for storing samples. Use desk 20 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "larch-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Larch",
+    "text": "Larch station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "larch-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Delivery procedure for incoming parcels. Use desk 15 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "willow-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "maple-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "alder-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Field card for shipping boxes. Use desk 10 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "willow-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Willow",
+    "text": "Willow station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "hazel-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Field card for shelving specimens. Use desk 2 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "alder-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Alder",
+    "text": "Alder station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "rowan-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "hazel-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "cedar-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "elm-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Elm",
+    "text": "Elm station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "elm-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "cedar-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "pine-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "spruce-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Spruce",
+    "text": "Spruce station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "birch-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Birch",
+    "text": "Birch station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "elm-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "cedar-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "maple-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Maple",
+    "text": "Maple station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "larch-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "elm-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Elm",
+    "text": "Elm night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "pine-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Pine",
+    "text": "Pine station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "rowan-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "alder-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Field card for shelving specimens. Use desk 24 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "birch-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Birch",
+    "text": "Birch station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "maple-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "willow-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Storage procedure for storing samples. Use desk 9 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "oak-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Field card for receiving packages. Use desk 17 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "oak-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Oak",
+    "text": "Oak station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "hazel-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "alder-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "elm-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "willow-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "pine-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Pine",
+    "text": "Pine station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "pine-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Pine",
+    "text": "Pine station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "rowan-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "maple-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "cedar-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Cedar",
+    "text": "Cedar station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "oak-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "alder-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "pine-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "cedar-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Delivery procedure for incoming parcels. Use desk 9 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "rowan-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Field card for receiving packages. Use desk 20 and sign the intake ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "spruce-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "rowan-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Storage procedure for storing samples. Use desk 15 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "oak-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "rowan-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "cedar-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Field card for receiving packages. Use desk 9 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "cedar-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Dispatch procedure for sending cartons. Use desk 19 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "hazel-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Hazel",
+    "text": "Hazel station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "willow-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "elm-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Delivery procedure for incoming parcels. Use desk 13 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "willow-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Willow",
+    "text": "Willow station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "spruce-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Field card for examining closures. Use desk 6 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "alder-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Field card for receiving packages. Use desk 14 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "maple-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "alder-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Dispatch procedure for sending cartons. Use desk 10 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "pine-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "pine-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Storage procedure for storing samples. Use desk 5 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "rowan-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Rowan",
+    "text": "Rowan station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "rowan-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "larch-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Larch",
+    "text": "Larch night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "rowan-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "birch-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Birch",
+    "text": "Birch night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "rowan-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Field card for examining closures. Use desk 24 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "spruce-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Field card for receiving packages. Use desk 24 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "larch-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "willow-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "hazel-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "alder-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Alder",
+    "text": "Alder station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "birch-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "cedar-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "cedar-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Cedar",
+    "text": "Cedar station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "oak-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "willow-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "pine-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Delivery procedure for incoming parcels. Use desk 23 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "spruce-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "cedar-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Field card for shelving specimens. Use desk 8 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "spruce-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "birch-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Dispatch procedure for sending cartons. Use desk 18 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "birch-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "maple-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Maple",
+    "text": "Maple station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "spruce-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "oak-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Field card for shelving specimens. Use desk 24 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "larch-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "birch-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Birch",
+    "text": "Birch station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "oak-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "maple-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Maple",
+    "text": "Maple station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "pine-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "willow-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Willow",
+    "text": "Willow station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "birch-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "alder-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Delivery procedure for incoming parcels. Use desk 14 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "cedar-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Field card for examining closures. Use desk 23 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "spruce-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "alder-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Alder",
+    "text": "Alder station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "willow-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Willow",
+    "text": "Willow station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "pine-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Pine",
+    "text": "Pine station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "spruce-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Dispatch procedure for sending cartons. Use desk 9 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "oak-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Field card for shipping boxes. Use desk 10 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "maple-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Maple",
+    "text": "Maple station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "willow-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Willow",
+    "text": "Willow night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "pine-inspection-other",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. The inspection desk redirects storage enquiries. File a transfer slip."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "larch-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "oak-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Oak",
+    "text": "Oak night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "birch-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Inspection procedure for checking seals. Use desk 16 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "maple-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Inspection procedure for checking seals. Use desk 17 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "larch-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Field card for examining closures. Use desk 17 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "elm-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Elm",
+    "text": "Elm station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "alder-delivery-old",
+    "purpose": "delivery",
+    "standing": "superseded",
+    "station": "Alder",
+    "text": "Alder station. Former delivery procedure for incoming parcels. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "willow-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Dispatch procedure for sending cartons. Use desk 20 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "larch-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Inspection procedure for checking seals. Use desk 17 and sign the inspection sheet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "pine-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "spruce-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Spruce",
+    "text": "Spruce night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "spruce-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Spruce",
+    "text": "Spruce station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "pine-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Field card for shelving specimens. Use desk 5 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "maple-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Field card for examining closures. Use desk 17 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "birch-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "spruce-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Delivery procedure for incoming parcels. Use desk 24 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "cedar-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "maple-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Storage procedure for storing samples. Use desk 4 and sign the shelf register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "birch-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "oak-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Field card for examining closures. Use desk 2 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "oak-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Delivery procedure for incoming parcels. Use desk 17 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "maple-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Maple",
+    "text": "Maple station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "pine-dispatch-manual",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Dispatch procedure for sending cartons. Use desk 11 and sign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "willow-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Willow",
+    "text": "Willow station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "pine-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "hazel-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Field card for receiving packages. Use desk 2 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "hazel-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Delivery procedure for incoming parcels. Use desk 2 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "larch-storage-other",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. The storage desk redirects dispatch enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "hazel-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Hazel",
+    "text": "Hazel station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "birch-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Storage procedure for storing samples. Use desk 15 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "cedar-dispatch-withdrawn",
+    "purpose": "dispatch",
+    "standing": "withdrawn",
+    "station": "Cedar",
+    "text": "Cedar station. Withdrawn instruction for shipping boxes. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "birch-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Field card for examining closures. Use desk 16 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "elm-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "willow-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Field card for examining closures. Use desk 6 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "hazel-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "rowan-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "willow-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Willow",
+    "text": "Willow station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "birch-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "birch-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "birch-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "larch-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "larch-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "pine-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "pine-dispatch-card",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Field card for shipping boxes. Use desk 11 and sign the dispatch ledger."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "maple-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "larch-storage-card",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Field card for shelving specimens. Use desk 12 and sign the shelf register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "birch-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "alder-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Alder",
+    "text": "Alder night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "alder-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "alder-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Field card for examining closures. Use desk 3 and sign the inspection sheet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "spruce-storage-staff",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Supervisor procedure for storing samples. Countersign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "birch-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Birch",
+    "text": "Birch station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "elm-delivery-card",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Field card for receiving packages. Use desk 13 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "larch-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "cedar-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "spruce-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Spruce",
+    "text": "Spruce station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "cedar-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Cedar",
+    "text": "Cedar station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "hazel-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Hazel",
+    "text": "Hazel station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "oak-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "hazel-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "willow-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "larch-dispatch-old",
+    "purpose": "dispatch",
+    "standing": "superseded",
+    "station": "Larch",
+    "text": "Larch station. Former dispatch procedure for sending cartons. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "alder-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "hazel-inspection-sealed",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Hazel",
+    "text": "Hazel station. Restricted inspection procedure for checking seals. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "pine-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Pine",
+    "text": "Pine station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "willow-dispatch-sealed",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Restricted dispatch procedure for sending cartons. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "cedar-storage-manual",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Storage procedure for storing samples. Use desk 8 and sign the shelf register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "elm-storage-old",
+    "purpose": "storage",
+    "standing": "superseded",
+    "station": "Elm",
+    "text": "Elm station. Former storage procedure for storing samples. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "birch-delivery-manual",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Birch",
+    "text": "Birch station. Delivery procedure for incoming parcels. Use desk 21 and sign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "maple-storage-sealed",
+    "purpose": "storage",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. Restricted storage procedure for storing samples. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "willow-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "spruce-delivery-withdrawn",
+    "purpose": "delivery",
+    "standing": "withdrawn",
+    "station": "Spruce",
+    "text": "Spruce station. Withdrawn instruction for receiving packages. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "pine-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Pine",
+    "text": "Pine station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "elm-dispatch-staff",
+    "purpose": "dispatch",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Supervisor procedure for sending cartons. Countersign the dispatch ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "elm-storage-withdrawn",
+    "purpose": "storage",
+    "standing": "withdrawn",
+    "station": "Elm",
+    "text": "Elm station. Withdrawn instruction for shelving specimens. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "pine-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Pine",
+    "text": "Pine station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "elm-inspection-card",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Field card for examining closures. Use desk 18 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "willow-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Willow",
+    "text": "Willow station. Inspection procedure for checking seals. Use desk 6 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "elm-inspection-manual",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Inspection procedure for checking seals. Use desk 18 and sign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "elm-inspection-old",
+    "purpose": "inspection",
+    "standing": "superseded",
+    "station": "Elm",
+    "text": "Elm station. Former inspection procedure for checking seals. Use the old register."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "alder-delivery-staff",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Supervisor procedure for incoming parcels. Countersign the intake ledger."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "rowan-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Rowan",
+    "text": "Rowan station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "hazel-night-bell",
+    "purpose": "night bell",
+    "standing": "withdrawn",
+    "station": "Hazel",
+    "text": "Hazel night bell instructions. Ring twice after closing."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "oak-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Oak",
+    "text": "Oak station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "cedar-inspection-staff",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Cedar",
+    "text": "Cedar station. Supervisor procedure for checking seals. Countersign the inspection sheet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "birch-inspection-withdrawn",
+    "purpose": "inspection",
+    "standing": "withdrawn",
+    "station": "Birch",
+    "text": "Birch station. Withdrawn instruction for examining closures. Use the blue form."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "elm-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Elm",
+    "text": "Elm station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "alder-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "alder-delivery-sealed",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Alder",
+    "text": "Alder station. Restricted delivery procedure for incoming parcels. Record the seal."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "larch-dispatch-other",
+    "purpose": "delivery",
+    "standing": "available",
+    "station": "Larch",
+    "text": "Larch station. The dispatch desk redirects delivery enquiries. File a transfer slip."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "maple-delivery-other",
+    "purpose": "inspection",
+    "standing": "available",
+    "station": "Maple",
+    "text": "Maple station. The delivery desk redirects inspection enquiries. File a transfer slip."
+  }
+]

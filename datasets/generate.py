@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from itertools import combinations
 from pathlib import Path
 
-VERSION = 1
+VERSION = 2
 REFERENCE_SEED = 41
 
 
@@ -20,6 +20,150 @@ def variation(seed: int, label: str, span: int) -> int:
     """Draw a stable integer without depending on a platform random generator."""
     value = hashlib.sha256(f"{seed}/{label}".encode("ascii")).digest()
     return int.from_bytes(value[:8], "big") % span
+
+
+def retrieval_set(seed: int) -> dict[str, bytes]:
+    """Build English documents and label intent from the editorial assignment of each record."""
+    stations = (
+        "Alder",
+        "Birch",
+        "Cedar",
+        "Elm",
+        "Hazel",
+        "Larch",
+        "Maple",
+        "Oak",
+        "Pine",
+        "Rowan",
+        "Spruce",
+        "Willow",
+    )
+    topics = (
+        ("delivery", "incoming parcels", "receiving packages", "the intake ledger"),
+        ("inspection", "checking seals", "examining closures", "the inspection sheet"),
+        ("storage", "storing samples", "shelving specimens", "the shelf register"),
+        ("dispatch", "sending cartons", "shipping boxes", "the dispatch ledger"),
+    )
+    documents = []
+    queries = []
+    for station in stations:
+        for index, (topic, activity, paraphrase, form) in enumerate(topics):
+            subject = f"{station.lower()}-{topic}"
+            desk = 1 + variation(seed, subject, 24)
+            step = f"Use desk {desk} and sign {form}."
+            next_topic = topics[(index + 1) % len(topics)][0]
+            variants = (
+                (
+                    "manual",
+                    topic,
+                    "available",
+                    (),
+                    "public",
+                    f"{topic.title()} procedure for {activity}. {step}",
+                ),
+                ("card", topic, "available", (), "public", f"Field card for {paraphrase}. {step}"),
+                (
+                    "other",
+                    next_topic,
+                    "available",
+                    (),
+                    "public",
+                    f"The {topic} desk redirects {next_topic} enquiries. File a transfer slip.",
+                ),
+                (
+                    "old",
+                    topic,
+                    "superseded",
+                    (),
+                    "public",
+                    f"Former {topic} procedure for {activity}. Use the old register.",
+                ),
+                (
+                    "withdrawn",
+                    topic,
+                    "withdrawn",
+                    (),
+                    "public",
+                    f"Withdrawn instruction for {paraphrase}. Use the blue form.",
+                ),
+                (
+                    "staff",
+                    topic,
+                    "available",
+                    ("supervisor",),
+                    "public",
+                    f"Supervisor procedure for {activity}. Countersign {form}.",
+                ),
+                (
+                    "sealed",
+                    topic,
+                    "available",
+                    (),
+                    "restricted",
+                    f"Restricted {topic} procedure for {activity}. Record the seal.",
+                ),
+            )
+            relevant = []
+            for kind, purpose, standing, acl, level, passage in variants:
+                identifier = f"{subject}-{kind}"
+                documents.append(
+                    dict(
+                        id=identifier,
+                        station=station,
+                        purpose=purpose,
+                        genre=kind,
+                        standing=standing,
+                        acl=acl,
+                        classification=level,
+                        text=f"{station} station. {passage}",
+                    )
+                )
+                # Only these two commissioned editions answer this question for the public reader.
+                if kind in {"manual", "card"}:
+                    relevant.append(identifier)
+            for kind, text in (
+                ("direct", f"What is the {topic} procedure at {station} station?"),
+                ("paraphrase", f"At {station}, how should I handle {paraphrase}?"),
+            ):
+                queries.append(dict(id=f"{subject}-{kind}", text=text, relevant=relevant))
+        identifier = f"{station.lower()}-night-bell"
+        documents.append(
+            dict(
+                id=identifier,
+                station=station,
+                purpose="night bell",
+                genre="notice",
+                standing="withdrawn",
+                acl=(),
+                classification="public",
+                text=f"{station} night bell instructions. Ring twice after closing.",
+            )
+        )
+        queries.extend(
+            (
+                dict(
+                    id=identifier,
+                    text=f"What are the {station} night bell instructions?",
+                    relevant=[],
+                ),
+                dict(
+                    id=f"{station.lower()}-unanswered",
+                    text=f"Who tunes the observatory telescope at {station}?",
+                    relevant=[],
+                ),
+            )
+        )
+    # Physical order and numeric details vary by seed. Access and relevance never use a ranker.
+    documents.sort(key=lambda d: (variation(seed, d["id"], 2**48), d["id"]))
+    return {
+        "retrieval/documents.json": json_bytes(documents),
+        "retrieval/judgements.json": json_bytes(
+            {
+                "caller": {"principal": "visitor", "roles": [], "clearance": "public"},
+                "queries": queries,
+            }
+        ),
+    }
 
 
 def corpus(seed: int) -> dict[str, bytes]:
@@ -79,6 +223,7 @@ def corpus(seed: int) -> dict[str, bytes]:
         )
     ]
     return {
+        **retrieval_set(seed),
         **{f"corpus/{name}": text.encode("ascii") for name, text in documents.items()},
         "catalog.json": json_bytes(catalog),
         "corpus/findings.json": json_bytes(records),
@@ -323,7 +468,7 @@ def scenario(name: str, seed: int) -> dict[str, bytes]:
     manifest = {
         "id": name,
         "generator": "datasets/generate.py",
-        "scope": "English synthetic source corpus"
+        "scope": "English synthetic source corpus and independently judged retrieval set"
         if name == "S1"
         else "Three synthetic SQL sources and catalogue trap histories",
         "seed": seed,
