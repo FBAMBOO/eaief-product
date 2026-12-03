@@ -1,0 +1,72 @@
+name: WP-06 ruling 40 deadline attribution
+on:
+  push:
+    branches: [diag/wp06-r40-windows313]
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    name: ${{ matrix.arm }} (${{ matrix.os }}, ${{ matrix.python }}, repetition ${{ matrix.rep }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        arm: [main, wp06]
+        os: [windows-latest]
+        python: ['3.13']
+        include:
+          - {rep: 0, arm: main, os: windows-latest, python: '3.12'}
+          - {rep: 0, arm: wp06, os: windows-latest, python: '3.12'}
+          - {rep: 0, arm: main, os: ubuntu-latest, python: '3.13'}
+          - {rep: 0, arm: wp06, os: ubuntu-latest, python: '3.13'}
+    env:
+      SUBJECT: ${{ matrix.arm == 'main' && '12749e310b41ef47a57120bb904a8e7ad862190a' || 'c7d50929c3804e9e654f3dcf9242151cd292bfcd' }}
+    steps:
+      - name: Check out the exact subject
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SUBJECT }}
+          persist-credentials: false
+      - name: Obtain the observer from the diagnostic commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: .r40-observer
+          sparse-checkout: diagnostics/ruling40
+          persist-credentials: false
+      - name: Isolate the observer from the subject tree
+        shell: pwsh
+        run: |
+          Move-Item -LiteralPath .r40-observer -Destination (Join-Path $env:RUNNER_TEMP 'r40-observer')
+          $observer = Join-Path $env:RUNNER_TEMP 'r40-observer/diagnostics/ruling40'
+          "OBSERVER=$observer" >> $env:GITHUB_ENV
+          "RESULTS=$(Join-Path $env:RUNNER_TEMP 'r40-results')" >> $env:GITHUB_ENV
+          if ((git rev-parse HEAD) -ne $env:SUBJECT) { throw 'Unexpected subject commit' }
+          if (git status --porcelain) { throw 'Unexpected change to the subject' }
+      - uses: ./.github/actions/python
+        with:
+          python: ${{ matrix.python }}
+      - run: python -m pip install -e ".[dev]" psutil==7.0.0
+      - run: python datasets/generate.py --check
+      - name: Complete default selection in the repository's order
+        shell: pwsh
+        run: python "$env:OBSERVER/run.py" default "$env:RESULTS"
+      - name: Summarize all observed default items
+        if: always()
+        shell: pwsh
+        run: python "$env:OBSERVER/summarize.py" "$env:RESULTS" "${{ matrix.arm }}" "${{ matrix.rep }}"
+      - name: Independent containment probe on a new synthetic store
+        if: always() && matrix.rep == 1
+        shell: pwsh
+        run: python "$env:OBSERVER/run.py" containment "$env:RESULTS"
+      - name: Keep raw observations and delivered counts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: attribution-${{ matrix.arm }}-${{ matrix.os }}-py${{ matrix.python }}-rep${{ matrix.rep }}
+          path: ${{ runner.temp }}/r40-results
+          if-no-files-found: error
