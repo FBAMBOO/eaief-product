@@ -30,15 +30,20 @@ def install(tmp_path, monkeypatch):
         (tmp_path / f"{module}.py").write_text(
             "def make(config):\n    return config['label']\n"
             f"make.manifest = {manifest!r}\n"
-            "class NotCallable:\n    pass\nconstant = NotCallable()\nconstant.manifest = make.manifest\n"
+            "class NotCallable:\n    pass\nconstant = NotCallable()\nconstant.manifest = make.manifest\n",
+            encoding="utf-8",
         )
         for dist in (
             ("foundation_sample", "foundation_duplicate") if duplicate else ("foundation_sample",)
         ):
             info = tmp_path / f"{dist}-1.0.dist-info"
             info.mkdir()
-            (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {dist}\nVersion: 1.0\n")
-            (info / "entry_points.txt").write_text(f"[{group}]\n{name} = {module}:{target}\n")
+            (info / "METADATA").write_text(
+                f"Metadata-Version: 2.1\nName: {dist}\nVersion: 1.0\n", encoding="utf-8"
+            )
+            (info / "entry_points.txt").write_text(
+                f"[{group}]\n{name} = {module}:{target}\n", encoding="utf-8"
+            )
         importlib.invalidate_caches()
 
     return publish
@@ -112,7 +117,7 @@ def test_valid_boolean_configuration_schema(install, schema):
 def test_plugin_import_failure_is_a_public_problem(install, tmp_path):
     install()
     (tmp_path / "foundation_test_plugin.py").write_text(
-        "raise RuntimeError('internal sample message')"
+        "raise RuntimeError('internal sample message')", encoding="utf-8"
     )
     with pytest.raises(InvalidPlugin) as caught:
         discover_plugins("eaief.sources")

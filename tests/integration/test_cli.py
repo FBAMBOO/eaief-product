@@ -27,7 +27,7 @@ def test_installed_cli_version_and_redacted_config(tmp_path):
             cwd=tmp_path,
             env=env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
 
@@ -70,7 +70,7 @@ def test_version_banner_is_independent_of_launcher(tmp_path, launcher):
         [sys.executable, "-I", "-c", entry, launcher],
         cwd=tmp_path,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     assert result.stdout.strip() == f"eaief, version {version('eaief')}"

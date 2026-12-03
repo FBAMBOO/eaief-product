@@ -153,7 +153,8 @@ async def test_generated_source_histories_match_independent_enumeration(world, s
         (output / "raw" / label).write_text(
             json.dumps(
                 {"seed": SEED + shard, "histories": [asdict(x) for x in samples]}, sort_keys=True
-            )
+            ),
+            encoding="utf-8",
         )
     checks, proof = await observe(world, shard, samples)
     # Stage the independently drawn histories together so their source and policy setup can be shared.
@@ -187,7 +188,9 @@ async def test_generated_source_histories_match_independent_enumeration(world, s
 
             minimal = await anyio.to_thread.run_sync(shrink)
         if output:
-            (output / "raw" / ("shrunk-" + label)).write_text(json.dumps(asdict(minimal)))
+            (output / "raw" / ("shrunk-" + label)).write_text(
+                json.dumps(asdict(minimal)), encoding="utf-8"
+            )
         pytest.fail(
             f"Generated history disagrees with the oracle; seed {SEED + shard}, minimized history {minimal!r}"
         )
@@ -195,7 +198,7 @@ async def test_generated_source_histories_match_independent_enumeration(world, s
     assert verified == set(samples)
     if output:
         (output / "delivered").mkdir(parents=True, exist_ok=True)
-        (output / "delivered" / label).write_text(json.dumps(proof))
+        (output / "delivered" / label).write_text(json.dumps(proof), encoding="utf-8")
     print(
         f"{world.database.name} shard {shard} seed {SEED + shard}: {len(samples)} histories, {proof['comparisons']} comparisons"
     )

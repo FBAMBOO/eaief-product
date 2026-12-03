@@ -139,7 +139,7 @@ async def check_installed_recovery(store):
     assert (stored["revision_before"], stored["revision_after"]) == (packaged, chosen)
     help_text = (
         await anyio.run_process([str(executable), "admin", "recover", "--help"])
-    ).stdout.decode()
+    ).stdout.decode("utf-8")
     assert "--packaged-policy" in help_text and "active" in help_text.lower()
     async with transaction(store, restored, False) as unit:
         records = await (await unit.repository(PolicyAuditRecord)).list()

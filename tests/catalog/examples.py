@@ -153,7 +153,7 @@ async def install_local_context(workshop, root, start):
         "valid_from": start.isoformat(),
     }
     (folder / "context.json").write_text(
-        json.dumps({"version": 1, "definitions": [row], "relations": []})
+        json.dumps({"version": 1, "definitions": [row], "relations": []}), encoding="utf-8"
     )
     source = await local_source(workshop, folder, ["sample-count"], ["definition"])
     received = await workshop.catalogue.import_semantic_model(

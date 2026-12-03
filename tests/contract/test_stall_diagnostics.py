@@ -27,7 +27,7 @@ def test_stalled_item_exits_with_stacks_and_healthy_item_passes(node):
         ],
         cwd=Path(__file__).resolve().parents[2],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=30,
         check=False,
     )

@@ -46,10 +46,10 @@ async def reader(world, instant):
             stream = BufferedByteReceiveStream(process.stdout)
 
             async def send(message):
-                await process.stdin.send(json.dumps(message).encode() + b"\n")
+                await process.stdin.send(json.dumps(message).encode("utf-8") + b"\n")
 
             async def line():
-                return (await stream.receive_until(b"\n", 16384)).decode()
+                return (await stream.receive_until(b"\n", 16384)).decode("utf-8")
 
             await send(settings)
             assert await line() == "ready"
