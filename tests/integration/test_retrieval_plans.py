@@ -222,3 +222,44 @@ async def test_native_deadline_obeys_tighter_runtime_or_plan_scope():
             assert statement_deadline() == -inf
         assert statement_deadline() == later
     assert plan_deadline() is None
+
+
+async def test_plan_receipt_rolls_back_all_tables_when_audit_publication_fails(world, monkeypatch):
+    from eaief.kernel.errors import PolicyDenied
+    from eaief.model import PolicyDecision
+    from eaief.model.policy import reference
+    from tests.acceptance.test_retrieval_findings import plan_for
+    from tests.catalog.examples import Workshop
+    from tests.integration.test_type_registry import snapshot
+
+    w = await Workshop(world).install()
+    source = await w.source({"covered": {"title": "amber"}}, ["a"], "description")
+    await w.ingest(source)
+    index = GovernedIndex(world.service)
+    await index.consume(world.request())
+    service = Retrieval(index)
+    request = plan_for(world, (source,), "amber", ("lexical",))
+    before = await snapshot(world)
+    original = world.service.record
+    observed = []
+
+    async def interrupt(unit, ctx, decision, raw, explanation, **options):
+        await original(unit, ctx, decision, raw, explanation, **options)
+        observed.extend(
+            [
+                await (await unit.repository(RetrievalPlan)).get(
+                    Ref("retrieval_plan", request.id, 1, ctx.tenant)
+                ),
+                await (await unit.repository(PolicyDecision)).get(reference(decision)),
+            ]
+        )
+        raise RuntimeError("synthetic interruption after staging the audit")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(world.service, "record", interrupt)
+        with pytest.raises(PolicyDenied):
+            await service.execute(world.ctx, request)
+    assert len(observed) == 2 and observed[0] == request and observed[1].action == "retrieval.query"
+    assert await snapshot(world) == before
+    (positive,) = await service.execute(world.ctx, request)
+    assert positive.outcome == "found" and positive.object_ref is not None

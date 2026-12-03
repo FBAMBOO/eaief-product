@@ -8,7 +8,7 @@ from eaief.kernel.context import ControlMode
 from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
 
-from .base import Count, Digest, Instant, Positive, Revision, Score, Text, Value
+from .base import Count, Digest, Instant, JsonObject, Positive, Revision, Score, Text, Value
 from .information import AuthorityScope, Classification, LifecycleStatus
 from .references import (
     BudgetRef,
@@ -163,6 +163,7 @@ class RetrievalPlan(Revision):
     expansion_depth: Count = Field(default=0, exclude_if=lambda v: v == 0)
     verification_limit: Count = Field(default=0, exclude_if=lambda v: v == 0)
     deadline_seconds: Positive | None = Field(default=None, exclude_if=lambda v: v is None)
+    catalogue_query: JsonObject | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class RetrievalResult(Revision):
@@ -190,6 +191,7 @@ class RetrievalResult(Revision):
     notice_position: Count = Field(default=0, exclude_if=lambda v: v == 0)
     returned: Count = Field(default=0, exclude_if=lambda v: v == 0)
     shortfall: Count = Field(default=0, exclude_if=lambda v: v == 0)
+    method_details: JsonObject | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ContextItem(Value):

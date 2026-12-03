@@ -158,6 +158,49 @@ class Snapshot:
         return self.answers[key]
 
 
+async def directed_candidates(
+    answer: Answer, subject: str, predicate: str
+) -> tuple[tuple[Ref, ...], tuple[str, ...], list[tuple[RelationMarker, tuple[Ref, ...]]]]:
+    """Return one visible, evidenced edge at a time, retaining its own identity dependencies."""
+    names, support, ambiguous = answer.graph.map((subject,))
+    links: list[tuple[RelationMarker, tuple[Ref, ...]]] = []
+    if not ambiguous:
+        active = {e.relation for e in answer.graph.edges}
+        for marker in await entries(answer.data, RelationMarker, "relation", None, answer.known):
+            if marker.predicate != predicate or not in_span(
+                marker.validity.valid_from, marker.validity.valid_until, answer.at
+            ):
+                continue
+            origins, ids, blocked = answer.graph.map((marker.subjects[0],))
+            if (
+                origins != names
+                or blocked
+                or (predicate == "equivalence" and marker.relation not in active)
+            ):
+                continue
+            if await visible(answer.unit, marker.witness, answer.at, answer.known):
+                links.append((marker, ordered((*support, *ids, marker.witness))))
+    return support, ambiguous, links
+
+
+async def directed_relations(answer: Answer, subject: str, predicate: str) -> Resolution:
+    """Resolve evidenced, directed relations within an already governed snapshot."""
+    support, ambiguous, links = await directed_candidates(answer, subject, predicate)
+    if ambiguous:
+        return await answer.release(
+            Unknown(reason="ambiguous_subject", candidates=ambiguous), support
+        )
+    if not links:
+        return await answer.release(Unknown(reason="no_record"), support)
+    refs = ordered(tuple(r for _, witnesses in links for r in witnesses))
+    return await answer.release(
+        Fact(
+            value=[asdict(ref) for ref in ordered(tuple(m.relation for m, _ in links))],
+            witnesses=refs,
+        )
+    )
+
+
 class Catalogue(Administration):
     @asynccontextmanager
     async def _snapshot(self, ctx: RequestContext) -> AsyncIterator[Snapshot]:
@@ -288,37 +331,7 @@ class Catalogue(Administration):
     ) -> Resolution:
         """Find the directed, evidenced relations from the subject at both instants."""
         async with self._answer(ctx, as_of, known_at) as answer:
-            names, support, ambiguous = answer.graph.map((subject,))
-            if ambiguous:
-                return await answer.release(
-                    Unknown(reason="ambiguous_subject", candidates=ambiguous), support
-                )
-            links = []
-            refs = list(support)
-            active = {e.relation for e in answer.graph.edges}
-            for item in await entries(answer.data, RelationMarker, "relation", None, answer.known):
-                if item.predicate != predicate or not in_span(
-                    item.validity.valid_from, item.validity.valid_until, answer.at
-                ):
-                    continue
-                origins, ids, blocked = answer.graph.map((item.subjects[0],))
-                if (
-                    origins != names
-                    or blocked
-                    or (predicate == "equivalence" and item.relation not in active)
-                ):
-                    continue
-                if await visible(answer.unit, item.witness, answer.at, answer.known):
-                    refs.extend((*ids, item.witness))
-                    links.append(item.relation)
-            if not links:
-                return await answer.release(Unknown(reason="no_record"), tuple(refs))
-            return await answer.release(
-                Fact(
-                    value=[asdict(ref) for ref in ordered(tuple(links))],
-                    witnesses=ordered(tuple(refs)),
-                )
-            )
+            return await directed_relations(answer, subject, predicate)
 
     async def read_relation(
         self, ctx: RequestContext, ref: Ref, as_of: Instant, known_at: Instant

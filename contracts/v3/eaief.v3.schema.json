@@ -13449,6 +13449,21 @@
             }
           }
         },
+        "catalogue_query": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalogue Query"
+        },
         "created_at": {
           "format": "date-time",
           "title": "Created At",
@@ -13690,6 +13705,21 @@
           ],
           "default": null,
           "title": "Method"
+        },
+        "method_details": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method Details"
         },
         "method_scores": {
           "default": [],

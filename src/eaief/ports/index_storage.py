@@ -1,7 +1,7 @@
 """Transaction-local projection used by the governed Index port."""
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
@@ -58,6 +58,10 @@ class IndexState:
 class IndexData(Protocol):
     """Access the current tenant's segments inside one transaction."""
 
+    def verified(self, refs: tuple[Ref, ...] | None) -> AbstractContextManager[None]: ...
+    async def candidates(
+        self, view: Audience, query: SearchQuery, cap: int
+    ) -> tuple[tuple[Ref, str], ...]: ...
     async def refresh_statistics(self) -> None: ...
     async def state(self) -> IndexState: ...
     async def publish(self, prior: IndexState, generation: str, consumed: int = 0) -> None: ...

@@ -85,6 +85,21 @@ def test_thirty_published_defaults_and_one_breaking_default_change():
         check_defaults(changed)
 
 
+@pytest.mark.parametrize(
+    ("model", "field"), [(RetrievalPlan, "catalogue_query"), (RetrievalResult, "method_details")]
+)
+def test_structured_retrieval_additions_preserve_archived_digests(model, field):
+    bundle = json.loads((ROOT / "contracts/v3/eaief.v3.schema.json").read_bytes())
+    assert bundle["$defs"][model.__name__]["properties"][field]["default"] is None
+    for archived in json.loads((ROOT / "tests/retrieval/archived-revisions.json").read_bytes()):
+        if archived["model"] == model.__name__:
+            wire = archived["wire"]
+            implicit = model.model_validate_json(json.dumps(wire))
+            explicit = model.model_validate_json(json.dumps(wire | {field: None}))
+            assert explicit.digest == implicit.digest == wire["digest"]
+            assert field not in explicit.model_dump(mode="json")
+
+
 @pytest.mark.parametrize("model", DEFAULTS, ids=lambda model: model.__name__)
 def test_implicit_and_explicit_defaults_have_the_same_wire_shape(model):
     archives = json.loads(
