@@ -1,8 +1,9 @@
 """The single audited decision boundary for service calls."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Iterator
-from contextlib import contextmanager
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import cache
 from math import isfinite
@@ -129,16 +130,76 @@ async def checkpoint(deadline: float) -> None:
         raise TimeoutError
 
 
+_ADMIN_DEADLINE = "The administrative deadline expired."
+
+
+@contextmanager
+def _operation_budget(seconds: float) -> Iterator[anyio.CancelScope]:
+    with anyio.fail_after(seconds) as scope:
+        yield scope
+        if scope.cancel_called or anyio.current_time() >= scope.deadline:
+            raise TimeoutError
+
+
 @contextmanager
 def operation_deadline(seconds: float) -> Iterator[anyio.CancelScope]:
     """Translate this operation's expiry and preserve external cancellation."""
     try:
-        with anyio.fail_after(seconds) as scope:
+        with _operation_budget(seconds) as scope:
             yield scope
-            if scope.cancel_called or anyio.current_time() >= scope.deadline:
-                raise TimeoutError
     except TimeoutError:
-        raise OperationTimeout("The administrative deadline expired.") from None
+        raise OperationTimeout(_ADMIN_DEADLINE) from None
+
+
+class _ChangePhases:
+    """Monotonic seconds spent in each reached phase, summed across writer retries."""
+
+    def __init__(self, deadline: float) -> None:
+        self.deadline = deadline
+        self.phase = "authorization"
+        self.started = anyio.current_time()
+        self.elapsed: dict[str, float] = {}
+        self.retries = 0
+        self.expired = False
+
+    def enter(self, phase: str) -> None:
+        if self.expired:
+            return
+        now = anyio.current_time()
+        self.elapsed[self.phase] = self.elapsed.get(self.phase, 0.0) + (now - self.started)
+        self.started = now
+        # A shielded database operation may return after the deadline. Keep its phase.
+        self.expired = now >= self.deadline
+        if not self.expired:
+            self.phase = phase
+
+    def retry(self, phase: str) -> None:
+        self.enter(phase)
+        if not self.expired:
+            self.retries += 1
+
+    def failure(self, error: TimeoutError) -> JsonObject:
+        self.enter(self.phase)
+        return JsonObject(
+            {
+                "phase": self.phase,
+                "elapsed_seconds": {**self.elapsed},
+                "retries": self.retries,
+                "exception_type": type(error).__name__,
+            }
+        )
+
+
+async def _export_before(
+    exporter: Telemetry, ctx: RequestContext | None, point: TelemetryPoint, deadline: float
+) -> bool:
+    # Expose the existing budget to AnyIO exporters. A direct task timeout also
+    # interrupts a suspended exporter inside its own shielded cancellation scope.
+    async with asyncio.timeout_at(deadline):
+        with anyio.CancelScope(deadline=deadline):
+            await exporter.log(ctx, point)
+            return True
+    return False
 
 
 class _Lockout(Exception):
@@ -172,19 +233,17 @@ class Enforcement:
         self.telemetry = telemetry
 
     async def _report_failure(
-        self, ctx: RequestContext, phase: str, failure_type: str, deadline: float
+        self, ctx: RequestContext | None, name: str, attributes: JsonObject, deadline: float
     ) -> None:
         """Use the remaining budget for export, with a local log even on deadline expiry."""
         try:
-            point = TelemetryPoint(
-                name="eaief.policy.enforcement.failure",
-                time=self.clock.now(),
-                attributes=JsonObject({"phase": phase, "exception_type": failure_type}),
-            )
+            point = TelemetryPoint(name=name, time=self.clock.now(), attributes=attributes)
             if self.telemetry is not None:
                 try:
-                    with anyio.CancelScope(deadline=deadline):
-                        await self.telemetry.log(ctx, point)
+                    # Isolate an exporter cancelling its own task from the service caller.
+                    if await asyncio.create_task(
+                        _export_before(self.telemetry, ctx, point, deadline)
+                    ):
                         return
                 except asyncio.CancelledError:
                     # An export can await its own cancelled future. Preserve caller cancellation.
@@ -486,7 +545,12 @@ class Enforcement:
             failure_type = result.failure_type
             phase = "evaluation"
         if failure_type is not None:
-            await self._report_failure(ctx, phase, failure_type, deadline)
+            await self._report_failure(
+                ctx,
+                "eaief.policy.enforcement.failure",
+                JsonObject({"phase": phase, "exception_type": failure_type}),
+                deadline,
+            )
         raise PolicyDenied(decision=identifier) from None
 
     async def explain(self, ctx: RequestContext, target: Ref) -> tuple[str, ...]:
@@ -502,6 +566,20 @@ class Enforcement:
                 if not isinstance(notes, list) or not all(isinstance(note, str) for note in notes):
                     raise InvalidValue("Stored explanation unavailable.")
                 return tuple(str(note) for note in notes)
+
+    @asynccontextmanager
+    async def _change_deadline(self) -> AsyncIterator[_ChangePhases]:
+        try:
+            with _operation_budget(self.timeout) as budget:
+                phases = _ChangePhases(budget.deadline)
+                yield phases
+        except TimeoutError as error:
+            name = "eaief.policy.change.timeout"
+            attributes = phases.failure(error)
+            problem = OperationTimeout(_ADMIN_DEADLINE)
+            problem.add_note(f"{name} {json.dumps(attributes.unpack(), sort_keys=True)}")
+            await self._report_failure(None, name, attributes, budget.deadline)
+            raise problem from None
 
     async def change(
         self,
@@ -526,17 +604,24 @@ class Enforcement:
                 **({"acknowledge_lockout": True} if acknowledge_lockout is True else {}),
             }
         )
-        with operation_deadline(self.timeout) as budget:
+        async with self._change_deadline() as phases:
             while True:
+                phases.enter("authorization")
                 decision = await self.enforce(ctx, action, resource, attributes=arguments)
+                phases.enter("writer")
                 async with transaction(self.store, ctx) as unit:
                     state = await unit.security()
+                    phases.enter("authority")
                     snapshot = await authority(unit, ctx)
                     if snapshot.address != decision.policy_epoch or snapshot.caller is None:
+                        phases.retry("retry_authority")
                         continue
+                    phases.enter("binding")
                     binding = await state.get("identity-decision", decision.id)
                     if binding is None or binding.unpack().get("binding") != snapshot.binding:
+                        phases.retry("retry_binding")
                         continue
+                    phases.enter("request_lookup")
                     request_key = digest({"actor": ctx.principal, "request": ctx.request_id})
                     old = await state.get("administrative-request", request_key)
                     if old is not None:
@@ -548,21 +633,28 @@ class Enforcement:
                         result = values["result"]
                         if not isinstance(result, dict):
                             raise InvalidValue("Invalid administrative response.")
-                        return JsonObject(result)
+                        response = JsonObject(result)
+                        phases.enter("commit")
+                        return response
                     request = PolicyRequest(action=action, resource=resource, attributes=arguments)
                     try:
+                        phases.enter("savepoint")
                         async with unit.savepoint():
+                            phases.enter("operation")
                             outcome = await operation(unit)
                             # Administrative changes alone need to see their own uncommitted state.
+                            phases.enter("staged_evaluation")
                             checked = await self._evaluate_staged(
-                                unit, ctx, request, budget.deadline
+                                unit, ctx, request, phases.deadline
                             )
+                            phases.enter("savepoint_exit")
                             if (
                                 checked.decision.effect == "deny"
                                 and acknowledge_lockout is not True
                             ):
                                 raise _Lockout(checked)
                     except _Lockout as refusal:
+                        phases.enter("audit")
                         evaluation = refusal.evaluation
                         # Its policy may itself have been created in the rolled-back savepoint.
                         # Bind the refusal to the durable pre-change revision and name the staged one.
@@ -586,7 +678,9 @@ class Enforcement:
                                 f"Post-change authority denied under {evaluation.decision.policy_epoch}.",
                             ),
                         )
+                        phases.enter("commit")
                         break
+                    phases.enter("request_record")
                     await state.put(
                         "administrative-request",
                         request_key,
@@ -608,7 +702,9 @@ class Enforcement:
                                 "post_change_effect": checked.decision.effect,
                             }
                         )
+                    phases.enter("audit")
                     await self.change_record(unit, ctx, decision, details)
+                    phases.enter("commit")
                     return outcome
         raise StorageConflict("The change would remove the caller's authority.")
 
