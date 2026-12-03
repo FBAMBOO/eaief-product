@@ -197,3 +197,17 @@ The SQLite development run at `6e2f95d1ab1f5d97e2ba84aff372b96f14eebf33` used al
 | Fusion, identifier | 95 | 96 | 96 |
 
 Precision denominators are 122, 610 and 1,220. The recall denominator is 192. Lexical returned 120, 600 and 1,200 documents with shortfalls of 2, 10 and 20. Vector and every hybrid filled all requested slots. Lexical-first preserved every query's relevant-hit count relative to lexical. The other two rules each lost one first result on `linnet-mending-direct`. The preregistered minimum gain was zero for lexical-first and minus one for each alternative. Lexical-first is the selected configuration. The three raw archives in `docs/development/wp-07-q02-development/` contain ordered identifiers and hexadecimal scores from every method. No S1 or hold-out result from the revised code informed this selection.
+
+### Deviations from the design under WP-07 rulings 40 and 42
+
+The fusion tie rule was revised after the original S1 result was seen. The separate development set selected lexical-first before the single verification of S1 and the hold-out. After that verification, ruling 42 corrected the top-five threshold from 104 to 97. At the original commit, PostgreSQL 19 returned 97 and SQLite returned 104. The independent recount established 97 as the common first-measurement baseline. The selected rule returned 98. No second selection was made. [Ruling 42 and independent recount](https://github.com/FBAMBOO/eaief-product/issues/27#issuecomment-7388685817)
+
+| Relevant hits at k = 1 / 5 / 10 | Lexical | Vector | Hybrid |
+|---|---|---|---|
+| First measurement, SQLite, `cdcc8ca` | 96 / 96 / 96 | 84 / 107 / 107 | 89 / 104 / 107 |
+| First measurement, PostgreSQL 19, `cdcc8ca` | 96 / 96 / 96 | 84 / 107 / 107 | 89 / 97 / 107 |
+| Selected S1, all three stores, `04ff18c` | 96 / 96 / 96 | 84 / 107 / 107 | 96 / 98 / 107 |
+| Selected hold-out, all three stores | 96 / 96 / 96 | 96 / 96 / 96 | 96 / 96 / 96 |
+| Selected development, all three stores | 96 / 96 / 96 | 95 / 96 / 96 | 96 / 96 / 96 |
+
+Each native A2 test compares the exact IDs and hexadecimal scores for a partition of one edition and cutoff to the common verified observation. Together, the partitions cover all 122 queries, three methods and cutoffs. Whole-edition assertions independently count the relevant documents against the fixed judgements. Named regressions cover the six one-ULP reversals, seven first-place recoveries and all surviving gains. The real-embedder quality question belongs to WP-08. [Verified rankings](https://github.com/FBAMBOO/eaief-product/tree/3e40cb94c552bf0011e74ba0b0eceebb61c726d2/docs/development/wp-07-q02-verification)

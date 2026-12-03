@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
+from struct import pack, unpack
 
 import pytest
 from sqlalchemy.engine import URL
@@ -33,44 +34,151 @@ TOP_ONE_LOSSES = {
     "oak-delivery-direct",
     "spruce-delivery-direct",
 }
-PG_FIVE_LOSSES = {
-    "alder-inspection-direct",
-    "birch-inspection-direct",
-    "cedar-inspection-direct",
-    "hazel-inspection-direct",
-    "larch-inspection-direct",
-    "spruce-inspection-direct",
-    "willow-inspection-direct",
-}
+COMPARISON = json.loads(
+    gzip.decompress(
+        (ROOT.parents[1] / "docs/development/wp-07-q02-comparison.json.gz").read_bytes()
+    )
+)
+FIRST_PG = COMPARISON["postgres19"]
+SELECTED = json.loads(gzip.decompress((ROOT / "q02-selected.json.gz").read_bytes()))
+LOST_FIVE = ("alder", "birch", "cedar", "larch", "spruce", "willow")
+KEPT_FIVE = ("hazel", "pine")
+KEPT_TEN = (
+    "alder",
+    "birch",
+    "cedar",
+    "hazel",
+    "larch",
+    "maple",
+    "oak",
+    "pine",
+    "rowan",
+    "spruce",
+    "willow",
+)
+
+
+def counts(rows, questions, method, k):
+    labels = {q["id"]: set(q["relevant"]) for q in questions}
+    return {
+        r["id"]: len(labels[r["id"]].intersection(r["rankings"][f"{method}@{k}"])) for r in rows
+    }
 
 
 def test_first_complete_measurement_pins_precision_recall_counts_and_shortfall():
     assert hashlib.sha256(RAW).hexdigest() == FROZEN["raw_sha256"]
-    assert FIRST["measured_commit"] == FROZEN["reference_commit"]
     data, labels = frozen("judgements")
     assert labels == FROZEN["judgements_sha256"]
     assert frozen("documents")[1] == FROZEN["documents_sha256"]
-    scores, differences = metrics(FIRST["rows"], data["queries"])
-    assert scores == FIRST["metrics"] and differences == FIRST["hybrid_minus_lexical"]
-    lexical_differences = {}
+    for first, expected in ((FIRST, (89, 104, 107)), (FIRST_PG, (89, 97, 107))):
+        assert first["measured_commit"] == FROZEN["reference_commit"]
+        scores, differences = metrics(first["rows"], data["queries"])
+        assert scores == first["metrics"] and differences == first["hybrid_minus_lexical"]
+        for k, correct in zip(CUTOFFS, expected, strict=True):
+            value = scores[f"fused@{k}"]
+            assert value == dict(
+                relevant_returned=correct,
+                requested=122 * k,
+                relevant=192,
+                returned=122 * k,
+                shortfall=0,
+            )
+            assert scores[f"lexical@{k}"] == dict(
+                relevant_returned=96,
+                requested=122 * k,
+                relevant=192,
+                returned=120 * k,
+                shortfall=2 * k,
+            )
     for k in CUTOFFS:
-        value = scores[f"fused@{k}"]
-        lexical = scores[f"lexical@{k}"]
-        fixed = FROZEN["hybrid_thresholds"][str(k)]
-        assert Fraction(value["relevant_returned"], value["requested"]) == Fraction(
-            *fixed["precision_at_k"]
+        shared = min(
+            first["metrics"][f"fused@{k}"]["relevant_returned"] for first in (FIRST, FIRST_PG)
         )
-        assert Fraction(value["relevant_returned"], value["relevant"]) == Fraction(
-            *fixed["recall_at_k"]
+        assert FROZEN["hybrid_thresholds"][str(k)] == dict(
+            precision_at_k=[shared, 122 * k],
+            recall_at_k=[shared, 192],
+            returned=122 * k,
+            shortfall=0,
         )
-        assert (value["returned"], value["shortfall"]) == (fixed["returned"], fixed["shortfall"])
-        lexical_differences[k] = (
-            value["relevant_returned"] - lexical["relevant_returned"],
-            value["returned"] - lexical["returned"],
-            value["shortfall"] - lexical["shortfall"],
+    assert SELECTED["measured_commit"] == "04ff18c600b0a34ee5823a41b89a8ac968d6d814"
+
+
+def row_for(rows, name):
+    return next(row["rankings"] for row in rows if row["id"] == name)
+
+
+@pytest.mark.parametrize("question", sorted(TOP_ONE_LOSSES))
+def test_first_place_losses_recover(question):
+    assert (
+        FIRST["hybrid_minus_lexical"][question + "@1"]
+        == FIRST_PG["hybrid_minus_lexical"][question + "@1"]
+        == -1
+    )
+    row = row_for(SELECTED["editions"]["s1"], question)
+    assert row["fused@1"] == row["lexical@1"]
+
+
+@pytest.mark.parametrize("subject", LOST_FIVE)
+def test_first_and_selected_vector_rank_for_lost_top_five_gain(subject):
+    question = subject + "-inspection-direct"
+    card, dispatch = subject + "-inspection-card", subject + "-dispatch-card"
+    for measured, ranks in (
+        (FIRST["rows"], (3, 4)),
+        (FIRST_PG["rows"], (4, 3)),
+        (SELECTED["editions"]["s1"], (4, 3)),
+    ):
+        vector = row_for(measured, question)["vector@5"]
+        assert (vector.index(card) + 1, vector.index(dispatch) + 1) == ranks
+    scalar = COMPARISON["scalar-distance"][question]
+
+    def bits(value):
+        return unpack("<I", pack("<f", value))[0]
+
+    assert bits(scalar[dispatch]["sqlite"]) - bits(scalar[card]["sqlite"]) == 1
+    assert scalar[card]["postgres19"] == scalar[dispatch]["postgres19"]
+    assert card in row_for(FIRST["rows"], question)["fused@5"]
+    assert card not in row_for(SELECTED["editions"]["s1"], question)["fused@5"]
+
+
+@pytest.mark.parametrize(
+    ("subject", "k"), [(s, 5) for s in KEPT_FIVE] + [(s, 10) for s in KEPT_TEN]
+)
+def test_positive_hybrid_gain_survives(subject, k):
+    question = subject + "-inspection-direct"
+    assert FIRST["hybrid_minus_lexical"][f"{question}@{k}"] == 1
+    data = frozen("judgements")[0]["queries"]
+    rows = SELECTED["editions"]["s1"]
+    assert (
+        counts(rows, data, "fused", k)[question] - counts(rows, data, "lexical", k)[question] == 1
+    )
+
+
+@pytest.mark.parametrize("edition", ("s1", "development", "holdout"))
+def test_complete_rankings_meet_acceptance(edition):
+    questions = frozen("judgements", edition)[0]["queries"]
+    rows = SELECTED["editions"][edition]
+    totals, differences = metrics(rows, questions)
+    assert len(rows) == 122 and all(value >= 0 for value in differences.values())
+    for k in CUTOFFS:
+        fused, lexical = (totals[f"{m}@{k}"] for m in ("fused", "lexical"))
+        for denominator in ("requested", "relevant"):
+            assert Fraction(fused["relevant_returned"], fused[denominator]) >= Fraction(
+                lexical["relevant_returned"], lexical[denominator]
+            )
+        assert (
+            fused["returned"] >= lexical["returned"] and fused["shortfall"] <= lexical["shortfall"]
         )
-    # Preserve the historical miss. The live methods below must clear both A2 comparisons.
-    assert lexical_differences == {1: (-7, 2, -2), 5: (8, 10, -10), 10: (11, 20, -20)}
+        if edition == "s1":
+            fixed = FROZEN["hybrid_thresholds"][str(k)]
+            assert Fraction(fused["relevant_returned"], fused["requested"]) >= Fraction(
+                *fixed["precision_at_k"]
+            )
+            assert Fraction(fused["relevant_returned"], fused["relevant"]) >= Fraction(
+                *fixed["recall_at_k"]
+            )
+            assert (
+                fused["returned"] >= fixed["returned"] and fused["shortfall"] <= fixed["shortfall"]
+            )
 
 
 @pytest.fixture(scope="module")
@@ -79,17 +187,28 @@ def anyio_backend():
 
 
 @pytest.fixture(
-    scope="module", params=["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)]
+    scope="module",
+    params=[
+        pytest.param(
+            (store, edition),
+            id=store if edition == "s1" else f"{store}-{edition}",
+            marks=pytest.mark.postgres if store == "postgres" else (),
+        )
+        for store in ("sqlite", "postgres")
+        for edition in ("s1", "development", "holdout")
+    ],
 )
 async def q02_corpus(request, tmp_path_factory, anyio_backend):
     from tests.contract.test_retrieval_vectors import capability
 
+    store, edition = request.param
+
     async def prepare(db):
-        w, visitor, index, names, _ = await prepare_corpus(db)
-        return w, visitor, index, names, await capability(db, visitor)
+        w, visitor, index, names, _ = await prepare_corpus(db, edition)
+        return w, visitor, index, names, await capability(db, visitor), edition
 
     clock = ControllableClock(datetime(2025, 1, 1, tzinfo=UTC))
-    if request.param == "postgres":
+    if store == "postgres":
         async for db in postgres_database(request.getfixturevalue("pg_urls"), clock):
             yield await prepare(db)
     else:
@@ -103,11 +222,20 @@ async def q02_corpus(request, tmp_path_factory, anyio_backend):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("cutoff", CUTOFFS)
-async def test_shipped_methods_meet_frozen_thresholds(q02_corpus, cutoff, request):
-    w, visitor, index, names, vector = q02_corpus
-    questions = frozen("judgements")[0]["queries"]
-    if not vector:
+@pytest.mark.parametrize(
+    ("cutoff", "start"),
+    [
+        pytest.param(k, start, id=str(k) if start == 0 else f"{k}-from-{start}")
+        for k in CUTOFFS
+        for start in range(0, 122, 24)
+    ],
+)
+async def test_shipped_methods_meet_frozen_thresholds(q02_corpus, cutoff, start, request):
+    """Each native store must reproduce every ID and binary64 score in the common complete ranking."""
+    w, visitor, index, names, vector, edition = q02_corpus
+    questions = frozen("judgements", edition)[0]["queries"][start : start + 24]
+    assert questions
+    if not vector and start == 0:
         for method in ("vector", "fused"):
             query = SearchQuery(
                 text=questions[0]["text"], as_of=w.database.clock.now(), method=method, limit=cutoff
@@ -116,55 +244,31 @@ async def test_shipped_methods_meet_frozen_thresholds(q02_corpus, cutoff, reques
                 await index.query(visitor, query)
     methods = ("lexical", "vector", "fused") if vector else ("lexical",)
     rows = await measure_queries(
-        w, visitor, index, names, questions, methods=methods, cutoffs=(cutoff,)
+        w, visitor, index, names, questions, methods=methods, cutoffs=(cutoff,), include_scores=True
     )
-    labels = {q["id"]: set(q["relevant"]) for q in questions}
-    historical = {r["id"]: r["rankings"] for r in FIRST["rows"]}
+    expected = {row["id"]: row for row in SELECTED["editions"][edition]}
+    assert [row["id"] for row in rows] == [q["id"] for q in questions]
     for row in rows:
-        question = row["id"]
-        lexical_key = f"lexical@{cutoff}"
-        assert row["rankings"][lexical_key] == historical[question][lexical_key], question
-        if vector:
-            fused_hits = len(labels[question].intersection(row["rankings"][f"fused@{cutoff}"]))
-            lexical_hits = len(labels[question].intersection(row["rankings"][lexical_key]))
-            gain = FIRST["hybrid_minus_lexical"].get(f"{question}@{cutoff}", 0)
-            if cutoff == 1 and question in TOP_ONE_LOSSES:
-                assert fused_hits >= lexical_hits, (question, "original first-place loss")
-            if (cutoff == 5 and question in PG_FIVE_LOSSES) or gain > 0:
-                assert fused_hits - lexical_hits >= max(1, gain), (
-                    question,
-                    cutoff,
-                    "original hybrid gain",
-                )
-    assert len(rows) == len(labels) == len({r["id"] for r in rows}) == 122
-    requested = len(rows) * cutoff
-    relevant = sum(map(len, labels.values()))
-    totals = {}
+        q = row["id"]
+        for method in methods:
+            key = f"{method}@{cutoff}"
+            assert row["rankings"][key] == expected[q]["rankings"][key], (edition, q, key)
+            assert row["scores"][key] == expected[q]["scores"][key], (edition, q, key)
+        if edition == "s1":
+            assert (
+                row["rankings"][f"lexical@{cutoff}"]
+                == row_for(FIRST["rows"], q)[f"lexical@{cutoff}"]
+            )
     for method in methods:
-        key = f"{method}@{cutoff}"
-        found = sum(len(labels[r["id"]].intersection(r["rankings"][key])) for r in rows)
-        returned = sum(len(r["rankings"][key]) for r in rows)
-        totals[method] = (
-            Fraction(found, requested),
-            Fraction(found, relevant),
-            returned,
-            requested - returned,
-        )
+        found = sum(counts(rows, questions, method, cutoff).values())
+        returned = sum(len(r["rankings"][f"{method}@{cutoff}"]) for r in rows)
         request.node.user_properties.append(
             (
-                key,
-                f"{found}/{requested}; {found}/{relevant}; {returned} returned; {requested - returned} short",
+                f"{method}@{cutoff}",
+                f"{found} relevant, {returned} returned, {len(rows) * cutoff - returned} short",
             )
         )
-    if not vector:
-        assert totals["lexical"][0] > 0 and totals["lexical"][2] > 0
-        return
-    precision, recall, returned, shortfall = totals["fused"]
-    fixed = FROZEN["hybrid_thresholds"][str(cutoff)]
-    assert precision >= Fraction(*fixed["precision_at_k"]) and recall >= Fraction(
-        *fixed["recall_at_k"]
-    )
-    assert returned >= fixed["returned"] and shortfall <= fixed["shortfall"]
-    lexical = totals["lexical"]
-    assert precision >= lexical[0] and recall >= lexical[1], (cutoff, totals)
-    assert returned >= lexical[2] and shortfall <= lexical[3], (cutoff, totals)
+    if vector:
+        lexical = counts(rows, questions, "lexical", cutoff)
+        for q, found in counts(rows, questions, "fused", cutoff).items():
+            assert found >= lexical[q], (edition, q, cutoff)
