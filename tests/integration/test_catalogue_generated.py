@@ -33,6 +33,10 @@ SECOND = 1_000_000
 BATCH = int(os.environ.get("EAIEF_CATALOGUE_BATCH", "2"))
 SHARDS = int(os.environ.get("EAIEF_CATALOGUE_SHARDS", "50"))
 SEED = int(os.environ.get("EAIEF_CATALOGUE_SEED", "170038"))
+FIRST_SHARD = int(os.environ.get("EAIEF_CATALOGUE_FIRST_SHARD", "0"))
+# Together these seeded draws include adjacent and gapped periods, agreement and disagreement,
+# and alias changes before, at and after a reading's validity end.
+DEFAULT_SHARDS = (0, 2, 3, 5, 7)
 
 
 @dataclass(frozen=True)
@@ -129,10 +133,13 @@ async def isolated_world(world):
 
 @pytest.mark.parametrize(
     "shard",
-    range(
-        int(os.environ.get("EAIEF_CATALOGUE_FIRST_SHARD", "0")),
-        int(os.environ.get("EAIEF_CATALOGUE_FIRST_SHARD", "0")) + SHARDS,
-    ),
+    [
+        *DEFAULT_SHARDS,
+        *(
+            pytest.param(shard, marks=pytest.mark.proof, id=f"proof-{shard}")
+            for shard in range(FIRST_SHARD, FIRST_SHARD + SHARDS)
+        ),
+    ],
 )
 async def test_generated_source_histories_match_independent_enumeration(world, shard):
     samples = []
