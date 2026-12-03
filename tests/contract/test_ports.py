@@ -1,6 +1,9 @@
 import asyncio
 import inspect
+import json
+import logging
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import get_type_hints
 from unittest.mock import create_autospec
@@ -8,8 +11,11 @@ from unittest.mock import create_autospec
 import pytest
 
 from eaief import ports
-from eaief.kernel.errors import InvalidValue
+from eaief.kernel.errors import ConfigurationError, InvalidValue
+from eaief.kernel.plugins import discover_plugins
+from eaief.model import JsonObject, TelemetryPoint
 from eaief.ports import testing
+from tests.storage.examples import context
 
 pytestmark = pytest.mark.contract
 OPERATIONS = {
@@ -70,6 +76,30 @@ def test_port_protocol_and_kit_check_async_surface_and_propagate_case_failures(p
     setattr(fake, expected[0], wrong_signature)
     with pytest.raises(InvalidValue, match="signature"):
         kit.check_surface(fake)
+
+
+@pytest.mark.anyio
+async def test_logging_telemetry_exports_only_the_supplied_point(caplog):
+    factory = discover_plugins("eaief.telemetry")["logging"].factory
+    with pytest.raises(ConfigurationError):
+        factory({"unknown": True})
+    adapter = factory({})
+    testing.telemetry_kit.check_surface(adapter)
+    point = TelemetryPoint(
+        name="synthetic.measurement",
+        time=datetime(2025, 1, 1, tzinfo=UTC),
+        attributes=JsonObject({"phase": "reader"}),
+        value=2,
+    )
+    ctx = context("private-workshop")
+    with caplog.at_level(logging.INFO, logger="eaief.telemetry"):
+        await adapter.span(ctx, point)
+        await adapter.metric(ctx, point)
+        await adapter.log(ctx, point)
+    logs = [record for record in caplog.records if record.name == "eaief.telemetry"]
+    assert [record.levelname for record in logs] == ["INFO", "INFO", "WARNING"]
+    assert all(json.loads(record.getMessage()) == point.model_dump(mode="json") for record in logs)
+    assert ctx.tenant not in caplog.text
 
 
 def test_store_provides_transaction_scoped_repositories_and_coordination():

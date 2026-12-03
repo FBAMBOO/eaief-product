@@ -56,6 +56,9 @@ opa = "eaief.adapters.policy.plugins:opa"
 sql = "eaief.adapters.storage.operations:operate"
 open = "eaief.adapters.storage.operations:operator_store"
 
+[project.entry-points."eaief.telemetry"]
+logging = "eaief.adapters.telemetry:LoggingTelemetry"
+
 # Integration dependencies arrive with the packages that implement each adapter.
 [project.optional-dependencies]
 server = []

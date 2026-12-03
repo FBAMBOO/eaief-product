@@ -1,0 +1,206 @@
+import asyncio
+import json
+from unittest.mock import create_autospec
+
+import anyio
+import pytest
+
+from eaief.adapters.policy.builtin import BuiltinEngine
+from eaief.adapters.storage import SQLUnit
+from eaief.adapters.storage.audit import AuditChain
+from eaief.adapters.storage.outbox import EventQueue
+from eaief.kernel.errors import PolicyDenied
+from eaief.ports import Telemetry
+from eaief.services.policy import Enforcement, enforcement
+
+pytestmark = [pytest.mark.anyio, pytest.mark.resilience]
+
+PRIVATE = "private synthetic fault detail"
+SIGNAL = "eaief.policy.enforcement.failure"
+
+
+def assert_public_refusal(error):
+    assert (
+        error.decision
+        and error.problem_details() == PolicyDenied(decision=error.decision).problem_details()
+    )
+    assert error.__cause__ is None and error.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("stage", "phase", "error_type"),
+    [
+        ("reader", "reader", LookupError),
+        ("engine", "evaluation", ArithmeticError),
+        ("evaluation", "evaluation", RuntimeError),
+        ("writer", "writer", ConnectionError),
+        ("audit", "record", OSError),
+        ("outbox", "record", ValueError),
+        ("commit", "commit", TimeoutError),
+    ],
+)
+async def test_internal_failure_reports_only_its_phase_and_type(
+    world, monkeypatch, stage, phase, error_type
+):
+    store = world.database.store
+    clock = world.database.clock
+    telemetry = create_autospec(Telemetry, instance=True, spec_set=True)
+    service = Enforcement(store, clock, lambda: BuiltinEngine(clock), telemetry=telemetry)
+    before = await world.chain()
+    injected = []
+
+    async def fail(*args, **kwargs):
+        injected.append(error_type.__name__)
+        raise error_type(PRIVATE)
+
+    with monkeypatch.context() as patch:
+        if stage in ("reader", "writer"):
+            begin = store.begin
+
+            async def begin_or_fail(ctx, write=True):
+                if write == (stage == "writer"):
+                    await fail()
+                return await begin(ctx, write)
+
+            patch.setattr(store, "begin", begin_or_fail)
+        elif stage == "commit":
+            commit = SQLUnit.commit
+
+            async def commit_or_fail(unit):
+                if unit.scope.write:
+                    await unit.rollback()
+                    await fail()
+                await commit(unit)
+
+            patch.setattr(SQLUnit, "commit", commit_or_fail)
+        else:
+            owner, method = {
+                "engine": (BuiltinEngine, "decide"),
+                "evaluation": (service, "_evaluate"),
+                "audit": (AuditChain, "append"),
+                "outbox": (EventQueue, "append"),
+            }[stage]
+            patch.setattr(owner, method, fail)
+        with pytest.raises(PolicyDenied) as refused:
+            await service.enforce(world.ctx, "admin.inspect", world.tenant)
+
+    assert injected == [error_type.__name__]
+    assert_public_refusal(refused.value)
+    telemetry.log.assert_awaited_once()
+    ctx, point = telemetry.log.await_args.args
+    assert ctx is world.ctx
+    assert (point.name, point.time, point.value) == (SIGNAL, clock.now(), None)
+    assert point.attributes.unpack() == {"exception_type": error_type.__name__, "phase": phase}
+    assert PRIVATE not in point.model_dump_json()
+    assert await world.chain() == before + int(stage == "engine")
+    if stage == "engine":
+        decision, audit, _ = await world.evidence(refused.value.decision)
+        assert decision.effect == audit.outcome == "deny"
+
+
+async def test_permit_and_policy_denial_commit_without_failure_signals(world):
+    clock = world.database.clock
+    telemetry = create_autospec(Telemetry, instance=True, spec_set=True)
+    service = Enforcement(
+        world.database.store, clock, lambda: BuiltinEngine(clock), telemetry=telemetry
+    )
+    before = await world.chain()
+    permit = await service.enforce(world.ctx, "admin.inspect", world.tenant)
+    decision, audit, _ = await world.evidence(permit.id)
+    assert permit == decision and audit.details.unpack()["decision_digest"] == permit.digest
+    assert permit.effect == audit.outcome == audit.details.unpack()["raw_effect"] == "permit"
+    with pytest.raises(PolicyDenied) as refused:
+        await service.enforce(world.ctx, "read", world.tenant)
+    assert_public_refusal(refused.value)
+    denial, audit, _ = await world.evidence(refused.value.decision)
+    assert denial.effect == audit.outcome == audit.details.unpack()["raw_effect"] == "deny"
+    assert await world.chain() == before + 2
+    telemetry.log.assert_not_awaited()
+
+
+async def test_default_operator_log_names_commit_failure_without_private_data(
+    world, monkeypatch, caplog
+):
+    commit = SQLUnit.commit
+
+    async def fail_write(unit):
+        if unit.scope.write:
+            await unit.rollback()
+            raise OSError(PRIVATE)
+        await commit(unit)
+
+    monkeypatch.setattr(SQLUnit, "commit", fail_write)
+    with pytest.raises(PolicyDenied) as refused:
+        await world.service.enforce(world.ctx, "admin.inspect", world.tenant)
+    (record,) = [record for record in caplog.records if SIGNAL in record.getMessage()]
+    assert json.loads(record.getMessage())["attributes"] == {
+        "phase": "commit",
+        "exception_type": "OSError",
+    }
+    assert record.exc_info is None and record.stack_info is None
+    assert PRIVATE not in caplog.text and world.ctx.tenant not in record.getMessage()
+    assert_public_refusal(refused.value)
+
+
+async def test_expiry_after_durable_commit_logs_timeout_and_withholds_permit(world, monkeypatch):
+    commit = SQLUnit.commit
+    checkpoint = enforcement.checkpoint
+    committed = False
+
+    async def observe_commit(unit):
+        nonlocal committed
+        await commit(unit)
+        if unit.scope.write:
+            committed = True
+
+    async def expire_after_commit(deadline):
+        await checkpoint(float("-inf") if committed else deadline)
+
+    telemetry = create_autospec(Telemetry, instance=True, spec_set=True)
+    world.service.telemetry = telemetry
+    before = await world.chain()
+    with monkeypatch.context() as patch:
+        patch.setattr(SQLUnit, "commit", observe_commit)
+        patch.setattr(enforcement, "checkpoint", expire_after_commit)
+        with pytest.raises(PolicyDenied) as refused:
+            await world.service.enforce(world.ctx, "admin.inspect", world.tenant)
+    assert_public_refusal(refused.value)
+    telemetry.log.assert_awaited_once()
+    _, point = telemetry.log.await_args.args
+    assert point.attributes.unpack() == {"phase": "commit", "exception_type": "TimeoutError"}
+    decision, audit, _ = await world.evidence(refused.value.decision)
+    assert committed and decision.effect == audit.outcome == "permit"
+    assert await world.chain() == before + 1
+
+
+@pytest.mark.parametrize("fault", ["exception", "cancelled-export", "stalled-export"])
+async def test_exporter_failure_preserves_refusal_and_deadline(world, monkeypatch, fault, caplog):
+    telemetry = create_autospec(Telemetry, instance=True, spec_set=True)
+
+    async def unavailable(context, point):
+        if fault == "stalled-export":
+            await anyio.sleep_forever()
+        if fault == "cancelled-export":
+            raise asyncio.CancelledError(PRIVATE)
+        raise ValueError(PRIVATE)
+
+    telemetry.log.side_effect = unavailable
+    clock = world.database.clock
+    service = Enforcement(
+        world.database.store, clock, lambda: BuiltinEngine(clock), telemetry=telemetry, timeout=0.1
+    )
+
+    async def fail(*args, **kwargs):
+        raise OSError(PRIVATE)
+
+    monkeypatch.setattr(service.store, "begin", fail)
+    with anyio.fail_after(2), pytest.raises(PolicyDenied) as refused:
+        await service.enforce(world.ctx, "admin.inspect", world.tenant)
+    assert_public_refusal(refused.value)
+    telemetry.log.assert_awaited_once()
+    (record,) = [record for record in caplog.records if SIGNAL in record.getMessage()]
+    assert json.loads(record.getMessage())["attributes"] == {
+        "phase": "reader",
+        "exception_type": "OSError",
+    }
+    assert PRIVATE not in caplog.text and record.exc_info is None

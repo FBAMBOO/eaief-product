@@ -4,7 +4,9 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
+from functools import cache
 from math import isfinite
+from typing import cast
 
 import anyio
 from pydantic import JsonValue
@@ -20,6 +22,7 @@ from eaief.kernel.errors import (
     StorageConflict,
 )
 from eaief.kernel.ids import IdGenerator
+from eaief.kernel.plugins import discover_plugins
 from eaief.kernel.refs import Ref
 from eaief.model import (
     Event,
@@ -29,12 +32,19 @@ from eaief.model import (
     PolicyRequest,
     Principal,
     RevisionNotice,
+    TelemetryPoint,
 )
 from eaief.model.policy import INACTIVE, Bundle, compiled_bundle, epoch, policy_decision, reference
-from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, transaction
+from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, Telemetry, transaction
 from eaief.ports.security import SecurityState
 
 Operation = Callable[[SecurityUnit], Awaitable[JsonObject]]
+
+
+@cache
+def _logging_telemetry() -> Telemetry:
+    factory = discover_plugins("eaief.telemetry")["logging"].factory
+    return cast(Telemetry, factory({}))
 
 
 async def identity(unit: SecurityUnit, ctx: RequestContext) -> RequestContext | None:
@@ -107,6 +117,7 @@ class Evaluation:
     decision: PolicyDecision
     raw: PolicyDecision | None
     explanation: tuple[str, ...]
+    failure_type: str | None = None
 
 
 async def checkpoint(deadline: float) -> None:
@@ -147,6 +158,7 @@ class Enforcement:
         engine: Callable[[], PolicyEngine],
         *,
         timeout: float = 5,
+        telemetry: Telemetry | None = None,
     ) -> None:
         if not isfinite(timeout) or timeout <= 0:
             raise ConfigurationError("Choose a positive policy deadline.")
@@ -157,6 +169,34 @@ class Enforcement:
         self._revisions: dict[str, CompiledRevision] = {}
         self._adapters: dict[int, LoadedEngine] = {}
         self.timeout = timeout
+        self.telemetry = telemetry
+
+    async def _report_failure(
+        self, ctx: RequestContext, phase: str, failure_type: str, deadline: float
+    ) -> None:
+        """Use the remaining budget for export, with a local log even on deadline expiry."""
+        try:
+            point = TelemetryPoint(
+                name="eaief.policy.enforcement.failure",
+                time=self.clock.now(),
+                attributes=JsonObject({"phase": phase, "exception_type": failure_type}),
+            )
+            if self.telemetry is not None:
+                try:
+                    with anyio.CancelScope(deadline=deadline):
+                        await self.telemetry.log(ctx, point)
+                        return
+                except asyncio.CancelledError:
+                    # An export can await its own cancelled future. Preserve caller cancellation.
+                    task = asyncio.current_task()
+                    if task is None or task.cancelling():
+                        raise
+                except Exception:
+                    pass
+            await _logging_telemetry().log(ctx, point)
+        except Exception:
+            # An exporter failure must never replace the public refusal.
+            pass
 
     async def record(
         self,
@@ -263,6 +303,7 @@ class Enforcement:
         caller = snapshot.caller
         address = snapshot.address or epoch(INACTIVE)
         raw = None
+        failure_type = None
         explanation: tuple[str, ...] = ()
         if document is None:
             reason = "No active policy."
@@ -300,7 +341,8 @@ class Enforcement:
                     reason = "Unsupported or inconsistent obligations."
                 else:
                     reason = ""
-            except Exception:
+            except Exception as error:
+                failure_type = type(error).__name__
                 reason = "Policy engine unavailable."
         await checkpoint(deadline)
         decision = policy_decision(
@@ -314,7 +356,9 @@ class Enforcement:
             raw.obligations if raw and not reason else (),
             identifier,
         )
-        return Evaluation(decision, raw, (*explanation, reason) if reason else explanation)
+        return Evaluation(
+            decision, raw, (*explanation, reason) if reason else explanation, failure_type
+        )
 
     async def _evaluate_staged(
         self, unit: SecurityUnit, ctx: RequestContext, request: PolicyRequest, deadline: float
@@ -360,6 +404,9 @@ class Enforcement:
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
         identifier = self.ids.new("pol")
+        phase = "reader"
+        deadline = anyio.current_time()
+        failure_type: str | None
         try:
             same_tenant = resource.tenant == ctx.tenant
             local = (
@@ -369,8 +416,10 @@ class Enforcement:
                 action=action, resource=local, attributes=attributes or JsonObject({})
             )
             with anyio.fail_after(self.timeout) as budget:
+                deadline = budget.deadline
                 await checkpoint(budget.deadline)
                 while True:
+                    phase = "reader"
                     async with transaction(self.store, ctx, write=False) as reader:
                         snapshot = await authority(reader, ctx)
                         document = (
@@ -378,6 +427,7 @@ class Enforcement:
                             if snapshot.address
                             else None
                         )
+                    phase = "evaluation"
                     result = await self._evaluate(
                         ctx,
                         request,
@@ -388,11 +438,13 @@ class Enforcement:
                         budget.deadline,
                         identifier,
                     )
+                    phase = "writer"
                     async with transaction(self.store, ctx) as writer:
                         current = await authority(writer, ctx)
                         if current.stamp != snapshot.stamp:
                             # Never put a superseded evaluation in the decision chain.
                             if anyio.current_time() < budget.deadline - min(self.timeout / 10, 0.1):
+                                phase = "commit"
                                 continue
                             result = Evaluation(
                                 policy_decision(
@@ -419,16 +471,23 @@ class Enforcement:
                                 identifier,
                                 JsonObject({"binding": current.binding}),
                             )
+                        phase = "record"
                         await self.record(writer, ctx, decision, result.raw, result.explanation)
+                        phase = "commit"
                         await checkpoint(budget.deadline)
                     # A commit may finish after the caller has already cancelled.
                     await checkpoint(budget.deadline)
                     break
-        except Exception:
-            raise PolicyDenied(decision=identifier) from None
-        if decision.effect == "deny":
-            raise PolicyDenied(decision=identifier)
-        return decision
+        except Exception as error:
+            failure_type = type(error).__name__
+        else:
+            if decision.effect != "deny":
+                return decision
+            failure_type = result.failure_type
+            phase = "evaluation"
+        if failure_type is not None:
+            await self._report_failure(ctx, phase, failure_type, deadline)
+        raise PolicyDenied(decision=identifier) from None
 
     async def explain(self, ctx: RequestContext, target: Ref) -> tuple[str, ...]:
         """Read reasons for a stored decision only after an audited inspection permit."""
