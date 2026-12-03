@@ -43,6 +43,7 @@ RETRIEVAL_EXTENSIONS = {
         "expansion_depth",
         "verification_limit",
         "deadline_seconds",
+        "catalogue_query",
     ),
     RetrievalResult: (
         "object_ref",
@@ -53,6 +54,7 @@ RETRIEVAL_EXTENSIONS = {
         "notice_position",
         "returned",
         "shortfall",
+        "method_details",
     ),
 }
 

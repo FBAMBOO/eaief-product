@@ -465,9 +465,12 @@ class Enforcement:
         attributes: JsonObject | None = None,
         supported: frozenset[str] = frozenset(),
         store_retrieval: RetrievalWrite | None = None,
+        prepare_retrieval: Callable[[PolicyDecision], Awaitable[None]] | None = None,
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
-        if store_retrieval is not None and action != "retrieval.query":
+        if (store_retrieval is not None and action != "retrieval.query") or (
+            prepare_retrieval is not None and store_retrieval is None
+        ):
             raise InvalidValue("Only retrieval.query can record a retrieval plan.")
         identifier = self.ids.new("pol")
         phase = "reader"
@@ -505,6 +508,15 @@ class Enforcement:
                         budget.deadline,
                         identifier,
                     )
+                    if prepare_retrieval is not None and result.decision.effect != "deny":
+                        await checkpoint(budget.deadline)
+                        deadlines.close()
+                        # External adapters run before the writer is acquired. The ordinary
+                        # authority stamp below invalidates their input when policy changes.
+                        phase = "retrieval"
+                        await prepare_retrieval(result.decision)
+                        budget = deadlines.enter_context(anyio.fail_after(self.timeout))
+                        deadline = budget.deadline
                     phase = "writer"
                     async with transaction(self.store, ctx) as writer:
                         current = await authority(writer, ctx)

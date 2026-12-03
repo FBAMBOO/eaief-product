@@ -268,3 +268,91 @@ async def test_postings_equal_segment_terms_after_changes_and_rebuild(pg_databas
     await index.upsert(other.ctx, foreign)
     assert await index.query(w.ctx, shared) == owned
     assert (await index.query(other.ctx, shared))[0].revision_ref == foreign[0].revision_ref
+
+
+@pytest.mark.postgres
+async def test_rebuild_restores_corrupted_synthetic_posting_snapshot(pg_database):
+    from sqlalchemy import delete, insert, select, text
+
+    from eaief.adapters.index.lexical import lexemes
+    from eaief.adapters.storage.schema import retrieval_indexes
+
+    w = await workshop(pg_database, 1)
+    other = await workshop(pg_database, 2)
+    a, b = GovernedIndex(w.service), GovernedIndex(other.service)
+    records = [
+        {"id": 1, "text": "Amber public manual."},
+        {"id": 2, "text": "Amber public card."},
+        {"id": 3, "text": "Amber private record.", "acl": ["closed"]},
+        {"id": 4, "text": "Amber withdrawn record.", "withheld": True},
+    ]
+    entries = await store_documents(w, records)
+    foreign = await store_documents(other, [{"id": 1, "text": "Amber foreign card."}])
+    await a.upsert(w.ctx, entries)
+    await b.upsert(other.ctx, foreign)
+    postings, segments = (retrieval_indexes[n] for n in ("index_postings", "index_segments"))
+
+    async def rows(world):
+        async with transaction(pg_database.store, world.ctx, False) as unit:
+            db = unit.scope.db
+            controls = (
+                await db.exec_driver_sql(
+                    "SELECT row_security_active('index_postings'), row_security_active('index_segments')"
+                )
+            ).one()
+            assert controls == (True, True)
+            return dict(
+                (await db.execute(select(segments.c.object_id, segments.c.segment_id))).all()
+            ), set(await db.execute(select(postings.c.lexeme, postings.c.segment_id)))
+
+    async def result(index, world, term):
+        q = SearchQuery(text=term, limit=5, as_of=pg_database.clock.now())
+        hits = await index.query(world.ctx, q)
+        return [h.revision_ref for h in hits], observation(q, hits)
+
+    _, foreign_control = await result(b, other, "amber")
+    _, sibling_control = await result(a, w, "card")
+    local_ids, _ = await rows(w)
+    foreign_ids, foreign_postings = await rows(other)
+    (amber,) = lexemes({"amber"})
+    (bogus,) = lexemes({"otherword"})
+    # Substitute synthetic derived rows using the disposable database fixture. The client has
+    # no SQL maintenance API and receives only the ordinary governed query results below.
+    async with pg_database.admin.begin() as operator:
+        await operator.execute(text("SELECT eaief_bind_tenant(:tenant)"), {"tenant": w.ctx.tenant})
+        await operator.execute(
+            delete(postings).where(
+                postings.c.tenant == w.ctx.tenant,
+                postings.c.lexeme == amber,
+                postings.c.segment_id == local_ids[entries[0].revision_ref.id],
+            )
+        )
+        await operator.execute(
+            insert(postings),
+            [
+                {"tenant": w.ctx.tenant, "lexeme": token, "segment_id": sid}
+                for token, sid in [
+                    (bogus, local_ids[entries[2].revision_ref.id]),
+                    (bogus, local_ids[entries[3].revision_ref.id]),
+                    (amber, foreign_ids[foreign[0].revision_ref.id]),
+                ]
+            ],
+        )
+
+    other_refs, unchanged = await result(b, other, "amber")
+    assert other_refs == [foreign[0].revision_ref] and unchanged == foreign_control
+    assert (await result(a, w, "card"))[1] == sibling_control
+    assert (await result(a, w, "amber"))[0] == [entries[1].revision_ref]
+    assert (await result(a, w, "otherword"))[0] == []
+    await a.rebuild_from_store(w.ctx)
+    assert (await result(a, w, "amber"))[0] == [e.revision_ref for e in entries[:2]]
+    assert (await result(b, other, "amber"))[1] == unchanged
+    assert (await rows(other))[1] == foreign_postings
+    async with transaction(pg_database.store, w.ctx, False) as unit:
+        con = unit.scope.db
+        expected = set(
+            await con.exec_driver_sql(
+                "SELECT unnest(tsvector_to_array(lexemes)), segment_id FROM index_segments"
+            )
+        )
+    assert (await rows(w))[1] == expected

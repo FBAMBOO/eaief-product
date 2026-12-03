@@ -204,6 +204,33 @@ async def test_generated_source_histories_match_independent_enumeration(world, s
     )
 
 
+async def test_stored_catalogue_histories_match_on_each_store(world, request):
+    archive = Path(__file__).resolve().parents[1] / "catalog" / "wp06-replay.json"
+    raw = archive.read_bytes()
+    assert (
+        hashlib.sha256(raw).hexdigest()
+        == "4f11f1f9de86881e053db5283538db3cf2e4e97c15ac11b16fa28e41868707ae"
+    )
+    recorded = json.loads(raw)
+    samples = [Example(**row) for row in recorded["histories"]]
+    checks, proof = await observe(world, recorded["shard"], samples)
+    assert proof["comparisons"] == sum(len(items) for items in checks.values())
+    assert all(observed == expected for items in checks.values() for _, observed, expected in items)
+    assert proof["comparisons"] == 102
+    assert (
+        proof["returned_sha256"]
+        == proof["oracle_sha256"]
+        == ("e846ef9ad09f0966bbac664e611c44e603bb51b5cc245137b9d33e0d35b2a7a7")
+    )
+    request.node.user_properties.extend(
+        [
+            ("stored_catalogue_histories", len(samples)),
+            ("stored_catalogue_comparisons", proof["comparisons"]),
+            ("stored_catalogue_oracle_digest", proof["oracle_sha256"]),
+        ]
+    )
+
+
 async def observe(world, shard, samples):
     checks = defaultdict(list)
     delivered_digest = hashlib.sha256()

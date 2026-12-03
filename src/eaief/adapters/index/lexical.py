@@ -9,6 +9,7 @@ from typing import Literal
 from sqlalchemy import Boolean, ColumnElement, literal_column
 
 from eaief.kernel.errors import InvalidValue
+from eaief.kernel.refs import Ref
 from eaief.model import SearchQuery
 from eaief.model.object_access import Audience
 from eaief.ports.index_storage import validate_query
@@ -31,7 +32,13 @@ def score(terms: set[str], body: str) -> float:
 
 
 def lexical_statement(
-    postgres: bool, view: Audience, query: SearchQuery, terms: set[str], *, vector: bool = False
+    postgres: bool,
+    view: Audience,
+    query: SearchQuery,
+    terms: set[str],
+    *,
+    vector: bool = False,
+    verified: tuple[Ref, ...] | None = None,
 ) -> tuple[str, dict[str, object]]:
     """Join native matches to their indexed and head revisions before exposing any candidate."""
     validate_query(query)
@@ -148,9 +155,18 @@ def lexical_statement(
         op = "=" if predicate.operator == "eq" else "<>"
         narrow.append(f"r.state {op} :status_{i}")
         params[f"status_{i}"] = predicate.operand
+    if verified is not None:
+        params["verified"] = json.dumps([[r.id, r.revision] for r in verified])
+        if postgres:
+            narrow.append("""EXISTS (SELECT FROM jsonb_array_elements(CAST(:verified AS jsonb)) v
+                WHERE (v->>0) = s.object_id AND CAST(v->>1 AS int) = s.revision)""")
+        else:
+            narrow.append("""EXISTS (SELECT 1 FROM json_each(:verified) v WHERE
+                json_extract(v.value, '$[0]') = s.object_id AND json_extract(v.value, '$[1]') = s.revision)""")
     allowed_filter = "".join(" AND " + cond for cond in narrow)
     sql = f"""
         SELECT s.object_id, s.revision, s.locator, s.body, r.state, s.embedding, s.source_id, {source_revision} AS source_revision,
+               {field(obj, "provenance", "locator")} AS source_locator,
                s.revision <> c.revision AS old, {until} <= :at AS expired
           FROM {relations}
          WHERE s.tenant = :tenant AND {match} {allowed_filter}

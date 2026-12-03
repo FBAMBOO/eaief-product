@@ -5,34 +5,42 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
+from pydantic import TypeAdapter
+
+from eaief.kernel.canonical import canonical_json
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ConfigurationError, InvalidValue, MissingRecord, OperationTimeout
+from eaief.kernel.errors import InvalidValue, MissingRecord
 from eaief.kernel.refs import Ref
 from eaief.model import (
+    Conflict,
     InformationObject,
     JsonObject,
     PolicyDecision,
+    Relation,
     RetrievalPlan,
     RetrievalResult,
-    SearchQuery,
 )
 from eaief.model.base import Instant
-from eaief.model.information import LifecycleStatus
-from eaief.model.object_access import Audience, readable
-from eaief.model.policy import reference as decision_ref
-from eaief.ports import SecurityUnit, transaction
-from eaief.ports.index_storage import index_data, query_budget, validate_query
-from eaief.ports.ranking import checked_rerank
-from eaief.ports.source_storage import source_data
-from eaief.services.catalog.witnesses import audience
-from eaief.services.sources.objects import object_head
+from eaief.ports import transaction
+from eaief.ports.catalogue_storage import catalogue_data
+from eaief.services.catalog.resolution import Snapshot, directed_candidates
+from eaief.services.catalog.results import Resolution
+from eaief.services.catalog.witnesses import audience, observation
+from eaief.services.sources import Sources
+
+from .citations import Standing, current_object
+from .execution import Execution
+from .external import ExternalSources
+from .structured import CatalogueQuery
 
 if TYPE_CHECKING:
     from . import GovernedIndex
 
-Standing = Literal["superseded", "revoked", "expired"]
+
+_REF = TypeAdapter(Ref)
+_RESOLUTION = TypeAdapter(Resolution)
 
 
 @dataclass(frozen=True)
@@ -48,142 +56,80 @@ class StoredCitation:
     outcome: str
     method: str | None
     standing: tuple[Standing, ...]
+    evidence: tuple[Ref, ...] = ()
+    method_details: JsonObject | None = None
 
 
 class Retrieval:
     """Read a stored index citation under the current reader's policy and object standing."""
 
-    def __init__(self, index: GovernedIndex) -> None:
+    def __init__(
+        self, index: GovernedIndex, *, sources: Sources | None = None, max_expansion_depth: int = 0
+    ) -> None:
+        if type(max_expansion_depth) is not int or max_expansion_depth < 0:
+            raise InvalidValue("Configure a nonnegative relation expansion depth.")
+        if sources is not None and sources.policy is not index.policy:
+            raise InvalidValue("Use one authority for retrieval and named sources.")
+        self.sources = sources
         self.index = index
+        self.max_expansion_depth = max_expansion_depth
 
     async def execute(
         self, ctx: RequestContext, plan: RetrievalPlan
     ) -> tuple[RetrievalResult, ...]:
         """Authorize one immutable plan and commit every delivered result with its decision."""
-        if (
-            plan.tenant != ctx.tenant
-            or plan.created_by != ctx.principal
-            or plan.revision != 1
-            or any(ref.tenant != ctx.tenant for ref in (plan.task, plan.budget, *plan.sources))
-            or not plan.sources
-            or len(set(plan.sources)) != len(plan.sources)
-            or not plan.methods
-            or len(set(plan.methods)) != len(plan.methods)
-            or plan.as_of is None
-            or plan.deadline_seconds is None
-        ):
-            raise InvalidValue(
-                "Supply a local first revision, sources, methods, as_of and a deadline."
-            )
-        if any(stop not in {"limit", "deadline", "first_result"} for stop in plan.stop_conditions):
-            raise InvalidValue("Unsupported retrieval stop condition.")
-        if set(plan.methods) - {"lexical", "vector"}:
-            raise InvalidValue("Unsupported retrieval method.")
-        method: Literal["lexical", "vector", "fused"] = (
-            "fused"
-            if len(plan.methods) == 2
-            else "vector"
-            if "vector" in plan.methods
-            else "lexical"
+        run = Execution(self.index, ctx, plan, self.max_expansion_depth, self.sources)
+        await self.index.policy.enforce(
+            ctx,
+            "retrieval.query",
+            run.target,
+            store_retrieval=run.stage,
+            prepare_retrieval=run.external.prepare if run.external is not None else None,
+            supported=frozenset({"verify_acl"}) if run.external is not None else frozenset(),
         )
-        template = SearchQuery(
-            text=plan.query,
-            as_of=plan.as_of,
-            filters=plan.filters,
-            history=plan.history,
-            method=method,
-            limit=plan.limit,
-        )
-        validate_query(template)
-        deadline = monotonic() + plan.deadline_seconds
-        target = Ref("retrieval_plan", plan.id, plan.revision, ctx.tenant)
-        delivered: list[RetrievalResult] = []
-        policy = self.index.policy
-
-        async def stage(unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
-            view = await audience(unit, ctx, decision.policy_epoch)
-            data = await index_data(unit)
-            position = (await data.state()).sequence
-            await (await unit.repository(RetrievalPlan)).append(plan, 0)
-            results = await unit.repository(RetrievalResult)
-            remaining = plan.limit
-            unavailable = 0
-            for source in plan.sources:
-                if remaining == 0:
-                    break
-                cap = min(remaining, plan.per_source_limit)
-                query = SearchQuery(
-                    text=template.text,
-                    as_of=template.as_of,
-                    filters=template.filters,
-                    history=template.history,
-                    method=template.method,
-                    limit=cap,
-                    sources=(source,),
-                )
-                failure = False
-                try:
-                    with query_budget(deadline):
-                        if monotonic() >= deadline:
-                            raise OperationTimeout("The retrieval deadline expired.")
-                        hits = await self.index.method_hits(ctx, data, view, query)
-                        if self.index.reranker is not None:
-                            hits = await checked_rerank(self.index.reranker, ctx, query, hits)
-                        if monotonic() >= deadline:
-                            raise OperationTimeout("The retrieval deadline expired.")
-                except (OperationTimeout, ConfigurationError):
-                    hits = ()
-                    failure = True
-                    unavailable += 1
-                if "first_result" in plan.stop_conditions:
-                    hits = hits[:1]
-                for hit in hits or (None,):
-                    saved = RetrievalResult(
-                        tenant=ctx.tenant,
-                        id=policy.ids.new("rtr"),
-                        revision=1,
-                        created_at=policy.clock.now(),
-                        created_by=ctx.principal,
-                        plan=target,
-                        source=source,
-                        access_decision=decision_ref(decision),
-                        outcome="unavailable" if failure else "empty" if hit is None else "found",
-                        evidence=(),
-                        method=method,
-                        object_ref=hit.revision_ref if hit else None,
-                        locator=hit.locator if hit else None,
-                        standing=hit.standing if hit else (),
-                        score=hit.score if hit else None,
-                        method_scores=hit.method_scores if hit else (),
-                        notice_position=position,
-                        returned=len(hits),
-                        shortfall=cap - len(hits),
-                    )
-                    await results.append(saved, 0)
-                    delivered.append(saved)
-                remaining -= len(hits)
-                if hits and "first_result" in plan.stop_conditions:
-                    break
-            return JsonObject(
-                {
-                    "retrieval_plan": plan.id,
-                    "results_consumed": plan.limit - remaining,
-                    "unavailable_methods": unavailable,
-                    "notice_position": position,
-                }
-            )
-
-        await policy.enforce(ctx, "retrieval.query", target, store_retrieval=stage)
-        return tuple(delivered)
+        return tuple(run.delivered)
 
     async def read_result(
         self, ctx: RequestContext, reference: Ref, *, as_of: Instant
     ) -> StoredCitation:
         """Recheck both revisions and explicit standing. Never release the old scores or counts."""
         policy = self.index.policy
-        decision = await policy.enforce(ctx, "retrieval.query", reference)
         if not isinstance(as_of, datetime) or as_of.tzinfo is None or as_of.utcoffset() is None:
             raise InvalidValue("Supply an explicit timezone-aware as_of.")
+        decision = await policy.enforce(
+            ctx,
+            "retrieval.query",
+            reference,
+            supported=frozenset({"verify_acl"}) if self.sources is not None else frozenset(),
+        )
+        plan, citation, objects = await self._citation(ctx, reference, decision, as_of)
+        if self.sources is None:
+            return citation
+        recorded: dict[Ref, list[tuple[Ref, str]]] = {citation.source: []}
+        for ref, obj in objects.items():
+            recorded.setdefault(obj.provenance.source, []).append((ref, obj.provenance.locator))
+        external = ExternalSources(
+            self.sources,
+            self.index,
+            ctx,
+            plan,
+            monotonic() + (plan.deadline_seconds or policy.timeout),
+            {src: tuple(rows) for src, rows in recorded.items()},
+        )
+        await external.prepare(decision)
+        # Revocation or object withdrawal during the external call must still take effect.
+        _, citation, _ = await self._citation(ctx, reference, decision, as_of, external)
+        return citation
+
+    async def _citation(
+        self,
+        ctx: RequestContext,
+        reference: Ref,
+        decision: PolicyDecision,
+        as_of: Instant,
+        external: ExternalSources | None = None,
+    ) -> tuple[RetrievalPlan, StoredCitation, dict[Ref, InformationObject]]:
+        policy = self.index.policy
         async with transaction(policy.store, ctx, write=False) as unit:
             view = await audience(unit, ctx, decision.policy_epoch)
             saved = await (await unit.repository(RetrievalResult)).get(reference)
@@ -198,8 +144,72 @@ class Retrieval:
                 or original.effect == "deny"
             ):
                 raise MissingRecord("Retrieval result unavailable.")
-            standing = await self._standing(unit, view, saved, plan.history, as_of)
-            return StoredCitation(
+            objects: dict[Ref, InformationObject] = {}
+            if external is not None:
+                await external.refresh(unit)
+                if any(r.inaccessible or r.unavailable for r in external.reads.values()):
+                    raise MissingRecord("Retrieval result unavailable.")
+            standing: tuple[Standing, ...] = ()
+            if saved.object_ref is not None:
+                objects[saved.object_ref], standing = await current_object(
+                    unit, view, saved.object_ref, (saved.source,), plan.history, as_of
+                )
+            elif saved.outcome == "found" and saved.method not in ("catalogue", "relation"):
+                raise MissingRecord("Retrieval result unavailable.")
+            if saved.evidence:
+                data = await catalogue_data(unit)
+                for ref in saved.evidence:
+                    witness = await observation(unit, view, await data.witness_hit(ref.id))
+                    if witness.ref != ref or not witness.readable or witness.withheld:
+                        raise MissingRecord("Retrieval result unavailable.")
+                    ref = witness.evidence.object_ref
+                    objects[ref], _ = await current_object(
+                        unit, view, ref, plan.sources, plan.history, as_of
+                    )
+            if external is not None:
+                for obj in objects.values():
+                    if not await external.admits(obj):
+                        raise MissingRecord("Retrieval result unavailable.")
+            details = saved.method_details.unpack() if saved.method_details else {}
+            details.pop("verification_bound_reached", None)
+            if saved.method == "catalogue" and "resolution" in details:
+                resolution = _RESOLUTION.validate_json(canonical_json(details["resolution"]))
+                if resolution.witnesses != saved.evidence:
+                    raise MissingRecord("Retrieval result unavailable.")
+                if resolution.kind == "conflict" and resolution.conflict is not None:
+                    conflict = await (await unit.repository(Conflict)).get(resolution.conflict)
+                    if not set(conflict.witnesses) <= set(saved.evidence):
+                        raise MissingRecord("Retrieval result unavailable.")
+            if saved.method == "relation" and saved.outcome == "found":
+                path = details.get("relation_path")
+                if not isinstance(path, list) or not path or plan.catalogue_query is None:
+                    raise MissingRecord("Retrieval result unavailable.")
+                query = CatalogueQuery.model_validate_json(
+                    canonical_json(plan.catalogue_query.unpack())
+                )
+                latest = policy.clock.now()
+                current = await Snapshot(unit, await catalogue_data(unit), view, latest).at(
+                    as_of, latest
+                )
+                subject = query.subjects[0]
+                for wire in path:
+                    ref = _REF.validate_json(canonical_json(wire))
+                    link = await (await unit.repository(Relation)).get(ref)
+                    _, _, edges = await directed_candidates(current, subject, query.predicate)
+                    supported = next(
+                        (
+                            m
+                            for m, witnesses in edges
+                            if m.relation == ref and set(witnesses) <= set(saved.evidence)
+                        ),
+                        None,
+                    )
+                    if supported is None or not set(link.evidence) <= set(saved.evidence):
+                        raise MissingRecord("Retrieval result unavailable.")
+                    subject = supported.subjects[-1]
+                if details.get("target") != subject:
+                    raise MissingRecord("Retrieval result unavailable.")
+            citation = StoredCitation(
                 reference,
                 saved.plan,
                 saved.source,
@@ -209,49 +219,7 @@ class Retrieval:
                 saved.outcome,
                 saved.method,
                 standing,
+                saved.evidence,
+                JsonObject(details) if details else None,
             )
-
-    @staticmethod
-    async def _standing(
-        unit: SecurityUnit, view: Audience, saved: RetrievalResult, history: bool, as_of: datetime
-    ) -> tuple[Standing, ...]:
-        if saved.evidence or (
-            saved.outcome == "found"
-            and (
-                saved.object_ref is None
-                or saved.locator is None
-                or saved.method not in ("lexical", "vector", "fused")
-            )
-        ):
-            raise MissingRecord("Retrieval result unavailable.")
-        if saved.object_ref is None:
-            return ()
-        repo = await unit.repository(InformationObject)
-        obj = await repo.get(saved.object_ref)
-        head = await object_head(
-            await source_data(unit), obj.provenance.source, obj.provenance.locator
-        )
-        if (
-            head is None
-            or head.object_ref.id != obj.id
-            or head.deleted
-            or head.withheld
-            or saved.source != obj.provenance.source
-            or not readable(view, obj)
-            or not readable(view, await repo.get(head.object_ref))
-            or as_of < obj.validity.valid_from
-        ):
-            raise MissingRecord("Retrieval result unavailable.")
-        labels: list[Standing] = []
-        if (
-            head.object_ref != saved.object_ref
-            or obj.lifecycle_status == LifecycleStatus.SUPERSEDED
-        ):
-            labels.append("superseded")
-        if obj.lifecycle_status == LifecycleStatus.REVOKED:
-            labels.append("revoked")
-        if obj.validity.valid_until is not None and obj.validity.valid_until <= as_of:
-            labels.append("expired")
-        if labels and not history:
-            raise MissingRecord("Retrieval result unavailable.")
-        return tuple(labels)
+            return plan, citation, objects

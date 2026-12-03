@@ -139,7 +139,7 @@ jobs:
         database: ["14", "19"]
         python: ["3.11", "3.15"]
     env:
-      EAIEF_TEST_VECTOR: ${{ matrix.database == '19' && matrix.python == '3.11' && 'postgres' || 'absent' }}
+      EAIEF_TEST_VECTOR: ${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}
       EAIEF_TEST_PG_MAJOR: ${{ matrix.database }}
       EAIEF_TEST_REQUIRE_POSTGRES: "1"
     steps:
@@ -149,7 +149,7 @@ jobs:
       - uses: ./.github/actions/python
         with:
           python: ${{ matrix.python }}
-      - run: uv sync --locked --extra dev --extra postgres ${{ matrix.database == '19' && matrix.python == '3.11' && '--extra vector' || '' }}
+      - run: uv sync --locked --extra dev --extra postgres ${{ matrix.database == '19' && matrix.python == '3.15' && '--extra vector' || '' }}
       - run: uv run --no-sync pytest -o faulthandler_timeout=300 --durations=25 --durations-min=0 --junitxml=postgres-results.xml
       - run: uv run --no-sync python tools/check_postgres_run.py postgres-results.xml
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85

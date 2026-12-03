@@ -1,7 +1,8 @@
 """Native SQLite FTS5 and PostgreSQL lexical projections over governed object revisions."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import AbstractAsyncContextManager, contextmanager
 from heapq import nsmallest
 from struct import unpack
 from typing import Any, Literal
@@ -23,7 +24,7 @@ from eaief.ports.ranking import vector_bytes
 from ..storage.connection import Scope
 from ..storage.records import RevisionRepository
 from ..storage.schema import retrieval_indexes
-from .deadline import query_rows, statement_deadline
+from .deadline import bounded_read, query_rows, statement_deadline
 from .lexical import lexemes, lexical_statement, score, words
 from .statistics import refresh_statistics
 from .vector import distance_expression
@@ -58,6 +59,52 @@ class LexicalProjection:
         self.statistics_engine = statistics_engine
         self.postgres = scope.db.dialect.name == "postgresql"
         self._vector_sql: str | None = None
+        self._verified: tuple[Ref, ...] | None = None
+
+    @contextmanager
+    def verified(self, refs: tuple[Ref, ...] | None) -> Iterator[None]:
+        previous = self._verified
+        self._verified = refs
+        try:
+            yield
+        finally:
+            self._verified = previous
+
+    async def candidates(
+        self, view: Audience, query: SearchQuery, cap: int
+    ) -> tuple[tuple[Ref, str], ...]:
+        """Enumerate eligible source objects in stable identity order, before any ranking."""
+        with self.scope.operation():
+            terms = set(words(query.text))
+            queries = []
+            bindings: dict[str, object] = {"cap": cap}
+            if terms and query.method != "vector":
+                sql, params = lexical_statement(self.postgres, view, query, terms)
+                queries.append(sql)
+                bindings.update(params)
+            if query.method in ("vector", "fused"):
+                sql, params = lexical_statement(self.postgres, view, query, terms, vector=True)
+                queries.append(sql)
+                bindings.update(params)
+            if not queries:
+                return ()
+            order = '"C"' if self.postgres else "BINARY"
+            sql = " UNION ALL ".join(queries)
+            stmt = f"""SELECT object_id, revision, source_locator FROM ({sql}) AS eligible
+                       GROUP BY object_id, revision, source_locator
+                       ORDER BY object_id COLLATE {order}, revision, source_locator LIMIT :cap"""
+            rows = await query_rows(self.scope, stmt, bindings, statement_deadline())
+            return tuple(
+                (
+                    Ref("information", r["object_id"], r["revision"], self.scope.tenant),
+                    r["source_locator"],
+                )
+                for r in rows
+            )
+
+    def bounded_read(self, deadline: float) -> AbstractAsyncContextManager[None]:
+        outer = statement_deadline()
+        return bounded_read(self.scope, min(outer, deadline) if outer is not None else deadline)
 
     async def refresh_statistics(self) -> None:
         """Refresh costs for committed projection rows; caller data never uses this role."""
@@ -104,6 +151,22 @@ class LexicalProjection:
                     index_elements=["tenant"], set_=values
                 )
             )
+
+            if self.postgres and generation != prior.generation:
+                # A posting with no segment in this tenant cannot be reached by a segment's
+                # delete trigger. Collect it in the same transaction as the successful swap.
+                postings = retrieval_indexes["index_postings"]
+                owned_segment = (
+                    select(segments.c.segment_id)
+                    .where(
+                        segments.c.tenant == postings.c.tenant,
+                        segments.c.segment_id == postings.c.segment_id,
+                    )
+                    .exists()
+                )
+                await self.scope.db.execute(
+                    delete(postings).where(postings.c.tenant == self.scope.tenant, ~owned_segment)
+                )
 
     async def put(self, generation: str, entry: IndexEntry) -> bool:
         """Address the segment using its authoritative source locator and immutable revision."""
@@ -204,7 +267,9 @@ class LexicalProjection:
             if query.vector:
                 raise ConfigurationError("The vector method is unavailable.")
             terms = set(words(query.text))
-            sql, params = lexical_statement(self.postgres, view, query, terms)
+            sql, params = lexical_statement(
+                self.postgres, view, query, terms, verified=self._verified
+            )
             if not terms:
                 return ()
             rows = await query_rows(self.scope, sql, params, statement_deadline())
@@ -236,7 +301,9 @@ class LexicalProjection:
             distance = await self._distance()
             if distance is None:
                 raise ConfigurationError("The vector method is unavailable.")
-            sql, params = lexical_statement(self.postgres, view, query, set(), vector=True)
+            sql, params = lexical_statement(
+                self.postgres, view, query, set(), vector=True, verified=self._verified
+            )
             params["needle"] = (
                 json.dumps(unpack(f"<{query.dimension}f", encoded)) if self.postgres else encoded
             )
