@@ -263,3 +263,60 @@ async def test_plan_receipt_rolls_back_all_tables_when_audit_publication_fails(w
     assert await snapshot(world) == before
     (positive,) = await service.execute(world.ctx, request)
     assert positive.outcome == "found" and positive.object_ref is not None
+
+
+async def test_structured_method_cancels_native_read_and_persists_zero_partial_witnesses(world):
+    import sqlite3
+
+    from sqlalchemy import event
+
+    from eaief.model import JsonObject
+    from tests.acceptance.test_retrieval_findings import plan_for
+    from tests.catalog.examples import Workshop, finding
+
+    w = await Workshop(world).install()
+    source = await w.source({"inspection": finding()}, ["kiln"], "inspection")
+    await w.ingest(source)
+    assert await w.derive(source) > 0
+    known = w.later()
+    spec = JsonObject(
+        {"subjects": ["kiln"], "predicate": "inspection", "known_at": known.isoformat()}
+    )
+    service = Retrieval(GovernedIndex(world.service))
+
+    def request(seconds):
+        return plan_for(
+            world, (source,), "inspection", catalogue_query=spec, deadline_seconds=seconds
+        )
+
+    raw = []
+
+    def capture(exception):
+        error = exception.original_exception
+        raw.append((getattr(error, "sqlstate", None), getattr(error, "sqlite_errorcode", None)))
+
+    engine = world.database.store.engine.sync_engine
+    slow = (
+        "SELECT pg_sleep(10)"
+        if world.database.name == "postgres"
+        else "WITH RECURSIVE work(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM work WHERE n<1000000000) SELECT max(n) FROM work"
+    )
+
+    def inject(conn, cursor, statement, parameters, context, many):
+        if "FROM catalogue_records" in statement:
+            return slow, ()
+        return statement, parameters
+
+    event.listen(engine, "handle_error", capture)
+    event.listen(engine, "before_cursor_execute", inject, retval=True)
+    try:
+        (refused,) = await service.execute(world.ctx, request(1))
+    finally:
+        event.remove(engine, "before_cursor_execute", inject)
+        event.remove(engine, "handle_error", capture)
+    assert any(code == "57014" or n == sqlite3.SQLITE_INTERRUPT for code, n in raw)
+    assert refused.outcome == "unavailable" and refused.returned == 0
+    assert refused.evidence == () and refused.method_details is None
+    (accepted,) = await service.execute(world.ctx, request(10))
+    assert accepted.outcome == "found" and len(accepted.evidence) == 1
+    assert accepted.method_details.unpack()["resolution"]["value"] == "sealed"

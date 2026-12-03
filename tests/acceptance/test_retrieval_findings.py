@@ -14,7 +14,9 @@ from tests.retrieval.examples import identifier
 pytestmark = [pytest.mark.anyio, pytest.mark.acceptance, pytest.mark.ac("WP07-A6")]
 
 
-def plan_for(world, sources, query, methods=("catalogue",), **options):
+def plan_for(
+    world, sources, query, methods=("catalogue",), *, deadline_seconds=10, filters=(), **options
+):
     at = world.database.clock.now()
     return RetrievalPlan(
         tenant=world.ctx.tenant,
@@ -28,9 +30,9 @@ def plan_for(world, sources, query, methods=("catalogue",), **options):
         sources=sources,
         methods=methods,
         query=query,
-        filters=(),
+        filters=filters,
         stop_conditions=("limit",),
-        deadline_seconds=10,
+        deadline_seconds=deadline_seconds,
         **options,
     )
 
@@ -40,6 +42,7 @@ async def sources(world):
         return tuple(source_ref(r) for r in await (await unit.repository(Source)).list())
 
 
+@pytest.mark.ac("WP07-A7")
 @pytest.mark.case("T-WP07-041-N")
 async def test_041_retrieval_preserves_unknown_and_labels_document_authority(world, tmp_path):
     workshop, (question, _) = await source_case(world, tmp_path)
@@ -85,6 +88,7 @@ async def test_041_retrieval_preserves_unknown_and_labels_document_authority(wor
     assert citation.method_details.unpack()["resolution"] == released
 
 
+@pytest.mark.ac("WP07-A7")
 @pytest.mark.case("T-WP07-041-P")
 async def test_041_retrieval_delivers_the_supported_fact_and_existing_witness(world, tmp_path):
     workshop, (_, question) = await source_case(world, tmp_path)

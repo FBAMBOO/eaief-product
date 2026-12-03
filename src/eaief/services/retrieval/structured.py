@@ -14,6 +14,7 @@ from eaief.model.base import Instant, Text, Value
 from eaief.model.object_access import Audience
 from eaief.ports import SecurityUnit
 from eaief.ports.catalogue_storage import catalogue_data
+from eaief.ports.index_storage import index_data
 from eaief.services.catalog.resolution import Answer, Snapshot, directed_candidates
 from eaief.services.catalog.results import ordered
 
@@ -72,6 +73,25 @@ async def selected_source(
 
 
 async def structured_results(
+    unit: SecurityUnit,
+    view: Audience,
+    plan: RetrievalPlan,
+    query: CatalogueQuery,
+    latest: datetime,
+    deadline: float,
+    method: Literal["catalogue", "relation"],
+    limit: int,
+    eligible: Callable[[InformationObject], Awaitable[bool]] | None = None,
+    per_source_limit: int | None = None,
+) -> tuple[StructuredResult, ...]:
+    projection = await index_data(unit)
+    async with projection.bounded_read(deadline):
+        return await _structured_results(
+            unit, view, plan, query, latest, deadline, method, limit, eligible, per_source_limit
+        )
+
+
+async def _structured_results(
     unit: SecurityUnit,
     view: Audience,
     plan: RetrievalPlan,

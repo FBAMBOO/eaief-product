@@ -122,13 +122,15 @@ async def test_unknown_filters_are_refused_before_source_search(world):
 
     w = await Workshop(world).install()
     source = await w.source({"note": {"title": "amber"}}, ["a"], "description")
-    plan = plan_for(world, (source,), "amber", ("live",))
-    fields = plan.model_dump(exclude={"digest"})
-    fields["filters"] = (Predicate(field="unregistered", operator="eq", operand="value"),)
-    with pytest.raises(InvalidValue):
-        await Retrieval(GovernedIndex(world.service), sources=w.sources).execute(
-            world.ctx, type(plan).model_validate(fields)
-        )
+    request = plan_for(
+        world,
+        (source,),
+        "amber",
+        ("live",),
+        filters=(Predicate(field="unregistered", operator="eq", operand="value"),),
+    )
+    with pytest.raises(InvalidValue, match="Unsupported retrieval filter"):
+        await Retrieval(GovernedIndex(world.service), sources=w.sources).execute(world.ctx, request)
 
 
 async def test_live_capture_requires_ingestion_and_filters_quarantine_before_the_result_limit(
@@ -202,3 +204,57 @@ async def test_stored_result_verifies_only_its_current_locator_again(world, monk
     saved = await service.read_result(world.ctx, ref, as_of=now)
     assert saved.object_ref == record.object_ref and saved.method_details is None
     assert calls == ["note.json"] * 3
+
+
+async def test_named_source_denial_and_external_witness_refusal_have_distinct_outcomes(
+    world, monkeypatch
+):
+    from eaief.model import JsonObject
+    from tests.catalog.examples import finding
+
+    w = await Workshop(world).install()
+    source = await w.source({"inspection": finding()}, ["kiln"], "inspection")
+    await w.ingest(source)
+    assert await w.derive(source) > 0
+    at = w.later()
+    service = Retrieval(GovernedIndex(world.service), sources=w.sources)
+    spec = JsonObject({"subjects": ["kiln"], "predicate": "inspection", "known_at": at.isoformat()})
+
+    def request():
+        return plan_for(
+            world,
+            (source,),
+            "inspection",
+            ("catalogue",),
+            catalogue_query=spec,
+            verification_limit=1,
+        )
+
+    await world.install(permit("retrieval.query", obligations=["verify_acl"]))
+    (blocked,) = await service.execute(world.ctx, request())
+    assert (
+        blocked.outcome == "inaccessible"
+        and blocked.evidence == ()
+        and blocked.method_details is None
+    )
+    await world.install(
+        permit("retrieval.query", obligations=["verify_acl"]),
+        permit("source.read") | {"id": "read-registered-source"},
+    )
+    allow = False
+    visited = []
+
+    async def verify(adapter, caller, locator):
+        visited.append(locator)
+        return allow
+
+    monkeypatch.setattr(SnapshotConnector, "verify_acl", verify)
+    (excluded,) = await service.execute(world.ctx, request())
+    assert (
+        excluded.outcome == "empty" and excluded.evidence == () and excluded.method_details is None
+    )
+    allow = True
+    (included,) = await service.execute(world.ctx, request())
+    assert included.outcome == "found" and len(included.evidence) == 1
+    assert included.method_details.unpack()["resolution"]["value"] == "sealed"
+    assert visited == ["inspection.json", "inspection.json"]

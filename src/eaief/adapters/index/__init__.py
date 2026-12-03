@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import AbstractAsyncContextManager, contextmanager
 from heapq import nsmallest
 from struct import unpack
 from typing import Any, Literal
@@ -24,7 +24,7 @@ from eaief.ports.ranking import vector_bytes
 from ..storage.connection import Scope
 from ..storage.records import RevisionRepository
 from ..storage.schema import retrieval_indexes
-from .deadline import query_rows, statement_deadline
+from .deadline import bounded_read, query_rows, statement_deadline
 from .lexical import lexemes, lexical_statement, score, words
 from .statistics import refresh_statistics
 from .vector import distance_expression
@@ -101,6 +101,10 @@ class LexicalProjection:
                 )
                 for r in rows
             )
+
+    def bounded_read(self, deadline: float) -> AbstractAsyncContextManager[None]:
+        outer = statement_deadline()
+        return bounded_read(self.scope, min(outer, deadline) if outer is not None else deadline)
 
     async def refresh_statistics(self) -> None:
         """Refresh costs for committed projection rows; caller data never uses this role."""

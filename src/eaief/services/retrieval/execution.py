@@ -99,7 +99,8 @@ class Execution:
         validate_query(
             SearchQuery(text=plan.query, filters=plan.filters, limit=plan.limit, as_of=plan.as_of)
         )
-        self.deadline = monotonic() + plan.deadline_seconds
+        self.started = monotonic()
+        self.deadline = self.started + plan.deadline_seconds
         self.external = (
             ExternalSources(sources, index, ctx, plan, self.deadline)
             if sources is not None
@@ -217,6 +218,60 @@ class Execution:
             "first_result" in self.plan.stop_conditions and bool(self.used)
         )
 
+    async def structured_items(
+        self,
+        unit: SecurityUnit,
+        view: Audience,
+        decision: PolicyDecision,
+        method: Literal["catalogue", "relation"],
+    ) -> list[Item]:
+        assert self.catalogue is not None
+        outcomes = []
+        available = []
+        for source in self.plan.sources:
+            if self.used[source] >= self.plan.per_source_limit:
+                continue
+            access = self.external.reads[source] if self.external else SourceRead()
+            if access.inaccessible or access.unavailable:
+                outcomes.append(
+                    Item(source, method, "inaccessible" if access.inaccessible else "unavailable")
+                )
+            else:
+                available.append(source)
+        if not available:
+            return outcomes
+        try:
+            check_time(self.deadline)
+            rows = await structured_results(
+                unit,
+                view,
+                self.plan,
+                self.catalogue,
+                decision.created_at,
+                self.deadline,
+                method,
+                self.remaining,
+                self.external.admits if self.external else None,
+            )
+            check_time(self.deadline)
+        except OperationTimeout:
+            return [*outcomes, Item(available[0], method, "unavailable")]
+        if not rows:
+            return [*outcomes, Item(available[0], method, "empty")]
+        for row in rows:
+            source = row.source if row.evidence else available[0]
+            if source in available:
+                outcomes.append(
+                    Item(
+                        source,
+                        method,
+                        "found" if row.found else "empty",
+                        evidence=row.evidence,
+                        details=row.details,
+                    )
+                )
+        return outcomes
+
     async def stage(self, unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
         p = self.plan
         view = await audience(unit, self.ctx, decision.policy_epoch)
@@ -229,37 +284,8 @@ class Execution:
             if self.stopped():
                 break
             if method in ("catalogue", "relation"):
-                assert self.catalogue is not None
-                cap = self.remaining
-                try:
-                    check_time(self.deadline)
-                    rows = await structured_results(
-                        unit,
-                        view,
-                        p,
-                        self.catalogue,
-                        decision.created_at,
-                        self.deadline,
-                        method,
-                        cap,
-                        self.external.admits if self.external else None,
-                    )
-                    check_time(self.deadline)
-                    items = [
-                        Item(
-                            row.source,
-                            method,
-                            "found" if row.found else "empty",
-                            evidence=row.evidence,
-                            details=row.details,
-                        )
-                        for row in rows
-                    ]
-                except OperationTimeout:
-                    items = [Item(p.sources[0], method, "unavailable")]
-                await self.save(
-                    unit, decision, items or [Item(p.sources[0], method, "empty")], cap, position
-                )
+                items = await self.structured_items(unit, view, decision, method)
+                await self.save(unit, decision, items, self.remaining, position)
             elif method in ("vector", "fused", "lexical", "live"):
                 for source in p.sources:
                     if self.stopped():
@@ -296,6 +322,20 @@ class Execution:
             {
                 "retrieval_plan": p.id,
                 "results_consumed": self.used.total(),
+                "results_by_source": {source.id: self.used[source] for source in p.sources},
+                "elapsed_seconds": max(0.0, monotonic() - self.started),
+                "maximum_expansion_depth": max(
+                    (
+                        len(path)
+                        for r in self.delivered
+                        if r.method == "relation"
+                        and r.method_details
+                        and isinstance(
+                            (path := r.method_details.unpack().get("relation_path")), list
+                        )
+                    ),
+                    default=0,
+                ),
                 "unavailable_methods": sum(i.outcome == "unavailable" for i in self.delivered),
                 "notice_position": position,
                 "verifications_consumed": self.external.attempts if self.external else 0,

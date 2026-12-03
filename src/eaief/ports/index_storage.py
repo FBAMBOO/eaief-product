@@ -1,7 +1,7 @@
 """Transaction-local projection used by the governed Index port."""
 
 from collections.abc import Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractAsyncContextManager, AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
@@ -62,6 +62,7 @@ class IndexData(Protocol):
     async def candidates(
         self, view: Audience, query: SearchQuery, cap: int
     ) -> tuple[tuple[Ref, str], ...]: ...
+    def bounded_read(self, deadline: float) -> AbstractAsyncContextManager[None]: ...
     async def refresh_statistics(self) -> None: ...
     async def state(self) -> IndexState: ...
     async def publish(self, prior: IndexState, generation: str, consumed: int = 0) -> None: ...
