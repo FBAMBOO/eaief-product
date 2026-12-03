@@ -1,5 +1,6 @@
 """A writer cannot retroactively change a knowledge instant served by another process."""
 
+import io
 import json
 import sys
 from contextlib import asynccontextmanager
@@ -12,8 +13,21 @@ from sqlalchemy import text
 
 from eaief.adapters.storage.catalogue import SQLCatalogueData
 from tests.catalog.examples import Workshop, finding
+from tests.catalog.reader import reply
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_reader_frames_have_one_utf8_line_terminator(newline, monkeypatch):
+    raw = io.BytesIO()
+    with io.TextIOWrapper(raw, encoding="ascii", newline=newline) as output:
+        with monkeypatch.context() as patch:
+            patch.setattr(sys, "stdout", output)
+            reply("ready")
+            reply("locking")
+            reply('{"value":"café"}')
+        assert raw.getvalue() == b'ready\nlocking\n{"value":"caf\xc3\xa9"}\n'
 
 
 @asynccontextmanager

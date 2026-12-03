@@ -19,6 +19,13 @@ from eaief.services.sources import Sources
 from tests.storage.examples import context
 
 
+def reply(message: str) -> None:
+    """Emit one UTF-8 frame terminated by a single LF on the parent process pipe."""
+    stream = sys.stdout.buffer
+    stream.write(message.encode("utf-8") + b"\n")
+    stream.flush()
+
+
 async def main():
     data = json.loads(sys.stdin.readline())
     engine = (
@@ -38,10 +45,10 @@ async def main():
         nonlocal pending
         if pending and ("pg_advisory_xact_lock" in stmt or stmt == "BEGIN IMMEDIATE"):
             pending = False
-            print("locking", flush=True)
+            reply("locking")
 
     event.listen(engine.sync_engine, "before_cursor_execute", on_lock)
-    print("ready", flush=True)
+    reply("ready")
     try:
         for raw in sys.stdin:
             query = json.loads(raw)
@@ -51,9 +58,9 @@ async def main():
                 out = await catalogue.resolve(
                     caller, "kiln", "inspection", datetime.fromisoformat(data["at"]), clock.now()
                 )
-                print(out.model_dump_json(), flush=True)
+                reply(out.model_dump_json())
             except EAIEFError as error:
-                print(json.dumps({"error": error.code}), flush=True)
+                reply(json.dumps({"error": error.code}))
     finally:
         await engine.dispose()
 
