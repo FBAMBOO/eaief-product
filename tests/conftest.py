@@ -9,7 +9,12 @@ import pytest
 from eaief.kernel.clock import ControllableClock
 from eaief.kernel.ids import IdGenerator
 
-pytest_plugins = ["pytester", "tests.storage.fixtures", "tests.policy.examples"]
+pytest_plugins = [
+    "pytester",
+    "tests.stall_diagnostics",
+    "tests.storage.fixtures",
+    "tests.policy.examples",
+]
 
 
 @pytest.hookimpl(tryfirst=True)

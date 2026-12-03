@@ -89,7 +89,7 @@ The eighteen original criteria are kept by number and restated for general use. 
 | AC-17 | Traceability | From any delivered claim the chain claim, evidence, source revision, access decision, context package and model input record resolves completely; the audit chain verifies | S1, S4 |
 | AC-18 | Evaluation and reproducibility | Re-running a recorded configuration reproduces the stored observations; metrics are recomputed independently; a missing or duplicated run is detected | S8 |
 | AC-19 (new) | Verified delivery | On the S1 claim set: unsupported-claim delivery rate 0 and false-refusal rate 0 with the scripted provider; both rates reported separately in every run; raw and delivered answers both retained | S1 |
-| AC-20 (new) | Portability and installability | Fresh install and the non-container suite pass on Linux, macOS and Windows; `eaief init && eaief serve` reaches readiness with no external service | all |
+| AC-20 (new) | Portability and installability | Fresh install and the non-container suite pass on Linux and Windows. `eaief init && eaief serve` reaches readiness with no external service. The 2026-12-02 decision defers macOS. | all |
 | AC-21 (new) | Extensibility | A sample out-of-tree plugin for each port installs by entry point, passes its conformance kit and is used by the engine without changes to the product | all |
 | AC-22 (new) | Upgrade safety | Migrations upgrade a populated database from every released schema revision; contract changes are detected and classified | all |
 
