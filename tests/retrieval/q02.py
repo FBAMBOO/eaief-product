@@ -23,7 +23,7 @@ PROTOCOL = {"embedder": "s1-feature-hash", "dimension": 256, "rrf": 60}
 
 def frozen(name):
     raw = (ROOT / "datasets" / "s1-retrieval" / (name + ".json")).read_bytes()
-    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+    return json.loads(raw.decode("utf-8")), hashlib.sha256(raw).hexdigest()
 
 
 async def prepare_corpus(database):
@@ -31,7 +31,7 @@ async def prepare_corpus(database):
     judgements, _ = frozen("judgements")
     w = await workshop(database, 1)
     visitor_id = identifier("pri", 99)
-    visitor_ref = Ref("principal", visitor_id, 1, w.ctx.tenant)
+    visitor_ref = Ref("other_registered", visitor_id, 1, w.ctx.tenant)
     declared = judgements["caller"]
     await w.identity.create_principal(
         w.request(),

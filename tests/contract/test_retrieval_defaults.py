@@ -89,9 +89,11 @@ def test_thirty_published_defaults_and_one_breaking_default_change():
     ("model", "field"), [(RetrievalPlan, "catalogue_query"), (RetrievalResult, "method_details")]
 )
 def test_structured_retrieval_additions_preserve_archived_digests(model, field):
-    bundle = json.loads((ROOT / "contracts/v3/eaief.v3.schema.json").read_bytes())
+    bundle = json.loads((ROOT / "contracts/v3/eaief.v3.schema.json").read_text(encoding="utf-8"))
     assert bundle["$defs"][model.__name__]["properties"][field]["default"] is None
-    for archived in json.loads((ROOT / "tests/retrieval/archived-revisions.json").read_bytes()):
+    for archived in json.loads(
+        (ROOT / "tests/retrieval/archived-revisions.json").read_text(encoding="utf-8")
+    ):
         if archived["model"] == model.__name__:
             wire = archived["wire"]
             implicit = model.model_validate_json(json.dumps(wire))
