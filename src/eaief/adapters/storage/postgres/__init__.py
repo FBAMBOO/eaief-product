@@ -1,9 +1,10 @@
 """PostgreSQL connection safeguards. SQLAlchemy loads asyncpg only for PostgreSQL URLs."""
 
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from eaief.kernel.errors import ConfigurationError
+from eaief.kernel.errors import ConfigurationError, SnapshotConflict
 
 from ..schema import metadata
 
@@ -51,4 +52,12 @@ async def bind_context(
     )
     if not snapshot:
         await connection.execute(text(statement), {"tenant": tenant})
-    await connection.execute(text("SELECT eaief_bind_tenant(:tenant)"), {"tenant": tenant})
+    try:
+        await connection.execute(text("SELECT eaief_bind_tenant(:tenant)"), {"tenant": tenant})
+    except DBAPIError as error:
+        # A peer can commit cleanup of a scope row visible to our repeatable-read snapshot.
+        if snapshot and getattr(error.orig, "sqlstate", None) == "40001":
+            raise SnapshotConflict(
+                "The tenant binding changed while opening a snapshot."
+            ) from error
+        raise

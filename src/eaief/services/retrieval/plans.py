@@ -95,6 +95,7 @@ class Retrieval:
             run.target,
             store_retrieval=run.stage,
             prepare_retrieval=run.prepare,
+            retrieval_deadline=run.deadline,
             supported=frozenset({"verify_acl"}) if run.external is not None else frozenset(),
         )
         return tuple(run.delivered)

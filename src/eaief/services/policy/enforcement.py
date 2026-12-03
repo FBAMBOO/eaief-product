@@ -7,6 +7,7 @@ from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import cache
 from math import isfinite
+from time import monotonic
 from typing import cast
 
 import anyio
@@ -20,6 +21,7 @@ from eaief.kernel.errors import (
     InvalidValue,
     OperationTimeout,
     PolicyDenied,
+    SnapshotConflict,
     StorageConflict,
 )
 from eaief.kernel.ids import IdGenerator
@@ -468,6 +470,7 @@ class Enforcement:
         supported: frozenset[str] = frozenset(),
         store_retrieval: RetrievalWrite | None = None,
         prepare_retrieval: Callable[[PolicyDecision], Awaitable[None]] | None = None,
+        retrieval_deadline: float | None = None,
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
         if (store_retrieval is not None and action != "retrieval.query") or (
@@ -518,7 +521,21 @@ class Enforcement:
                         # authority stamp below invalidates their input when policy changes.
                         phase = "retrieval"
                         preparations += 1
-                        await prepare_retrieval(result.decision)
+                        try:
+                            await prepare_retrieval(result.decision)
+                        except SnapshotConflict:
+                            if (
+                                preparations >= MAX_RETRIEVAL_PREPARATIONS
+                                or retrieval_deadline is None
+                            ):
+                                raise
+                            remaining = retrieval_deadline - monotonic()
+                            if remaining <= 0:
+                                raise
+                            # A fresh transaction uses the same budget as a later publication retry.
+                            preparations += 1
+                            with anyio.fail_after(remaining):
+                                await prepare_retrieval(result.decision)
                         budget = deadlines.enter_context(anyio.fail_after(self.timeout))
                         deadline = budget.deadline
                     phase = "writer"

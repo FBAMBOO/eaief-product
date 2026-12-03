@@ -10,7 +10,7 @@ import anyio
 
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ConfigurationError, MissingRecord, PolicyDenied
+from eaief.kernel.errors import ConfigurationError, MissingRecord, PolicyDenied, SnapshotConflict
 from eaief.kernel.refs import Ref
 from eaief.kernel.source_errors import SourceRefused
 from eaief.model import (
@@ -80,7 +80,10 @@ class ExternalSources:
                     await self.prepare_source(source, read, decision, monotonic() + share)
             except (PolicyDenied, MissingRecord):
                 read.inaccessible = True
-            except Exception:
+            except Exception as error:
+                if isinstance(error, SnapshotConflict) and self.recorded is None:
+                    # New plans share one retry budget. Stored citations keep their refusal semantics.
+                    raise
                 if read.prepared:
                     read.captured.clear()
                     read.live_unavailable = True
