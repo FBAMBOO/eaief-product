@@ -7,13 +7,14 @@ import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
 from sqlalchemy import text
 
+from eaief.adapters.storage.schema import audit_entries
 from eaief.kernel.errors import InvalidValue, MissingRecord, PolicyDenied
 from eaief.kernel.refs import Ref
 from eaief.model.policy import INACTIVE, epoch
 from eaief.ports import transaction
 from eaief.services.policy import default_bundle
 from tests.policy.examples import permit
-from tests.storage.examples import together
+from tests.storage.examples import bind_admin, together
 
 pytestmark = [
     pytest.mark.integration,
@@ -99,9 +100,6 @@ async def test_rejected_bundle_preserves_active_revision_and_rollback_is_audited
     assert (await world.evidence(denied.value.decision))[0].policy_epoch == epoch(default_bundle())
     await world.policies.activate(world.request(), world.tenant, address)
     assert (await world.service.enforce(world.ctx, "read", ref)).policy_epoch == address
-    from eaief.adapters.storage.schema import audit_entries
-    from tests.storage.examples import bind_admin
-
     async with world.database.admin.begin() as con:
         await bind_admin(con, world.ctx)
         entries = [
@@ -118,13 +116,14 @@ async def test_rejected_bundle_preserves_active_revision_and_rollback_is_audited
     assert activations == [address, epoch(default_bundle()), address]
 
 
-async def test_concurrent_enforcement_produces_one_record_per_call(world):
+async def test_concurrent_enforcement_produces_one_record_per_call(world, concurrent_policy):
+    service = concurrent_policy(world.service.engine)
     before = await world.chain()
     deliveries = {}
 
     async def run(i):
         try:
-            result = await world.service.enforce(
+            result = await service.enforce(
                 world.ctx, "admin.inspect" if i % 2 else "read", world.tenant
             )
             deliveries[result.id] = (i, "returned", result.effect)
@@ -132,11 +131,22 @@ async def test_concurrent_enforcement_produces_one_record_per_call(world):
             deliveries[problem.decision] = (i, "refused", "deny")
 
     await together(12, run)
-    assert len(deliveries) == 12 and await world.chain() == before + 12
+    assert len(deliveries) == 12
+    assert await world.chain() == before + 12
+    async with world.database.admin.begin() as con:
+        await bind_admin(con, world.ctx)
+        entries = await con.scalars(
+            audit_entries.select()
+            .with_only_columns(audit_entries.c.wire)
+            .where(audit_entries.c.tenant == world.ctx.tenant, audit_entries.c.sequence > before)
+        )
+        committed = {entry["decision"]["id"]: entry for entry in map(json.loads, entries)}
+    assert committed.keys() == deliveries.keys()
     for identifier, (i, delivery, effect) in deliveries.items():
         assert (delivery, effect) == (("returned", "permit") if i % 2 else ("refused", "deny"))
         decision, audit, bundle = await world.evidence(identifier)
-        assert decision.effect == audit.outcome == effect
+        assert committed[identifier]["digest"] == audit.digest
+        assert decision.effect == audit.outcome == audit.details.unpack()["raw_effect"] == effect
         assert decision.policy_epoch == epoch(bundle)
 
 

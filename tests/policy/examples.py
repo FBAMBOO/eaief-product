@@ -1,9 +1,13 @@
+from contextlib import AsyncExitStack
 from dataclasses import dataclass, replace
+from functools import partial
 
 import pytest
 import yaml
 
 from eaief.adapters.policy.builtin import BuiltinEngine
+from eaief.adapters.storage import SQLStore
+from eaief.adapters.storage.connection import database_engine
 from eaief.kernel.context import ControlMode, RequestContext
 from eaief.kernel.refs import Ref
 from eaief.model import PolicyAuditRecord, PolicyDecision
@@ -90,6 +94,21 @@ async def world(database):
         initial.principal,
         initial.key,
     )
+
+
+@pytest.fixture
+async def concurrent_policy(database):
+    """Build a service with time for the cohort's real, serialized audit commits."""
+    async with AsyncExitStack() as cleanup:
+        store = database.store
+        if database.name == "sqlite":
+            # A native writer can wait on its connection while other calls commit.
+            busy_ms = 20_000
+            engine = database_engine(store.engine.url, timeout_ms=busy_ms)
+            cleanup.push_async_callback(engine.dispose)
+            store = SQLStore(engine, database.clock, timeout_ms=busy_ms)
+        # These bounds guard stalled operations. Separate schedules exercise deadline expiry.
+        yield partial(Enforcement, store, database.clock, timeout=30)
 
 
 def permit(action, **more):
