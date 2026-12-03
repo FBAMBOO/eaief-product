@@ -1,0 +1,6 @@
+b0a028381ff0eb3432bce953d1ada60b2c25917e0037af914278fde8d69f9885  tests/retrieval/q02-first.json.gz
+bf0d91cde1848150df230445665de1396cdd1540cd1e4c27b47e274875c470be  tests/retrieval/q02-first-postgres19.json.gz
+e6bd3f490e5d0eabe22fcaeab9df639050dd386cf81b7e083d71dcfe0bfb5163  tests/retrieval/q02-thresholds.json
+2ac2879468881772962139818efc983be83e771202093c1d1a923f8d9707aa62  docs/development/wp-07-q02-comparison.json.gz
+5ab8960178f507e8a9bdebf38a6760c773e8be1437e1a0a0e5a273cccca7aa21  datasets/s1-retrieval/documents.json
+b2f08aaa791fe4c1c2c688a27c7b35d8c721cdb960ccf8c4eec6b9c5cd22cf36  datasets/s1-retrieval/judgements.json
