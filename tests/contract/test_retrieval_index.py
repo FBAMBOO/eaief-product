@@ -270,3 +270,21 @@ async def test_native_read_predicate_agrees_with_catalogue_for_generated_audienc
                 == oracle
                 == {ref(w.ctx.tenant, n).id for n in expected}
             )
+
+
+async def test_domain_inventory_detects_a_projection_write(database):
+    from tests.integration.test_type_registry import snapshot
+
+    w = await workshop(database, 1)
+    entries = await store_documents(w, [{"id": 1, "text": "Seal amber."}])
+    before, _, _ = await snapshot(w)
+    await GovernedIndex(w.service).upsert(w.ctx, entries)
+    after, _, _ = await snapshot(w)
+    assert before.keys() == after.keys()
+    assert before["index_segments"][0] == 0 and after["index_segments"][0] == 1
+    if database.name == "postgres":
+        assert before["index_postings"][0] == 0 and after["index_postings"][0] == 2
+    else:
+        for name in ("segment_fts", "segment_fts_docsize"):
+            assert before[name][0] == 0 and after[name][0] == 1
+        assert before["segment_fts_data"] != after["segment_fts_data"]

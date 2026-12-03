@@ -8,7 +8,7 @@ from dataclasses import replace
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
 
 from eaief.adapters.storage.schema import metadata
 from eaief.kernel.errors import InvalidValue, MissingRecord, PolicyDenied, StorageConflict
@@ -158,11 +158,24 @@ async def snapshot(world):
     """Digest every domain row and separate only WP-04's two audit models and policy notices."""
     domain, policy, history = {}, {}, {}
     async with transaction(world.database.store, world.ctx, False) as unit:
-        for name, table in metadata.tables.items():
-            if name == "transaction_scope":
-                continue  # Private connection binding, inaccessible to the application role.
+        connection = unit.scope.db
+        statements = {name: select(table) for name, table in metadata.tables.items()}
+        if world.database.name == "sqlite":
+            # SQLite stores lexemes in the external-content FTS5 index and its shadows.
+            # Include their actual bytes in the same comparison as every other domain row.
+            del statements["index_postings"]
+            statements["segment_fts"] = text("SELECT rowid, lexemes FROM segment_fts")
+            for suffix in ("data", "idx", "docsize", "config"):
+                name = "segment_fts_" + suffix
+                statements[name] = text(f"SELECT * FROM {name}")
+        physical = await connection.run_sync(lambda sync: inspect(sync).get_table_names())
+        assert set(physical) == set(statements) | {"alembic_version"}
+        del statements[
+            "transaction_scope"
+        ]  # Private connection binding, inaccessible to the application role.
+        for name, statement in statements.items():
             domain_rows, policy_rows = [], []
-            for row in (await unit.scope.db.execute(select(table))).mappings():
+            for row in (await connection.execute(statement)).mappings():
                 item = {k: (v.hex() if isinstance(v, bytes) else v) for k, v in row.items()}
                 digest = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()
                 if name in {"audit_entries", "audit_heads"}:
