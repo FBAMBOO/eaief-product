@@ -221,3 +221,39 @@ async def test_one_plan_carries_live_fusion_catalogue_and_authoritative_relation
     assert groups["relation"].outcome == "empty"
     assert len({r.access_decision for r in rows}) == 1
     assert all(r.source == source and r.plan.id == plan.id for r in rows)
+
+
+@pytest.mark.ac("WP07-A7")
+@pytest.mark.case("T-WP07-CATALOGUE-CONFLICT")
+async def test_catalogue_plan_and_reread_retain_the_open_conflict_and_every_witness(world):
+    from eaief.model import Conflict
+    from tests.catalog.examples import Workshop, finding
+
+    w = await Workshop(world).install()
+    source = await w.source(
+        {"east": finding(value="sealed"), "west": finding(value="open")}, ["kiln"], "inspection"
+    )
+    await w.ingest(source)
+    assert await w.derive(source) > 0
+    at = w.later()
+    direct = await w.resolve("kiln", "inspection", at, at)
+    assert direct.kind == "conflict" and direct.conflict is not None and len(direct.witnesses) == 2
+    retrieval = Retrieval(GovernedIndex(world.service), sources=w.sources)
+    plan = plan_for(
+        world,
+        (source,),
+        "inspection",
+        catalogue_query=JsonObject(
+            {"subjects": ["kiln"], "predicate": "inspection", "known_at": at.isoformat()}
+        ),
+    )
+    (record,) = await retrieval.execute(world.ctx, plan)
+    assert record.outcome == "found" and record.evidence == direct.witnesses
+    assert record.method_details.unpack()["resolution"] == direct.model_dump(mode="json")
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        raw = await (await unit.repository(Conflict)).get(direct.conflict)
+        assert raw.status == "open" and set(raw.witnesses) == set(record.evidence)
+    reread = await retrieval.read_result(
+        world.ctx, Ref("other_registered", record.id, 1, world.ctx.tenant), as_of=at
+    )
+    assert reread.method_details == record.method_details and reread.evidence == direct.witnesses
