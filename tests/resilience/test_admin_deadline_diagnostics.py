@@ -55,7 +55,8 @@ async def expire_at(monkeypatch, target, telemetry, *, finish_late=False):
     decision = policy_decision(clock, service.ids, ctx, request, epoch(default_bundle()), "permit")
     staged = enforcement.Evaluation(decision, decision, ())
     loop = asyncio.get_running_loop()
-    now = loop.time()
+    # From zero, every eighth-second tick and the five-second deadline are exact.
+    now = 0.0
     deadline = now + service.timeout
     visits = []
 
