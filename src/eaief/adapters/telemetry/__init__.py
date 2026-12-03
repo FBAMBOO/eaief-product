@@ -35,5 +35,5 @@ class LoggingTelemetry:
     async def metric(self, context: RequestContext, point: TelemetryPoint) -> None:
         _LOG.info("%s", point.model_dump_json(exclude_none=True))
 
-    async def log(self, context: RequestContext, point: TelemetryPoint) -> None:
+    async def log(self, context: RequestContext | None, point: TelemetryPoint) -> None:
         _LOG.warning("%s", point.model_dump_json(exclude_none=True))

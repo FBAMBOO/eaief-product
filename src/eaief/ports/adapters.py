@@ -283,8 +283,8 @@ class Telemetry(Protocol):
         """Record a measurement or raise on exporter failure."""
         ...
 
-    async def log(self, context: RequestContext, point: TelemetryPoint) -> None:
-        """Record a structured diagnostic or raise on exporter failure."""
+    async def log(self, context: RequestContext | None, point: TelemetryPoint) -> None:
+        """Record a diagnostic. Context-free signals pass None to protect caller data."""
         ...
 
 
