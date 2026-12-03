@@ -16,7 +16,8 @@ jobs:
       - uses: ./.github/actions/python
         with:
           python: '3.13'
-      - run: python -m pip install --only-binary=:all: sqlite-vec==0.1.6
+      - run: |
+          python -m pip install --only-binary=:all: sqlite-vec==0.1.6
       - name: Load the bundled DLL, disable loading and run scalar distance
         shell: python
         run: |
