@@ -19,6 +19,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [colorama](https://pypi.org/project/colorama/0.4.6/) | 0.4.6 | BSD-3-Clause | Build / development | — |
 | [coverage](https://pypi.org/project/coverage/7.18.0/) | 7.18.0 | Apache-2.0 | Build / development | — |
 | [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSF-2.0 | Shipped | — |
+| [execnet](https://pypi.org/project/execnet/2.1.2/) | 2.1.2 | MIT | Build / development | — |
 | [greenlet](https://pypi.org/project/greenlet/3.5.6/) | 3.5.6 | MIT AND PSF-2.0 | Shipped | — |
 | [h11](https://pypi.org/project/h11/0.16.0/) | 0.16.0 | MIT | Shipped | — |
 | [hatchling](https://pypi.org/project/hatchling/1.33.0/) | 1.33.0 | MIT | Build / development | — |
@@ -43,6 +44,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [pyproject-hooks](https://pypi.org/project/pyproject-hooks/1.3.3/) | 1.3.3 | MIT | Build / development | — |
 | [pytest](https://pypi.org/project/pytest/9.2.0/) | 9.2.0 | MIT | Build / development | — |
 | [pytest-cov](https://pypi.org/project/pytest-cov/7.1.0/) | 7.1.0 | MIT | Build / development | — |
+| [pytest-xdist](https://pypi.org/project/pytest-xdist/3.8.0/) | 3.8.0 | MIT | Build / development | — |
 | [python-dotenv](https://pypi.org/project/python-dotenv/1.2.4/) | 1.2.4 | BSD-3-Clause | Shipped | — |
 | [pyyaml](https://pypi.org/project/pyyaml/6.0.4/) | 6.0.4 | MIT | Shipped | — |
 | [referencing](https://pypi.org/project/referencing/0.37.0/) | 0.37.0 | MIT | Shipped | — |

@@ -62,7 +62,7 @@ jobs:
           python: ${{ matrix.python }}
       - run: python -m pip install -e ".${{ matrix.python == '3.13' && '[dev,vector]' || '[dev]' }}"
       - run: python datasets/generate.py --check
-      - run: pytest
+      - run: pytest -n 2 --dist=worksteal --max-worker-restart=0
       - name: Enforce coverage of each implemented package
         shell: bash
         run: |
@@ -150,7 +150,7 @@ jobs:
         with:
           python: ${{ matrix.python }}
       - run: uv sync --locked --extra dev --extra postgres ${{ matrix.database == '19' && matrix.python == '3.15' && '--extra vector' || '' }}
-      - run: uv run --no-sync pytest -o faulthandler_timeout=300 --durations=25 --durations-min=0 --junitxml=postgres-results.xml
+      - run: uv run --no-sync pytest -n 2 --dist=worksteal --max-worker-restart=0 -o faulthandler_timeout=300 --durations=25 --durations-min=0 --junitxml=postgres-results.xml
       - run: uv run --no-sync python tools/check_postgres_run.py postgres-results.xml
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
 

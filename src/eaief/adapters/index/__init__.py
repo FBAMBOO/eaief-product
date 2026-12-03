@@ -3,6 +3,7 @@
 import json
 from collections.abc import Iterator, Mapping
 from contextlib import AbstractAsyncContextManager, contextmanager
+from functools import lru_cache
 from heapq import nsmallest
 from struct import unpack
 from time import monotonic
@@ -28,7 +29,13 @@ from ..storage.schema import retrieval_indexes
 from .deadline import bounded_read, query_rows, statement_deadline
 from .lexical import lexemes, lexical_statement, score, words
 from .statistics import refresh_statistics
-from .vector import grid_coordinates, native_vector_available, squared_distance, vector_score
+from .vector import (
+    grid_coordinates,
+    native_vector_available,
+    squared_distance,
+    stored_coordinates,
+    vector_score,
+)
 
 segments = retrieval_indexes["index_segments"]
 positions = retrieval_indexes["index_positions"]
@@ -59,6 +66,9 @@ class LexicalProjection:
         self.scope = scope
         self.statistics_engine = statistics_engine
         self.postgres = scope.db.dialect.name == "postgresql"
+        # Cache only bounded, immutable coordinates for the life of this projection.
+        # Each call still enumerates all and only the entries eligible under its current view.
+        self._coordinates = lru_cache(maxsize=256)(stored_coordinates)
         self._native_vector: bool | None = None
         self._verified: tuple[Ref, ...] | None = None
 
@@ -310,9 +320,13 @@ class LexicalProjection:
                 if deadline is not None and monotonic() >= deadline:
                     raise OperationTimeout("The retrieval statement exceeded its deadline.")
                 stored = bytes(row["embedding"])
-                if self.postgres:
-                    stored = vector_bytes(tuple(json.loads(stored)), query.dimension)
-                ranked.append((squared_distance(needle, needle_norm, stored), row))
+                decode = (
+                    self._coordinates
+                    if query.dimension <= 256 and len(stored) <= 8192
+                    else stored_coordinates
+                )
+                coordinates = decode(stored, query.dimension, self.postgres)
+                ranked.append((squared_distance(needle, needle_norm, coordinates), row))
             closest = nsmallest(
                 query.limit,
                 ranked,

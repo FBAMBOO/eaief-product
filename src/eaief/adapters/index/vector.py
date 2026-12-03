@@ -2,6 +2,7 @@
 
 import importlib
 import importlib.util
+import json
 import sqlite3
 from math import ldexp, sqrt
 from struct import iter_unpack
@@ -11,6 +12,7 @@ from sqlalchemy import text
 
 from eaief.adapters.storage.connection import Scope
 from eaief.kernel.errors import ConfigurationError, InvalidValue
+from eaief.ports.ranking import vector_bytes
 
 
 async def native_vector_available(scope: Scope) -> bool:
@@ -65,11 +67,16 @@ def grid_coordinates(encoded: bytes) -> dict[int, int]:
     return result
 
 
-def squared_distance(needle: dict[int, int], needle_norm: int, encoded: bytes) -> int:
-    """Start from the query norm, then account for each nonzero stored coordinate."""
-    return needle_norm + sum(
-        value * (value - 2 * needle.get(i, 0)) for i, value in grid_coordinates(encoded).items()
-    )
+def stored_coordinates(encoded: bytes, dimension: int, postgres: bool) -> dict[int, int]:
+    """Decode coordinates only. Eligibility and ordering are evaluated afresh on every query."""
+    if postgres:
+        encoded = vector_bytes(tuple(json.loads(encoded)), dimension)
+    return grid_coordinates(encoded)
+
+
+def squared_distance(needle: dict[int, int], needle_norm: int, stored: dict[int, int]) -> int:
+    """Start with the query norm and account for each nonzero stored coordinate."""
+    return needle_norm + sum(value * (value - 2 * needle.get(i, 0)) for i, value in stored.items())
 
 
 def vector_score(squared: int) -> float:
