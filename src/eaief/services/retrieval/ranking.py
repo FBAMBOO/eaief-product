@@ -8,6 +8,7 @@ from eaief.model import IndexHit
 from eaief.ports.ranking import with_fields
 
 FusionTie = Literal["lexical-first", "vector-first", "identifier"]
+DEFAULT_FUSION_TIE: FusionTie = "lexical-first"
 
 
 def fuse(
@@ -15,7 +16,7 @@ def fuse(
     vector: tuple[IndexHit, ...],
     constant: int,
     limit: int,
-    tie_rule: FusionTie = "identifier",
+    tie_rule: FusionTie = DEFAULT_FUSION_TIE,
 ) -> tuple[IndexHit, ...]:
     if type(constant) is not int or constant < 1:
         raise InvalidValue("Choose a positive reciprocal-rank constant.")

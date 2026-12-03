@@ -183,3 +183,17 @@ For each candidate measure the development edition at k = 1, 5 and 10 with the o
 **Vector arithmetic and containment.** For all candidates, score the same stored binary32 coordinates on the finite 2^-149 grid. Order by the exact integer sum of squared component differences, then by object, revision and locator. Return 1 / (1 + L2), deriving the reported floating-point distance from that same sum. The query enumerates every permitted vector in the requested space, so the bound is the entire eligible population and no potential neighbour is pruned before the product comparison. Extension availability continues to gate the method. Original failure: scalar native distances gave different k-boundary lists on identical bytes. Positive controls include exactly equal coordinates, an adjacent binary32 coordinate and equidistant neighbours straddling k.
 
 The earlier OpenSearch neural-search and trec_eval source and expected-output investigations above cover rank fusion and independent judged-prefix containment. For the vector failure, Faiss v1.11.0 `IndexFlat::search` passes the complete stored population to its L2 search. Its tests compare exact flat results with alternative paths and allow small numerical differences on some paths. Exhaustive enumeration applies here, but a native floating-point kernel cannot define our cross-store ordering. For containment, CPython v3.13.0 `math_dist_impl` validates dimensions and takes a scaled norm of component differences; its tests check exact analytic examples and very close distances. We use independent mathematical controls and an exact grid key so even distances that round to the same reported binary64 value can be ordered before truncation. [Faiss source](https://github.com/facebookresearch/faiss/blob/v1.11.0/faiss/IndexFlat.cpp) · [Faiss tests](https://github.com/facebookresearch/faiss/blob/v1.11.0/tests/test_index.py) · [CPython source](https://github.com/python/cpython/blob/v3.13.0/Modules/mathmodule.c) · [CPython tests](https://github.com/python/cpython/blob/v3.13.0/Lib/test/test_math.py)
+
+### Development selection before the blind verification
+
+The SQLite development run at `6e2f95d1ab1f5d97e2ba84aff372b96f14eebf33` used all 122 questions. An independent SQL join over the returned document IDs and the committed judgements reproduced each numerator, denominator, returned count and shortfall.
+
+| Development method | Relevant hits at 1 | At 5 | At 10 |
+|---|---:|---:|---:|
+| Lexical | 96 | 96 | 96 |
+| Vector | 95 | 96 | 96 |
+| Fusion, lexical-first | 96 | 96 | 96 |
+| Fusion, vector-first | 95 | 96 | 96 |
+| Fusion, identifier | 95 | 96 | 96 |
+
+Precision denominators are 122, 610 and 1,220. The recall denominator is 192. Lexical returned 120, 600 and 1,200 documents with shortfalls of 2, 10 and 20. Vector and every hybrid filled all requested slots. Lexical-first preserved every query's relevant-hit count relative to lexical. The other two rules each lost one first result on `linnet-mending-direct`. The preregistered minimum gain was zero for lexical-first and minus one for each alternative. Lexical-first is the selected configuration. The three raw archives in `docs/development/wp-07-q02-development/` contain ordered identifiers and hexadecimal scores from every method. No S1 or hold-out result from the revised code informed this selection.

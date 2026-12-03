@@ -33,7 +33,7 @@ from eaief.services.policy.enforcement import authority
 from eaief.services.registry.catalog import tenant_ref
 
 from .maintenance import object_entries
-from .ranking import FusionTie, fuse
+from .ranking import DEFAULT_FUSION_TIE, FusionTie, fuse
 
 _BATCH_SIZE = 32
 
@@ -59,7 +59,7 @@ class GovernedIndex:
         embedder: Embedder | None = None,
         reranker: Reranker | None = None,
         fusion_constant: int = 60,
-        fusion_tie: FusionTie = "identifier",
+        fusion_tie: FusionTie = DEFAULT_FUSION_TIE,
     ) -> None:
         if type(fusion_constant) is not int or fusion_constant < 1:
             raise ConfigurationError("Choose a positive reciprocal-rank constant.")

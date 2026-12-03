@@ -172,7 +172,15 @@ async def test_native_exact_vector_and_fusion_noninterference(database):
                 n: sum(1 / (60 + rows.index(n) + 1) for rows in (lexical, vector) if n in rows)
                 for n in set(lexical + vector)
             }
-            fused = sorted(rrf, key=lambda n: (-rrf[n], n))[:k]
+            fused = sorted(
+                rrf,
+                key=lambda n: (
+                    -rrf[n],
+                    lexical.index(n) if n in lexical else k,
+                    vector.index(n) if n in vector else k,
+                    n,
+                ),
+            )[:k]
             known = await index.query(w.ctx, sq)
             assert [h.score for h in known] == pytest.approx(
                 [1 / (1 + distances[n]) for n in vector], abs=1e-6

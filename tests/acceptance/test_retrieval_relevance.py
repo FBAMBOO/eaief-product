@@ -24,6 +24,24 @@ ROOT = Path(__file__).resolve().parents[1] / "retrieval"
 FROZEN = json.loads((ROOT / "q02-thresholds.json").read_text(encoding="utf-8"))
 RAW = (ROOT / "q02-first.json.gz").read_bytes()
 FIRST = json.loads(gzip.decompress(RAW).decode("utf-8"))
+TOP_ONE_LOSSES = {
+    "birch-delivery-direct",
+    "cedar-delivery-direct",
+    "elm-delivery-direct",
+    "hazel-delivery-direct",
+    "maple-inspection-direct",
+    "oak-delivery-direct",
+    "spruce-delivery-direct",
+}
+PG_FIVE_LOSSES = {
+    "alder-inspection-direct",
+    "birch-inspection-direct",
+    "cedar-inspection-direct",
+    "hazel-inspection-direct",
+    "larch-inspection-direct",
+    "spruce-inspection-direct",
+    "willow-inspection-direct",
+}
 
 
 def test_first_complete_measurement_pins_precision_recall_counts_and_shortfall():
@@ -101,6 +119,23 @@ async def test_shipped_methods_meet_frozen_thresholds(q02_corpus, cutoff, reques
         w, visitor, index, names, questions, methods=methods, cutoffs=(cutoff,)
     )
     labels = {q["id"]: set(q["relevant"]) for q in questions}
+    historical = {r["id"]: r["rankings"] for r in FIRST["rows"]}
+    for row in rows:
+        question = row["id"]
+        lexical_key = f"lexical@{cutoff}"
+        assert row["rankings"][lexical_key] == historical[question][lexical_key], question
+        if vector:
+            fused_hits = len(labels[question].intersection(row["rankings"][f"fused@{cutoff}"]))
+            lexical_hits = len(labels[question].intersection(row["rankings"][lexical_key]))
+            gain = FIRST["hybrid_minus_lexical"].get(f"{question}@{cutoff}", 0)
+            if cutoff == 1 and question in TOP_ONE_LOSSES:
+                assert fused_hits >= lexical_hits, (question, "original first-place loss")
+            if (cutoff == 5 and question in PG_FIVE_LOSSES) or gain > 0:
+                assert fused_hits - lexical_hits >= max(1, gain), (
+                    question,
+                    cutoff,
+                    "original hybrid gain",
+                )
     assert len(rows) == len(labels) == len({r["id"] for r in rows}) == 122
     requested = len(rows) * cutoff
     relevant = sum(map(len, labels.values()))
