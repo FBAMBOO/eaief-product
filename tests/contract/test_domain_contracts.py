@@ -345,36 +345,49 @@ def test_shipped_payload_data_matches_every_registered_v2_schema_and_dependencie
         Draft202012Validator.check_schema(packaged[key].unpack())
 
 
-def test_contract_cli_exports_independently_and_compares_files(tmp_path, monkeypatch):
-    runner = CliRunner()
+@pytest.fixture
+def exported_cli_contracts(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    runner = CliRunner()
     result = runner.invoke(main, ["contracts", "export"])
     assert result.exit_code == 0, result.output
-    out = Path("contracts/v3")
+    return runner, Path("contracts/v3")
+
+
+def test_contract_cli_exports_independently_and_compares_files(exported_cli_contracts):
+    runner, out = exported_cli_contracts
     assert drift(out) == ()
     same = runner.invoke(main, ["contracts", "compare", str(V3 / BUNDLE), str(out / BUNDLE)])
     assert same.exit_code == 0 and same.output.strip() == "compatible"
-    candidate = read(out / BUNDLE)
-    del candidate["$defs"]["Task"]["properties"]["state"]
-    (out / BUNDLE).write_text(json.dumps(candidate), encoding="utf-8")
-    bad = runner.invoke(main, ["contracts", "compare", str(V3 / BUNDLE), str(out / BUNDLE)])
-    assert bad.exit_code == 1 and bad.output.strip() == "breaking"
-    for raw in (b"{}", b"!", b"\xff", b'{"$defs":{"Bad":{"type":"unknown"}}}'):
-        (out / BUNDLE).write_bytes(raw)
-        with pytest.raises(InvalidValue):
-            read_bundle(out / BUNDLE)
-        assert (
-            runner.invoke(
-                main, ["contracts", "compare", str(V3 / BUNDLE), str(out / BUNDLE)]
-            ).exit_code
-            == 1
-        )
     out_file = out / "ordinary-file"
     out_file.touch()
     assert (
         runner.invoke(main, ["contracts", "export", "--output", str(out_file / "child")]).exit_code
         != 0
     )
+
+
+def test_contract_cli_reports_a_removed_property_as_breaking(exported_cli_contracts):
+    runner, out = exported_cli_contracts
+    candidate = read(out / BUNDLE)
+    del candidate["$defs"]["Task"]["properties"]["state"]
+    (out / BUNDLE).write_text(json.dumps(candidate), encoding="utf-8")
+    bad = runner.invoke(main, ["contracts", "compare", str(V3 / BUNDLE), str(out / BUNDLE)])
+    assert bad.exit_code == 1 and bad.output.strip() == "breaking"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    (b"{}", b"!", b"\xff", b'{"$defs":{"Bad":{"type":"unknown"}}}'),
+    ids=("missing-definitions", "invalid-json", "invalid-bytes", "invalid-schema"),
+)
+def test_contract_cli_refuses_each_malformed_candidate(tmp_path, raw):
+    candidate = tmp_path / BUNDLE
+    candidate.write_bytes(raw)
+    with pytest.raises(InvalidValue):
+        read_bundle(candidate)
+    result = CliRunner().invoke(main, ["contracts", "compare", str(V3 / BUNDLE), str(candidate)])
+    assert result.exit_code == 1
 
 
 def test_released_contract_gate_requires_version_bump_for_breaking_change(tmp_path, capsys):
