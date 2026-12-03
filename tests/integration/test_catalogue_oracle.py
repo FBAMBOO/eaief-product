@@ -22,14 +22,15 @@ pytestmark = [
 US = timedelta(microseconds=1)
 
 
+@pytest.mark.parametrize("value_center", [-6, 0, 6])
 @settings(
-    max_examples=3,
+    max_examples=2,
     deadline=None,
     derandomize=True,
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
 @given(
-    value=st.integers(-9, 9),
+    value=st.integers(-3, 3),
     width=st.integers(4, 15),
     gap=st.integers(0, 3),
     disagreement=st.booleans(),
@@ -37,8 +38,9 @@ US = timedelta(microseconds=1)
     random_k=st.integers(-1, 2000001),
 )
 async def test_generated_histories_equal_enumeration_at_microsecond_boundaries(
-    world, value, width, gap, disagreement, random_v, random_k
+    world, value_center, value, width, gap, disagreement, random_v, random_k
 ):
+    value += value_center
     w = await Workshop(world).install()
     identifier = world.service.ids.new("sample")
     subjects = frozenset([identifier])

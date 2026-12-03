@@ -1,26 +1,152 @@
 """Bound the governed query over one indexed 5,000-record subject history on either store."""
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from time import perf_counter
 
 import pytest
 from sqlalchemy import event, insert
 
+from eaief.adapters.parsers.core import DocumentParser, json_depth
+from eaief.adapters.parsers.plugins import json as json_factory
 from eaief.adapters.storage.records import wire
 from eaief.adapters.storage.schema import catalogue_indexes, revisions
 from eaief.kernel.canonical import canonical_json
-from eaief.model import Evidence
+from eaief.kernel.clock import ControllableClock
+from eaief.kernel.ids import IdGenerator
+from eaief.kernel.plugins import Plugin
+from eaief.model import Evidence, InformationObject
 from eaief.ports import transaction
 from eaief.ports.catalogue_storage import claim_key, micros
 from eaief.ports.source_manifest import byte_address
+from eaief.services.catalog import Binding
 from eaief.services.catalog.derivation import binding_key
-from tests.catalog.examples import Workshop, finding
+from eaief.services.sources import Ingestion
+from tests.catalog.examples import Workshop, finding, local_source
 
 pytestmark = [pytest.mark.perf, pytest.mark.anyio]
 
 
-async def test_governed_resolve_on_five_thousand_records(world):
+ARCHIVED_COUNT = 4_999
+PER_FILE = 500
+ENVELOPE = {"id", "revision", "tenant", "created_by", "created_at", "digest"}
+
+
+def archived_input(base, number):
+    start = base + timedelta(days=number)
+    return finding(value=number) | {
+        "start": start.isoformat(),
+        "end": (start + timedelta(days=1)).isoformat(),
+    }
+
+
+def sample_json(values):
+    # The synthetic wire uses ASCII keys, strings, integers and null.
+    return json.dumps(values, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def archived_wire(template, ref, locator, row, identifier, known):
+    validity = {
+        "valid_from": row["start"].replace("+00:00", "Z"),
+        "valid_until": row["end"].replace("+00:00", "Z"),
+        "recorded_at": known.isoformat().replace("+00:00", "Z"),
+        "superseded_at": None,
+    }
+    fields = template | {
+        "id": identifier,
+        "object_ref": ref,
+        "locator": locator,
+        "validity": validity,
+        "conclusion": str(row["conclusion"]),
+    }
+    content_digest = byte_address(
+        sample_json({k: v for k, v in fields.items() if k not in ENVELOPE})
+    )
+    return content_digest, sample_json(fields | {"digest": content_digest})
+
+
+def archive_binding(w):
+    return Binding.model_validate_json(
+        canonical_json(
+            w.binding.model_dump(mode="json")
+            | {"input": "json_array", "valid_from": "start", "valid_until": "end"}
+        )
+    )
+
+
+class WholeDocumentJsonParser(DocumentParser):
+    """Validate the JSON document and retain its complete original text in one untrusted segment."""
+
+    def _text(self, text):
+        json_depth(text, self.limits.depth)
+        json.loads(text)
+        yield "json:", text
+
+
+async def ingest_archive(w, source):
+    def factory(config):
+        default = json_factory(config)
+        return WholeDocumentJsonParser(default.name, default.limits)
+
+    plugin = Plugin(json_factory.manifest, factory)
+    await Ingestion(w.sources, parsers={"json": plugin}).run(w.world.request(), source)
+
+
+@pytest.mark.parametrize(
+    "whole_document", [False, True], ids=["standard-parser", "whole-document-parser"]
+)
+async def test_history_json_projects_through_the_registered_array_binding(
+    world, tmp_path, whole_document
+):
+    w = await Workshop(world).install()
+    base = world.database.clock.now() - timedelta(days=3)
+    rows = [archived_input(base, number) for number in range(2)]
+    folder = tmp_path / "source"
+    folder.mkdir()
+    file = folder / "archive.json"
+    file.write_bytes(sample_json(rows))
+    source = await local_source(w, folder, ["kiln"], ["inspection"])
+    await w.catalogue.register_binding(world.request(), source, archive_binding(w))
+    if whole_document:
+        await ingest_archive(w, source)
+    else:
+        await w.ingest(source)
+    assert await w.derive(source) == 1
+    known = w.later()
+    for number, row in enumerate(rows):
+        result = await w.resolve("kiln", "inspection", datetime.fromisoformat(row["start"]), known)
+        assert result.kind == "fact" and result.value == number
+        async with transaction(world.database.store, world.ctx, False) as unit:
+            record = await (await unit.repository(Evidence)).get(result.witnesses[0])
+            obj = await (await unit.repository(InformationObject)).get(record.object_ref)
+        assert record.locator == f"archive.json#/{number}"
+        assert obj.provenance.source == source and obj.provenance.content_digest == byte_address(
+            file.read_bytes()
+        )
+
+
+@pytest.mark.parametrize("block", range((ARCHIVED_COUNT + PER_FILE - 1) // PER_FILE))
+def test_each_scale_archive_wire_round_trips_through_the_registered_model(block):
+    fixture = Path(__file__).resolve().parents[1] / "catalog" / "wp05-catalogue-wire.json"
+    template = json.loads(fixture.read_bytes())["Evidence"]
+    now = datetime(2025, 1, 1, tzinfo=UTC)
+    base = now - timedelta(days=5001)
+    ids = IdGenerator(ControllableClock(now))
+    for number in range(block * PER_FILE, min((block + 1) * PER_FILE, ARCHIVED_COUNT)):
+        row = archived_input(base, number)
+        locator = f"history-{block}.json#/{number % PER_FILE}"
+        content_digest, encoded = archived_wire(
+            template, template["object_ref"], locator, row, ids.new("evd"), now
+        )
+        record = Evidence.model_validate_json(encoded)
+        assert wire(record) == encoded and record.digest == content_digest
+        assert record.locator == locator and record.conclusion == str(number)
+        assert record.validity.valid_from == datetime.fromisoformat(row["start"])
+        assert record.validity.valid_until == datetime.fromisoformat(row["end"])
+
+
+async def test_governed_resolve_on_five_thousand_records(world, tmp_path):
     w = await Workshop(world).install()
     ref = await w.source({"sample": finding()}, ["kiln"], "inspection")
     await w.ingest(ref)
@@ -28,27 +154,21 @@ async def test_governed_resolve_on_five_thousand_records(world):
     now = world.database.clock.now()
     expected = await w.resolve("kiln", "inspection", now, now)
     assert expected.kind == "fact"
-    # Set up real, ingested archive files. Bulk-loading their validated evidence keeps
-    # projection throughput outside a test of read latency.
-    from eaief.model import InformationObject
-    from eaief.services.catalog import Binding
-
+    # The independent block tests validate every historical wire. This item times the governed
+    # call against all records and also reads the oldest record and the ends of each source file.
     base = now - timedelta(days=5001)
     archives = {}
-    for number in range(4999):
-        start = base + timedelta(days=number)
-        archives.setdefault(f"history-{number // 500}", []).append(
-            finding(value=number)
-            | {"start": start.isoformat(), "end": (start + timedelta(days=1)).isoformat()}
+    for number in range(ARCHIVED_COUNT):
+        archives.setdefault(f"history-{number // PER_FILE}", []).append(
+            archived_input(base, number)
         )
-    array = Binding.model_validate_json(
-        canonical_json(
-            w.binding.model_dump(mode="json")
-            | {"input": "json_array", "valid_from": "start", "valid_until": "end"}
-        )
-    )
-    archive = await w.source(archives, ["kiln"], "inspection", binding=array)
-    await w.ingest(archive)
+    folder = tmp_path / "history"
+    folder.mkdir()
+    for name, rows in archives.items():
+        (folder / f"{name}.json").write_bytes(sample_json(rows))
+    archive = await local_source(w, folder, ["kiln"], ["inspection"])
+    await w.catalogue.register_binding(world.request(), archive, archive_binding(w))
+    await ingest_archive(w, archive)
     async with transaction(world.database.store, world.ctx) as unit:
         original = await (await unit.repository(Evidence)).get(expected.witnesses[0])
         common = original.model_dump(mode="json", exclude={"digest"})
@@ -70,30 +190,19 @@ async def test_governed_resolve_on_five_thousand_records(world):
             }
             revision_rows, index_rows = [], []
             for index, row in enumerate(source_rows):
-                record = Evidence.model_validate_json(
-                    json.dumps(
-                        common
-                        | {
-                            "id": world.service.ids.new("evd"),
-                            "object_ref": ref_values,
-                            "locator": f"{locator}#/{index}",
-                            "validity": {
-                                "recorded_at": now.isoformat(),
-                                "valid_from": row["start"],
-                                "valid_until": row["end"],
-                            },
-                            "conclusion": str(row["conclusion"]),
-                        }
-                    )
+                identifier = world.service.ids.new("evd")
+                content_digest, encoded = archived_wire(
+                    common, ref_values, f"{locator}#/{index}", row, identifier, now
                 )
-                encoded = wire(record)
+                if index in (0, len(source_rows) - 1):
+                    assert wire(Evidence.model_validate_json(encoded)) == encoded
                 revision_rows.append(
                     {
                         "tenant": world.ctx.tenant,
                         "model": "Evidence",
-                        "identifier": record.id,
+                        "identifier": identifier,
                         "revision": 1,
-                        "digest": record.digest,
+                        "digest": content_digest,
                         "wire": encoded,
                         "wire_digest": byte_address(encoded),
                         "state": None,
@@ -102,14 +211,14 @@ async def test_governed_resolve_on_five_thousand_records(world):
                 index_rows.append(
                     {
                         "tenant": world.ctx.tenant,
-                        "identifier": record.id,
+                        "identifier": identifier,
                         "binding": key,
                         "object_id": obj.id,
                         "claim": claim,
                         "predicate": "inspection",
                         "recorded_at": micros(now),
-                        "valid_from": micros(record.validity.valid_from),
-                        "valid_until": micros(record.validity.valid_until),
+                        "valid_from": micros(datetime.fromisoformat(row["start"])),
+                        "valid_until": micros(datetime.fromisoformat(row["end"])),
                     }
                 )
             await unit.scope.db.execute(insert(revisions), revision_rows)
@@ -121,6 +230,12 @@ async def test_governed_resolve_on_five_thousand_records(world):
             )
         assert await (await unit.repository(Evidence)).count() == 5000
     assert (await w.resolve("kiln", "inspection", base, now)).value == 0
+    checkpoints = sorted({0, ARCHIVED_COUNT - 1, *range(PER_FILE - 1, ARCHIVED_COUNT, PER_FILE)})
+    sampled = await w.catalogue.resolve_history(
+        world.request(),
+        tuple(("kiln", "inspection", base + timedelta(days=n), now) for n in checkpoints),
+    )
+    assert [answer.value for answer in sampled] == checkpoints
     statements = []
 
     def observe(connection, cursor, statement, parameters, context, many):
