@@ -320,3 +320,133 @@ async def test_structured_method_cancels_native_read_and_persists_zero_partial_w
     (accepted,) = await service.execute(world.ctx, request(10))
     assert accepted.outcome == "found" and len(accepted.evidence) == 1
     assert accepted.method_details.unpack()["resolution"]["value"] == "sealed"
+
+
+async def test_ordinary_writer_finishes_while_native_plan_reaches_its_deadline(
+    database, monkeypatch, request
+):
+    from contextvars import ContextVar
+    from time import monotonic
+
+    import anyio
+    from sqlalchemy import event
+
+    from eaief.kernel.errors import InvalidValue
+    from tests.acceptance.test_retrieval_findings import plan_for
+
+    w = await workshop(database, 1)
+    index = GovernedIndex(w.service)
+    service = Retrieval(index, max_deadline_seconds=3)
+    (entry,) = await store_documents(w, [{"id": 1, "text": "Amber report."}])
+    await index.upsert(w.ctx, (entry,))
+    source = Ref("source", identifier("src", 1), 1, w.ctx.tenant)
+
+    def plan(seconds):
+        return plan_for(w, (source,), "amber", methods=("lexical",), deadline_seconds=seconds)
+
+    with pytest.raises(InvalidValue, match="ceiling"):
+        await service.execute(w.ctx, plan(4))
+
+    started, native_finished = anyio.Event(), anyio.Event()
+    holds = []
+    measuring = ContextVar("measuring_plan_writer", default=False)
+    original_begin = database.store.begin
+
+    async def timed_begin(ctx, write=True):
+        unit = await original_begin(ctx, write)
+        if measuring.get() and write:
+            took = monotonic()
+            commit = unit.commit
+
+            async def finish():
+                try:
+                    await commit()
+                finally:
+                    holds.append(monotonic() - took)
+
+            unit.commit = finish
+        return unit
+
+    monkeypatch.setattr(database.store, "begin", timed_begin)
+    engine = database.store.engine.sync_engine
+
+    def slow_query(conn, cursor, statement, parameters, context, executemany):
+        if " AS source_revision," in statement:
+            started.set()
+            if database.name == "postgres":
+                return "SELECT pg_sleep(10)", ()
+            return (
+                "WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM n WHERE x<1000000000) SELECT max(x) FROM n",
+                (),
+            )
+        return statement, parameters
+
+    def finished(error):
+        if started.is_set():
+            native_finished.set()
+
+    output = []
+
+    async def search():
+        token = measuring.set(True)
+        try:
+            output.extend(await service.execute(w.request(), plan(3)))
+        finally:
+            measuring.reset(token)
+
+    event.listen(engine, "before_cursor_execute", slow_query, retval=True)
+    event.listen(engine, "handle_error", finished)
+    try:
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(search)
+            with anyio.fail_after(5):
+                await started.wait()
+            before = monotonic()
+            allowed = await w.service.enforce(
+                w.request(), "retrieval.query", tenant_ref(w.ctx.tenant)
+            )
+            ordinary = monotonic() - before
+            assert allowed.effect != "deny" and ordinary < w.service.timeout
+            assert not native_finished.is_set()
+    finally:
+        event.remove(engine, "before_cursor_execute", slow_query)
+        event.remove(engine, "handle_error", finished)
+    assert native_finished.is_set()
+    assert [r.outcome for r in output] == ["unavailable"]
+    assert output[0].returned == 0 and output[0].object_ref is None
+    assert len(holds) == 1 and holds[0] < w.service.timeout
+    request.node.user_properties.extend(
+        [("plan_writer_hold_seconds", holds[0]), ("ordinary_write_seconds", ordinary)]
+    )
+    (positive,) = await service.execute(w.request(), plan(3))
+    assert positive.object_ref == entry.revision_ref
+
+
+async def test_plan_discards_projection_changed_between_ranking_and_publication(
+    database, monkeypatch
+):
+    from eaief.services.retrieval.execution import Execution
+    from tests.acceptance.test_retrieval_findings import plan_for
+
+    w = await workshop(database, 1)
+    index = GovernedIndex(w.service)
+    entries = await store_documents(w, [{"id": 1, "text": "Amber."}, {"id": 2, "text": "Amber."}])
+    await index.upsert(w.ctx, entries)
+    source = Ref("source", identifier("src", 1), 1, w.ctx.tenant)
+    plan = plan_for(w, (source,), "amber", methods=("lexical",))
+    observations = []
+    original = Execution.prepare
+
+    async def change_after_read(run, decision):
+        await original(run, decision)
+        observations.append([r.object_ref for r in run.delivered])
+        if len(observations) == 1:
+            await index.delete(w.request(), (entries[0].revision_ref,))
+
+    monkeypatch.setattr(Execution, "prepare", change_after_read)
+    delivered = await Retrieval(index).execute(w.ctx, plan)
+    assert observations == [[e.revision_ref for e in entries], [entries[1].revision_ref]]
+    assert [r.object_ref for r in delivered] == [entries[1].revision_ref]
+    async with transaction(database.store, w.ctx, False) as unit:
+        assert await (await unit.repository(RetrievalPlan)).count() == 1
+        assert await (await unit.repository(RetrievalResult)).count() == 1

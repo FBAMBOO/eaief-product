@@ -40,7 +40,7 @@ from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, Telemetry, tr
 from eaief.ports.security import SecurityState
 
 Operation = Callable[[SecurityUnit], Awaitable[JsonObject]]
-RetrievalWrite = Callable[[SecurityUnit, PolicyDecision], Awaitable[JsonObject]]
+RetrievalWrite = Callable[[SecurityUnit, PolicyDecision], Awaitable[JsonObject | None]]
 
 
 @cache
@@ -552,14 +552,12 @@ class Enforcement:
                             )
                         details = None
                         if store_retrieval is not None and decision.effect != "deny":
-                            # The ordinary authorization is complete. Retrieval enforces its own
-                            # declared deadline, including native cancellation and partial failure.
-                            await checkpoint(budget.deadline)
-                            deadlines.close()
-                            phase = "retrieval"
+                            # Ranking has finished. Its fence and atomic publication share
+                            # the ordinary writer budget, including record and commit.
                             details = await store_retrieval(writer, decision)
-                            budget = deadlines.enter_context(anyio.fail_after(self.timeout))
-                            deadline = budget.deadline
+                            if details is None:
+                                phase = "commit"
+                                continue
                         phase = "record"
                         if store_retrieval is None:
                             await self.record(writer, ctx, decision, result.raw, result.explanation)

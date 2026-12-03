@@ -23,7 +23,7 @@ from eaief.model import (
 )
 from eaief.model.object_access import Audience
 from eaief.ports import SecurityUnit, SourceConnector, transaction
-from eaief.ports.index_storage import index_data, query_budget
+from eaief.ports.index_storage import index_data, query_budget, retrieval_snapshot
 from eaief.ports.ranking import embedding_space, with_fields
 from eaief.ports.source_storage import source_data
 from eaief.services.catalog.witnesses import audience
@@ -94,7 +94,7 @@ class ExternalSources:
     ) -> None:
         policy = self.index.policy
         p = self.plan
-        async with transaction(policy.store, self.ctx, False) as unit:
+        async with retrieval_snapshot(policy.store, self.ctx) as unit:
             view = await audience(unit, self.ctx, decision.policy_epoch)
             snapshot = await authority(unit, self.ctx)
             state = await unit.security()
@@ -171,7 +171,7 @@ class ExternalSources:
                 )
             return True
 
-        async with transaction(self.index.policy.store, self.ctx, False) as unit:
+        async with retrieval_snapshot(self.index.policy.store, self.ctx) as unit:
             fresh = await audience(unit, self.ctx, decision.policy_epoch)
             if "lexical" in p.methods or "vector" in p.methods:
                 method: Literal["lexical", "vector", "fused"] = (

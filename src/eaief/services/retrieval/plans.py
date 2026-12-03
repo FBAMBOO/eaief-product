@@ -64,10 +64,18 @@ class Retrieval:
     """Read a stored index citation under the current reader's policy and object standing."""
 
     def __init__(
-        self, index: GovernedIndex, *, sources: Sources | None = None, max_expansion_depth: int = 0
+        self,
+        index: GovernedIndex,
+        *,
+        sources: Sources | None = None,
+        max_expansion_depth: int = 0,
+        max_deadline_seconds: int = 30,
     ) -> None:
         if type(max_expansion_depth) is not int or max_expansion_depth < 0:
             raise InvalidValue("Configure a nonnegative relation expansion depth.")
+        if type(max_deadline_seconds) is not int or max_deadline_seconds <= 0:
+            raise InvalidValue("Configure a positive plan deadline ceiling.")
+        self.max_deadline_seconds = max_deadline_seconds
         if sources is not None and sources.policy is not index.policy:
             raise InvalidValue("Use one authority for retrieval and named sources.")
         self.sources = sources
@@ -78,13 +86,15 @@ class Retrieval:
         self, ctx: RequestContext, plan: RetrievalPlan
     ) -> tuple[RetrievalResult, ...]:
         """Authorize one immutable plan and commit every delivered result with its decision."""
+        if plan.deadline_seconds is not None and plan.deadline_seconds > self.max_deadline_seconds:
+            raise InvalidValue("The plan exceeds the configured deadline ceiling.")
         run = Execution(self.index, ctx, plan, self.max_expansion_depth, self.sources)
         await self.index.policy.enforce(
             ctx,
             "retrieval.query",
             run.target,
             store_retrieval=run.stage,
-            prepare_retrieval=run.external.prepare if run.external is not None else None,
+            prepare_retrieval=run.prepare,
             supported=frozenset({"verify_acl"}) if run.external is not None else frozenset(),
         )
         return tuple(run.delivered)

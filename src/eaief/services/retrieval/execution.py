@@ -23,7 +23,14 @@ from eaief.model import (
 from eaief.model.object_access import Audience
 from eaief.model.policy import reference
 from eaief.ports import SecurityUnit
-from eaief.ports.index_storage import IndexData, index_data, query_budget, validate_query
+from eaief.ports.index_storage import (
+    IndexData,
+    IndexState,
+    index_data,
+    query_budget,
+    retrieval_snapshot,
+    validate_query,
+)
 from eaief.ports.ranking import checked_rerank
 from eaief.services.catalog.witnesses import audience
 from eaief.services.sources import Sources
@@ -111,6 +118,9 @@ class Execution:
         self.target = Ref("retrieval_plan", plan.id, plan.revision, ctx.tenant)
         self.used: Counter[Ref] = Counter()
         self.delivered: list[RetrievalResult] = []
+        self.read_fence: tuple[tuple[int, str | None], IndexState] | None = None
+        self.details: JsonObject | None = None
+        self.prepared_for: Ref | None = None
 
     @property
     def remaining(self) -> int:
@@ -159,7 +169,7 @@ class Execution:
             Item(source, method, "empty")
         ]
 
-    async def save(
+    async def observe(
         self,
         unit: SecurityUnit,
         decision: PolicyDecision,
@@ -177,7 +187,6 @@ class Execution:
             if item.outcome == "found" and "first_result" in self.plan.stop_conditions:
                 break
         returned = sum(item.outcome == "found" for item in admitted)
-        repo = await unit.repository(RetrievalResult)
         for item in admitted:
             hit = item.hit
             details = item.details
@@ -222,7 +231,6 @@ class Execution:
                 shortfall=cap - returned,
                 method_details=details,
             )
-            await repo.append(saved, 0)
             self.delivered.append(saved)
 
     def stopped(self) -> bool:
@@ -284,12 +292,23 @@ class Execution:
                 )
         return outcomes
 
-    async def stage(self, unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
+    async def prepare(self, decision: PolicyDecision) -> None:
+        self.delivered.clear()
+        self.used.clear()
+        if self.external is not None:
+            await self.external.prepare(decision)
+        async with retrieval_snapshot(self.index.policy.store, self.ctx) as unit:
+            data = await index_data(unit)
+            state = await data.state()
+            self.read_fence = (await (await unit.audit()).head(), state)
+            self.prepared_for = reference(decision)
+            self.details = await self.observe_methods(unit, decision, data, state.sequence)
+
+    async def observe_methods(
+        self, unit: SecurityUnit, decision: PolicyDecision, data: IndexData, position: int
+    ) -> JsonObject:
         p = self.plan
         view = await audience(unit, self.ctx, decision.policy_epoch)
-        data = await index_data(unit)
-        position = (await data.state()).sequence
-        await (await unit.repository(RetrievalPlan)).append(p, 0)
         if self.external is not None:
             await self.external.refresh(unit)
         for method in self.group_order():
@@ -297,7 +316,7 @@ class Execution:
                 break
             if method in ("catalogue", "relation"):
                 items = await self.structured_items(unit, view, decision, method)
-                await self.save(unit, decision, items, self.remaining, position)
+                await self.observe(unit, decision, items, self.remaining, position)
             elif method in ("vector", "fused", "lexical", "live"):
                 for source in p.sources:
                     if self.stopped():
@@ -308,7 +327,11 @@ class Execution:
                     read = self.external.reads[source] if self.external else SourceRead()
                     if read.inaccessible:
                         items = [Item(source, method, "inaccessible")]
-                    elif read.unavailable or (method == "live" and read.live_unavailable):
+                    elif (
+                        monotonic() >= self.deadline
+                        or read.unavailable
+                        or (method == "live" and read.live_unavailable)
+                    ):
                         items = [Item(source, method, "unavailable")]
                     elif method == "live":
                         assert p.as_of is not None
@@ -327,7 +350,7 @@ class Execution:
                             items = [Item(source, method, "empty")]
                     else:
                         items = await self.index_items(data, view, method, source, cap)
-                    await self.save(unit, decision, items, cap, position)
+                    await self.observe(unit, decision, items, cap, position)
             else:
                 raise InvalidValue("Unsupported retrieval method.")
         return JsonObject(
@@ -354,3 +377,17 @@ class Execution:
                 "exclusions": dict(self.external.exclusions) if self.external else {},
             }
         )
+
+    async def stage(self, unit: SecurityUnit, decision: PolicyDecision) -> JsonObject | None:
+        """Commit only observations prepared for this decision and a still-valid read fence."""
+        if self.details is None or self.prepared_for != reference(decision):
+            raise InvalidValue("No prepared observations for this decision.")
+        if any(result.outcome in ("found", "empty") for result in self.delivered):
+            current = (await (await unit.audit()).head(), await (await index_data(unit)).state())
+            if self.read_fence != current:
+                return None
+        await (await unit.repository(RetrievalPlan)).append(self.plan, 0)
+        results = await unit.repository(RetrievalResult)
+        for result in self.delivered:
+            await results.append(result, 0)
+        return self.details

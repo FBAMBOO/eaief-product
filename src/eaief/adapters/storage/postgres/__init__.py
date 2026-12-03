@@ -14,9 +14,13 @@ def require_supported_version(version: tuple[int | str, ...] | None) -> None:
         raise ConfigurationError("PostgreSQL storage requires server version 14 or later.")
 
 
-async def bind_context(connection: AsyncConnection, tenant: str, write: bool) -> None:
+async def bind_context(
+    connection: AsyncConnection, tenant: str, write: bool, *, snapshot: bool = False
+) -> None:
     """Refuse unsafe database roles before binding a transaction to its caller."""
     require_supported_version(connection.dialect.server_version_info)
+    if snapshot:
+        await connection.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
     safe = await connection.scalar(
         text("""
         SELECT NOT (
@@ -45,5 +49,6 @@ async def bind_context(connection: AsyncConnection, tenant: str, write: bool) ->
         if write
         else "SELECT pg_advisory_xact_lock_shared(hashtextextended(:tenant, 0))"
     )
-    await connection.execute(text(statement), {"tenant": tenant})
+    if not snapshot:
+        await connection.execute(text(statement), {"tenant": tenant})
     await connection.execute(text("SELECT eaief_bind_tenant(:tenant)"), {"tenant": tenant})

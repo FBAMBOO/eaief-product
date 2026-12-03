@@ -6,13 +6,14 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
+from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import ConfigurationError, InvalidValue
 from eaief.kernel.refs import Ref
 from eaief.model import IndexEntry, IndexHit, SearchQuery
 from eaief.model.information import LifecycleStatus
 from eaief.model.object_access import Audience
 
-from .storage import UnitOfWork
+from .storage import SecurityStore, SecurityUnit, UnitOfWork, transaction
 
 _query_deadline: ContextVar[float | None] = ContextVar("retrieval_deadline", default=None)
 
@@ -73,6 +74,22 @@ class IndexData(Protocol):
     async def vector_available(self) -> bool: ...
     async def vector(self, view: Audience, query: SearchQuery) -> tuple[IndexHit, ...]: ...
     async def lexical(self, view: Audience, query: SearchQuery) -> tuple[IndexHit, ...]: ...
+
+
+@runtime_checkable
+class _RetrievalSnapshots(Protocol):
+    def retrieval_snapshot(
+        self, ctx: RequestContext
+    ) -> AbstractAsyncContextManager[SecurityUnit]: ...
+
+
+def retrieval_snapshot(
+    store: SecurityStore, ctx: RequestContext
+) -> AbstractAsyncContextManager[SecurityUnit]:
+    """Read one consistent ranking view without reserving a native writer."""
+    if isinstance(store, _RetrievalSnapshots):
+        return store.retrieval_snapshot(ctx)
+    return transaction(store, ctx, write=False)
 
 
 @runtime_checkable
