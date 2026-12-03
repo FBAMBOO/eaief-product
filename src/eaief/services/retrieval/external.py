@@ -1,7 +1,7 @@
 """Search named connectors and verify eligible object locators before acquiring the plan writer."""
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from time import monotonic
 from typing import Literal
@@ -220,9 +220,10 @@ class ExternalSources:
                         )
         return tuple(selected.items())
 
-    async def refresh(self, unit: SecurityUnit) -> None:
+    async def refresh(self, unit: SecurityUnit, sources: Collection[Ref] | None = None) -> None:
         data = await source_data(unit)
-        for source, read in self.reads.items():
+        for source in self.reads if sources is None else sources:
+            read = self.reads[source]
             value = await data.get("source_settings", source.id, "current")
             state = value.unpack() if value is not None else {}
             if state.get("revision") != source.revision or state.get("state") not in (

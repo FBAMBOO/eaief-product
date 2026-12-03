@@ -19,7 +19,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import IndexEntry, IndexHit, InformationObject, SearchQuery
 from eaief.model.object_access import Audience
 from eaief.model.payloads import SOURCE_DOCUMENT
-from eaief.ports.index_storage import IndexState
+from eaief.ports.index_storage import IndexState, SegmentStamp
 from eaief.ports.ranking import vector_bytes
 
 from ..storage.connection import Scope
@@ -140,6 +140,34 @@ class LexicalProjection:
                 if row is None
                 else IndexState(row.generation, row.version, row.sequence)
             )
+
+    async def segment_stamp(
+        self, generation: str, ref: Ref, locator: str, *, vector: bool
+    ) -> SegmentStamp | None:
+        """Check the returned immutable segment and, for vector ranks, its mutable embedding."""
+        if ref.tenant != self.scope.tenant or ref.kind != "information":
+            raise InvalidValue("Choose a local information revision.")
+        with self.scope.operation():
+            columns = (
+                (segments.c.embedder, segments.c.dimension, segments.c.embedding)
+                if vector
+                else (segments.c.locator,)
+            )
+            row = (
+                await self.scope.db.execute(
+                    select(*columns).where(
+                        segments.c.tenant == self.scope.tenant,
+                        segments.c.generation == generation,
+                        segments.c.object_id == ref.id,
+                        segments.c.revision == ref.revision,
+                        segments.c.locator_key == digest(locator),
+                        segments.c.locator == locator,
+                    )
+                )
+            ).one_or_none()
+            if row is None:
+                return None
+            return (row[0], row[1], row[2]) if vector else (None, None, None)
 
     async def publish(self, prior: IndexState, generation: str, consumed: int = 0) -> None:
         """Fence concurrent rebuilds and edits before publishing a generation."""

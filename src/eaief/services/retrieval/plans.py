@@ -27,10 +27,10 @@ from eaief.ports import transaction
 from eaief.ports.catalogue_storage import catalogue_data
 from eaief.services.catalog.resolution import Snapshot, directed_candidates
 from eaief.services.catalog.results import Resolution
-from eaief.services.catalog.witnesses import audience, observation
+from eaief.services.catalog.witnesses import audience
 from eaief.services.sources import Sources
 
-from .citations import Standing, current_object
+from .citations import Standing, current_object, witness_objects
 from .execution import Execution
 from .external import ExternalSources
 from .structured import CatalogueQuery
@@ -167,15 +167,11 @@ class Retrieval:
             elif saved.outcome == "found" and saved.method not in ("catalogue", "relation"):
                 raise MissingRecord("Retrieval result unavailable.")
             if saved.evidence:
-                data = await catalogue_data(unit)
-                for ref in saved.evidence:
-                    witness = await observation(unit, view, await data.witness_hit(ref.id))
-                    if witness.ref != ref or not witness.readable or witness.withheld:
-                        raise MissingRecord("Retrieval result unavailable.")
-                    ref = witness.evidence.object_ref
-                    objects[ref], _ = await current_object(
-                        unit, view, ref, plan.sources, plan.history, as_of
+                objects.update(
+                    await witness_objects(
+                        unit, view, saved.evidence, plan.sources, plan.history, as_of
                     )
+                )
             if external is not None:
                 for obj in objects.values():
                     if not await external.admits(obj):

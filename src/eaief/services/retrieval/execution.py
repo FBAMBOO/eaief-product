@@ -25,7 +25,7 @@ from eaief.model.policy import reference
 from eaief.ports import SecurityUnit
 from eaief.ports.index_storage import (
     IndexData,
-    IndexState,
+    SegmentStamp,
     index_data,
     query_budget,
     retrieval_snapshot,
@@ -33,9 +33,10 @@ from eaief.ports.index_storage import (
 )
 from eaief.ports.ranking import checked_rerank
 from eaief.services.catalog.witnesses import audience
+from eaief.services.policy.enforcement import MAX_RETRIEVAL_PREPARATIONS
 from eaief.services.sources import Sources
 
-from .citations import current_object, document_label
+from .citations import Standing, current_object, document_label, witness_objects
 from .external import ExternalSources, SourceRead
 from .structured import CatalogueQuery, check_time, structured_results
 
@@ -56,6 +57,7 @@ class Item:
     details: JsonObject | None = None
     object_ref: Ref | None = None
     locator: str | None = None
+    standing: tuple[Standing, ...] = ()
 
 
 class Execution:
@@ -118,7 +120,8 @@ class Execution:
         self.target = Ref("retrieval_plan", plan.id, plan.revision, ctx.tenant)
         self.used: Counter[Ref] = Counter()
         self.delivered: list[RetrievalResult] = []
-        self.read_fence: tuple[tuple[int, str | None], IndexState] | None = None
+        self.preparations = 0
+        self.embeddings: dict[tuple[Ref, str], SegmentStamp | None] = {}
         self.details: JsonObject | None = None
         self.prepared_for: Ref | None = None
 
@@ -223,7 +226,7 @@ class Execution:
                 method=item.method,
                 object_ref=object_ref,
                 locator=hit.locator if hit else item.locator,
-                standing=hit.standing if hit else (),
+                standing=hit.standing if hit else item.standing,
                 score=hit.score if hit else None,
                 method_scores=hit.method_scores if hit else (),
                 notice_position=position,
@@ -293,6 +296,8 @@ class Execution:
         return outcomes
 
     async def prepare(self, decision: PolicyDecision) -> None:
+        self.preparations += 1
+        self.embeddings.clear()
         self.delivered.clear()
         self.used.clear()
         if self.external is not None:
@@ -300,13 +305,19 @@ class Execution:
         async with retrieval_snapshot(self.index.policy.store, self.ctx) as unit:
             data = await index_data(unit)
             state = await data.state()
-            self.read_fence = (await (await unit.audit()).head(), state)
             self.prepared_for = reference(decision)
-            self.details = await self.observe_methods(unit, decision, data, state.sequence)
+            await self.observe_methods(unit, decision, data, state.sequence)
+            for result in self.delivered:
+                if result.method in ("fused", "vector") and result.object_ref and result.locator:
+                    key = (result.object_ref, result.locator)
+                    self.embeddings[key] = await data.segment_stamp(
+                        state.generation, *key, vector=True
+                    )
+            self.details = self.audit_details(state.sequence)
 
     async def observe_methods(
         self, unit: SecurityUnit, decision: PolicyDecision, data: IndexData, position: int
-    ) -> JsonObject:
+    ) -> None:
         p = self.plan
         view = await audience(unit, self.ctx, decision.policy_epoch)
         if self.external is not None:
@@ -338,11 +349,20 @@ class Execution:
                         items = []
                         for ref, locator in read.captured:
                             try:
-                                await current_object(unit, view, ref, (source,), p.history, p.as_of)
+                                _, standing = await current_object(
+                                    unit, view, ref, (source,), p.history, p.as_of
+                                )
                             except MissingRecord:
                                 continue
                             items.append(
-                                Item(source, method, "found", object_ref=ref, locator=locator)
+                                Item(
+                                    source,
+                                    method,
+                                    "found",
+                                    object_ref=ref,
+                                    locator=locator,
+                                    standing=standing,
+                                )
                             )
                             if len(items) == cap:
                                 break
@@ -353,6 +373,9 @@ class Execution:
                     await self.observe(unit, decision, items, cap, position)
             else:
                 raise InvalidValue("Unsupported retrieval method.")
+
+    def audit_details(self, position: int) -> JsonObject:
+        p = self.plan
         return JsonObject(
             {
                 "retrieval_plan": p.id,
@@ -378,14 +401,91 @@ class Execution:
             }
         )
 
+    async def still_disclosable(self, unit: SecurityUnit, decision: PolicyDecision) -> bool:
+        """Validate returned keys in the writer. Ranking and connector calls stay in prepare."""
+        observed = [r for r in self.delivered if r.outcome in ("found", "empty")]
+        if not observed:
+            return True
+        view = await audience(unit, self.ctx, decision.policy_epoch)
+        data = await index_data(unit)
+        generation = (await data.state()).generation
+        p = self.plan
+        assert p.as_of is not None
+        objects: dict[Ref, InformationObject] = {}
+        try:
+            for result in observed:
+                ref = result.object_ref
+                if ref is not None:
+                    objects[ref], standing = await current_object(
+                        unit, view, ref, (result.source,), p.history, p.as_of
+                    )
+                    if standing != result.standing:
+                        return False
+                    if result.method in ("lexical", "vector", "fused"):
+                        if result.locator is None:
+                            return False
+                        vector = result.method != "lexical"
+                        current = await data.segment_stamp(
+                            generation, ref, result.locator, vector=vector
+                        )
+                        if current is None or (
+                            vector and current != self.embeddings[ref, result.locator]
+                        ):
+                            return False
+                if result.evidence:
+                    objects.update(
+                        await witness_objects(
+                            unit, view, result.evidence, p.sources, p.history, p.as_of
+                        )
+                    )
+        except MissingRecord:
+            return False
+        if self.external is not None:
+            sources = {r.source for r in observed} | {
+                obj.provenance.source for obj in objects.values()
+            }
+            await self.external.refresh(unit, sources)
+            if any(self.external.reads[source].inaccessible for source in sources):
+                return False
+            for obj in objects.values():
+                if not await self.external.admits(obj):
+                    return False
+        return True
+
+    def discard_unstable_results(self) -> None:
+        """A repeated dependency change yields one zero-hit receipt per observed method/source."""
+        receipts: dict[tuple[Ref, str | None], RetrievalResult] = {}
+        for result in self.delivered:
+            key = (result.source, result.method)
+            if key in receipts:
+                continue
+            receipts[key] = RetrievalResult(
+                tenant=result.tenant,
+                id=result.id,
+                revision=1,
+                created_at=result.created_at,
+                created_by=result.created_by,
+                plan=self.target,
+                access_decision=result.access_decision,
+                source=result.source,
+                method=result.method,
+                evidence=(),
+                outcome="inaccessible" if result.outcome == "inaccessible" else "unavailable",
+                notice_position=result.notice_position,
+                shortfall=min(self.plan.limit, self.plan.per_source_limit),
+            )
+        self.used.clear()
+        self.delivered = list(receipts.values())
+        self.details = self.audit_details(self.delivered[0].notice_position)
+
     async def stage(self, unit: SecurityUnit, decision: PolicyDecision) -> JsonObject | None:
-        """Commit only observations prepared for this decision and a still-valid read fence."""
+        """Commit observations only for the current authority and the results' own dependencies."""
         if self.details is None or self.prepared_for != reference(decision):
             raise InvalidValue("No prepared observations for this decision.")
-        if any(result.outcome in ("found", "empty") for result in self.delivered):
-            current = (await (await unit.audit()).head(), await (await index_data(unit)).state())
-            if self.read_fence != current:
+        if not await self.still_disclosable(unit, decision):
+            if self.preparations < MAX_RETRIEVAL_PREPARATIONS:
                 return None
+            self.discard_unstable_results()
         await (await unit.repository(RetrievalPlan)).append(self.plan, 0)
         results = await unit.repository(RetrievalResult)
         for result in self.delivered:

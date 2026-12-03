@@ -9,7 +9,9 @@ from eaief.model import InformationObject, JsonObject, Source
 from eaief.model.information import LifecycleStatus
 from eaief.model.object_access import Audience, readable
 from eaief.ports import SecurityUnit
+from eaief.ports.catalogue_storage import catalogue_data
 from eaief.ports.source_storage import source_data
+from eaief.services.catalog.witnesses import observation
 from eaief.services.sources.objects import object_head
 
 Standing = Literal["superseded", "revoked", "expired"]
@@ -33,7 +35,7 @@ async def current_object(
         or head.withheld
         or obj.provenance.source not in sources
         or not readable(view, obj)
-        or not readable(view, await repo.get(head.object_ref))
+        or (head.object_ref != reference and not readable(view, await repo.get(head.object_ref)))
         or at < obj.validity.valid_from
     ):
         raise MissingRecord("Retrieval result unavailable.")
@@ -47,6 +49,27 @@ async def current_object(
     if labels and not history:
         raise MissingRecord("Retrieval result unavailable.")
     return obj, tuple(labels)
+
+
+async def witness_objects(
+    unit: SecurityUnit,
+    view: Audience,
+    refs: tuple[Ref, ...],
+    sources: tuple[Ref, ...],
+    history: bool,
+    at: datetime,
+) -> dict[Ref, InformationObject]:
+    """Recheck the cited witnesses and their source heads by key in the caller's transaction."""
+    objects = {}
+    data = await catalogue_data(unit)
+    for ref in refs:
+        witness = await observation(unit, view, await data.witness_hit(ref.id))
+        if witness.ref != ref or not witness.readable or witness.withheld:
+            raise MissingRecord("Retrieval result unavailable.")
+        key = witness.evidence.object_ref
+        if key not in objects:
+            objects[key], _ = await current_object(unit, view, key, sources, history, at)
+    return objects
 
 
 async def document_label(unit: SecurityUnit, obj: InformationObject) -> JsonObject | None:

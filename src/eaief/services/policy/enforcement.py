@@ -39,6 +39,8 @@ from eaief.model.policy import INACTIVE, Bundle, compiled_bundle, epoch, policy_
 from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, Telemetry, transaction
 from eaief.ports.security import SecurityState
 
+MAX_RETRIEVAL_PREPARATIONS = 2
+
 Operation = Callable[[SecurityUnit], Awaitable[JsonObject]]
 RetrievalWrite = Callable[[SecurityUnit, PolicyDecision], Awaitable[JsonObject | None]]
 
@@ -473,6 +475,7 @@ class Enforcement:
         ):
             raise InvalidValue("Only retrieval.query can record a retrieval plan.")
         identifier = self.ids.new("pol")
+        preparations = 0
         phase = "reader"
         deadline = anyio.current_time()
         failure_type: str | None
@@ -514,6 +517,7 @@ class Enforcement:
                         # External adapters run before the writer is acquired. The ordinary
                         # authority stamp below invalidates their input when policy changes.
                         phase = "retrieval"
+                        preparations += 1
                         await prepare_retrieval(result.decision)
                         budget = deadlines.enter_context(anyio.fail_after(self.timeout))
                         deadline = budget.deadline
@@ -522,7 +526,11 @@ class Enforcement:
                         current = await authority(writer, ctx)
                         if current.stamp != snapshot.stamp:
                             # Never put a superseded evaluation in the decision chain.
-                            if anyio.current_time() < budget.deadline - min(self.timeout / 10, 0.1):
+                            if (
+                                preparations < MAX_RETRIEVAL_PREPARATIONS
+                                and anyio.current_time()
+                                < budget.deadline - min(self.timeout / 10, 0.1)
+                            ):
                                 phase = "commit"
                                 continue
                             result = Evaluation(
@@ -537,7 +545,9 @@ class Enforcement:
                                 ),
                                 None,
                                 (
-                                    "Authority changed before commit and the retry deadline expired.",
+                                    "Authority changed before commit and the retry budget expired."
+                                    if preparations
+                                    else "Authority changed before commit and the retry deadline expired.",
                                 ),
                             )
                         state = await writer.security()
@@ -556,6 +566,10 @@ class Enforcement:
                             # the ordinary writer budget, including record and commit.
                             details = await store_retrieval(writer, decision)
                             if details is None:
+                                if preparations >= MAX_RETRIEVAL_PREPARATIONS:
+                                    raise StorageConflict(
+                                        "Retrieval observations did not stabilize."
+                                    )
                                 phase = "commit"
                                 continue
                         phase = "record"
