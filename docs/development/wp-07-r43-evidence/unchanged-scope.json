@@ -1,0 +1,17 @@
+{
+  "baseline": "ee307326f25750869f834cb8c9501d85c23415b0",
+  "candidate": "c4ee0a578d5ffc0608ea3e0a475de50fb6dd12d5",
+  "equal_ast": [
+    "change",
+    "record"
+  ],
+  "equal_trees_or_files": [
+    "datasets",
+    "tests/retrieval/q02-thresholds.json",
+    "src/eaief/model",
+    "src/eaief/adapters/storage/migrations",
+    ".github/workflows",
+    "pyproject.toml",
+    "uv.lock"
+  ]
+}

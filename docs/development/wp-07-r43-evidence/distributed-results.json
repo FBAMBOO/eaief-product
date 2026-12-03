@@ -1,0 +1,136 @@
+{
+  "code": "c4ee0a578d5ffc0608ea3e0a475de50fb6dd12d5",
+  "python": "3.11.18",
+  "postgres_major": 14,
+  "workers": 2,
+  "distribution": "worksteal",
+  "worker_restarts": 0,
+  "suite_summary": "1 failed, 2019 passed, 21 skipped in 1584.85s",
+  "elapsed_pytest_s": 1584.85,
+  "coverage": "92.80",
+  "model_coverage": null,
+  "model_gate_reports": 0,
+  "functional_failures": [
+    "test_all_shipped_model_types_are_addressable_and_registered_once[asyncio-sqlite]"
+  ],
+  "incident": {
+    "url": "https://github.com/FBAMBOO/eaief-product/issues/26#issuecomment-7391647559",
+    "id": 7391647559,
+    "phase": "operation",
+    "retries": 0,
+    "recorded": "2026-12-03T20:39:59.456631+00:00",
+    "failed_store": "SQLite",
+    "fixture_db_snapshot": "PG14",
+    "sha256": [
+      "708bcc161c4f838258e4caad109583417986262af10c79e2d6c3d06ff2466e04",
+      "692450c0637e170640438e1a01a5af3ceb957638a7816fc88e79ad9c7eed47d2"
+    ],
+    "full_log_url": "https://github.com/FBAMBOO/eaief-product/issues/26#issuecomment-7391926064",
+    "full_log_sha256": "d4ef83b46a3c59cddcc356a448f6b60dd26608eaa343c6ac0edc3478753177a4"
+  },
+  "pg_cases": 412,
+  "junit_sha256": "cf179ea690328db8b1d5a3c202542fc6d62b0fc840a31f350d72544a33d482a1",
+  "log_sha256": "d4ef83b46a3c59cddcc356a448f6b60dd26608eaa343c6ac0edc3478753177a4",
+  "top25": [
+    {
+      "seconds": "27.427",
+      "node": "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range0-local-model]"
+    },
+    {
+      "seconds": "27.327",
+      "node": "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite--6]"
+    },
+    {
+      "seconds": "27.095",
+      "node": "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite-0]"
+    },
+    {
+      "seconds": "26.683",
+      "node": "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite-6]"
+    },
+    {
+      "seconds": "26.044",
+      "node": "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range0-without-model]"
+    },
+    {
+      "seconds": "23.531",
+      "node": "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range1-local-model]"
+    },
+    {
+      "seconds": "22.736",
+      "node": "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres--6]"
+    },
+    {
+      "seconds": "22.686",
+      "node": "tests.integration.test_type_registry::test_preview_equals_persisted_apply_for_generated_mappings_and_payloads[asyncio-sqlite]"
+    },
+    {
+      "seconds": "22.185",
+      "node": "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres-0]"
+    },
+    {
+      "seconds": "22.127",
+      "node": "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres-6]"
+    },
+    {
+      "seconds": "21.345",
+      "node": "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range0-local-model]"
+    },
+    {
+      "seconds": "21.247",
+      "node": "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range1-without-model]"
+    },
+    {
+      "seconds": "20.340",
+      "node": "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range1-local-model]"
+    },
+    {
+      "seconds": "19.680",
+      "node": "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range1-without-model]"
+    },
+    {
+      "seconds": "19.654",
+      "node": "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range0-without-model]"
+    },
+    {
+      "seconds": "19.632",
+      "node": "tests.contract.test_domain_contracts::test_contract_cli_exports_independently_and_compares_files"
+    },
+    {
+      "seconds": "19.157",
+      "node": "tests.integration.test_type_registry::test_preview_equals_persisted_apply_for_generated_mappings_and_payloads[asyncio-postgres]"
+    },
+    {
+      "seconds": "19.138",
+      "node": "tests.integration.test_catalogue_generated::test_stored_catalogue_histories_match_on_each_store[asyncio-sqlite]"
+    },
+    {
+      "seconds": "18.464",
+      "node": "tests.integration.test_type_registry::test_all_shipped_model_types_are_addressable_and_registered_once[asyncio-postgres]"
+    },
+    {
+      "seconds": "17.986",
+      "node": "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-sqlite-0]"
+    },
+    {
+      "seconds": "17.471",
+      "node": "tests.perf.test_retrieval_lexical::test_selective_query_uses_native_indexes_over_ten_thousand_segments[asyncio-sqlite]"
+    },
+    {
+      "seconds": "17.405",
+      "node": "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-sqlite-2]"
+    },
+    {
+      "seconds": "17.164",
+      "node": "tests.perf.test_retrieval_lexical::test_selective_query_uses_native_indexes_over_ten_thousand_segments[asyncio-postgres]"
+    },
+    {
+      "seconds": "17.146",
+      "node": "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-sqlite-3]"
+    },
+    {
+      "seconds": "17.092",
+      "node": "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-sqlite-7]"
+    }
+  ]
+}

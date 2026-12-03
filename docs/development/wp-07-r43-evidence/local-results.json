@@ -1,0 +1,513 @@
+{
+  "PG14_targeted": 18,
+  "command": "uv run pytest",
+  "commit": "c4ee0a578d5ffc0608ea3e0a475de50fb6dd12d5",
+  "coverage": "93.30",
+  "full_junit_sha256": "73b325410bba1b14e827653fdb1c025fd37fec71fe73e2794710247663f16236",
+  "full_log_sha256": "5171f1cf78986cb44a751df56917a5250cd80a34e56c9c68a5bb158927bc139c",
+  "full_run_publication_observations": {
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-postgres-acl]": {
+      "change": "reader_removed",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-postgres-classification]": {
+      "change": "classification_raised",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-postgres-hidden]": {
+      "change": "hidden",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-postgres-projection]": {
+      "change": "projection_deleted",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-postgres-withdrawn]": {
+      "change": "withdrawn",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-sqlite-acl]": {
+      "change": "reader_removed",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-sqlite-classification]": {
+      "change": "classification_raised",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-sqlite-hidden]": {
+      "change": "hidden",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-sqlite-projection]": {
+      "change": "projection_deleted",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_hit_is_withheld_and_unchanged_sibling_publishes[asyncio-sqlite-withdrawn]": {
+      "change": "withdrawn",
+      "published": [
+        "obj_00000000-0000-7000-8000-000000000002"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002"
+        ]
+      ]
+    },
+    "test_changed_policy_denies_prepared_result[asyncio-postgres]": {
+      "decision": "deny",
+      "published": [],
+      "raw": [
+        "found"
+      ]
+    },
+    "test_changed_policy_denies_prepared_result[asyncio-sqlite]": {
+      "decision": "deny",
+      "published": [],
+      "raw": [
+        "found"
+      ]
+    },
+    "test_eight_plans_publish_their_first_observation[asyncio-postgres]": [
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 0.5871793479891494,
+        "plan": 1,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 0.7596260689897463,
+        "plan": 2,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 0.8351981909945607,
+        "plan": 3,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 1.1838740790262818,
+        "plan": 4,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 1.0043801791034639,
+        "plan": 5,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 0.6757201729342341,
+        "plan": 6,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 0.9157057170523331,
+        "plan": 7,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 1.098183632013388,
+        "plan": 8,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      }
+    ],
+    "test_eight_plans_publish_their_first_observation[asyncio-sqlite]": [
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 0.7164973339531571,
+        "plan": 1,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 0.8115559859434143,
+        "plan": 2,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 1.4386425720294937,
+        "plan": 3,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 1.0436902879737318,
+        "plan": 4,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 1.146905904985033,
+        "plan": 5,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 1.5436249789781868,
+        "plan": 6,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 0.9327626849990338,
+        "plan": 7,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      },
+      {
+        "delivered": [
+          "found"
+        ],
+        "elapsed_s": 1.2636569020105526,
+        "plan": 8,
+        "prepared": [
+          [
+            "found"
+          ]
+        ]
+      }
+    ],
+    "test_ordinary_decisions_between_read_and_publish_preserve_the_hit[asyncio-postgres]": {
+      "delivered": [
+        "found"
+      ],
+      "elapsed_s": 0.23414507298730314,
+      "ordinary_decisions": 1,
+      "prepared": [
+        [
+          "found"
+        ]
+      ]
+    },
+    "test_ordinary_decisions_between_read_and_publish_preserve_the_hit[asyncio-sqlite]": {
+      "delivered": [
+        "found"
+      ],
+      "elapsed_s": 0.25736403302289546,
+      "ordinary_decisions": 1,
+      "prepared": [
+        [
+          "found"
+        ]
+      ]
+    },
+    "test_ordinary_writer_finishes_while_native_plan_reaches_its_deadline[asyncio-postgres]": {
+      "ordinary_write_seconds": 0.1069199510384351,
+      "plan_writer_hold_seconds": 0.048496254021301866
+    },
+    "test_ordinary_writer_finishes_while_native_plan_reaches_its_deadline[asyncio-sqlite]": {
+      "ordinary_write_seconds": 0.12890344101469964,
+      "plan_writer_hold_seconds": 0.06421623798087239
+    },
+    "test_replaced_vector_is_reread_before_its_score_is_published[asyncio-postgres]": {
+      "delivered": "found",
+      "published_score": 0.16666666666666666,
+      "raw_scores": [
+        0.5,
+        0.16666666666666666
+      ]
+    },
+    "test_replaced_vector_is_reread_before_its_score_is_published[asyncio-sqlite]": {
+      "delivered": "found",
+      "published_score": 0.16666666666666666,
+      "raw_scores": [
+        0.5,
+        0.16666666666666666
+      ]
+    },
+    "test_two_authority_changes_deny_without_a_third_preparation[asyncio-postgres]": {
+      "decision": "deny",
+      "published": [],
+      "raw": [
+        "found",
+        "found"
+      ]
+    },
+    "test_two_authority_changes_deny_without_a_third_preparation[asyncio-sqlite]": {
+      "decision": "deny",
+      "published": [],
+      "raw": [
+        "found",
+        "found"
+      ]
+    },
+    "test_two_changed_observations_store_one_unavailable_receipt[asyncio-postgres]": {
+      "delivered": [
+        "unavailable"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002",
+          "obj_00000000-0000-7000-8000-000000000003"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002",
+          "obj_00000000-0000-7000-8000-000000000003"
+        ]
+      ],
+      "returned": 0
+    },
+    "test_two_changed_observations_store_one_unavailable_receipt[asyncio-sqlite]": {
+      "delivered": [
+        "unavailable"
+      ],
+      "raw": [
+        [
+          "obj_00000000-0000-7000-8000-000000000001",
+          "obj_00000000-0000-7000-8000-000000000002",
+          "obj_00000000-0000-7000-8000-000000000003"
+        ],
+        [
+          "obj_00000000-0000-7000-8000-000000000002",
+          "obj_00000000-0000-7000-8000-000000000003"
+        ]
+      ],
+      "returned": 0
+    },
+    "test_unrelated_projection_update_preserves_first_ranking[asyncio-postgres]": {
+      "delivered": [
+        "found"
+      ],
+      "preparations": 1,
+      "raw": [
+        "found"
+      ]
+    },
+    "test_unrelated_projection_update_preserves_first_ranking[asyncio-sqlite]": {
+      "delivered": [
+        "found"
+      ],
+      "preparations": 1,
+      "raw": [
+        "found"
+      ]
+    }
+  },
+  "gates": {
+    "build": "* Getting build dependencies for sdist...\n* Building sdist...\n* Building wheel from sdist\n* Getting build dependencies for wheel...\n* Building wheel...\nSuccessfully built eaief-3.0.0.dev0.tar.gz and eaief-3.0.0.dev0-py3-none-any.whl",
+    "encoding": "Checked 297 Python files for explicit text encodings.",
+    "format": "323 files already formatted",
+    "mypy": "Success: no issues found in 162 source files",
+    "ruff": "All checks passed!"
+  },
+  "model_gate_reports": 1,
+  "package_coverage": {
+    "adapters": "90.16%",
+    "adapters/parsers": "88.49%",
+    "adapters/storage/postgres": "100.00%",
+    "cli": "96.43%",
+    "engine": "100.00%",
+    "kernel": "99.49%",
+    "model": "99.40%",
+    "ports": "95.19%",
+    "services": "93.34%"
+  },
+  "postgres_passed": 412,
+  "python": "3.15.2",
+  "selection": "project defaults, single process, SQLite and PostgreSQL 19; coverage and watchdog enabled",
+  "summary": "2020 passed, 21 skipped, 100 deselected in 2882.98s",
+  "superseded_run": {
+    "commit": "08ef4fc1b089c212815de9cdbea83386dfe83724",
+    "status": "Interrupted after 171 passed when the hosted coverage defect required a combined candidate. Excluded from final counts."
+  }
+}

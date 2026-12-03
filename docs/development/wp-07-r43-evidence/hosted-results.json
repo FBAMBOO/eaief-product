@@ -1,0 +1,548 @@
+{
+  "run": 47189916893,
+  "attempt": 1,
+  "head": "ee307326f25750869f834cb8c9501d85c23415b0",
+  "success": 25,
+  "inside": true,
+  "maxima": {
+    "Core": {
+      "name": "Tests (windows-latest, 3.13)",
+      "seconds": 618,
+      "limit": 900,
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238800"
+    },
+    "Complete PostgreSQL": {
+      "name": "PostgreSQL 14 (Python 3.15)",
+      "seconds": 828,
+      "limit": 1140,
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238850"
+    },
+    "Proof": {
+      "name": "PostgreSQL 19 proof (Python 3.15)",
+      "seconds": 220,
+      "limit": 900,
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238660"
+    }
+  },
+  "job_durations": [
+    {
+      "name": "Real OPA policy conformance",
+      "seconds": 14,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552237969"
+    },
+    {
+      "name": "SQLite proof (windows-latest, Python 3.15)",
+      "seconds": 192,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238042"
+    },
+    {
+      "name": "PDF and Office parser conformance",
+      "seconds": 15,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238143"
+    },
+    {
+      "name": "Strict types",
+      "seconds": 26,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238256"
+    },
+    {
+      "name": "Lint and format",
+      "seconds": 11,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238385"
+    },
+    {
+      "name": "Dependency review and licence inventory",
+      "seconds": 9,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238425"
+    },
+    {
+      "name": "Build and frozen export",
+      "seconds": 20,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238440"
+    },
+    {
+      "name": "PostgreSQL 19 (Python 3.15)",
+      "seconds": 664,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238469"
+    },
+    {
+      "name": "Tests (windows-latest, 3.14)",
+      "seconds": 410,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238471"
+    },
+    {
+      "name": "Tests (ubuntu-latest, 3.14)",
+      "seconds": 318,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238573"
+    },
+    {
+      "name": "Tests (ubuntu-latest, 3.11)",
+      "seconds": 359,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238620"
+    },
+    {
+      "name": "SQLite proof (ubuntu-latest, Python 3.15)",
+      "seconds": 185,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238625"
+    },
+    {
+      "name": "PostgreSQL 19 proof (Python 3.15)",
+      "seconds": 220,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238660"
+    },
+    {
+      "name": "Native Cedar policy conformance",
+      "seconds": 13,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238733"
+    },
+    {
+      "name": "Tests (ubuntu-latest, 3.15)",
+      "seconds": 436,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238738"
+    },
+    {
+      "name": "Tests (windows-latest, 3.13)",
+      "seconds": 618,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238800"
+    },
+    {
+      "name": "PostgreSQL 14 (Python 3.15)",
+      "seconds": 828,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238850"
+    },
+    {
+      "name": "Tests (windows-latest, 3.12)",
+      "seconds": 331,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238889"
+    },
+    {
+      "name": "Tests (ubuntu-latest, 3.13)",
+      "seconds": 373,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238908"
+    },
+    {
+      "name": "Tests (windows-latest, 3.15)",
+      "seconds": 484,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552238962"
+    },
+    {
+      "name": "PostgreSQL 14 (Python 3.11)",
+      "seconds": 500,
+      "conclusion": "failure",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552239043"
+    },
+    {
+      "name": "PostgreSQL 19 (Python 3.11)",
+      "seconds": 408,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552239084"
+    },
+    {
+      "name": "Tests (windows-latest, 3.11)",
+      "seconds": 476,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552239346"
+    },
+    {
+      "name": "Tests (ubuntu-latest, 3.12)",
+      "seconds": 246,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552239445"
+    },
+    {
+      "name": "Wheel smoke (ubuntu-latest)",
+      "seconds": 19,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552504633"
+    },
+    {
+      "name": "Wheel smoke (windows-latest)",
+      "seconds": 44,
+      "conclusion": "success",
+      "url": "https://github.com/FBAMBOO/eaief-product/actions/runs/47189916893/job/144552504712"
+    }
+  ],
+  "postgres_tests": {
+    "PostgreSQL 19 (Python 3.15)": {
+      "executed": 400,
+      "skipped": 0
+    },
+    "PostgreSQL 14 (Python 3.15)": {
+      "executed": 400,
+      "skipped": 0
+    },
+    "PostgreSQL 19 (Python 3.11)": {
+      "executed": 400,
+      "skipped": 0
+    }
+  },
+  "top25": {
+    "14": {
+      "3.11": [],
+      "3.15": [
+        [
+          "14.005",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite-6]"
+        ],
+        [
+          "13.829",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite-0]"
+        ],
+        [
+          "13.706",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite--6]"
+        ],
+        [
+          "12.459",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres-6]"
+        ],
+        [
+          "12.352",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres--6]"
+        ],
+        [
+          "12.332",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres-0]"
+        ],
+        [
+          "11.294",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range1-local-model]"
+        ],
+        [
+          "11.271",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range0-local-model]"
+        ],
+        [
+          "10.756",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range1-local-model]"
+        ],
+        [
+          "10.724",
+          "tests.integration.test_type_registry::test_preview_equals_persisted_apply_for_generated_mappings_and_payloads[asyncio-sqlite]"
+        ],
+        [
+          "10.579",
+          "tests.contract.test_domain_contracts::test_contract_cli_exports_independently_and_compares_files"
+        ],
+        [
+          "10.540",
+          "tests.perf.test_retrieval_lexical::test_selective_query_uses_native_indexes_over_ten_thousand_segments[asyncio-postgres]"
+        ],
+        [
+          "10.228",
+          "tests.contract.test_domain_contracts::test_contract_cli_reports_a_removed_property_as_breaking"
+        ],
+        [
+          "10.205",
+          "tests.integration.test_type_registry::test_preview_equals_persisted_apply_for_generated_mappings_and_payloads[asyncio-postgres]"
+        ],
+        [
+          "10.195",
+          "tests.security.test_policy_storage::test_raw_postgres_rls_rejects_foreign_rows_with_own_control[asyncio-identity]"
+        ],
+        [
+          "10.195",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range0-local-model]"
+        ],
+        [
+          "10.188",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range1-without-model]"
+        ],
+        [
+          "9.955",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range0-without-model]"
+        ],
+        [
+          "9.937",
+          "tests.integration.test_catalogue_generated::test_stored_catalogue_histories_match_on_each_store[asyncio-postgres]"
+        ],
+        [
+          "9.502",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range1-without-model]"
+        ],
+        [
+          "9.443",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range0-without-model]"
+        ],
+        [
+          "9.297",
+          "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-sqlite-7]"
+        ],
+        [
+          "9.292",
+          "tests.integration.test_catalogue_generated::test_stored_catalogue_histories_match_on_each_store[asyncio-sqlite]"
+        ],
+        [
+          "9.289",
+          "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-sqlite-0]"
+        ],
+        [
+          "9.285",
+          "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-postgres-7]"
+        ]
+      ]
+    },
+    "19": {
+      "3.11": [
+        [
+          "11.670",
+          "tests.security.test_policy_storage::test_raw_postgres_rls_rejects_foreign_rows_with_own_control[asyncio-identity]"
+        ],
+        [
+          "10.316",
+          "tests.acceptance.test_catalogue_findings::test_041_requested_pair_has_no_applicable_final_finding[asyncio-postgres]"
+        ],
+        [
+          "6.183",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite-0]"
+        ],
+        [
+          "6.107",
+          "tests.integration.test_retrieval_sources::test_acl_obligation_checks_candidates_before_ranking_with_sibling_and_bound[asyncio-postgres]"
+        ],
+        [
+          "6.085",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite-6]"
+        ],
+        [
+          "6.054",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite--6]"
+        ],
+        [
+          "5.973",
+          "tests.integration.test_retrieval_sources::test_acl_obligation_checks_candidates_before_ranking_with_sibling_and_bound[asyncio-sqlite]"
+        ],
+        [
+          "5.903",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres-6]"
+        ],
+        [
+          "5.891",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres-0]"
+        ],
+        [
+          "5.741",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres--6]"
+        ],
+        [
+          "5.525",
+          "tests.integration.test_offline_recovery_cli::test_postgres_operator_cli_reports_both_revisions[asyncio]"
+        ],
+        [
+          "5.397",
+          "tests.integration.test_type_registry::test_preview_equals_persisted_apply_for_generated_mappings_and_payloads[asyncio-postgres]"
+        ],
+        [
+          "5.316",
+          "tests.integration.test_type_registry::test_preview_equals_persisted_apply_for_generated_mappings_and_payloads[asyncio-sqlite]"
+        ],
+        [
+          "5.027",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range0-local-model]"
+        ],
+        [
+          "5.008",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range1-local-model]"
+        ],
+        [
+          "4.978",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range1-local-model]"
+        ],
+        [
+          "4.926",
+          "tests.integration.test_offline_recovery_cli::test_operator_cli_restores_administration_and_replays_only_identifier[asyncio]"
+        ],
+        [
+          "4.763",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range0-local-model]"
+        ],
+        [
+          "4.679",
+          "tests.contract.test_proof_selection::test_default_and_proof_partition_the_whole_suite"
+        ],
+        [
+          "4.611",
+          "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-sqlite-3]"
+        ],
+        [
+          "4.507",
+          "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-sqlite-7]"
+        ],
+        [
+          "4.468",
+          "tests.integration.test_catalogue_generated::test_stored_catalogue_histories_match_on_each_store[asyncio-postgres]"
+        ],
+        [
+          "4.437",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range1-without-model]"
+        ],
+        [
+          "4.429",
+          "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-postgres-2]"
+        ],
+        [
+          "4.422",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range1-without-model]"
+        ]
+      ],
+      "3.15": [
+        [
+          "11.113",
+          "tests.security.test_policy_storage::test_raw_postgres_rls_rejects_foreign_rows_with_own_control[asyncio-identity]"
+        ],
+        [
+          "10.195",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite--6]"
+        ],
+        [
+          "10.112",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite-6]"
+        ],
+        [
+          "9.866",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-sqlite-0]"
+        ],
+        [
+          "9.528",
+          "tests.acceptance.test_catalogue_findings::test_041_requested_pair_has_no_applicable_final_finding[asyncio-postgres]"
+        ],
+        [
+          "9.059",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres--6]"
+        ],
+        [
+          "8.123",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres-0]"
+        ],
+        [
+          "7.807",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range1-local-model]"
+        ],
+        [
+          "7.795",
+          "tests.integration.test_catalogue_oracle::test_generated_histories_equal_enumeration_at_microsecond_boundaries[asyncio-postgres-6]"
+        ],
+        [
+          "7.793",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range0-local-model]"
+        ],
+        [
+          "7.693",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range0-local-model]"
+        ],
+        [
+          "7.676",
+          "tests.acceptance.test_retrieval_relevance::test_shipped_methods_meet_frozen_thresholds[postgres-1]"
+        ],
+        [
+          "7.541",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-postgres-known_range1-local-model]"
+        ],
+        [
+          "7.484",
+          "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-postgres-7]"
+        ],
+        [
+          "7.418",
+          "tests.integration.test_type_registry::test_preview_equals_persisted_apply_for_generated_mappings_and_payloads[asyncio-sqlite]"
+        ],
+        [
+          "7.264",
+          "tests.acceptance.test_retrieval_relevance::test_shipped_methods_meet_frozen_thresholds[postgres-holdout-1]"
+        ],
+        [
+          "7.223",
+          "tests.integration.test_catalogue_generated::test_stored_catalogue_histories_match_on_each_store[asyncio-sqlite]"
+        ],
+        [
+          "7.165",
+          "tests.integration.test_catalogue_generated::test_stored_catalogue_histories_match_on_each_store[asyncio-postgres]"
+        ],
+        [
+          "7.031",
+          "tests.integration.test_type_registry::test_preview_equals_persisted_apply_for_generated_mappings_and_payloads[asyncio-postgres]"
+        ],
+        [
+          "7.025",
+          "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-postgres-0]"
+        ],
+        [
+          "7.002",
+          "tests.contract.test_proof_selection::test_default_and_proof_partition_the_whole_suite"
+        ],
+        [
+          "6.958",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range1-without-model]"
+        ],
+        [
+          "6.948",
+          "tests.integration.test_catalogue_generated::test_generated_source_histories_match_independent_enumeration[asyncio-sqlite-2]"
+        ],
+        [
+          "6.891",
+          "tests.acceptance.test_retrieval_relevance::test_shipped_methods_meet_frozen_thresholds[postgres-development-1]"
+        ],
+        [
+          "6.880",
+          "tests.acceptance.test_catalogue_identity::test_every_distinct_pair_and_authoritative_link_through_resolve[asyncio-sqlite-known_range0-without-model]"
+        ]
+      ]
+    }
+  },
+  "original_log_sha256": {
+    "144552237969": "e7e62b23db2667251e546649365d5930dd05da772d7d8d319864e450bcad751d",
+    "144552238042": "daf5d0554727b72046f38fc4d3c8e1f2d4303b99f512345fa26bfa95aad61445",
+    "144552238143": "af42e3593b00be81a5911bcfd9f6bbb8396657c06b663cae1c033b767965aa9b",
+    "144552238256": "986fe0550526ddae96a7b767f7ac99017b420d2440c64dbe573976118d462c79",
+    "144552238385": "c51f6701d1eb29268c79b7d500d70fb92580fe69b6b5161d3df91f2972e7c865",
+    "144552238425": "a20a621d75a58f2398a4b01da9e40b826da742b7ee2f6fab3a78098497e39c5a",
+    "144552238440": "f5be3ffcfc856732aec677de1803d988da661f9228dc4167af9c19e5ab3d4489",
+    "144552238469": "0bc13f3f7cf2f5ed06af9593bd0c89899659e0cc77a7aae2cc7a52b8df11224c",
+    "144552238471": "8daa660953bd8ddad9c9574da8aa174d823b6230e33146f8f85f5adb08ce097f",
+    "144552238573": "9b9a101d0d5567790eac209614c5f888bb6083d2adbbf341a52871b5eb55c236",
+    "144552238620": "f877b42eb23e4bfe41f60b99b1812d60742875b6c3a9d1c5bb24590b98ce785e",
+    "144552238625": "b991d3a455863271e2ee27f889495dc4f7df315a7053c8c1f7533ed06627b5df",
+    "144552238660": "d6ba6123fbbb92cf32490e6cefd2ba198c058773f0a1a8fe802b45656629afa2",
+    "144552238733": "aae35575bbe1bf0699386c67161f56982b70f01e7415fd63ad33b7cdb3a0d7b0",
+    "144552238738": "2672ebb379eaa0d070ea92b86f463e1901bdc3674f89b0ecdfb328d85298300a",
+    "144552238800": "72b54afc1f8d6b2b1d6df080eae7d79879b90428c059d78a22ad46571281baea",
+    "144552238850": "de4b18fded3b0ffd7c7af91c1760d0124e3ffc72dcfe8b5234ecd29f9dc77379",
+    "144552238889": "0d1c021fe0ae6c890e587fbb16a19bc86b61a81e023db4a4ba86feaedc847503",
+    "144552238908": "06db087fdebe464a0fc8df63e175d3c7bb65f64778f5eb9a0d0803ab9933e7bc",
+    "144552238962": "37a37aeeb249ed8ba77071821bf9c7d4c5f4d168ade72eaa8fbb600e468bd393",
+    "144552239043": "c5ee71d3c3fe5ddd6d480b9a9f62a6e6d16c6fea2c93a3b541d36a6cd2dcc822",
+    "144552239084": "80187577530682dd745edcd24ebd02a245376610670a17b25dfb6de876e0b002",
+    "144552239346": "f656a5e76869e8055ab2b379e0fa8ef8b03e07d9f09b5060d6b11ad2697f1079",
+    "144552239445": "0f809c56df1747e2247ff1b9d95cfe69ffdf41d3dbe522d5e4693497e317a6c0",
+    "144552504633": "997b12b0677e3716fb7fcdbb32813e8ed04beebedddf1e98432a5d60c2fb1dd1",
+    "144552504712": "e4e931399dc11e8287f85446c90640f173a2abc25df1b66f493a415dc21b092a"
+  },
+  "administrative_expiry": "No observed unexpected administrative expiry or timeout phase signal in the 26 original logs.",
+  "failed_job": {
+    "id": 144552239043,
+    "item_summary": "1995 passed, 21 skipped in 480.83s",
+    "pytest_exit_code": 3,
+    "failure": "pytest-cov DistWorker.finish -> Coverage.save -> CoverageData._hash_data -> SQLite no such table: file",
+    "top_25_emitted": false
+  }
+}
