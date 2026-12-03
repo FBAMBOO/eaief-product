@@ -1,0 +1,27 @@
+{
+  "histories": [
+    {
+      "correction": 1,
+      "different": false,
+      "gap": 0,
+      "random_known": 0,
+      "random_valid": 0,
+      "start": 0,
+      "switch": 2,
+      "value": 300002,
+      "width": 4
+    },
+    {
+      "correction": 15,
+      "different": false,
+      "gap": 1,
+      "random_known": 352650,
+      "random_valid": 4,
+      "start": -2,
+      "switch": 2,
+      "value": 500001,
+      "width": 6
+    }
+  ],
+  "shard": 2
+}
