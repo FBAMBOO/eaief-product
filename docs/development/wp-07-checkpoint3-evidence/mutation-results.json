@@ -1,0 +1,116 @@
+{
+  "before": {
+    "nodes": [
+      "tests/acceptance/test_retrieval_findings.py::test_relation_plan_ignores_proposals_and_returns_witnessed_authoritative_path[asyncio-sqlite]",
+      "tests/contract/test_retrieval_index.py::test_history_marks_standing_but_never_restores_a_withdrawal[asyncio-sqlite]",
+      "tests/contract/test_retrieval_index.py::test_lexical_noninterference_with_same_stored_inputs[asyncio-sqlite]",
+      "tests/contract/test_retrieval_index.py::test_paused_projection_checks_live_head_and_preserves_visible_sibling[asyncio-sqlite]",
+      "tests/contract/test_retrieval_vectors.py::test_native_exact_vector_and_fusion_noninterference[asyncio-sqlite]",
+      "tests/integration/test_retrieval_plans.py::test_plan_cancels_native_statement_saves_unavailable_and_releases_next_query[asyncio-sqlite]"
+    ],
+    "exit": 0,
+    "failures": []
+  },
+  "late-filter": {
+    "nodes": [
+      "tests/contract/test_retrieval_index.py::test_lexical_noninterference_with_same_stored_inputs[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "eaief.kernel.errors.InvalidValue: Excluded entries changed the delivered index observation."
+    ]
+  },
+  "fused-missing-filter": {
+    "nodes": [
+      "tests/contract/test_retrieval_vectors.py::test_native_exact_vector_and_fusion_noninterference[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "eaief.kernel.errors.InvalidValue: Excluded entries changed the delivered index observation."
+    ]
+  },
+  "early-count": {
+    "nodes": [
+      "tests/integration/test_retrieval_plans.py::test_plan_cancels_native_statement_saves_unavailable_and_releases_next_query[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "assert (2, 1) == (1, 1)\n  \n  At index 0 diff: 2 != 1\n  Use -v to get more diff"
+    ]
+  },
+  "global-score": {
+    "nodes": [
+      "tests/contract/test_retrieval_index.py::test_lexical_noninterference_with_same_stored_inputs[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "eaief.kernel.errors.InvalidValue: Excluded entries changed the delivered index observation."
+    ]
+  },
+  "stale-standing": {
+    "nodes": [
+      "tests/contract/test_retrieval_index.py::test_paused_projection_checks_live_head_and_preserves_visible_sibling[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "AssertionError: assert [Ref(kind='in...00000000001')] == [Ref(kind='in...00000000001')]\n  \n  At index 0 diff: Ref(kind='information', id='obj_00000000-0000-7000-8000-000000000001', revision=1, tenant='ten_00000000-0000-7000-8000-000000000001') != Ref(kind='information', id='obj_00000000-0000-7000-8000-000000000002', revision=1, tenant='ten_00000000-0000-7000-8000-000000000001')\n[+2 more lines; full report in element text]"
+    ]
+  },
+  "tombstone-history": {
+    "nodes": [
+      "tests/contract/test_retrieval_index.py::test_history_marks_standing_but_never_restores_a_withdrawal[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "AssertionError: assert [(Ref(kind='i...uperseded',))] == [(Ref(kind='i...uperseded',))]\n  \n  Left contains one more item: (Ref(kind='information', id='obj_00000000-0000-7000-8000-000000000006', revision=1, tenant='ten_00000000-0000-7000-8000-000000000001'), ('superseded',))\n  Use -v to get more diff"
+    ]
+  },
+  "unavailable-empty": {
+    "nodes": [
+      "tests/integration/test_retrieval_plans.py::test_plan_cancels_native_statement_saves_unavailable_and_releases_next_query[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "AssertionError: assert ('empty' == 'unavailable'\n  \n  - unavailable\n  + empty)"
+    ]
+  },
+  "foreign-space": {
+    "nodes": [
+      "tests/contract/test_retrieval_vectors.py::test_native_exact_vector_and_fusion_noninterference[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "Failed: DID NOT RAISE InvalidValue"
+    ]
+  },
+  "proposal-relation": {
+    "nodes": [
+      "tests/acceptance/test_retrieval_findings.py::test_relation_plan_ignores_proposals_and_returns_witnessed_authoritative_path[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "AssertionError: assert ('found' == 'empty'\n  \n  - empty\n  + found)"
+    ]
+  },
+  "reranker-extra": {
+    "nodes": [
+      "tests/contract/test_retrieval_vectors.py::test_native_exact_vector_and_fusion_noninterference[asyncio-sqlite]"
+    ],
+    "exit": 1,
+    "failures": [
+      "Failed: DID NOT RAISE InvalidValue"
+    ]
+  },
+  "after": {
+    "nodes": [
+      "tests/acceptance/test_retrieval_findings.py::test_relation_plan_ignores_proposals_and_returns_witnessed_authoritative_path[asyncio-sqlite]",
+      "tests/contract/test_retrieval_index.py::test_history_marks_standing_but_never_restores_a_withdrawal[asyncio-sqlite]",
+      "tests/contract/test_retrieval_index.py::test_lexical_noninterference_with_same_stored_inputs[asyncio-sqlite]",
+      "tests/contract/test_retrieval_index.py::test_paused_projection_checks_live_head_and_preserves_visible_sibling[asyncio-sqlite]",
+      "tests/contract/test_retrieval_vectors.py::test_native_exact_vector_and_fusion_noninterference[asyncio-sqlite]",
+      "tests/integration/test_retrieval_plans.py::test_plan_cancels_native_statement_saves_unavailable_and_releases_next_query[asyncio-sqlite]"
+    ],
+    "exit": 0,
+    "failures": []
+  }
+}

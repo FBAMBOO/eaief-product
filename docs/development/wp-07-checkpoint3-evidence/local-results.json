@@ -1,0 +1,40 @@
+{
+  "package_coverage": {
+    "kernel": "99.49%",
+    "services": "93.33%",
+    "engine": "100.00%",
+    "adapters": "90.17%",
+    "cli": "96.43%",
+    "ports": "95.18%",
+    "adapters/parsers": "88.49%",
+    "adapters/storage/postgres": "100.00%"
+  },
+  "head": "ee307326f25750869f834cb8c9501d85c23415b0",
+  "summary": "1995 passed, 21 skipped, 100 deselected in 2217.56s",
+  "passed": 1995,
+  "skipped": 21,
+  "deselected": 100,
+  "coverage": "93.29",
+  "postgres_passed": 400,
+  "pg14_selected": 72,
+  "a5": {
+    "14-a5_default": 9.179,
+    "19-a5_default": 7.963
+  },
+  "holds": {
+    "PG14": {
+      "plan_writer_hold_seconds": 0.03698298102244735,
+      "ordinary_write_seconds": 0.08588956401217729
+    },
+    "SQLite": {
+      "plan_writer_hold_seconds": 0.05383142293430865,
+      "ordinary_write_seconds": 0.12676385906524956
+    },
+    "PG19": {
+      "plan_writer_hold_seconds": 0.03886159707326442,
+      "ordinary_write_seconds": 0.07951234001666307
+    }
+  },
+  "suite_seconds": "2217.56",
+  "xml_sha256": "38eb471f93c17be01811c5fe7af27f1667a2a59569cc1c82d82e35838bbd9a4c"
+}
