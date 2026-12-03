@@ -7,7 +7,7 @@ from typing import Generic, TypeVar
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
-from eaief.model import Event, IndexHit, SearchQuery
+from eaief.model import Event, IndexEntry, IndexHit, SearchQuery
 from eaief.ports import (
     ClaimVerifier,
     Embedder,
@@ -27,7 +27,7 @@ from eaief.ports import (
 )
 
 from .index import IndexCase as IndexCase
-from .index import check_noninterference
+from .index import check_noninterference, check_scope_and_rebuild
 from .parsers import ParserExample as ParserExample
 from .parsers import check_parser
 from .policy import check_events, check_policy
@@ -102,6 +102,17 @@ class IndexKit(ConformanceKit[Index]):
         """Check the port surface and compare the readable-only and mixed projections."""
         self.check_surface(adapter)
         await check_noninterference(adapter, context, cases, add_hidden)
+
+    async def check_scope_and_rebuild(
+        self,
+        adapter: Index,
+        caller: RequestContext,
+        other: RequestContext,
+        query: SearchQuery,
+        replacement: IndexEntry,
+    ) -> None:
+        self.check_surface(adapter)
+        await check_scope_and_rebuild(adapter, caller, other, query, replacement)
 
 
 class EmbedderKit(ConformanceKit[Embedder]):

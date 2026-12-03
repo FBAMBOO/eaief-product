@@ -88,6 +88,25 @@ async def test_lexical_noninterference_with_same_stored_inputs(database):
     assert [(h.revision_ref, h.locator) for h in foreign] == [(ref(other.ctx.tenant, 1), "line:1")]
 
 
+async def test_portable_index_scope_filter_and_rebuild_controls(database):
+    from eaief.adapters.index.embedding import DeterministicEmbedder
+    from eaief.ports.ranking import with_fields
+    from tests.contract.test_retrieval_vectors import capability
+
+    first, second = await workshop(database, 1), await workshop(database, 2)
+    index = GovernedIndex(first.service, embedder=DeterministicEmbedder("scope-kit", 16))
+    (local,) = await store_documents(first, [{"id": 11, "text": "Amber seal manual."}])
+    (foreign,) = await store_documents(second, [{"id": 12, "text": "Amber seal memo."}])
+    await index.upsert(first.ctx, (local,))
+    await index.upsert(second.ctx, (foreign,))
+    query = SearchQuery(text="amber seal", as_of=database.clock.now(), limit=2)
+    await index_kit.check_scope_and_rebuild(index, first.ctx, second.ctx, query, local)
+    if await capability(database, first.ctx):
+        await index_kit.check_scope_and_rebuild(
+            index, first.ctx, second.ctx, with_fields(query, method="vector"), local
+        )
+
+
 async def test_paused_projection_checks_live_head_and_preserves_visible_sibling(database):
     w = await workshop(database, 1)
     index = GovernedIndex(w.service)
