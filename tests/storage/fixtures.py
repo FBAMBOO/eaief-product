@@ -69,7 +69,7 @@ def pg_urls(tmp_path_factory):
         },
     }
     config = root / "compose.json"
-    config.write_text(json.dumps({"services": {"db": service}}))
+    config.write_text(json.dumps({"services": {"db": service}}), encoding="utf-8")
     cli = ["docker", "compose", "-p", project, "-f", str(config)]
     try:
         subprocess.run(
@@ -86,12 +86,12 @@ def pg_urls(tmp_path_factory):
                 f"CREATE ROLE {migrator} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '{secret}';"
                 f"GRANT CREATE ON DATABASE {owner} TO {migrator};"
             ),
-            text=True,
+            encoding="utf-8",
             check=True,
             stdout=subprocess.DEVNULL,
         )
         port = (
-            subprocess.check_output([*cli, "port", "db", "5432"], text=True)
+            subprocess.check_output([*cli, "port", "db", "5432"], encoding="utf-8")
             .strip()
             .rsplit(":", 1)[1]
         )

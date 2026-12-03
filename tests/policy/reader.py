@@ -19,6 +19,8 @@ from tests.storage.examples import context
 
 
 async def read():
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     data = json.loads(sys.stdin.readline())
     db = (
         create_async_engine(

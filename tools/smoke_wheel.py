@@ -37,16 +37,16 @@ if __name__ == "__main__":
             ],
             cwd=root,
             env=environment_vars,
-            text=True,
+            encoding="utf-8",
         ).strip()
         banner = subprocess.check_output(
-            [executable, "--version"], cwd=root, env=environment_vars, text=True
+            [executable, "--version"], cwd=root, env=environment_vars, encoding="utf-8"
         ).strip()
         if banner != f"eaief, version {installed_version}":
             raise SystemExit(f"Unexpected installed CLI version output: {banner!r}")
         print(banner, flush=True)
         output = subprocess.check_output(
-            [executable, "config", "show"], cwd=root, env=environment_vars, text=True
+            [executable, "config", "show"], cwd=root, env=environment_vars, encoding="utf-8"
         )
         assert json.loads(output)["secrets"] == {}
 

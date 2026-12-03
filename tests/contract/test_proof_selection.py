@@ -33,7 +33,7 @@ def collected(*selection):
         ],
         cwd=ROOT,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     return {
@@ -68,7 +68,9 @@ def test_seeded_sample_exercises_the_variable_boundary_classes():
 
 @pytest.mark.parametrize("store", ["sqlite", "postgres"])
 def test_hosted_proof_command_fails_on_empty_selection_and_runs_its_store(pytester, store):
-    job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"][f"{store}-proof"]
+    job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"][
+        f"{store}-proof"
+    ]
     (step,) = [s for s in job["steps"] if "pytest" in s.get("run", "")]
     assert not job.get("continue-on-error") and not step.get("continue-on-error")
     command = shlex.split(step["run"])

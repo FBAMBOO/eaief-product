@@ -66,7 +66,7 @@ async def test_installed_cli_checks_the_migrated_postgres_schema(pg_database):
         env={**os.environ, "EAIEF_DATABASE_URL": url.render_as_string(hide_password=False)},
         check=False,
     )
-    assert result.returncode == 0, result.stderr.decode()
+    assert result.returncode == 0, result.stderr.decode("utf-8")
     assert b"No new upgrade operations" in result.stdout
 
 
@@ -79,7 +79,7 @@ def test_unopenable_sqlite_file_preserves_driver_error_and_redacts_cli_problem(t
     from eaief.adapters.storage.operations import operate
 
     parent = tmp_path / "private-synthetic-location"
-    parent.write_text("An ordinary file.")
+    parent.write_text("An ordinary file.", encoding="utf-8")
     database = str(parent / "store.sqlite")
     with pytest.raises(StorageError) as refused:
         anyio.run(operate, "upgrade", database, None)
@@ -114,10 +114,14 @@ async def test_storage_configuration_refuses_unsupported_driver_and_non_wal(
 
 
 def test_coverage_omissions_remain_empty():
-    config = tomllib.loads((Path(__file__).resolve().parents[2] / "pyproject.toml").read_text())
+    config = tomllib.loads(
+        (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text(encoding="utf-8")
+    )
     coverage = config["tool"]["coverage"]
     assert not coverage["run"].get("omit") and not coverage["report"].get("omit")
-    workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
+    workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(
+        encoding="utf-8"
+    )
     assert "--omit" not in workflow
     assert "*/eaief/adapters/storage/postgres/*" in workflow and "--fail-under=85" in workflow
 

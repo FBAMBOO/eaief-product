@@ -15,7 +15,7 @@ BUNDLE_PATH = Path("contracts", "v3", BUNDLE)
 
 def latest_release(root: Path) -> tuple[str, dict] | None:
     """Find the newest stable distribution tag with a published v3 bundle on this history."""
-    tags = subprocess.check_output(["git", "tag", "--merged", "HEAD"], cwd=root, text=True)
+    tags = subprocess.check_output(["git", "tag", "--merged", "HEAD"], cwd=root, encoding="utf-8")
     versions = []
     for tag in tags.splitlines():
         try:

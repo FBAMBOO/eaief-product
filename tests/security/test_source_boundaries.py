@@ -256,7 +256,7 @@ async def test_conditional_pages_keep_entities_and_validate_both_http_validators
     monkeypatch.setattr("eaief.adapters.http._resolve", route.resolve)
     operation = tmp_path / "description.json"
     spec = {"openapi": "3.1.0", "paths": {"/notices": {"get": {"operationId": "list"}}}}
-    operation.write_text(json.dumps(spec))
+    operation.write_text(json.dumps(spec), encoding="utf-8")
     adapter = plugin(
         "http",
         {
@@ -280,12 +280,13 @@ async def test_conditional_pages_keep_entities_and_validate_both_http_validators
     assert (await adapter.snapshot(world.ctx)).id == first.id
     assert b'If-None-Match: "one"' in reply304.writes and b"If-Modified-Since:" in reply304.writes
     operation.write_text(
-        json.dumps(spec | {"components": {"$ref": "https://outside.invalid/schema"}})
+        json.dumps(spec | {"components": {"$ref": "https://outside.invalid/schema"}}),
+        encoding="utf-8",
     )
     with pytest.raises(InvalidValue):
         await adapter.snapshot(world.ctx)
     assert len(route.dials) == 2
-    operation.write_text(json.dumps(spec))
+    operation.write_text(json.dumps(spec), encoding="utf-8")
     assert (await adapter.snapshot(world.ctx)).source == first.source
 
 

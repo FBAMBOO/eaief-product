@@ -77,7 +77,9 @@ async def test_attribute_operands_missing_types_and_positive_control(example_req
 
 
 def test_published_bundle_schema_describes_exclusive_operands():
-    schema = json.loads(files("eaief.services.policy").joinpath("bundle.schema.json").read_text())
+    schema = json.loads(
+        files("eaief.services.policy").joinpath("bundle.schema.json").read_text(encoding="utf-8")
+    )
     assert schema == Bundle.model_json_schema()
     validator = jsonschema.Draft202012Validator(schema)
     for right, valid in [
@@ -99,7 +101,7 @@ def test_published_bundle_schema_describes_exclusive_operands():
 
 
 def test_alternative_engines_guide_explains_authoring_and_evaluation_boundary():
-    page = (Path(__file__).resolve().parents[2] / "docs/user/policy.md").read_text()
+    page = (Path(__file__).resolve().parents[2] / "docs/user/policy.md").read_text(encoding="utf-8")
     intro = page.split("## Alternative engines", 1)[1].strip().split("\n\n", 1)[0].lower()
     for concept in (
         "conditions only",

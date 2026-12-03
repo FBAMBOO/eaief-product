@@ -67,7 +67,7 @@ async def setup(world, tmp_path):
     root = tmp_path / "readings"
     root.mkdir()
     (root / SUBJECT).write_bytes(ORIGINAL)
-    (root / SIBLING).write_text("An unaffected neighbour.")
+    (root / SIBLING).write_text("An unaffected neighbour.", encoding="utf-8")
     intake = Ingestion(Sources(world.service, {}))
     ref = await activate(world, intake.sources, "filesystem", {"root": str(root)})
     await intake.run(world.request(), ref)

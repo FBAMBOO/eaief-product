@@ -70,7 +70,7 @@ def pytest_sessionfinish(session, exitstatus):
             f"--fail-under={threshold}",
         ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     reporter = session.config.pluginmanager.getplugin("terminalreporter")
