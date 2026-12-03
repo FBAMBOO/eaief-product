@@ -15,7 +15,7 @@ pytestmark = pytest.mark.contract
 def test_provider_contract(provider_name, tmp_path):
     name = "SAMPLE_KEY"
     value = "synthetic secret\r\n"
-    (tmp_path / name).write_bytes(value.encode())
+    (tmp_path / name).write_bytes(value.encode("utf-8"))
     providers = {
         "env": EnvironmentSecretProvider({name: value, "EMPTY": ""}),
         "file": FileSecretProvider(tmp_path),
@@ -62,7 +62,7 @@ def test_file_provider_rejects_directory_invalid_utf8_and_escape(tmp_path):
     (root / "folder").mkdir()
     (root / "broken").write_bytes(b"\xff")
     external = tmp_path / "outside"
-    external.write_text("synthetic")
+    external.write_text("synthetic", encoding="utf-8")
     (root / "alias").symlink_to(external)
     for name in ("folder", "broken", "alias"):
         with pytest.raises(SecretUnavailable):

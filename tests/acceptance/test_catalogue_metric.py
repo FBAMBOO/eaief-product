@@ -33,7 +33,7 @@ async def test_s2_metric_and_components_at_both_knowledge_times(world, tmp_path,
     key = json.loads((data / "answer-key.json").read_bytes())
     with closing(sqlite3.connect(":memory:")) as db:
         for doc in ("entities", "definitions", "observations"):
-            db.executescript((data / (doc + ".sql")).read_text())
+            db.executescript((data / (doc + ".sql")).read_text(encoding="utf-8"))
         stations = [r[0] for r in db.execute("SELECT entity_id FROM stations")]
         rules = list(
             db.execute("SELECT metric,starts,definition FROM metric_versions ORDER BY starts")
@@ -92,7 +92,7 @@ async def test_s2_metric_and_components_at_both_knowledge_times(world, tmp_path,
         }
         document = {"version": 1, "definitions": docs, "relations": [relation]}
         path = local / "model.json"
-        path.write_text(json.dumps(document))
+        path.write_text(json.dumps(document), encoding="utf-8")
         model = await local_source(w, local, [*stations, rules[0][0]], ["definition", "neighbour"])
         imported = await w.catalogue.import_semantic_model(world.request(), model, path.name)
         assert imported.unpack() == {"accepted": True, "definitions": 2, "relations": 1}
@@ -165,7 +165,9 @@ async def test_s2_metric_and_components_at_both_knowledge_times(world, tmp_path,
         assert (
             await w.catalogue.relations(world.request(), stations[1], "neighbour", tick(2), tick(3))
         ).reason == "no_record"
-        path.write_text(json.dumps(document | {"$ref": "https://example.invalid/model.json"}))
+        path.write_text(
+            json.dumps(document | {"$ref": "https://example.invalid/model.json"}), encoding="utf-8"
+        )
         with pytest.raises(InvalidValue):
             await w.catalogue.import_semantic_model(world.request(), model, path.name)
         assert (

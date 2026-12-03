@@ -97,7 +97,7 @@ def write_files(root, contents):
         if path.name not in contents:
             path.unlink()
     for name, value in contents.items():
-        (root / name).write_bytes(value.encode())
+        (root / name).write_bytes(value.encode("utf-8"))
 
 
 def git(root, *args, check=True):
@@ -116,7 +116,7 @@ def git(root, *args, check=True):
             capture_output=True,
             check=check,
         )
-        .stdout.decode()
+        .stdout.decode("utf-8")
         .strip()
     )
 

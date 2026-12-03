@@ -98,7 +98,7 @@ def test_case_041_requires_both_subjects_authority_status_and_conclusion(tmp_pat
     assert questions["041"]["subjects"] != questions["041-positive"]["subjects"]
     for case in ("retention", "first-day"):
         q = questions[case]
-        passages = [(s1 / "corpus" / f).read_text() for f in q["support"]]
+        passages = [(s1 / "corpus" / f).read_text(encoding="utf-8") for f in q["support"]]
         if case == "retention":
             assert f"{q['expected']} days" in passages[0]
         else:

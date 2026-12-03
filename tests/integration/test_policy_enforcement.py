@@ -162,7 +162,7 @@ async def test_second_process_reads_active_revision_on_every_decision(world):
     async with await anyio.open_process([sys.executable, "-m", "tests.policy.reader"]) as child:
         with anyio.fail_after(20):
             output = BufferedByteReceiveStream(child.stdout)
-            await child.stdin.send(json.dumps(data).encode() + b"\n")
+            await child.stdin.send(json.dumps(data).encode("utf-8") + b"\n")
 
             async def read():
                 await child.stdin.send(b"read\n")

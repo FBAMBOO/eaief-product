@@ -27,6 +27,7 @@ def reply(message: str) -> None:
 
 
 async def main():
+    sys.stdin.reconfigure(encoding="utf-8")
     data = json.loads(sys.stdin.readline())
     engine = (
         create_async_engine(

@@ -98,7 +98,9 @@ line-length = 100
 extend-exclude = ["legacy", "contracts/v2"]
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I", "B", "UP", "RUF"]
+preview = true
+explicit-preview-rules = true
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "RUF", "PLW1514"]
 
 [tool.mypy]
 python_version = "3.11"

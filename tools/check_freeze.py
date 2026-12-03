@@ -14,7 +14,7 @@ def entries(tree: str) -> dict[str, bytes]:
     for entry in listing.split(b"\0"):
         if entry:
             identity, path = entry.split(b"\t", 1)
-            result[path.decode()] = identity
+            result[path.decode("utf-8")] = identity
     return result
 
 

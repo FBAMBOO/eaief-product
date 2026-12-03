@@ -106,7 +106,7 @@ async def test_document_fields_parse_and_a_refused_neighbour_keeps_its_locator(
             options = {"root": str(root), "commit": commit(root, values)}
         else:
             for key, raw in values.items():
-                (root / key).write_bytes(raw.encode())
+                (root / key).write_bytes(raw.encode("utf-8"))
             options = {"root": str(root)}
     service = Sources(world.service, providers)
     target = await activate(world, service, name, options | {"max_record_bytes": 100}, refs)
