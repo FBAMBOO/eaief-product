@@ -30,8 +30,8 @@ pytestmark = [
 ]
 US = timedelta(microseconds=1)
 SECOND = 1_000_000
-BATCH = int(os.environ.get("EAIEF_CATALOGUE_BATCH", "5"))
-SHARDS = int(os.environ.get("EAIEF_CATALOGUE_SHARDS", "20"))
+BATCH = int(os.environ.get("EAIEF_CATALOGUE_BATCH", "2"))
+SHARDS = int(os.environ.get("EAIEF_CATALOGUE_SHARDS", "50"))
 SEED = int(os.environ.get("EAIEF_CATALOGUE_SEED", "170038"))
 
 
