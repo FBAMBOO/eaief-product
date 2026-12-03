@@ -4,11 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from math import isfinite
-from time import monotonic
 from typing import Protocol, runtime_checkable
-
-import anyio
 
 from eaief.kernel.errors import ConfigurationError, InvalidValue
 from eaief.kernel.refs import Ref
@@ -32,14 +28,9 @@ def query_budget(deadline: float) -> Iterator[None]:
         _query_deadline.reset(token)
 
 
-def statement_deadline() -> float | None:
-    """Honor the plan and any tighter caller cancellation scope without inventing a time limit."""
-    deadline = _query_deadline.get()
-    outer = anyio.current_effective_deadline()
-    if isfinite(outer):
-        caller_deadline = monotonic() + (outer - anyio.current_time())
-        return caller_deadline if deadline is None else min(caller_deadline, deadline)
-    return deadline
+def plan_deadline() -> float | None:
+    """Return the tightest enclosing retrieval budget, in monotonic seconds."""
+    return _query_deadline.get()
 
 
 def validate_query(query: SearchQuery) -> None:

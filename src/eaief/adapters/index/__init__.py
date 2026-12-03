@@ -17,13 +17,13 @@ from eaief.kernel.refs import Ref
 from eaief.model import IndexEntry, IndexHit, InformationObject, SearchQuery
 from eaief.model.object_access import Audience
 from eaief.model.payloads import SOURCE_DOCUMENT
-from eaief.ports.index_storage import IndexState, statement_deadline
+from eaief.ports.index_storage import IndexState
 from eaief.ports.ranking import vector_bytes
 
 from ..storage.connection import Scope
 from ..storage.records import RevisionRepository
 from ..storage.schema import retrieval_indexes
-from .deadline import query_rows
+from .deadline import query_rows, statement_deadline
 from .lexical import lexemes, lexical_statement, score, words
 from .statistics import refresh_statistics
 from .vector import distance_expression

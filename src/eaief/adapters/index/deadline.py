@@ -1,7 +1,7 @@
 """Cancel a native query at the enclosing retrieval deadline and release the connection."""
 
 import sqlite3
-from math import ceil
+from math import ceil, inf
 from time import monotonic
 from typing import Any
 
@@ -12,6 +12,17 @@ from sqlalchemy.exc import DBAPIError
 
 from eaief.adapters.storage.connection import Scope
 from eaief.kernel.errors import OperationTimeout
+from eaief.ports.index_storage import plan_deadline
+
+
+def statement_deadline() -> float | None:
+    """Apply the tighter of the declared budget and the runtime's active cancel scope."""
+    deadline = plan_deadline()
+    outer = anyio.current_effective_deadline()
+    if outer == inf:
+        return deadline
+    caller_deadline = monotonic() + (outer - anyio.current_time())
+    return caller_deadline if deadline is None else min(caller_deadline, deadline)
 
 
 def _expired() -> OperationTimeout:

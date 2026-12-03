@@ -201,3 +201,24 @@ async def test_plan_cancels_native_statement_saves_unavailable_and_releases_next
     assert prior_policy["outbox"] == new_policy["outbox"] and before["outbox"] == after["outbox"]
     assert len(new_policy["revisions"] - prior_policy["revisions"]) == 4
     assert new_history["chain"] == prior_history["chain"] + 2
+
+
+async def test_native_deadline_obeys_tighter_runtime_or_plan_scope():
+    from math import inf
+    from time import monotonic
+
+    import anyio
+
+    from eaief.adapters.index.deadline import statement_deadline
+    from eaief.ports.index_storage import plan_deadline, query_budget
+
+    assert plan_deadline() is None and statement_deadline() is None
+    later = monotonic() + 30
+    with query_budget(later):
+        assert statement_deadline() == later
+        with anyio.move_on_after(1) as caller:
+            assert monotonic() < statement_deadline() < later
+            caller.cancel()
+            assert statement_deadline() == -inf
+        assert statement_deadline() == later
+    assert plan_deadline() is None
