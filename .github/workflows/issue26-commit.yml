@@ -1,0 +1,53 @@
+name: Issue 26 commit-phase observations
+on:
+  push:
+    branches: [diag/26-commit-phase]
+    paths:
+      - '.github/workflows/issue26-commit.yml'
+      - 'diagnostics/ruling42/observe.py'
+      - 'diagnostics/ruling42/config_probe.py'
+      - 'diagnostics/ruling42/summarize.py'
+permissions:
+  contents: read
+jobs:
+  observe:
+    name: Full SQLite suite (${{ matrix.os }}, Python ${{ matrix.python }}, sample ${{ matrix.rep }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        python: ['3.13', '3.14']
+        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        include:
+          - {os: ubuntu-latest, python: '3.13', rep: 1}
+    env:
+      R42_RESULTS: ${{ github.workspace }}/r42-results
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the subject files against PR 28
+        shell: bash
+        run: git diff --exit-code 33ae3d396229fb1f77b6bffb12eb84e62785a99f HEAD -- src tests datasets tools pyproject.toml uv.lock .github/workflows/ci.yml
+      - uses: ./.github/actions/python
+        with:
+          python: ${{ matrix.python }}
+      - run: python -m pip install -e ".[dev]"
+      - run: python datasets/generate.py --check
+      - name: Read the real application connection in the disposable SQLite fixture
+        run: python -m pytest -p tests.storage.fixtures --no-cov -qs diagnostics/ruling42/config_probe.py::test_fixture_configuration[asyncio-sqlite]
+      - name: Full default suite with commit observations
+        run: python -m pytest -p diagnostics.ruling42.observe --junitxml=r42-results/default.xml
+      - name: Summarize all completed changes
+        if: always()
+        run: python diagnostics/ruling42/summarize.py r42-results
+      - name: Preserve individual calls, configuration, JUnit and derived statistics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: r42-${{ matrix.os }}-${{ matrix.python }}-${{ matrix.rep }}
+          path: r42-results
+          if-no-files-found: error
