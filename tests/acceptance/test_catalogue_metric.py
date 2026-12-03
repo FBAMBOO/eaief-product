@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 from dataclasses import asdict
 from datetime import timedelta
 
@@ -30,7 +31,7 @@ async def test_s2_metric_and_components_at_both_knowledge_times(world, tmp_path,
     generate(root, 41)
     data = root / "S2"
     key = json.loads((data / "answer-key.json").read_bytes())
-    with sqlite3.connect(":memory:") as db:
+    with closing(sqlite3.connect(":memory:")) as db:
         for doc in ("entities", "definitions", "observations"):
             db.executescript((data / (doc + ".sql")).read_text())
         stations = [r[0] for r in db.execute("SELECT entity_id FROM stations")]
