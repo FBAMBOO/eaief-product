@@ -41,6 +41,10 @@ for case in cases:
         )
 
 summary = {
+    "pytest_exit_code": json.loads((raw / "default-exit.json").read_text())["pytest_exit_code"],
+    "coverage_at_observer_install": next(
+        e["active"] for e in events if e["event"] == "coverage-at-observer-install"
+    ),
     "arm": sys.argv[2],
     "rep": int(sys.argv[3]),
     "environment": events[0],
@@ -97,3 +101,4 @@ assert (
     and all(witness[k] for k in ("test_source_hardlinks", "test_source_registry"))
 )
 assert events[-1]["event"] == "session-end"
+assert summary["coverage_at_observer_install"] is True

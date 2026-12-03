@@ -27,11 +27,6 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.pool import Pool
 
-from eaief.adapters.storage import SQLStore
-from eaief.adapters.storage.connection import Scope
-from eaief.kernel.errors import OperationTimeout
-from eaief.services.policy import enforcement as policy
-
 current = ContextVar("r40_change", default=None)
 patch = pytest.MonkeyPatch()
 connections = weakref.WeakKeyDictionary()
@@ -215,6 +210,10 @@ def line_event(code, number):
 
 def monitor_lines():
     global tool_id
+    from eaief.adapters.storage import SQLStore
+    from eaief.adapters.storage.connection import Scope
+    from eaief.services.policy import enforcement as policy
+
     mon = sys.monitoring
     tool_id = next(i for i in (3, 4) if mon.get_tool(i) is None)
     mon.use_tool_id(tool_id, "ruling40-phase-observer")
@@ -242,6 +241,9 @@ def monitor_lines():
 
 
 def install_observers():
+    from eaief.kernel.errors import OperationTimeout
+    from eaief.services.policy import enforcement as policy
+
     change = policy.Enforcement.change
     deadline = policy.operation_deadline
     driver_init = aiosqlite.Connection.__init__
@@ -406,6 +408,14 @@ def pytest_sessionstart(session):
         clock=str(get_clock_info("perf_counter")),
         subject=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
     )
+    # Explicit -p plugins import before pytest-cov starts. Import the subject only
+    # from this hook, which runs after the initial conftests and coverage startup.
+    from coverage import Coverage
+
+    measuring = Coverage.current() is not None
+    emit("coverage-at-observer-install", active=measuring)
+    if not session.config.getoption("no_cov") and not measuring:
+        raise pytest.UsageError("The default suite has no active coverage collector")
     monitor_lines()
     install_observers()
     sampler = threading.Thread(target=watch, name="ruling40-deadline-observer", daemon=True)

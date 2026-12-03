@@ -1,5 +1,6 @@
 """Run one fresh pytest process with its ordinary selection or the separate containment control."""
 
+import json
 import os
 import subprocess
 import sys
@@ -39,4 +40,8 @@ with (
         out.flush()
         sys.stdout.buffer.write(line)
         sys.stdout.buffer.flush()
-    sys.exit(proc.wait())
+    exit_code = proc.wait()
+(raw / f"{mode}-exit.json").write_text(
+    json.dumps({"pytest_exit_code": exit_code}), encoding="utf-8"
+)
+sys.exit(exit_code)
