@@ -78,3 +78,7 @@ A rebuild stages its batches before refreshing the projection statistics and cha
 Executable plans specify a positive deadline in seconds and an explicit as-of instant. A native statement uses the remaining plan budget. PostgreSQL also honours a tighter session statement timeout. SQLite checks the deadline during virtual-machine execution. If cancellation interrupts a statement, the source method returns `unavailable` and releases zero hits. The next plan starts with a fresh budget. Executing a plan records its results, the governing retrieval decision and its audit in one transaction. It requires ordinary query permission and produces zero outbox notices.
 
 The application role can maintain PostgreSQL posting rows. A damaged posting can suppress a readable match. Every candidate still passes the tenant, head, standing, native term and access checks in the query snapshot. A successful rebuild reconstructs the terms from captured revisions and removes orphan postings in its tenant as part of the publication transaction.
+
+## Reference relevance measurement
+
+The first frozen S1 evaluation found 89 relevant hybrid first results across 122 questions, compared with 96 for lexical retrieval. At five results per question hybrid found 104 relevant hits on SQLite and 97 on PostgreSQL. At ten it found 107 on both, compared with 96 for lexical. A2 is open. [Protocol, observed rankings and acceptance test](../development/wp-07-investigations.md#first-complete-q02-measurement-and-a2-failure)
