@@ -19,16 +19,17 @@ ROOT = Path(__file__).resolve().parents[2]
 METHODS = ("lexical", "vector", "fused")
 CUTOFFS = (1, 5, 10)
 PROTOCOL = {"embedder": "s1-feature-hash", "dimension": 256, "rrf": 60}
+EDITIONS = {"s1": "s1-retrieval", "development": "q02-development", "holdout": "q02-holdout"}
 
 
-def frozen(name):
-    raw = (ROOT / "datasets" / "s1-retrieval" / (name + ".json")).read_bytes()
+def frozen(name, edition="s1"):
+    raw = (ROOT / "datasets" / EDITIONS[edition] / (name + ".json")).read_bytes()
     return json.loads(raw.decode("utf-8")), hashlib.sha256(raw).hexdigest()
 
 
-async def prepare_corpus(database):
-    docs, digest = frozen("documents")
-    judgements, _ = frozen("judgements")
+async def prepare_corpus(database, edition="s1", *, fusion_tie=None):
+    docs, digest = frozen("documents", edition)
+    judgements, _ = frozen("judgements", edition)
     w = await workshop(database, 1)
     visitor_id = identifier("pri", 99)
     visitor_ref = Ref("other_registered", visitor_id, 1, w.ctx.tenant)
@@ -60,13 +61,22 @@ async def prepare_corpus(database):
         w.service,
         embedder=DeterministicEmbedder(PROTOCOL["embedder"], PROTOCOL["dimension"]),
         fusion_constant=PROTOCOL["rrf"],
+        **({"fusion_tie": fusion_tie} if fusion_tie is not None else {}),
     )
     await index.upsert(w.ctx, entries)
     return w, reader, index, names, digest
 
 
 async def measure_queries(
-    world, reader, index, names, questions, *, methods=METHODS, cutoffs=CUTOFFS
+    world,
+    reader,
+    index,
+    names,
+    questions,
+    *,
+    methods=METHODS,
+    cutoffs=CUTOFFS,
+    include_scores=False,
 ):
     """Run the shipped methods at each actual k; fusion receives the same per-method k as a caller."""
     policy = index.policy
@@ -79,6 +89,7 @@ async def measure_queries(
         data = await index_data(unit)
         for row in questions:
             ranks = {}
+            scores = {}
             for method in methods:
                 for k in cutoffs:
                     query = SearchQuery(text=row["text"], as_of=at, limit=k, method=method)
@@ -86,7 +97,12 @@ async def measure_queries(
                     ids = [names[hit.revision_ref.id] for hit in hits]
                     assert len(ids) == len(set(ids)) <= k
                     ranks[f"{method}@{k}"] = ids
-            measurements.append({"id": row["id"], "rankings": ranks})
+                    if include_scores:
+                        scores[f"{method}@{k}"] = [hit.score.hex() for hit in hits]
+            observation = {"id": row["id"], "rankings": ranks}
+            if include_scores:
+                observation["scores"] = scores
+            measurements.append(observation)
     return measurements
 
 

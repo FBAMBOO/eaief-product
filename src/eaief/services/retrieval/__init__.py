@@ -33,7 +33,7 @@ from eaief.services.policy.enforcement import authority
 from eaief.services.registry.catalog import tenant_ref
 
 from .maintenance import object_entries
-from .ranking import fuse
+from .ranking import FusionTie, fuse
 
 _BATCH_SIZE = 32
 
@@ -59,13 +59,17 @@ class GovernedIndex:
         embedder: Embedder | None = None,
         reranker: Reranker | None = None,
         fusion_constant: int = 60,
+        fusion_tie: FusionTie = "identifier",
     ) -> None:
         if type(fusion_constant) is not int or fusion_constant < 1:
             raise ConfigurationError("Choose a positive reciprocal-rank constant.")
+        if fusion_tie not in ("lexical-first", "vector-first", "identifier"):
+            raise ConfigurationError("Choose a declared reciprocal-rank tie rule.")
         self.policy = policy
         self.embedder = embedder
         self.reranker = reranker
         self.fusion_constant = fusion_constant
+        self.fusion_tie = fusion_tie
 
     async def prepare(
         self, context: RequestContext, data: IndexData, entries: tuple[IndexEntry, ...]
@@ -118,7 +122,13 @@ class GovernedIndex:
         if method == "vector":
             return vectors
         plain = with_fields(query, vector=(), embedder=None, dimension=None, method="lexical")
-        return fuse(await data.lexical(view, plain), vectors, self.fusion_constant, query.limit)
+        return fuse(
+            await data.lexical(view, plain),
+            vectors,
+            self.fusion_constant,
+            query.limit,
+            self.fusion_tie,
+        )
 
     @asynccontextmanager
     async def _authorized_unit(

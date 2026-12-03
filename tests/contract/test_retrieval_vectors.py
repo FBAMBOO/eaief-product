@@ -2,6 +2,7 @@
 
 import os
 from datetime import datetime
+from fractions import Fraction
 from math import dist
 
 import pytest
@@ -13,7 +14,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import IndexHit, Predicate, SearchQuery
 from eaief.ports import transaction
 from eaief.ports.index_storage import index_data
-from eaief.ports.ranking import with_fields
+from eaief.ports.ranking import embedding_space, with_fields
 from eaief.ports.testing import IndexCase, embedder_kit, index_kit, reranker_kit
 from eaief.services.retrieval import GovernedIndex
 from tests.retrieval.examples import identifier, raw_inputs, ref, store_documents, workshop
@@ -50,6 +51,60 @@ class Invent(Reverse):
         if not hits:
             return ()
         return (*hits, with_fields(hits[0], revision_ref=ref(context.tenant, 999)))
+
+
+async def test_equal_vectors_last_bit_and_ties_across_every_cutoff(database):
+    w = await workshop(database, 1)
+    adapter = DeterministicEmbedder("near-ties", 4)
+    space, dimension = embedding_space(await adapter.describe(w.ctx))
+    index = GovernedIndex(w.service, embedder=adapter, fusion_tie="lexical-first")
+    entries = await store_documents(w, [{"id": i, "text": "amber"} for i in range(1, 13)])
+    query = SearchQuery(
+        text="amber",
+        vector=(0.0,) * 4,
+        embedder=space,
+        dimension=dimension,
+        as_of=w.database.clock.now(),
+        method="vector",
+        limit=1,
+    )
+    if not await capability(database, w.ctx):
+        with pytest.raises(ConfigurationError, match="unavailable"):
+            await index.query(w.ctx, query)
+        return
+    # The second distance rounds to 1 in binary64 but the exact squared distance exceeds 1.
+    vectors = [(1 + 2**-23, 0, 0, 0), (1, 2**-149, 0, 0), *[(1, 0, 0, 0)] * 10]
+    await index.upsert(
+        w.ctx,
+        tuple(
+            with_fields(entry, vector=vector, embedder=space, dimension=4)
+            for entry, vector in zip(entries, vectors, strict=True)
+        ),
+    )
+    for k in (1, 5, 10, 12):
+        neighbors = [*range(3, 13), 2, 1][:k]
+        hits = await index.query(w.ctx, with_fields(query, limit=k))
+        assert [h.revision_ref for h in hits] == [ref(w.ctx.tenant, i) for i in neighbors]
+        assert [h.score for h in hits] == [1 / (2 + 2**-23) if i == 1 else 0.5 for i in neighbors]
+        lexical = await index.query(
+            w.ctx, SearchQuery(text="amber", method="lexical", as_of=query.as_of, limit=k)
+        )
+        assert [h.revision_ref for h in lexical] == [ref(w.ctx.tenant, i) for i in range(1, k + 1)]
+        assert len({h.score for h in lexical}) == 1
+        lexr = {i: i for i in range(1, k + 1)}
+        vecr = {i: r for r, i in enumerate(neighbors, 1)}
+        totals = {
+            i: sum(Fraction(1, 60 + r[i]) for r in (lexr, vecr) if i in r)
+            for i in lexr.keys() | vecr.keys()
+        }
+        expected = sorted(
+            totals, key=lambda i: (-totals[i], lexr.get(i, k + 1), vecr.get(i, k + 1), i)
+        )[:k]
+        fused = await index.query(w.ctx, with_fields(query, limit=k, method="fused"))
+        assert [h.revision_ref for h in fused] == [ref(w.ctx.tenant, i) for i in expected]
+        assert [h.score for h in fused] == pytest.approx(
+            [float(totals[i]) for i in expected], abs=1e-15
+        )
 
 
 async def test_out_of_tree_embedder_and_reranker_controls():

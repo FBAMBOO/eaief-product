@@ -5,6 +5,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import AbstractAsyncContextManager, contextmanager
 from heapq import nsmallest
 from struct import unpack
+from time import monotonic
 from typing import Any, Literal
 
 from sqlalchemy import delete, func, select
@@ -13,7 +14,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from eaief.kernel.canonical import digest
-from eaief.kernel.errors import ConfigurationError, InvalidValue, StorageConflict
+from eaief.kernel.errors import ConfigurationError, InvalidValue, OperationTimeout, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import IndexEntry, IndexHit, InformationObject, SearchQuery
 from eaief.model.object_access import Audience
@@ -27,7 +28,7 @@ from ..storage.schema import retrieval_indexes
 from .deadline import bounded_read, query_rows, statement_deadline
 from .lexical import lexemes, lexical_statement, score, words
 from .statistics import refresh_statistics
-from .vector import distance_expression
+from .vector import grid_coordinates, native_vector_available, squared_distance, vector_score
 
 segments = retrieval_indexes["index_segments"]
 positions = retrieval_indexes["index_positions"]
@@ -58,7 +59,7 @@ class LexicalProjection:
         self.scope = scope
         self.statistics_engine = statistics_engine
         self.postgres = scope.db.dialect.name == "postgresql"
-        self._vector_sql: str | None = None
+        self._native_vector: bool | None = None
         self._verified: tuple[Ref, ...] | None = None
 
     @contextmanager
@@ -111,13 +112,10 @@ class LexicalProjection:
         with self.scope.operation(write=True):
             await refresh_statistics(self.scope.db, self.statistics_engine)
 
-    async def _distance(self) -> str | None:
-        if self._vector_sql is None:
-            self._vector_sql = await distance_expression(self.scope)
-        return self._vector_sql
-
     async def vector_available(self) -> bool:
-        return (await self._distance()) is not None
+        if self._native_vector is None:
+            self._native_vector = await native_vector_available(self.scope)
+        return self._native_vector
 
     async def state(self) -> IndexState:
         """Read the published generation and mutation version under the tenant lock."""
@@ -298,21 +296,30 @@ class LexicalProjection:
             ):
                 raise InvalidValue("Choose a tenant-bound query and embedding space.")
             encoded = vector_bytes(query.vector, query.dimension)
-            distance = await self._distance()
-            if distance is None:
+            if not await self.vector_available():
                 raise ConfigurationError("The vector method is unavailable.")
             sql, params = lexical_statement(
                 self.postgres, view, query, set(), vector=True, verified=self._verified
             )
-            params["needle"] = (
-                json.dumps(unpack(f"<{query.dimension}f", encoded)) if self.postgres else encoded
+            needle = grid_coordinates(encoded)
+            needle_norm = sum(value * value for value in needle.values())
+            deadline = statement_deadline()
+            rows = await query_rows(self.scope, sql, params, deadline)
+            ranked = []
+            for row in rows:
+                if deadline is not None and monotonic() >= deadline:
+                    raise OperationTimeout("The retrieval statement exceeded its deadline.")
+                stored = bytes(row["embedding"])
+                if self.postgres:
+                    stored = vector_bytes(tuple(json.loads(stored)), query.dimension)
+                ranked.append((squared_distance(needle, needle_norm, stored), row))
+            closest = nsmallest(
+                query.limit,
+                ranked,
+                key=lambda x: (x[0], x[1]["object_id"], x[1]["revision"], x[1]["locator"] or ""),
             )
-            params["limit"] = query.limit
-            collation = '"C"' if self.postgres else "BINARY"
-            statement = f"WITH eligible AS MATERIALIZED ({sql}) SELECT eligible.*, {distance} AS distance FROM eligible ORDER BY distance, object_id COLLATE {collation}, revision, locator COLLATE {collation} LIMIT :limit"
-            rows = await query_rows(self.scope, statement, params, statement_deadline())
             return tuple(
-                _hit(self.scope.tenant, row, 1 / (1 + row["distance"]), "vector") for row in rows
+                _hit(self.scope.tenant, row, vector_score(d), "vector") for d, row in closest
             )
 
 

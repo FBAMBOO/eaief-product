@@ -185,6 +185,18 @@ class Execution:
             if object_ref is not None and details is None:
                 obj = await (await unit.repository(InformationObject)).get(object_ref)
                 details = await document_label(unit, obj)
+            if item.method == "fused":
+                fields = details.unpack() if details is not None else {}
+                details = JsonObject(
+                    fields
+                    | {
+                        "fusion": {
+                            "method": "reciprocal-rank",
+                            "constant": self.index.fusion_constant,
+                            "tie_rule": self.index.fusion_tie,
+                        }
+                    }
+                )
             if self.external is not None and self.external.reads[item.source].bound:
                 extra = details.unpack() if details is not None else {}
                 details = JsonObject(extra | {"verification_bound_reached": True})
