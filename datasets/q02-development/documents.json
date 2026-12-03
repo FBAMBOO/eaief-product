@@ -1,0 +1,3578 @@
+[
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "linnet-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. leaflet. repair frayed hems. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "kestrel-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. confidential dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "linnet-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. spinning handbook. twist roving. Consult ochre."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "merlin-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. foreman dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "falcon-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. leaflet. repair frayed hems. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "osprey-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. confidential mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "merlin-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Merlin",
+    "text": "Merlin. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "wren-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. foreman spinning. twist roving. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "heron-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. confidential weaving. interlace yarn. Consult saffron."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "avocet-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. foreman weaving. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "finch-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. confidential weaving. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "wren-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Wren",
+    "text": "Wren. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "osprey-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. foreman mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "linnet-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. foreman weaving. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "osprey-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Osprey",
+    "text": "Osprey. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "finch-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. weaving handbook. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "plover-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. spinning handbook. twist roving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "finch-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. confidential spinning. twist roving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "merlin-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Merlin",
+    "text": "Merlin. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "osprey-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Osprey",
+    "text": "Osprey. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "plover-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. confidential weaving. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "avocet-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. leaflet. repair frayed hems. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "avocet-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. confidential spinning. twist roving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "curlew-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. weaving handbook. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "egret-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. confidential dyeing. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "kestrel-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. leaflet. repair frayed hems. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "curlew-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. leaflet. draw fleece strands. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "wren-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. dyeing handbook. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "egret-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. mending diverts weaving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "kestrel-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. weaving diverts dyeing. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "wren-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. leaflet. color loose fibres. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "osprey-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. foreman spinning. twist roving. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "egret-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. foreman weaving. interlace yarn. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "wren-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. leaflet. draw fleece strands. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "plover-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. leaflet. repair frayed hems. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "linnet-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. confidential weaving. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "kestrel-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. confidential spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "linnet-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. weaving handbook. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "egret-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. leaflet. color loose fibres. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "kestrel-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. weaving handbook. interlace yarn. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "egret-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Egret",
+    "text": "Egret. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "linnet-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. confidential spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "kestrel-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. foreman spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "osprey-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Osprey",
+    "text": "Osprey. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "plover-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Plover",
+    "text": "Plover. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "curlew-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Curlew",
+    "text": "Curlew. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "plover-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. dyeing diverts spinning. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "wren-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. weaving handbook. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "avocet-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Avocet",
+    "text": "Avocet. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "egret-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. leaflet. draw fleece strands. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "heron-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Heron",
+    "text": "Heron. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "curlew-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Curlew",
+    "text": "Curlew. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "finch-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. leaflet. color loose fibres. Consult saffron."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "heron-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. foreman mending. patch tears. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "finch-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. mending handbook. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "falcon-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Falcon",
+    "text": "Falcon. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "plover-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Plover",
+    "text": "Plover. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "heron-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. leaflet. draw fleece strands. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "plover-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Plover",
+    "text": "Plover. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "wren-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. weaving diverts dyeing. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "osprey-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. leaflet. cross warp threads. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "merlin-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Merlin",
+    "text": "Merlin. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "avocet-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. leaflet. color loose fibres. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "curlew-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Curlew",
+    "text": "Curlew. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "osprey-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. confidential weaving. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "curlew-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. dyeing diverts spinning. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "falcon-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. mending handbook. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "curlew-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Curlew",
+    "text": "Curlew. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "linnet-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. spinning diverts mending. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "finch-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. leaflet. repair frayed hems. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "avocet-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. dyeing diverts spinning. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "heron-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. foreman dyeing. tint skeins. Consult violet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "merlin-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. foreman weaving. interlace yarn. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "merlin-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Merlin",
+    "text": "Merlin. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "heron-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. leaflet. repair frayed hems. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "kestrel-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Kestrel",
+    "text": "Kestrel. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "avocet-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. leaflet. cross warp threads. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "curlew-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. foreman dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "egret-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Egret",
+    "text": "Egret. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "plover-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Plover",
+    "text": "Plover. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "curlew-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. spinning handbook. twist roving. Consult ochre."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "falcon-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. foreman mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "avocet-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. weaving diverts dyeing. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "egret-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. foreman spinning. twist roving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "egret-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. dyeing handbook. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "falcon-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. leaflet. cross warp threads. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "linnet-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. leaflet. cross warp threads. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "plover-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Plover",
+    "text": "Plover. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "plover-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. leaflet. color loose fibres. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "avocet-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. confidential weaving. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "egret-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. spinning diverts mending. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "heron-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Heron",
+    "text": "Heron. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "kestrel-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. confidential weaving. interlace yarn. Consult saffron."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "falcon-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. foreman dyeing. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "egret-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. weaving handbook. interlace yarn. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "osprey-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. confidential dyeing. tint skeins. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "curlew-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. leaflet. cross warp threads. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "plover-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. leaflet. cross warp threads. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "kestrel-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. spinning diverts mending. Consult ochre."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "avocet-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. foreman dyeing. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "osprey-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. foreman weaving. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "falcon-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Falcon",
+    "text": "Falcon. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "falcon-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. leaflet. color loose fibres. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "heron-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. leaflet. cross warp threads. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "heron-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. mending diverts weaving. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "avocet-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. weaving handbook. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "merlin-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. dyeing handbook. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "plover-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. foreman weaving. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "heron-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. confidential mending. patch tears. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "wren-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Wren",
+    "text": "Wren. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "heron-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Heron",
+    "text": "Heron. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "wren-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. leaflet. repair frayed hems. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "avocet-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. mending diverts weaving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "avocet-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Avocet",
+    "text": "Avocet. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "linnet-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Linnet",
+    "text": "Linnet. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "linnet-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. foreman mending. patch tears. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "egret-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Egret",
+    "text": "Egret. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "merlin-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. foreman spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "kestrel-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. mending diverts weaving. Consult ochre."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "linnet-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. foreman spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "avocet-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. spinning diverts mending. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "wren-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Wren",
+    "text": "Wren. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "wren-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. foreman mending. patch tears. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "falcon-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. confidential weaving. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "finch-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. spinning handbook. twist roving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "finch-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Finch",
+    "text": "Finch. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "finch-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. mending diverts weaving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "merlin-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. confidential mending. patch tears. Consult saffron."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "finch-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. foreman dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "curlew-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. mending handbook. patch tears. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "falcon-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. dyeing diverts spinning. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "heron-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. foreman spinning. twist roving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "merlin-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. spinning diverts mending. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "finch-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Finch",
+    "text": "Finch. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "merlin-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. leaflet. draw fleece strands. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "finch-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Finch",
+    "text": "Finch. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "falcon-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. weaving handbook. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "linnet-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. confidential mending. patch tears. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "merlin-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. leaflet. cross warp threads. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "kestrel-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. leaflet. draw fleece strands. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "wren-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. leaflet. cross warp threads. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "merlin-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. spinning handbook. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "kestrel-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Kestrel",
+    "text": "Kestrel. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "plover-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. foreman dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "falcon-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. mending diverts weaving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "osprey-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Osprey",
+    "text": "Osprey. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "finch-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. foreman weaving. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "curlew-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. leaflet. color loose fibres. Consult saffron."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "heron-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. foreman weaving. interlace yarn. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "merlin-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. dyeing diverts spinning. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "plover-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. spinning diverts mending. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "finch-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. dyeing handbook. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "kestrel-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. dyeing handbook. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "osprey-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. leaflet. draw fleece strands. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "wren-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Wren",
+    "text": "Wren. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "wren-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Wren",
+    "text": "Wren. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "egret-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. dyeing diverts spinning. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "linnet-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. confidential dyeing. tint skeins. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "avocet-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Avocet",
+    "text": "Avocet. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "linnet-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Linnet",
+    "text": "Linnet. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "kestrel-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. leaflet. color loose fibres. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "linnet-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Linnet",
+    "text": "Linnet. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "egret-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Egret",
+    "text": "Egret. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "finch-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Finch",
+    "text": "Finch. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "heron-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Heron",
+    "text": "Heron. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "falcon-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. weaving diverts dyeing. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "kestrel-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. mending handbook. patch tears. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "avocet-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. mending handbook. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "wren-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. mending handbook. patch tears. Consult ochre."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "curlew-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. foreman weaving. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "wren-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Wren",
+    "text": "Wren. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "heron-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Heron",
+    "text": "Heron. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "osprey-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Osprey",
+    "text": "Osprey. loom toll. cancelled."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "wren-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. foreman dyeing. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "finch-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. confidential mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "osprey-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Osprey",
+    "text": "Osprey. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "plover-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. leaflet. draw fleece strands. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "heron-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. weaving diverts dyeing. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "plover-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. weaving diverts dyeing. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "finch-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Finch",
+    "text": "Finch. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "falcon-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. foreman spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "falcon-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Falcon",
+    "text": "Falcon. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "avocet-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. dyeing handbook. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "falcon-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Falcon",
+    "text": "Falcon. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "curlew-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. spinning diverts mending. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "egret-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. confidential spinning. twist roving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "avocet-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Avocet",
+    "text": "Avocet. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "finch-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. weaving diverts dyeing. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "egret-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Egret",
+    "text": "Egret. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "osprey-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Osprey",
+    "text": "Osprey. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "plover-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. mending diverts weaving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "curlew-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. confidential weaving. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "wren-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. confidential spinning. twist roving. Consult violet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "egret-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. foreman mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "curlew-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. leaflet. repair frayed hems. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "wren-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. spinning diverts mending. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "osprey-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Osprey",
+    "text": "Osprey. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "plover-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. confidential dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "merlin-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. weaving handbook. interlace yarn. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "merlin-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Merlin",
+    "text": "Merlin. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "merlin-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Merlin",
+    "text": "Merlin. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "linnet-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Linnet",
+    "text": "Linnet. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "finch-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Finch",
+    "text": "Finch. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "osprey-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. leaflet. repair frayed hems. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "merlin-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. mending handbook. patch tears. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "merlin-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Merlin",
+    "text": "Merlin. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "egret-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Egret",
+    "text": "Egret. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "avocet-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Avocet",
+    "text": "Avocet. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "avocet-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Avocet",
+    "text": "Avocet. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "plover-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. confidential spinning. twist roving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "merlin-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Merlin",
+    "text": "Merlin. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "plover-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. dyeing handbook. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "curlew-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. weaving diverts dyeing. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "plover-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Plover",
+    "text": "Plover. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "wren-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. mending diverts weaving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "finch-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Finch",
+    "text": "Finch. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "avocet-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. foreman mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "linnet-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Linnet",
+    "text": "Linnet. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "curlew-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Curlew",
+    "text": "Curlew. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "avocet-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Avocet",
+    "text": "Avocet. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "kestrel-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. foreman dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "finch-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. foreman mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "kestrel-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Kestrel",
+    "text": "Kestrel. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "finch-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. foreman spinning. twist roving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "heron-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Heron",
+    "text": "Heron. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "finch-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Finch",
+    "text": "Finch. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "merlin-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. confidential dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "osprey-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. foreman dyeing. tint skeins. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "egret-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. confidential mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "merlin-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. weaving diverts dyeing. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "avocet-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. confidential mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "linnet-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. foreman dyeing. tint skeins. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "heron-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Heron",
+    "text": "Heron. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "curlew-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. foreman spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "wren-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. spinning handbook. twist roving. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "linnet-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. leaflet. draw fleece strands. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "finch-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Finch",
+    "text": "Finch. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "heron-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. leaflet. color loose fibres. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "heron-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. spinning diverts mending. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "osprey-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. leaflet. color loose fibres. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "finch-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. dyeing diverts spinning. Consult saffron."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "plover-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. foreman spinning. twist roving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "kestrel-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Kestrel",
+    "text": "Kestrel. loom toll. cancelled."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "kestrel-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. foreman weaving. interlace yarn. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "curlew-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. dyeing handbook. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "finch-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. leaflet. cross warp threads. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "kestrel-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Kestrel",
+    "text": "Kestrel. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "linnet-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. leaflet. color loose fibres. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "kestrel-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Kestrel",
+    "text": "Kestrel. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "falcon-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Falcon",
+    "text": "Falcon. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "heron-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. dyeing handbook. tint skeins. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "heron-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. weaving handbook. interlace yarn. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "osprey-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. spinning handbook. twist roving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "egret-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. spinning handbook. twist roving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "egret-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Egret",
+    "text": "Egret. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "falcon-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. confidential dyeing. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "curlew-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Curlew",
+    "text": "Curlew. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "osprey-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Osprey",
+    "text": "Osprey. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "linnet-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. dyeing diverts spinning. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "curlew-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. confidential dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "linnet-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. weaving diverts dyeing. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "plover-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. weaving handbook. interlace yarn. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "avocet-spinning-staff",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. foreman spinning. twist roving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "falcon-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. confidential spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "plover-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. mending handbook. patch tears. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "wren-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Wren",
+    "text": "Wren. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "osprey-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. dyeing handbook. tint skeins. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "curlew-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Curlew",
+    "text": "Curlew. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "heron-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. spinning handbook. twist roving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "linnet-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Linnet",
+    "text": "Linnet. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "falcon-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. leaflet. draw fleece strands. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "heron-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Heron",
+    "text": "Heron. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "kestrel-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. confidential mending. patch tears. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "kestrel-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Kestrel",
+    "text": "Kestrel. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "avocet-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. leaflet. draw fleece strands. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "curlew-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Curlew",
+    "text": "Curlew. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "egret-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. leaflet. cross warp threads. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "wren-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. confidential mending. patch tears. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "heron-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. mending handbook. patch tears. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "linnet-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. mending diverts weaving. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "linnet-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. mending handbook. patch tears. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "osprey-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. dyeing diverts spinning. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "curlew-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. confidential mending. patch tears. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "wren-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. confidential dyeing. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "falcon-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Falcon",
+    "text": "Falcon. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "avocet-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. confidential dyeing. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "plover-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. foreman mending. patch tears. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "plover-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Plover",
+    "text": "Plover. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "heron-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. confidential dyeing. tint skeins. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "plover-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Plover",
+    "text": "Plover. confidential mending. patch tears. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "kestrel-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. dyeing diverts spinning. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "avocet-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Avocet",
+    "text": "Avocet. spinning handbook. twist roving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "linnet-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Linnet",
+    "text": "Linnet. dyeing handbook. tint skeins. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "plover-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Plover",
+    "text": "Plover. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "osprey-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. mending diverts weaving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "merlin-dyeing-card",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. leaflet. color loose fibres. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "osprey-weaving-manual",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. weaving handbook. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "finch-dyeing-sealed",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. confidential dyeing. tint skeins. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "osprey-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. mending handbook. patch tears. Consult crimson."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "curlew-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. foreman mending. patch tears. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "plover-spinning-withdrawn",
+    "purpose": "spinning",
+    "standing": "withdrawn",
+    "station": "Plover",
+    "text": "Plover. cancelled leaflet. draw fleece strands."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "merlin-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. foreman mending. patch tears. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "kestrel-mending-old",
+    "purpose": "mending",
+    "standing": "superseded",
+    "station": "Kestrel",
+    "text": "Kestrel. outdated mending handbook. patch tears."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "osprey-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. weaving diverts dyeing. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "merlin-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. leaflet. repair frayed hems. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "egret-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. confidential weaving. interlace yarn. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "egret-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Egret",
+    "text": "Egret. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "falcon-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Falcon",
+    "text": "Falcon. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "osprey-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. spinning diverts mending. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "curlew-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. confidential spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "egret-weaving-other",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. weaving diverts dyeing. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "wren-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Wren",
+    "text": "Wren. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "falcon-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. spinning diverts mending. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "heron-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Heron",
+    "text": "Heron. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "heron-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. dyeing diverts spinning. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "wren-dyeing-other",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. dyeing diverts spinning. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "falcon-mending-sealed",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. confidential mending. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "egret-mending-manual",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. mending handbook. patch tears. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "merlin-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. mending diverts weaving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "falcon-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Falcon",
+    "text": "Falcon. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "merlin-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Merlin",
+    "text": "Merlin. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "curlew-mending-other",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Curlew",
+    "text": "Curlew. mending diverts weaving. Consult violet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "kestrel-mending-staff",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. foreman mending. patch tears. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "kestrel-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Kestrel",
+    "text": "Kestrel. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "linnet-spinning-old",
+    "purpose": "spinning",
+    "standing": "superseded",
+    "station": "Linnet",
+    "text": "Linnet. outdated spinning handbook. twist roving."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "falcon-dyeing-manual",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. dyeing handbook. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "merlin-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. confidential spinning. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "egret-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Egret",
+    "text": "Egret. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "osprey-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Osprey",
+    "text": "Osprey. confidential spinning. twist roving. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "linnet-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Linnet",
+    "text": "Linnet. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "wren-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. confidential weaving. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "kestrel-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. spinning handbook. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "heron-spinning-sealed",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Heron",
+    "text": "Heron. confidential spinning. twist roving. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "linnet-weaving-old",
+    "purpose": "weaving",
+    "standing": "superseded",
+    "station": "Linnet",
+    "text": "Linnet. outdated weaving handbook. interlace yarn."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "falcon-mending-withdrawn",
+    "purpose": "mending",
+    "standing": "withdrawn",
+    "station": "Falcon",
+    "text": "Falcon. cancelled leaflet. repair frayed hems."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "finch-spinning-card",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. leaflet. draw fleece strands. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "kestrel-weaving-card",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Kestrel",
+    "text": "Kestrel. leaflet. cross warp threads. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "avocet-retired",
+    "purpose": "loom toll",
+    "standing": "withdrawn",
+    "station": "Avocet",
+    "text": "Avocet. loom toll. cancelled."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "merlin-weaving-sealed",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Merlin",
+    "text": "Merlin. confidential weaving. interlace yarn. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "finch-spinning-other",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Finch",
+    "text": "Finch. spinning diverts mending. Consult saffron."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "egret-mending-card",
+    "purpose": "mending",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. leaflet. repair frayed hems. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "curlew-dyeing-withdrawn",
+    "purpose": "dyeing",
+    "standing": "withdrawn",
+    "station": "Curlew",
+    "text": "Curlew. cancelled leaflet. color loose fibres."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "avocet-weaving-withdrawn",
+    "purpose": "weaving",
+    "standing": "withdrawn",
+    "station": "Avocet",
+    "text": "Avocet. cancelled leaflet. cross warp threads."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "egret-dyeing-staff",
+    "purpose": "dyeing",
+    "standing": "available",
+    "station": "Egret",
+    "text": "Egret. foreman dyeing. tint skeins. Consult crimson."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "falcon-spinning-manual",
+    "purpose": "spinning",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. spinning handbook. twist roving. Consult ochre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "wren-dyeing-old",
+    "purpose": "dyeing",
+    "standing": "superseded",
+    "station": "Wren",
+    "text": "Wren. outdated dyeing handbook. tint skeins."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "wren-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Wren",
+    "text": "Wren. foreman weaving. interlace yarn. Consult violet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "falcon-weaving-staff",
+    "purpose": "weaving",
+    "standing": "available",
+    "station": "Falcon",
+    "text": "Falcon. foreman weaving. interlace yarn. Consult crimson."
+  }
+]

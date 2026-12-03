@@ -1,0 +1,3578 @@
+[
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "bellatrix-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. fitting folio. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "mimosa-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. voicing folio. shape timbre. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "vega-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. privileged voicing. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "rigel-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Rigel",
+    "text": "Rigel. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "sirius-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. primer. balance string pitch. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "arcturus-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Arcturus",
+    "text": "Arcturus. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "arcturus-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. privileged fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "altair-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. privileged polishing. burnish brass. Follow scarlet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "altair-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. luthier polishing. burnish brass. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "rigel-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Rigel",
+    "text": "Rigel. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "sirius-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. voicing reassigns fitting. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "deneb-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. privileged voicing. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "vega-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Vega",
+    "text": "Vega. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "deneb-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Deneb",
+    "text": "Deneb. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "castor-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Castor",
+    "text": "Castor. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "castor-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. primer. align saddle notches. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "mimosa-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. fitting folio. size bridges. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "altair-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Altair",
+    "text": "Altair. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "deneb-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. privileged tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "castor-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Castor",
+    "text": "Castor. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "castor-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. primer. brighten horn surfaces. Follow scarlet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "mimosa-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. luthier polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "castor-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. fitting reassigns polishing. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "altair-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. primer. align saddle notches. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "castor-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. privileged polishing. burnish brass. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "capella-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. primer. brighten horn surfaces. Follow cobalt."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "deneb-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. luthier polishing. burnish brass. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "sirius-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Sirius",
+    "text": "Sirius. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "rigel-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. polishing folio. burnish brass. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "spica-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. fitting folio. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "rigel-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Rigel",
+    "text": "Rigel. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "arcturus-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. tuning reassigns voicing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "altair-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. fitting folio. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "pollux-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. primer. balance string pitch. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "pollux-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. polishing reassigns tuning. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "mimosa-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. fitting reassigns polishing. Follow cobalt."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "vega-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. luthier voicing. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "capella-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Capella",
+    "text": "Capella. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "capella-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Capella",
+    "text": "Capella. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "bellatrix-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. voicing folio. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "sirius-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Sirius",
+    "text": "Sirius. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "spica-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. voicing folio. shape timbre. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "pollux-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. voicing reassigns fitting. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "altair-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Altair",
+    "text": "Altair. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "castor-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. polishing reassigns tuning. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "arcturus-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. privileged tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "sirius-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Sirius",
+    "text": "Sirius. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "pollux-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. primer. smooth reed response. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "mimosa-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. tuning folio. adjust tension. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "bellatrix-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Bellatrix",
+    "text": "Bellatrix. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "sirius-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. fitting folio. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "rigel-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. primer. balance string pitch. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "vega-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. primer. smooth reed response. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "arcturus-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Arcturus",
+    "text": "Arcturus. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "deneb-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Deneb",
+    "text": "Deneb. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "castor-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Castor",
+    "text": "Castor. retired primer. smooth reed response."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "castor-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. luthier fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "pollux-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Pollux",
+    "text": "Pollux. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "castor-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. primer. balance string pitch. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "arcturus-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Arcturus",
+    "text": "Arcturus. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "mimosa-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Mimosa",
+    "text": "Mimosa. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "pollux-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. tuning reassigns voicing. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "mimosa-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Mimosa",
+    "text": "Mimosa. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "spica-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Spica",
+    "text": "Spica. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "capella-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. privileged tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "rigel-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Rigel",
+    "text": "Rigel. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "capella-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. privileged fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "arcturus-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Arcturus",
+    "text": "Arcturus. retired primer. balance string pitch."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "mimosa-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. privileged tuning. adjust tension. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "arcturus-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. primer. balance string pitch. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "arcturus-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. polishing folio. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "capella-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Capella",
+    "text": "Capella. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "castor-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. voicing reassigns fitting. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "bellatrix-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. privileged fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "bellatrix-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. luthier fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "sirius-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. privileged tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "bellatrix-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. fitting reassigns polishing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "mimosa-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. voicing reassigns fitting. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "sirius-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. privileged voicing. shape timbre. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "capella-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Capella",
+    "text": "Capella. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "spica-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Spica",
+    "text": "Spica. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "rigel-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. privileged polishing. burnish brass. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "rigel-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. primer. smooth reed response. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "pollux-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. privileged tuning. adjust tension. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "bellatrix-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Bellatrix",
+    "text": "Bellatrix. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "castor-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. tuning reassigns voicing. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "sirius-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. fitting reassigns polishing. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "pollux-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Pollux",
+    "text": "Pollux. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "castor-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. fitting folio. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "castor-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Castor",
+    "text": "Castor. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "bellatrix-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Bellatrix",
+    "text": "Bellatrix. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "arcturus-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. voicing reassigns fitting. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "altair-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. primer. smooth reed response. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "castor-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. privileged voicing. shape timbre. Follow jade."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "castor-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. luthier polishing. burnish brass. Follow scarlet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "altair-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. luthier fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "mimosa-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Mimosa",
+    "text": "Mimosa. retired primer. align saddle notches."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "spica-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. luthier voicing. shape timbre. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "spica-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Spica",
+    "text": "Spica. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "vega-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. tuning folio. adjust tension. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "altair-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. voicing reassigns fitting. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "altair-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. primer. balance string pitch. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "sirius-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. voicing folio. shape timbre. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "vega-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Vega",
+    "text": "Vega. chime curfew. retired."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "pollux-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. luthier fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "arcturus-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. fitting folio. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "bellatrix-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. primer. smooth reed response. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "bellatrix-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. tuning reassigns voicing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "vega-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. polishing reassigns tuning. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "capella-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. tuning reassigns voicing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "altair-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. fitting reassigns polishing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "bellatrix-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. privileged tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "spica-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. luthier polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "deneb-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. tuning folio. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "deneb-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. primer. balance string pitch. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "mimosa-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. privileged polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "altair-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Altair",
+    "text": "Altair. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "mimosa-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Mimosa",
+    "text": "Mimosa. retired primer. balance string pitch."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "rigel-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. polishing reassigns tuning. Follow scarlet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "capella-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. luthier polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "deneb-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Deneb",
+    "text": "Deneb. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "altair-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. privileged voicing. shape timbre. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "arcturus-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. privileged voicing. shape timbre. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "castor-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. privileged tuning. adjust tension. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "deneb-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Deneb",
+    "text": "Deneb. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "spica-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Spica",
+    "text": "Spica. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "sirius-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. luthier fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "deneb-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. polishing reassigns tuning. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "mimosa-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Mimosa",
+    "text": "Mimosa. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "rigel-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. luthier tuning. adjust tension. Follow scarlet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "arcturus-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. luthier voicing. shape timbre. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "mimosa-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. polishing reassigns tuning. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "capella-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. tuning folio. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "sirius-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. primer. smooth reed response. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "spica-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. privileged fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "bellatrix-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. luthier voicing. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "pollux-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. privileged voicing. shape timbre. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "spica-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. primer. brighten horn surfaces. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "mimosa-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. tuning reassigns voicing. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "castor-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. privileged fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "spica-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. luthier fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "bellatrix-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. privileged voicing. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "sirius-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. primer. align saddle notches. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "arcturus-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Arcturus",
+    "text": "Arcturus. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "spica-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Spica",
+    "text": "Spica. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "altair-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. tuning folio. adjust tension. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "rigel-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Rigel",
+    "text": "Rigel. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "altair-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. polishing reassigns tuning. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "rigel-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. primer. brighten horn surfaces. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "deneb-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. fitting folio. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "deneb-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. fitting reassigns polishing. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "spica-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Spica",
+    "text": "Spica. retired primer. balance string pitch."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "rigel-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. privileged voicing. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "mimosa-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. primer. balance string pitch. Follow scarlet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "sirius-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. luthier polishing. burnish brass. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "rigel-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Rigel",
+    "text": "Rigel. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "bellatrix-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Bellatrix",
+    "text": "Bellatrix. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "vega-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. primer. align saddle notches. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "altair-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Altair",
+    "text": "Altair. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "arcturus-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. tuning folio. adjust tension. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "deneb-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. luthier fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "arcturus-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. primer. smooth reed response. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "vega-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Vega",
+    "text": "Vega. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "spica-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Spica",
+    "text": "Spica. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "mimosa-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Mimosa",
+    "text": "Mimosa. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "vega-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. polishing folio. burnish brass. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "spica-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Spica",
+    "text": "Spica. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "spica-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. tuning reassigns voicing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "deneb-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. polishing folio. burnish brass. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "capella-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. polishing folio. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "pollux-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. primer. align saddle notches. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "deneb-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. privileged fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "pollux-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Pollux",
+    "text": "Pollux. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "spica-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. polishing folio. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "altair-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Altair",
+    "text": "Altair. retired primer. balance string pitch."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "castor-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. luthier voicing. shape timbre. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "vega-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Vega",
+    "text": "Vega. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "bellatrix-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Bellatrix",
+    "text": "Bellatrix. retired primer. balance string pitch."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "spica-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. luthier tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "pollux-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Pollux",
+    "text": "Pollux. retired primer. balance string pitch."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "rigel-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. luthier polishing. burnish brass. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "altair-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Altair",
+    "text": "Altair. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "altair-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. primer. brighten horn surfaces. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "spica-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. primer. smooth reed response. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "spica-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. tuning folio. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "vega-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. fitting reassigns polishing. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "pollux-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. fitting folio. size bridges. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "pollux-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. luthier tuning. adjust tension. Follow jade."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "sirius-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. luthier tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "pollux-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Pollux",
+    "text": "Pollux. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "arcturus-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Arcturus",
+    "text": "Arcturus. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "castor-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Castor",
+    "text": "Castor. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "capella-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Capella",
+    "text": "Capella. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "capella-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Capella",
+    "text": "Capella. retired primer. balance string pitch."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "rigel-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. primer. align saddle notches. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "sirius-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. privileged polishing. burnish brass. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "mimosa-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Mimosa",
+    "text": "Mimosa. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "altair-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. luthier voicing. shape timbre. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "altair-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. voicing folio. shape timbre. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "altair-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. polishing folio. burnish brass. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "spica-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. privileged polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "arcturus-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. luthier fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "mimosa-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. luthier fitting. size bridges. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "sirius-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Sirius",
+    "text": "Sirius. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "spica-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. privileged voicing. shape timbre. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "spica-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. privileged tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "vega-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. primer. brighten horn surfaces. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "sirius-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Sirius",
+    "text": "Sirius. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "pollux-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Pollux",
+    "text": "Pollux. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "sirius-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Sirius",
+    "text": "Sirius. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "bellatrix-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. primer. balance string pitch. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "pollux-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. privileged polishing. burnish brass. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "bellatrix-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. privileged polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "vega-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. voicing folio. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "spica-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. voicing reassigns fitting. Follow scarlet."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "pollux-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. luthier voicing. shape timbre. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "altair-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Altair",
+    "text": "Altair. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "capella-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Capella",
+    "text": "Capella. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "sirius-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. polishing reassigns tuning. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "capella-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. primer. smooth reed response. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "castor-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Castor",
+    "text": "Castor. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "rigel-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. privileged fitting. size bridges. Follow jade."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "rigel-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. luthier voicing. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "vega-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. privileged polishing. burnish brass. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "bellatrix-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. polishing reassigns tuning. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "bellatrix-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Bellatrix",
+    "text": "Bellatrix. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "deneb-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. primer. smooth reed response. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "capella-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. privileged voicing. shape timbre. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "sirius-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Sirius",
+    "text": "Sirius. retired primer. balance string pitch."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "altair-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. luthier tuning. adjust tension. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "bellatrix-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. primer. brighten horn surfaces. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "capella-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. fitting reassigns polishing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "deneb-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Deneb",
+    "text": "Deneb. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "bellatrix-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Bellatrix",
+    "text": "Bellatrix. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "capella-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. voicing reassigns fitting. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "mimosa-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. primer. smooth reed response. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "altair-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Altair",
+    "text": "Altair. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "deneb-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. voicing reassigns fitting. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "bellatrix-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. voicing reassigns fitting. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "arcturus-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. luthier tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "arcturus-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. luthier polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "rigel-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. fitting folio. size bridges. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "vega-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Vega",
+    "text": "Vega. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "capella-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. luthier fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "castor-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. voicing folio. shape timbre. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "bellatrix-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. tuning folio. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "castor-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. tuning folio. adjust tension. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "mimosa-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. primer. align saddle notches. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "vega-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. privileged fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "rigel-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. voicing folio. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "mimosa-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. primer. brighten horn surfaces. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "deneb-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Deneb",
+    "text": "Deneb. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "arcturus-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. voicing folio. shape timbre. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "arcturus-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. polishing reassigns tuning. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "pollux-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Pollux",
+    "text": "Pollux. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "pollux-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Pollux",
+    "text": "Pollux. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "sirius-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. primer. brighten horn surfaces. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "vega-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Vega",
+    "text": "Vega. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "pollux-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. voicing folio. shape timbre. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "mimosa-voicing-sealed",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. privileged voicing. shape timbre. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "sirius-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Sirius",
+    "text": "Sirius. retired primer. align saddle notches."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "rigel-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. luthier fitting. size bridges. Follow jade."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "vega-fitting-staff",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. luthier fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "mimosa-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Mimosa",
+    "text": "Mimosa. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "capella-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. voicing folio. shape timbre. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "arcturus-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Arcturus",
+    "text": "Arcturus. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "rigel-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. voicing reassigns fitting. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "mimosa-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. luthier tuning. adjust tension. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "deneb-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. tuning reassigns voicing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "vega-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Vega",
+    "text": "Vega. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "rigel-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Rigel",
+    "text": "Rigel. retired primer. balance string pitch."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "castor-polishing-withdrawn",
+    "purpose": "polishing",
+    "standing": "withdrawn",
+    "station": "Castor",
+    "text": "Castor. retired primer. brighten horn surfaces."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "altair-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. privileged fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "rigel-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. fitting reassigns polishing. Follow jade."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "deneb-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. luthier voicing. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "pollux-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Pollux",
+    "text": "Pollux. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "spica-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. polishing reassigns tuning. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "capella-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. primer. balance string pitch. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "vega-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. fitting folio. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "spica-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. primer. align saddle notches. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "sirius-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. tuning folio. adjust tension. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "castor-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. luthier tuning. adjust tension. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "capella-fitting-manual",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. fitting folio. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "pollux-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. primer. brighten horn surfaces. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "mimosa-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. polishing folio. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "mimosa-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. privileged fitting. size bridges. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "sirius-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. polishing folio. burnish brass. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "arcturus-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. primer. brighten horn surfaces. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "vega-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Vega",
+    "text": "Vega. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "bellatrix-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Bellatrix",
+    "text": "Bellatrix. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "sirius-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. privileged fitting. size bridges. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "rigel-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. privileged tuning. adjust tension. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "altair-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. privileged tuning. adjust tension. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "bellatrix-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. primer. align saddle notches. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "arcturus-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. primer. align saddle notches. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "sirius-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. luthier voicing. shape timbre. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "altair-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Altair",
+    "text": "Altair. tuning reassigns voicing. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "bellatrix-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Bellatrix",
+    "text": "Bellatrix. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "vega-voicing-other",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. voicing reassigns fitting. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "capella-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. privileged polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "vega-tuning-sealed",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. privileged tuning. adjust tension. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "sirius-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Sirius",
+    "text": "Sirius. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "capella-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Capella",
+    "text": "Capella. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "castor-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Castor",
+    "text": "Castor. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "pollux-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. tuning folio. adjust tension. Follow jade."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "vega-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. luthier tuning. adjust tension. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "sirius-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Sirius",
+    "text": "Sirius. tuning reassigns voicing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "castor-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. polishing folio. burnish brass. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "deneb-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Deneb",
+    "text": "Deneb. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "vega-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. primer. balance string pitch. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "arcturus-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Arcturus",
+    "text": "Arcturus. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "rigel-tuning-manual",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. tuning folio. adjust tension. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "pollux-fitting-sealed",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. privileged fitting. size bridges. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "spica-fitting-withdrawn",
+    "purpose": "fitting",
+    "standing": "withdrawn",
+    "station": "Spica",
+    "text": "Spica. retired primer. align saddle notches."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "altair-fitting-old",
+    "purpose": "fitting",
+    "standing": "superseded",
+    "station": "Altair",
+    "text": "Altair. obsolete fitting folio. size bridges."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "spica-tuning-card",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. primer. balance string pitch. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "bellatrix-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. polishing folio. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "rigel-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Rigel",
+    "text": "Rigel. tuning reassigns voicing. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "castor-voicing-card",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Castor",
+    "text": "Castor. primer. smooth reed response. Follow jade."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "deneb-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. luthier tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "mimosa-voicing-withdrawn",
+    "purpose": "voicing",
+    "standing": "withdrawn",
+    "station": "Mimosa",
+    "text": "Mimosa. retired primer. smooth reed response."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "rigel-polishing-old",
+    "purpose": "polishing",
+    "standing": "superseded",
+    "station": "Rigel",
+    "text": "Rigel. obsolete polishing folio. burnish brass."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "arcturus-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. privileged polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "capella-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. luthier voicing. shape timbre. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "capella-polishing-other",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. polishing reassigns tuning. Follow cobalt."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "bellatrix-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. luthier tuning. adjust tension. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "arcturus-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Arcturus",
+    "text": "Arcturus. fitting reassigns polishing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "vega-tuning-other",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. tuning reassigns voicing. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "capella-voicing-old",
+    "purpose": "voicing",
+    "standing": "superseded",
+    "station": "Capella",
+    "text": "Capella. obsolete voicing folio. shape timbre."
+  },
+  {
+    "acl": [],
+    "classification": "restricted",
+    "genre": "sealed",
+    "id": "deneb-polishing-sealed",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. privileged polishing. burnish brass. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "pollux-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. luthier polishing. burnish brass. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "deneb-voicing-manual",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. voicing folio. shape timbre. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "capella-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. primer. align saddle notches. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "deneb-fitting-card",
+    "purpose": "fitting",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. primer. align saddle notches. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "pollux-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. fitting reassigns polishing. Follow amber."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "notice",
+    "id": "rigel-retired",
+    "purpose": "chime curfew",
+    "standing": "withdrawn",
+    "station": "Rigel",
+    "text": "Rigel. chime curfew. retired."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "manual",
+    "id": "pollux-polishing-manual",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Pollux",
+    "text": "Pollux. polishing folio. burnish brass. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "other",
+    "id": "spica-fitting-other",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Spica",
+    "text": "Spica. fitting reassigns polishing. Follow scarlet."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "arcturus-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Arcturus",
+    "text": "Arcturus. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "old",
+    "id": "deneb-tuning-old",
+    "purpose": "tuning",
+    "standing": "superseded",
+    "station": "Deneb",
+    "text": "Deneb. obsolete tuning folio. adjust tension."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "deneb-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Deneb",
+    "text": "Deneb. retired primer. balance string pitch."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "castor-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Castor",
+    "text": "Castor. retired primer. balance string pitch."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "mimosa-voicing-staff",
+    "purpose": "voicing",
+    "standing": "available",
+    "station": "Mimosa",
+    "text": "Mimosa. luthier voicing. shape timbre. Follow cobalt."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "bellatrix-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Bellatrix",
+    "text": "Bellatrix. luthier polishing. burnish brass. Follow cobalt."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "vega-polishing-staff",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Vega",
+    "text": "Vega. luthier polishing. burnish brass. Follow jade."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "withdrawn",
+    "id": "vega-tuning-withdrawn",
+    "purpose": "tuning",
+    "standing": "withdrawn",
+    "station": "Vega",
+    "text": "Vega. retired primer. balance string pitch."
+  },
+  {
+    "acl": [],
+    "classification": "public",
+    "genre": "card",
+    "id": "deneb-polishing-card",
+    "purpose": "polishing",
+    "standing": "available",
+    "station": "Deneb",
+    "text": "Deneb. primer. brighten horn surfaces. Follow amber."
+  },
+  {
+    "acl": [
+      "supervisor"
+    ],
+    "classification": "public",
+    "genre": "staff",
+    "id": "capella-tuning-staff",
+    "purpose": "tuning",
+    "standing": "available",
+    "station": "Capella",
+    "text": "Capella. luthier tuning. adjust tension. Follow amber."
+  }
+]

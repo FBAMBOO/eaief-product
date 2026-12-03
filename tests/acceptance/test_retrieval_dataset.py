@@ -1,7 +1,11 @@
 """Check the frozen English S1 retrieval labels without consulting an index."""
 
+import hashlib
 import json
 import re
+import subprocess
+import sys
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -47,3 +51,61 @@ def test_committed_judgements_match_seed_and_editorial_assignments(tmp_path):
     assert all(d["text"].isascii() for d in docs) and all(
         q["text"].isascii() for q in key["queries"]
     )
+
+
+def test_q02_editions_are_seeded_disjoint_and_judged_from_commissions(tmp_path):
+    datasets = Path(__file__).resolve().parents[2] / "datasets"
+    vocabularies = []
+    for edition in ("s1-retrieval", "q02-development", "q02-holdout"):
+        folder = datasets / edition
+        if edition.startswith("q02-"):
+            name = edition.removeprefix("q02-")
+            target = tmp_path / name
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(datasets / "generate.py"),
+                    "--q02-set",
+                    name,
+                    "--output",
+                    str(target),
+                ],
+                check=True,
+            )
+            manifest = json.loads((target / "manifest.json").read_bytes())
+            assert manifest["seed"] == {"development": 72117, "holdout": 93041}[name]
+            assert (folder / "manifest.json").read_bytes() == (
+                target / "manifest.json"
+            ).read_bytes()
+            for filename, checksum in manifest["files"].items():
+                data = (folder / filename).read_bytes()
+                assert data == (target / filename).read_bytes()
+                assert hashlib.sha256(data).hexdigest() == checksum
+        docs = json.loads((folder / "documents.json").read_bytes())
+        questions = json.loads((folder / "judgements.json").read_bytes())["queries"]
+        assert len(docs) == len({d["id"] for d in docs}) >= 200
+        assert len(questions) == len({q["id"] for q in questions}) >= 60
+        vocabularies.append(
+            set(re.findall(r"[a-z0-9]+", " ".join(r["text"].lower() for r in docs + questions)))
+        )
+        for q in questions:
+            site, intent, *_ = q["id"].split("-")
+            assert set(q["relevant"]) == {
+                d["id"]
+                for d in docs
+                if d["station"].lower() == site
+                and d["purpose"] == intent
+                and d["genre"] in {"manual", "card"}
+                and d["standing"] == "available"
+                and not d["acl"]
+                and d["classification"] == "public"
+            }
+        for key, expected in (("archive-keywords", "withdrawn"), ("absent-keywords", None)):
+            phrase = next(q["text"] for q in questions if q["id"] == key)
+            matching = [
+                d
+                for d in docs
+                if set(phrase.split()) & set(re.findall(r"[a-z]+", d["text"].lower()))
+            ]
+            assert {d["standing"] for d in matching} == ({expected} if expected else set())
+    assert all(a.isdisjoint(b) for a, b in combinations(vocabularies, 2))
