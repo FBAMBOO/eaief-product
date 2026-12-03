@@ -192,9 +192,7 @@ async def postgres_database(addresses, clock):
                     f"GRANT SELECT, INSERT, UPDATE, DELETE ON {name} TO {role}"
                 )
             await con.exec_driver_sql(f"GRANT DELETE ON leases TO {role}")
-        yield Database(
-            "postgres", SQLStore(app, clock, projection_statistics_engine=admin), admin, clock
-        )
+        yield Database("postgres", SQLStore(app, clock), admin, clock)
     finally:
         await app.dispose()
         await admin.dispose()

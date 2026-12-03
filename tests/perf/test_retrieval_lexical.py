@@ -15,6 +15,7 @@ from eaief.ports import transaction
 from eaief.services.catalog.witnesses import audience
 from eaief.services.retrieval import GovernedIndex
 from tests.retrieval.examples import identifier, ref, store_documents, workshop
+from tests.retrieval.statistics import install_statistics
 
 pytestmark = [
     pytest.mark.anyio,
@@ -61,6 +62,8 @@ async def test_selective_query_uses_native_indexes_over_ten_thousand_segments(da
     query = SearchQuery(text="amber", as_of=database.clock.now(), limit=3)
     for state in ("fresh", "analyzed"):
         if state == "analyzed":
+            if database.name == "postgres":
+                await install_statistics(database)
             # An ordinary, repeatable maintenance batch invokes the product's statistics path.
             await index.upsert(w.ctx, entries[:32])
         await assert_native_plan(database, w, index, query, state, request)

@@ -1,37 +1,38 @@
-"""Planner maintenance on the projection tables. Neither role reads tenant content here."""
+"""Refresh only projection statistics through the capability installed in their schema."""
+
+import logging
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection
 
-from eaief.kernel.errors import ConfigurationError
+from eaief.kernel.clock import Clock
+from eaief.model import JsonObject, TelemetryPoint
 
 
-async def refresh_statistics(connection: AsyncConnection, operator: AsyncEngine | None) -> None:
+async def refresh_statistics(connection: AsyncConnection, clock: Clock) -> None:
     if connection.dialect.name == "sqlite":
         await connection.exec_driver_sql("ANALYZE index_segments")
         await connection.exec_driver_sql("ANALYZE index_positions")
         return
-    if operator is None or operator.dialect.name != "postgresql":
-        raise ConfigurationError("Configure a PostgreSQL projection statistics connection.")
-    # Checking the relation addresses prevents a maintenance connection with a different
-    # search path from analysing some other application's projections.
-    location = text("""
-        SELECT current_database(), current_schema(), 'index_segments'::regclass::oid,
-               'index_postings'::regclass::oid, 'index_positions'::regclass::oid
+    # Address the table's actual schema. The optional function takes no arguments and
+    # returns void. Its installation script revokes the implicit public EXECUTE grant.
+    routine = await connection.scalar(
+        text("""
+        SELECT pg_catalog.format('%I.%I', n.nspname, p.proname)
+          FROM pg_catalog.pg_class c
+          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+          JOIN pg_catalog.pg_proc p ON p.pronamespace = n.oid
+         WHERE c.oid = 'index_segments'::regclass AND p.proname = 'eaief_refresh_index_statistics'
+           AND p.pronargs = 0 AND p.prokind = 'f' AND p.prorettype = 'void'::regtype
+           AND pg_catalog.has_function_privilege(current_user, p.oid, 'EXECUTE')
     """)
-    expected = (await connection.execute(location)).one()
-    async with operator.begin() as maintainer:
-        if (await maintainer.execute(location)).one() != expected:
-            raise ConfigurationError("The statistics connection must address the same projections.")
-        # Relation ownership works on every supported version, including PostgreSQL 14.
-        # ANALYZE normally emits only a warning when its caller lacks permission.
-        permitted = await maintainer.scalar(
-            text("""
-            SELECT bool_and(pg_has_role(current_user, relowner, 'USAGE'))
-              FROM pg_class WHERE oid IN ('index_segments'::regclass, 'index_postings'::regclass,
-                                          'index_positions'::regclass)
-        """)
+    )
+    if routine is None:
+        point = TelemetryPoint(
+            name="eaief.retrieval.statistics.skipped",
+            time=clock.now(),
+            attributes=JsonObject({"reason": "capability_unavailable", "store": "postgresql"}),
         )
-        if not permitted:
-            raise ConfigurationError("The statistics connection must own the projection tables.")
-        await maintainer.exec_driver_sql("ANALYZE index_segments, index_postings, index_positions")
+        logging.getLogger("eaief.telemetry").info("%s", point.model_dump_json(exclude_none=True))
+        return
+    await connection.exec_driver_sql(f"SELECT {routine}()")

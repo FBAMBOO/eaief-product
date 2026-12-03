@@ -12,7 +12,6 @@ from typing import Any, Literal
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.ext.asyncio import AsyncEngine
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.errors import ConfigurationError, InvalidValue, OperationTimeout, StorageConflict
@@ -62,9 +61,8 @@ def segment_locator(obj: InformationObject, entry: IndexEntry) -> str:
 class LexicalProjection:
     """Read or replace segments in the active store transaction. Errors invalidate failed writes."""
 
-    def __init__(self, scope: Scope, statistics_engine: AsyncEngine | None = None) -> None:
+    def __init__(self, scope: Scope) -> None:
         self.scope = scope
-        self.statistics_engine = statistics_engine
         self.postgres = scope.db.dialect.name == "postgresql"
         # Cache only bounded, immutable coordinates for the life of this projection.
         # Each call still enumerates all and only the entries eligible under its current view.
@@ -118,9 +116,9 @@ class LexicalProjection:
         return bounded_read(self.scope, min(outer, deadline) if outer is not None else deadline)
 
     async def refresh_statistics(self) -> None:
-        """Refresh costs for committed projection rows; caller data never uses this role."""
+        """Refresh committed projections with the optional statistics capability."""
         with self.scope.operation(write=True):
-            await refresh_statistics(self.scope.db, self.statistics_engine)
+            await refresh_statistics(self.scope.db, self.scope.clock)
 
     async def vector_available(self) -> bool:
         if self._native_vector is None:
