@@ -16,6 +16,7 @@ ExceptionKey = tuple[str, str, str]
 
 # These wheels predate SPDX metadata. The exact releases' bundled licence texts were read.
 REVIEWED = {
+    ("sqlite-vec", "0.1.6"): "MIT OR Apache-2.0",
     ("aiosqlite", "0.22.1"): "MIT",
     ("cedarpy", "4.12.2"): "Apache-2.0",
     ("defusedxml", "0.7.1"): "PSF-2.0",
@@ -185,6 +186,9 @@ def main(root: Path = ROOT) -> int:
             "The real OPA conformance job uses the OPA 1.23.0 executable under Apache-2.0. "
             "CI verifies the published binary's SHA-256 before use. "
             "[Release and licence](https://github.com/open-policy-agent/opa/blob/v1.23.0/LICENSE)",
+            "",
+            "The optional PostgreSQL vector cell uses pgvector 0.8.7 under the PostgreSQL License. "
+            "[Release and licence](https://github.com/pgvector/pgvector/blob/v0.8.7/LICENSE)",
             "",
             "The local repository connector uses the operator's Git executable for `init`, "
             "`ls-tree` and `cat-file` in an isolated bare repository. Git is independently "

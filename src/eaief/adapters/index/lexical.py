@@ -11,6 +11,7 @@ from sqlalchemy import Boolean, ColumnElement, literal_column
 from eaief.kernel.errors import InvalidValue
 from eaief.model import SearchQuery
 from eaief.model.object_access import Audience
+from eaief.ports.index_storage import validate_query
 
 
 def words(text: str) -> list[str]:
@@ -30,11 +31,11 @@ def score(terms: set[str], body: str) -> float:
 
 
 def lexical_statement(
-    postgres: bool, view: Audience, query: SearchQuery, terms: set[str]
+    postgres: bool, view: Audience, query: SearchQuery, terms: set[str], *, vector: bool = False
 ) -> tuple[str, dict[str, object]]:
     """Join native matches to their indexed and head revisions before exposing any candidate."""
-    if query.as_of is None:
-        raise InvalidValue("Index queries require an explicit as_of instant.")
+    validate_query(query)
+    assert query.as_of is not None
     params: dict[str, object] = {
         "tenant": view.caller.tenant,
         "at": query.as_of.replace(tzinfo=None).isoformat(timespec="microseconds"),
@@ -100,14 +101,34 @@ def lexical_statement(
     start = f"rtrim({field(obj, 'validity', 'valid_from')}, 'Z')"
     join = "" if postgres else "JOIN segment_fts ON segment_fts.rowid = s.segment_id"
     match = "segment_fts MATCH :terms"
-    if postgres:
+    if vector:
+        join = ""
+        match = "s.embedding IS NOT NULL AND s.embedder = :embedder AND s.dimension = :dimension"
+        params.update(embedder=query.embedder, dimension=query.dimension)
+    elif postgres:
         params["keys"] = lexemes(terms)
         match = """s.segment_id IN (
             SELECT p.segment_id FROM index_postings AS p
             WHERE p.tenant = :tenant AND p.lexeme = ANY(CAST(:keys AS text[]))
         ) AND s.lexemes @@ to_tsquery('simple', :terms)"""
+    source_revision = f"CAST({field(obj, 'provenance', 'source', 'revision')} AS INTEGER)"
+    narrow = []
+    if query.sources:
+        sources = []
+        for i, source in enumerate(query.sources):
+            if source.tenant != view.caller.tenant:
+                raise InvalidValue("Choose a source revision in the caller's tenant.")
+            params[f"source_{i}"] = source.id
+            params[f"revision_{i}"] = source.revision
+            sources.append(f"(s.source_id = :source_{i} AND {source_revision} = :revision_{i})")
+        narrow.append("(" + " OR ".join(sources) + ")")
+    for i, predicate in enumerate(query.filters):
+        op = "=" if predicate.operator == "eq" else "<>"
+        narrow.append(f"r.state {op} :status_{i}")
+        params[f"status_{i}"] = predicate.operand
+    allowed_filter = "".join(" AND " + cond for cond in narrow)
     sql = f"""
-        SELECT s.object_id, s.revision, s.locator, s.body, r.state,
+        SELECT s.object_id, s.revision, s.locator, s.body, r.state, s.embedding, s.source_id, {source_revision} AS source_revision,
                s.revision <> c.revision AS old, {until} <= :at AS expired
           FROM index_segments AS s {join}
           JOIN object_heads AS h ON h.tenant = s.tenant AND h.owner = s.source_id AND h.key = s.head_key
@@ -115,7 +136,7 @@ def lexical_statement(
                 AND r.identifier = s.object_id AND r.revision = s.revision
           JOIN revisions AS c ON c.tenant = s.tenant AND c.model = r.model
                 AND c.identifier = s.object_id AND c.revision = {active_revision}
-         WHERE s.tenant = :tenant AND {match}
+         WHERE s.tenant = :tenant AND {match} {allowed_filter}
            AND s.generation = COALESCE((SELECT generation FROM index_positions WHERE tenant = :tenant), 'initial')
            AND {field(head, "object_ref", "tenant")} = s.tenant
            AND {field(head, "object_ref", "id")} = s.object_id

@@ -2,7 +2,7 @@
 
 from typing import Literal, Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from eaief.kernel.context import ControlMode
 from eaief.kernel.errors import InvalidValue
@@ -16,6 +16,7 @@ from .references import (
     ContextRef,
     EvidenceRef,
     GapRef,
+    InformationRef,
     PolicyRef,
     ProfileRef,
     PromptRef,
@@ -155,6 +156,14 @@ class RetrievalPlan(Revision):
     budget: BudgetRef
     stop_conditions: tuple[Text, ...]
 
+    as_of: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    history: bool = Field(default=False, exclude_if=lambda v: not v)
+    limit: Positive = Field(default=10, exclude_if=lambda v: v == 10)
+    per_source_limit: Positive = Field(default=10, exclude_if=lambda v: v == 10)
+    expansion_depth: Count = Field(default=0, exclude_if=lambda v: v == 0)
+    verification_limit: Count = Field(default=0, exclude_if=lambda v: v == 0)
+    deadline_seconds: Positive | None = Field(default=None, exclude_if=lambda v: v is None)
+
 
 class RetrievalResult(Revision):
     """Explain a hit or refusal from one source at a specific revision."""
@@ -166,6 +175,21 @@ class RetrievalResult(Revision):
     outcome: Literal["found", "empty", "inaccessible", "unavailable"]
     evidence: tuple[EvidenceRef, ...]
     score: Score | None = None
+
+    object_ref: InformationRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    locator: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    method: Literal["lexical", "vector", "fused", "live", "catalogue", "relation"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    method_scores: tuple[tuple[Literal["lexical", "vector"], float], ...] = Field(
+        default=(), exclude_if=lambda v: not v
+    )
+    standing: tuple[Literal["superseded", "revoked", "expired"], ...] = Field(
+        default=(), exclude_if=lambda v: not v
+    )
+    notice_position: Count = Field(default=0, exclude_if=lambda v: v == 0)
+    returned: Count = Field(default=0, exclude_if=lambda v: v == 0)
+    shortfall: Count = Field(default=0, exclude_if=lambda v: v == 0)
 
 
 class ContextItem(Value):

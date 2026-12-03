@@ -7,7 +7,7 @@ from typing import Generic, TypeVar
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
-from eaief.model import Event
+from eaief.model import Event, IndexHit, SearchQuery
 from eaief.ports import (
     ClaimVerifier,
     Embedder,
@@ -104,6 +104,40 @@ class IndexKit(ConformanceKit[Index]):
         await check_noninterference(adapter, context, cases, add_hidden)
 
 
+class EmbedderKit(ConformanceKit[Embedder]):
+    async def check_behaviour(
+        self, adapter: Embedder, context: RequestContext, texts: tuple[str, ...]
+    ) -> None:
+        from eaief.ports.ranking import embed_batch, embedding_space
+
+        self.check_surface(adapter)
+        if len(set(texts)) < 2:
+            raise InvalidValue("Supply at least two independent texts.")
+        _, dimension = embedding_space(await adapter.describe(context))
+        together = await embed_batch(adapter, context, texts, dimension)
+        for i, value in enumerate(texts):
+            if (await embed_batch(adapter, context, (value,), dimension))[0] != together[i]:
+                raise InvalidValue("Embedding order or repeatability differs between batches.")
+        await embed_batch(adapter, context, (), dimension)
+
+
+class RerankerKit(ConformanceKit[Reranker]):
+    async def check_behaviour(
+        self,
+        adapter: Reranker,
+        context: RequestContext,
+        query: SearchQuery,
+        hits: tuple[IndexHit, ...],
+    ) -> None:
+        from eaief.ports.ranking import checked_rerank
+
+        self.check_surface(adapter)
+        if len(hits) < 2:
+            raise InvalidValue("Supply two permitted hits for the reranker control.")
+        await checked_rerank(adapter, context, query, hits)
+        await checked_rerank(adapter, context, query, ())
+
+
 class StoreKit(ConformanceKit[Store]):
     """Check the asynchronous surface and the built-in durable storage behavior cases."""
 
@@ -141,9 +175,9 @@ store_kit = StoreKit(Store)
 source_connector_kit = SourceKit(SourceConnector)
 parser_kit = ParserKit(Parser)
 index_kit = IndexKit(Index)
-embedder_kit = ConformanceKit[Embedder](Embedder)
+embedder_kit = EmbedderKit(Embedder)
 model_provider_kit = ConformanceKit[ModelProvider](ModelProvider)
-reranker_kit = ConformanceKit[Reranker](Reranker)
+reranker_kit = RerankerKit(Reranker)
 policy_engine_kit = PolicyKit(PolicyEngine)
 tool_kit = ConformanceKit[Tool](Tool)
 workflow_engine_kit = ConformanceKit[WorkflowEngine](WorkflowEngine)

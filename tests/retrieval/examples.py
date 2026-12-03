@@ -22,7 +22,7 @@ from eaief.ports import transaction
 from eaief.ports.source_storage import source_data
 from eaief.services.admin import Identity
 from eaief.services.policy import Enforcement, Policies
-from eaief.services.sources.objects import Head, save_head
+from eaief.services.sources.objects import Head, ObjectWriter, save_head
 from tests.policy.examples import World, permit
 from tests.storage.examples import context
 
@@ -58,7 +58,7 @@ async def workshop(database, number):
     return w
 
 
-async def store_documents(w, documents):
+async def store_documents(w, documents, *, publish=False):
     """Write true object revisions and authoritative heads; leave the search projection alone."""
     entries = []
     ctx = w.ctx
@@ -113,7 +113,11 @@ async def store_documents(w, documents):
                         ),
                     ),
                 )
-                await repository.append(obj, revision - 1)
+                if publish:
+                    writer = ObjectWriter(ctx, w.service.ids, source, prov.access_decision, now)
+                    await writer.append(unit, obj, "Synthetic captured revision.")
+                else:
+                    await repository.append(obj, revision - 1)
             await save_head(
                 data,
                 source,

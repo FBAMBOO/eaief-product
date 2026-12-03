@@ -77,9 +77,14 @@ async def test_selective_query_uses_native_indexes_over_ten_thousand_segments(da
         plan = (await unit.scope.db.execute(text(explain + " " + sql), params)).all()
     if postgres:
         nodes = list(plan_nodes(plan[0][0][0]["Plan"]))
-        assert any(n.get("Index Name") == "index_postings_pkey" for n in nodes), [
+        indexes = {n.get("Index Name") for n in nodes}
+        assert {"index_postings_pkey", "index_segments_pkey"} <= indexes, [
             (n["Node Type"], n.get("Index Name"), n.get("Relation Name")) for n in nodes
         ]
+        assert not any(
+            n["Node Type"] == "Seq Scan" and n.get("Relation Name") == "index_segments"
+            for n in nodes
+        )
     else:
         assert any(
             "segment_fts VIRTUAL TABLE INDEX" in row[3] and "M" in row[3].split("INDEX", 1)[1]

@@ -123,6 +123,13 @@ class SearchQuery(Value):
     as_of: Instant | None = Field(default=None, exclude_if=lambda value: value is None)
     history: bool = Field(default=False, exclude_if=lambda value: not value)
 
+    method: Literal["lexical", "vector", "fused"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    embedder: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    dimension: Positive | None = Field(default=None, exclude_if=lambda v: v is None)
+    sources: tuple[SourceRef, ...] = Field(default=(), exclude_if=lambda v: not v)
+
 
 class IndexEntry(Value):
     """A tenant-scoped governed projection for indexing."""
@@ -133,6 +140,9 @@ class IndexEntry(Value):
     vector: tuple[float, ...] = ()
     locator: Text | None = Field(default=None, exclude_if=lambda value: value is None)
 
+    embedder: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    dimension: Positive | None = Field(default=None, exclude_if=lambda v: v is None)
+
 
 class IndexHit(Value):
     """Refer to an indexed revision at the returned score."""
@@ -142,6 +152,14 @@ class IndexHit(Value):
     locator: Text | None = Field(default=None, exclude_if=lambda value: value is None)
     standing: tuple[Literal["superseded", "revoked", "expired"], ...] = Field(
         default=(), exclude_if=lambda value: not value
+    )
+
+    source: SourceRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    method: Literal["lexical", "vector", "fused"] = Field(
+        default="lexical", exclude_if=lambda v: v == "lexical"
+    )
+    method_scores: tuple[tuple[Literal["lexical", "vector"], float], ...] = Field(
+        default=(), exclude_if=lambda v: not v
     )
 
 
