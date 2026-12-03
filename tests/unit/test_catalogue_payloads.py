@@ -1,13 +1,53 @@
 """Portable catalogue types, canonical value equality and the closed binding field grammar."""
 
+import json
+from hashlib import sha256
+from pathlib import Path
+
 import pytest
 
 from eaief.kernel.errors import InvalidValue, UnknownPayloadType
-from eaief.model import JsonObject, PayloadRegistry
+from eaief.model import Conflict, Evidence, JsonObject, PayloadRegistry, Relation
 from eaief.services.catalog import Binding
 from eaief.services.registry import TypeKey
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.mark.parametrize(
+    ("model", "field"),
+    [
+        (Evidence, "predecessor"),
+        (Relation, "validity"),
+        (Conflict, "prevailing"),
+        (Conflict, "decision_validity"),
+    ],
+)
+def test_wp05_wire_and_digest_survive_each_catalogue_extension(model, field):
+    fixture = Path(__file__).resolve().parents[1] / "catalog" / "wp05-catalogue-wire.json"
+    archive = json.loads(fixture.read_bytes())
+    old = archive[model.__name__]
+    original = model.model_validate_json(json.dumps(old))
+    assert original.model_dump(mode="json", by_alias=True) == old
+    assert model.model_validate_json(json.dumps(old | {field: None})) == original
+    value = (
+        archive["Evidence"]["validity"]
+        if field in {"validity", "decision_validity"}
+        else archive["Conflict"]["witnesses"][1]
+    )
+    with pytest.raises(InvalidValue, match="digest"):
+        model.model_validate_json(json.dumps(old | {field: value}))
+    fields = {key: item for key, item in old.items() if key != "digest"}
+    updated = model.model_validate_json(json.dumps(fields | {field: value}))
+    envelope = {"id", "tenant", "revision", "created_at", "created_by", "digest"}
+    content = {key: item for key, item in fields.items() if key not in envelope} | {field: value}
+    encoded = json.dumps(
+        content, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode()
+    assert updated.digest == "sha256:" + sha256(encoded).hexdigest() != original.digest
+    assert updated.model_dump(mode="json", by_alias=True, exclude={"digest"}) == fields | {
+        field: value
+    }
 
 
 @pytest.mark.parametrize(

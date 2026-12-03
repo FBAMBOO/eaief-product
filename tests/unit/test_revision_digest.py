@@ -26,7 +26,14 @@ from eaief.model import (
     Value,
 )
 
-from .domain_examples import WORDS, field_value, shape, wire_instance
+from .domain_examples import (
+    CATALOGUE_EXTENSIONS,
+    WORDS,
+    field_value,
+    present_catalogue_field,
+    shape,
+    wire_instance,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.ac("WP02-A1")]
 ENVELOPE = frozenset({"id", "tenant", "revision", "created_at", "created_by", "digest"})
@@ -153,6 +160,8 @@ def field_witnesses(model, field):
     elif model is Tombstone and field == "position":
         # Compare two present values so this single-field test keeps identical wire keys.
         values = WORDS
+    elif field in CATALOGUE_EXTENSIONS.get(model, ()):
+        values = present_catalogue_field(model, field)
     elif model is TypeDefinition and field == "payload_schema":
         values = st.just({"type": "object", "properties": {"reading": {"type": "integer"}}})
 
