@@ -141,8 +141,14 @@ def test_source_octets_are_lossless(raw):
 WORDS = st.text(alphabet="abc 09~=/:<>&'é\u2605", min_size=1, max_size=32)
 
 
+@pytest.fixture(scope="module")
+def registered_parsers():
+    return parsers()
+
+
+@hypothesis_example("0", "0")
 @given(WORDS, WORDS)
-def test_core_locators_round_trip_to_source_values(left, right):
+def test_core_locators_round_trip_to_source_values(registered_parsers, left, right):
     csv_text = io.StringIO(newline="")
     csv.writer(csv_text).writerow([left, right])
     raws = {
@@ -153,10 +159,9 @@ def test_core_locators_round_trip_to_source_values(left, right):
         "jsonl": "\n".join(json.dumps({"/~": v}) for v in (left, right)),
         "html": "<p>" + html.escape(left) + "</p>\n<p>" + html.escape(right) + "</p>",
     }
-    plugins = parsers()
     for name, raw in raws.items():
         parts = asyncio.run(
-            plugins[name].factory({}).parse(CTX, record(CASES[name][0], raw.encode()))
+            registered_parsers[name].factory({}).parse(CTX, record(CASES[name][0], raw.encode()))
         )
         restored = []
         for s in parts:
@@ -191,9 +196,9 @@ def test_core_locators_round_trip_to_source_values(left, right):
 
 @pytest.mark.parametrize("name", ["pdf", "docx", "pptx", "xlsx"])
 @given(st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=20))
-def test_binary_locators_round_trip(name, value):
+def test_binary_locators_round_trip(registered_parsers, name, value):
     available(name)
-    parser = parsers()[name].factory({})
+    parser = registered_parsers[name].factory({})
     raw = pdf(value, compress=True) if name == "pdf" else office(name, value)
     segments = asyncio.run(parser.parse(CTX, record(CASES[name][0], raw)))
     assert all(cited_text(raw, segment.locator) == segment.text for segment in segments)

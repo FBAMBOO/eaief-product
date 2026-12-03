@@ -1,6 +1,6 @@
 """Ordered transaction-local events and their at-least-once dispatcher."""
 
-from sqlalchemy import and_, func, insert, select, update
+from sqlalchemy import RowMapping, and_, func, insert, select, update
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
@@ -13,6 +13,20 @@ from .connection import Scope
 from .coordination import FencedLeases
 from .records import decode, wire
 from .schema import outbox
+
+
+def read_event_row(scope: Scope, row: RowMapping) -> Event:
+    """Verify the immutable envelope and stream identity for every outbox consumer."""
+    event = decode(Event, row["wire"], scope)
+    if (event.id, event.subject, event.digest) != (
+        row["event_id"],
+        row["subject"],
+        row["digest"],
+    ):
+        raise StorageIntegrity("Stored event identity or digest mismatch.")
+    if row["wire_digest"] != digest(event.model_dump(mode="json", by_alias=True)):
+        raise StorageIntegrity("The stored event envelope failed verification.")
+    return event
 
 
 class EventQueue(Outbox):
@@ -95,16 +109,7 @@ class EventQueue(Outbox):
                 claim.sequence,
             ):
                 raise StorageConflict("The claim does not identify the stream head.")
-            event = decode(Event, row["wire"], self.scope)
-            if (event.id, event.subject, event.digest) != (
-                row["event_id"],
-                row["subject"],
-                row["digest"],
-            ):
-                raise StorageIntegrity("Stored event identity or digest mismatch.")
-            if row["wire_digest"] != digest(event.model_dump(mode="json", by_alias=True)):
-                raise StorageIntegrity("The stored event envelope failed verification.")
-            return event
+            return read_event_row(self.scope, row)
 
     async def acknowledge(self, claim: OutboxClaim) -> None:
         with self.scope.operation(write=True):

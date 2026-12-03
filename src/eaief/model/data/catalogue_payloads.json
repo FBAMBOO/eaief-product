@@ -1,0 +1,280 @@
+{
+  "eaief.entity": {
+    "type": "object",
+    "properties": {
+      "subjects": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "predicate": {
+        "const": "entity"
+      },
+      "conclusion": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string",
+            "minLength": 1
+          },
+          "local_key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "namespace",
+          "local_key",
+          "display_name"
+        ],
+        "additionalProperties": false
+      },
+      "valid_from": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "status": {
+        "enum": [
+          "draft",
+          "final",
+          "withdrawn"
+        ]
+      },
+      "valid_until": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "subjects",
+      "predicate",
+      "conclusion",
+      "valid_from",
+      "status"
+    ],
+    "additionalProperties": false
+  },
+  "eaief.definition": {
+    "type": "object",
+    "properties": {
+      "subjects": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "predicate": {
+        "const": "definition"
+      },
+      "conclusion": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "comparison": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "exact",
+                  "casefold",
+                  "absolute_tolerance"
+                ]
+              },
+              "tolerance": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "terms"
+        ],
+        "additionalProperties": false
+      },
+      "valid_from": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "status": {
+        "enum": [
+          "draft",
+          "final",
+          "withdrawn"
+        ]
+      },
+      "valid_until": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "subjects",
+      "predicate",
+      "conclusion",
+      "valid_from",
+      "status"
+    ],
+    "additionalProperties": false
+  },
+  "eaief.equivalence": {
+    "type": "object",
+    "properties": {
+      "subjects": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "predicate": {
+        "const": "equivalence"
+      },
+      "conclusion": {
+        "enum": [
+          "same",
+          "distinct"
+        ]
+      },
+      "valid_from": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "status": {
+        "enum": [
+          "draft",
+          "final",
+          "withdrawn"
+        ]
+      },
+      "valid_until": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "subjects",
+      "predicate",
+      "conclusion",
+      "valid_from",
+      "status"
+    ],
+    "additionalProperties": false
+  },
+  "eaief.relation": {
+    "type": "object",
+    "properties": {
+      "subjects": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "predicate": {
+        "type": "string",
+        "minLength": 1
+      },
+      "conclusion": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "valid_from": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "status": {
+        "enum": [
+          "draft",
+          "final",
+          "withdrawn"
+        ]
+      },
+      "valid_until": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "subjects",
+      "predicate",
+      "conclusion",
+      "valid_from",
+      "status"
+    ],
+    "additionalProperties": false
+  }
+}

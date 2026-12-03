@@ -6,7 +6,7 @@ Use `TypeRegistry(enforcement)` from `eaief.services.registry`. A `TypeKey` cont
 |---|---|---|
 | `read(ctx, key)` | `type.read` | Exact schema, semantic annotations, numeric payload revision, compatibility class and reason |
 | `register(ctx, key, definition)` | `admin.type.register` | Immutable definition revision and its validation notice |
-| `install_builtins(ctx)` | `admin.type.register` | Materialises the 30 packaged first revisions in the tenant store, once per type |
+| `install_builtins(ctx)` | `admin.type.register` | Materialises the 34 packaged first revisions in the tenant store, once per type |
 | `register_migration(ctx, source, target, plan)` | `admin.type.migration.register` | A checked, immutable mapping reference for this version pair |
 | `preview(ctx, migration, object_ref)` | `type.migration.preview` | The target typed payload for one pinned, available object |
 | `dry_run(ctx, migration, object_refs)` | `type.migration.preview` | Target typed payloads in selection order |
@@ -18,7 +18,7 @@ Preview and dry run each record one policy decision and its chained audit entry,
 
 Type names begin with a lowercase ASCII letter and can contain up to 128 lowercase letters, digits, dots, underscores and hyphens. Versions use `major.minor`, with a positive major, nonnegative minor, up to nine digits per component and no leading zeroes. Versions increase numerically. Each accepted version also takes a consecutive integer revision, which is the value stored in `TypedPayload.type_revision`. Exact earlier versions remain readable. Repeating the current registration with the same definition returns the existing revision.
 
-The 29 historical v2 payload schemas and `eaief.source_document` are available to every tenant at semantic version `1.0`, payload revision 1. A fresh store can resolve them directly from the wheel. Administrators can materialise them all, and registering a successor automatically materialises its packaged predecessor. Persisted custom revisions resolve on normal repository and by-locator reads, including after restarting the service.
+The 29 historical v2 payload schemas, `eaief.source_document`, `eaief.entity`, `eaief.definition`, `eaief.equivalence` and `eaief.relation` are available to every tenant at semantic version `1.0`, payload revision 1. A fresh store can resolve them directly from the wheel. Administrators can materialise them all, and registering a successor automatically materialises its packaged predecessor. Persisted custom revisions resolve on normal repository and by-locator reads, including after restarting the service.
 
 Definitions use JSON Schema Draft 2020-12. A different dialect is refused. The optional annotations are ordered `identity_keys` and `temporal_fields`, a `units` object mapping field names to unit names, and a `classification` of public, internal, confidential or restricted. Annotated fields must be declared in the schema. A change to these annotations is breaking. Definitions and mappings each have a canonical size limit of 65,536 bytes, 4,096 JSON nodes and 32 levels, counting their enclosing registration values.
 

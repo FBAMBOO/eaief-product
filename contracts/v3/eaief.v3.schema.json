@@ -1446,6 +1446,17 @@
           "title": "Created By",
           "type": "string"
         },
+        "decision_validity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Validity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "digest": {
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
@@ -1462,6 +1473,25 @@
           "pattern": "\\S",
           "title": "Predicate",
           "type": "string"
+        },
+        "prevailing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "evidence"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "revision": {
           "minimum": 1,
@@ -6388,6 +6418,25 @@
               "const": "information"
             }
           }
+        },
+        "predecessor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "evidence"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "predicate": {
           "minLength": 1,
@@ -12289,6 +12338,17 @@
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "validity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Validity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

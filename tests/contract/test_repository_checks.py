@@ -22,6 +22,7 @@ def test_wheel_check_accepts_package_and_rejects_foreign_members(tmp_path, unexp
         "eaief/kernel/__init__.py",
         "eaief/model/data/payloads.json",
         "eaief/model/data/source_document.json",
+        "eaief/model/data/catalogue_payloads.json",
         "eaief/ports/testing/__init__.py",
         "eaief/adapters/storage/migrations/env.py",
         "eaief/adapters/storage/migrations/versions/initial.py",

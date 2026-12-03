@@ -60,7 +60,13 @@ async def notice(
 
 
 async def record_validation(
-    unit: SecurityUnit, policy: Enforcement, ctx: RequestContext, target: Ref, detail: str
+    unit: SecurityUnit,
+    policy: Enforcement,
+    ctx: RequestContext,
+    target: Ref,
+    detail: str,
+    *,
+    evidence: tuple[Ref, ...] = (),
 ) -> None:
     """Publish the catalogued validation result referencing the checked schema or mapping."""
     result = Validation(
@@ -71,7 +77,7 @@ async def record_validation(
         created_by=ctx.principal,
         target=target,
         outcome="passed",
-        evidence=(),
+        evidence=evidence,
         detail=detail,
     )
     await (await unit.repository(Validation)).append(result, 0)
@@ -82,7 +88,7 @@ async def record_validation(
         Ref("validation", result.id, 1, ctx.tenant),
         "eaief.validation.completed.v1",
         detail,
-        (target,),
+        (target, *evidence),
     )
 
 

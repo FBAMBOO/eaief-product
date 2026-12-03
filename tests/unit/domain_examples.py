@@ -10,9 +10,12 @@ from eaief.kernel.canonical import digest
 from eaief.model import (
     CONTRACT_MODELS,
     MACHINES,
+    Conflict,
     Delivery,
     Event,
+    Evidence,
     KnowledgeTransition,
+    Relation,
     Requirement,
     Tombstone,
 )
@@ -20,6 +23,11 @@ from eaief.model import (
 MODELS = {model.__name__: model for model in CONTRACT_MODELS}
 WORDS = st.sampled_from(("sample", "open review", "first observation", "the café", 'quote "here"'))
 INSTANT = datetime(2025, 1, 1, tzinfo=UTC)
+CATALOGUE_EXTENSIONS = {
+    Conflict: ("prevailing", "decision_validity"),
+    Evidence: ("predecessor",),
+    Relation: ("validity",),
+}
 
 
 def identifier(draw, prefix):
@@ -189,10 +197,20 @@ def object_value(draw, schema, definitions):
 
 
 @st.composite
+def present_catalogue_field(draw, model, field):
+    schema = shape(model)
+    choices = schema["properties"][field]["anyOf"]
+    present = next(choice for choice in choices if choice.get("type") != "null")
+    return field_value(draw, present, schema["$defs"])
+
+
+@st.composite
 def wire_instance(draw, model):
     schema = shape(model)
     wire = object_value(draw, schema, schema.get("$defs", {}))
     if model is Tombstone:
         # The complete current shape carries a position. Legacy absence has a separate wire oracle.
         wire["position"] = draw(WORDS)
+    for field in CATALOGUE_EXTENSIONS.get(model, ()):
+        wire[field] = draw(present_catalogue_field(model, field))
     return wire

@@ -19,10 +19,12 @@ from eaief.ports.storage import (
     Repository,
     SecurityStore,
     SecurityUnit,
+    transaction,
 )
 
 from . import sqlite
 from .audit import AuditChain
+from .catalogue import SQLCatalogueData, reserve_sqlite_snapshot
 from .connection import Scope, connection_errors
 from .coordination import FencedLeases, RequestBindings
 from .outbox import EventQueue
@@ -72,6 +74,9 @@ class SQLUnit(SecurityUnit):
     async def source_data(self) -> SQLSourceData:
         return SQLSourceData(self.scope)
 
+    async def catalogue_data(self) -> SQLCatalogueData:
+        return SQLCatalogueData(self.scope)
+
     async def audit(self) -> AuditLog:
         return AuditChain(self.scope)
 
@@ -98,6 +103,21 @@ class SQLStore(SecurityStore):
         self.clock = clock
         self.timeout_ms = timeout_ms
         self.registry = registry
+
+    @asynccontextmanager
+    async def catalogue_snapshot(self, ctx: RequestContext) -> AsyncIterator[SQLUnit]:
+        """Acquire one stable, read-only catalogue view within the caller's operation budget."""
+        if self.engine.dialect.name != "sqlite":
+            async with transaction(self, ctx, write=False) as unit:
+                yield unit
+            return
+        async with connection_errors(), self.engine.begin() as connection:
+            await reserve_sqlite_snapshot(connection, self.timeout_ms)
+            scope = Scope(connection, ctx, self.clock, False, self.registry)
+            try:
+                yield SQLUnit(scope)
+            finally:
+                scope.closed = True
 
     async def begin(self, context: RequestContext, write: bool = True) -> SQLUnit:
         """Acquire a tenant-bound connection and writer lock, or raise a redacted problem."""

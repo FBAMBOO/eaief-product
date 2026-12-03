@@ -4,6 +4,8 @@ import argparse
 import hashlib
 import json
 import tempfile
+from dataclasses import asdict, dataclass
+from itertools import combinations
 from pathlib import Path
 
 VERSION = 1
@@ -145,6 +147,7 @@ def databases(seed: int) -> dict[str, bytes]:
         "INSERT INTO stations VALUES ('east-unit', 'kiln', 'east'), ('west-unit', 'kiln', 'west');\n"
     )
     return {
+        **catalogue_traps(seed),
         "observations.sql": readings.encode("ascii"),
         "definitions.sql": definitions.encode("ascii"),
         "entities.sql": identities.encode("ascii"),
@@ -164,6 +167,155 @@ def databases(seed: int) -> dict[str, bytes]:
     }
 
 
+@dataclass(frozen=True)
+class IdentityRecord:
+    id: str
+    left: str
+    right: str
+    basis: str
+    valid_from: int = 1
+    valid_until: int | None = None
+    recorded_at: int = 1
+    confidence: float | None = None
+
+
+def identity_key(
+    identifiers: list[str], records: list[IdentityRecord], at: int, known: int
+) -> dict:
+    """Enumerate the reachable sets, then veto any component containing a distinct decision."""
+    active = [
+        r
+        for r in records
+        if r.valid_from <= at
+        and (r.valid_until is None or at < r.valid_until)
+        and r.recorded_at <= known
+    ]
+    components = [{identifier} for identifier in identifiers]
+    for r in active:
+        if r.basis in {"authoritative_rule", "human_same"}:
+            affected = [group for group in components if r.left in group or r.right in group]
+            components = [group for group in components if group not in affected]
+            components.append(set.union(*affected))
+    ambiguous = [
+        group
+        for group in components
+        if any(r.basis == "human_distinct" and {r.left, r.right} <= group for r in active)
+    ]
+    linked = []
+    distinct = []
+    blocked = []
+    for a, b in combinations(sorted(identifiers), 2):
+        group = next(group for group in components if a in group)
+        if b not in group:
+            distinct.append([a, b])
+        elif group in ambiguous:
+            blocked.append([a, b])
+            if any(r.basis == "human_distinct" and {a, b} == {r.left, r.right} for r in active):
+                distinct.append([a, b])
+        else:
+            linked.append([a, b])
+    return {
+        "as_of": at,
+        "known_at": known,
+        "linked": linked,
+        "distinct": distinct,
+        "ambiguous": blocked,
+    }
+
+
+@dataclass(frozen=True)
+class Reading:
+    id: str
+    locator: str
+    value: int
+    valid_from: int
+    valid_until: int | None
+    recorded_at: int
+    predecessor: str | None = None
+    status: str = "final"
+
+
+def reading_key(records: list[Reading], at: int, known: int) -> dict:
+    """Enumerate explicit corrections before considering status or valid time."""
+    observed = [r for r in records if r.recorded_at <= known]
+    superseded = {r.predecessor for r in observed}
+    active = [
+        r
+        for r in observed
+        if r.id not in superseded
+        and r.status == "final"
+        and r.valid_from <= at
+        and (r.valid_until is None or at < r.valid_until)
+    ]
+    values = {r.value for r in active}
+    return {
+        "as_of": at,
+        "known_at": known,
+        "outcome": ("unknown" if not values else "fact" if len(values) == 1 else "conflict"),
+        "value": next(iter(values)) if len(values) == 1 else None,
+        "witnesses": sorted(r.id for r in active),
+    }
+
+
+def catalogue_traps(seed: int) -> dict[str, bytes]:
+    """Create labelled source observations and independently enumerate their two-clock answers."""
+    tag = f"{variation(seed, 'station-series', 1_000_000):06d}"
+    local_keys = [
+        ("east", "kiln", "Sample kiln"),
+        ("west", "kiln", "Sample kiln"),
+        ("east", "Kiln", "Uppercase key"),
+        ("east", "kiln ", "Trailing space"),
+        ("east", "\u212ailn", "Kelvin sign"),
+        ("ledger", "movable", "Mobile unit"),
+        ("archive", "fixed", "Archived unit"),
+        ("chain", "start", "First unit"),
+        ("chain", "middle", "Middle unit"),
+        ("chain", "end", "Last unit"),
+    ]
+    entities = [
+        {"id": f"{ns}/{tag}/{key}", "namespace": ns, "local_key": key, "display_name": label}
+        for ns, key, label in local_keys
+    ]
+    identifiers = [row["id"] for row in entities]
+    east, west, _, _, _, movable, fixed, a, b, c = identifiers
+    links = [
+        IdentityRecord("name-proposal", east, west, "proposal", confidence=1.0),
+        IdentityRecord("early-assignment", movable, east, "authoritative_rule", valid_until=3),
+        IdentityRecord("late-assignment", movable, west, "authoritative_rule", 3, None, 4),
+        IdentityRecord("reviewed-alias", fixed, east, "human_same"),
+        IdentityRecord("first-link", a, b, "authoritative_rule"),
+        IdentityRecord("second-link", b, c, "authoritative_rule"),
+        IdentityRecord("distinct-endpoints", a, c, "human_distinct", recorded_at=4),
+    ]
+    value = 20 + variation(seed, "trap-reading", 50)
+    readings = [
+        Reading("first", "primary", value, 1, 3, 1),
+        Reading("adjacent", "later-period", value + 4, 3, None, 2),
+        Reading("overlap", "independent", value + 1, 2, 3, 3),
+        Reading("correction", "primary", value + 1, 1, 3, 4, predecessor="first"),
+        Reading("retraction", "primary", value + 1, 1, 3, 5, "correction", "withdrawn"),
+    ]
+    points = [(at, known) for at in range(5) for known in range(6)]
+    return {
+        "catalogue-traps.json": json_bytes(
+            {
+                "entities": entities,
+                "equivalences": [asdict(r) for r in links],
+                "subject": east,
+                "attribute": "sealed-samples",
+                "source": "station-register",
+                "readings": [asdict(r) for r in readings],
+            }
+        ),
+        "catalogue-answer-key.json": json_bytes(
+            {
+                "identity": [identity_key(identifiers, links, at, known) for at, known in points],
+                "readings": [reading_key(readings, at, known) for at, known in points],
+            }
+        ),
+    }
+
+
 def scenario(name: str, seed: int) -> dict[str, bytes]:
     contents = corpus(seed) if name == "S1" else databases(seed)
     hashes = {path: hashlib.sha256(data).hexdigest() for path, data in contents.items()}
@@ -173,9 +325,9 @@ def scenario(name: str, seed: int) -> dict[str, bytes]:
         "generator": "datasets/generate.py",
         "scope": "English synthetic source corpus"
         if name == "S1"
-        else "Three synthetic SQL sources",
+        else "Three synthetic SQL sources and catalogue trap histories",
         "seed": seed,
-        "version": VERSION,
+        "version": VERSION if name == "S1" else 2,
         "files": hashes,
         "content_digest": "sha256:" + address,
     }

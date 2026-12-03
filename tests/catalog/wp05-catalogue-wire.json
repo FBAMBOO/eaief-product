@@ -1,0 +1,90 @@
+{
+  "Conflict": {
+    "created_at": "2025-01-01T00:00:00Z",
+    "created_by": "sample",
+    "digest": "sha256:abacd28105b807981d1da67df25a1b48e96d38c11059335d31eedf3759a58199",
+    "id": "cnf_00000000-0000-7000-8000-000000000000",
+    "predicate": "inspection",
+    "revision": 1,
+    "status": "resolved",
+    "subjects": [
+      "east"
+    ],
+    "tenant": "workshop",
+    "witnesses": [
+      {
+        "id": "evd_00000000-0000-7000-8000-000000000000",
+        "kind": "evidence",
+        "revision": 1,
+        "tenant": "workshop"
+      },
+      {
+        "id": "evd_00000000-0000-7000-8000-000000000001",
+        "kind": "evidence",
+        "revision": 1,
+        "tenant": "workshop"
+      }
+    ]
+  },
+  "Evidence": {
+    "authority": {
+      "domain": "sample",
+      "predicates": [],
+      "subjects": []
+    },
+    "conclusion": "\"approved\"",
+    "created_at": "2025-01-01T00:00:00Z",
+    "created_by": "sample",
+    "digest": "sha256:5596e3e889769e738f03aff91551c7f2cded74fdc638d2c6b288fda8fb41610a",
+    "id": "evd_00000000-0000-7000-8000-000000000000",
+    "locator": "sample.json",
+    "object_ref": {
+      "id": "obj_00000000-0000-7000-8000-000000000000",
+      "kind": "information",
+      "revision": 1,
+      "tenant": "workshop"
+    },
+    "predicate": "inspection",
+    "record_status": "final",
+    "revision": 1,
+    "subjects": [
+      "east"
+    ],
+    "tenant": "workshop",
+    "validity": {
+      "recorded_at": "2025-01-01T00:00:00Z",
+      "superseded_at": null,
+      "valid_from": "2025-01-01T00:00:00Z",
+      "valid_until": null
+    }
+  },
+  "Relation": {
+    "created_at": "2025-01-01T00:00:00Z",
+    "created_by": "sample",
+    "digest": "sha256:0d61b46311c6c413e5e504df5d282c2346cb6d349be064b5198cf468e20ddbe8",
+    "evidence": [
+      {
+        "id": "evd_00000000-0000-7000-8000-000000000000",
+        "kind": "evidence",
+        "revision": 1,
+        "tenant": "workshop"
+      }
+    ],
+    "id": "rel_00000000-0000-7000-8000-000000000000",
+    "predicate": "neighbour",
+    "revision": 1,
+    "source": {
+      "id": "tsk_00000000-0000-7000-8000-000000000000",
+      "kind": "task",
+      "revision": 1,
+      "tenant": "workshop"
+    },
+    "target": {
+      "id": "tsk_00000000-0000-7000-8000-000000000001",
+      "kind": "task",
+      "revision": 1,
+      "tenant": "workshop"
+    },
+    "tenant": "workshop"
+  }
+}

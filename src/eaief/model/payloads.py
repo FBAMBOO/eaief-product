@@ -76,8 +76,14 @@ SOURCE_DOCUMENT = "eaief.source_document"
 @lru_cache(maxsize=1)
 def registered_builtins() -> tuple[tuple[str, JsonObject], ...]:
     """Return every packaged definition available at payload revision one."""
-    resource = files(__package__).joinpath("data", "source_document.json")
-    return (*builtin_types(), (SOURCE_DOCUMENT, JsonObject(json.loads(resource.read_bytes()))))
+    data = files(__package__).joinpath("data")
+    document = JsonObject(json.loads(data.joinpath("source_document.json").read_bytes()))
+    catalogue = json.loads(data.joinpath("catalogue_payloads.json").read_bytes())
+    return (
+        *builtin_types(),
+        (SOURCE_DOCUMENT, document),
+        *((name, JsonObject(schema)) for name, schema in sorted(catalogue.items())),
+    )
 
 
 class PayloadRegistry:

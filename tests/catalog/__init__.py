@@ -1,0 +1,1 @@
+"""Synthetic catalogue input fixtures."""

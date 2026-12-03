@@ -169,10 +169,15 @@ async def postgres_database(addresses, clock):
             await con.exec_driver_sql(
                 f"GRANT SELECT, INSERT, UPDATE ON leases, outbox, audit_heads, security_state TO {role}"
             )
-            from eaief.adapters.storage.schema import source_indexes
+            from eaief.adapters.storage.schema import catalogue_indexes, source_indexes
 
-            for name in source_indexes:
-                await con.exec_driver_sql(f"GRANT SELECT, INSERT, UPDATE ON {name} TO {role}")
+            for name in (*source_indexes, *catalogue_indexes):
+                grants = (
+                    "SELECT, INSERT"
+                    if name in {"catalogue_bindings", "catalogue_records"}
+                    else "SELECT, INSERT, UPDATE"
+                )
+                await con.exec_driver_sql(f"GRANT {grants} ON {name} TO {role}")
             await con.exec_driver_sql(f"GRANT DELETE ON leases TO {role}")
         yield Database("postgres", SQLStore(app, clock), admin, clock)
     finally:

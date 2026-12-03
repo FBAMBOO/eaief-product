@@ -2,6 +2,7 @@
 
 from typing import Literal, Protocol, runtime_checkable
 
+from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import ConfigurationError, StorageIntegrity
 from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, PayloadRegistry, TypeDefinition
@@ -21,6 +22,15 @@ Collection = Literal[
     "type_versions",
     "type_migrations",
 ]
+
+
+@runtime_checkable
+class TransactionalBlobReader(Protocol):
+    """Read a blob on the caller's active transaction when both belong to the same store."""
+
+    async def get_in_unit(
+        self, context: RequestContext, unit: UnitOfWork, address: str
+    ) -> bytes: ...
 
 
 class SourceData(Protocol):

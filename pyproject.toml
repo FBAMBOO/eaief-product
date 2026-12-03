@@ -113,12 +113,13 @@ filterwarnings = [
   "error::pytest.PytestUnhandledThreadExceptionWarning",
   "error::pytest.PytestUnraisableExceptionWarning",
 ]
-addopts = "--strict-markers --strict-config --import-mode=importlib --cov=eaief --cov-report=term-missing --cov-fail-under=85"
+addopts = "--strict-markers --strict-config --import-mode=importlib -m 'not proof' --cov=eaief --cov-report=term-missing --cov-fail-under=85"
 markers = [
   "unit: isolated behaviour", "contract: architecture or port contract",
   "integration: collaboration across components", "e2e: end-to-end interface",
   "acceptance: scenario or criterion", "security: protection boundary",
   "resilience: recovery or concurrency", "perf: performance",
+  "proof: full enumeration run in the dedicated hosted proof jobs",
   "postgres: requires PostgreSQL", "container: uses a container runtime",
   "live_model: opt-in provider evaluation", "ac(id): acceptance criterion",
   "case(id): acceptance case",

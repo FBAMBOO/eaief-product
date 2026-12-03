@@ -70,8 +70,17 @@ Binding for every work package. Read together with `docs/architecture/architectu
   exits the process with status 1. For a cold PostgreSQL container, run pytest with
   `-o faulthandler_timeout=300`, as its CI jobs do, to allow the existing 240-second startup budget.
   Shorter domain deadlines still apply. A hard exit can leave coverage, JUnit output and finalizers
-  incomplete. CI limits each core job to 20 minutes, each PostgreSQL job to 25 minutes and every other
-  job to 5 minutes. [Issue 18 measurements and controls](issue-18-policy-schedule-stall.md).
+  incomplete. Keep pytest's built-in fault-handler plugin enabled. Disabling it with
+  `-p no:faulthandler` removes the two registered fault-handler options, so `--strict-config`
+  rejects the configuration at startup. [Issue 18 measurements and controls](issue-18-policy-schedule-stall.md).
+- For every work package, the slowest hosted core job must finish within 15 of its 20 minutes,
+  and the slowest complete PostgreSQL job within 19 of its 25 minutes. Record the duration of
+  every hosted job on the submitted commit. Split items approaching 60 seconds.
+- The default suite runs a fixed sample of catalogue histories and enforces the 85% coverage floor.
+  Dedicated Python 3.15 jobs run the complete `proof` selection on SQLite (Linux and Windows) and
+  PostgreSQL (Linux) on every pull request and push to `main`. Each proof job must finish within
+  15 minutes of its 20-minute limit. These jobs run without coverage. All other jobs have a
+  five-minute limit. [Ruling 39](https://github.com/FBAMBOO/eaief-product/issues/17#issuecomment-7369790368).
 - A test is never deleted, skipped or loosened to make a build pass. If a test is wrong, fix it and say so in
   the report.
 
