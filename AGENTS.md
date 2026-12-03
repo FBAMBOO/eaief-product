@@ -16,6 +16,10 @@ In case 041 the index could identify that the requested pair had no applicable f
 
 Use English synthetic or appropriately licensed public inputs for development. Keep actual site data, connection details, credentials and original custody materials outside this repository. Treat earlier acceptance as historical context. Any claim of English conformance requires an English candidate, an applicable protocol, fresh observations and independent verification.
 
+## Platform scope
+
+For the current EAIEF 3 development cycle the supported platforms are Linux and Windows. macOS adaptation and compatibility are out of scope by the owner's decision of 2026-12-02. macOS is not tested in CI, and macOS compatibility, macOS test execution and macOS CI results are not acceptance criteria or review blockers. Do not spend effort reproducing, debugging or adding test coverage for macOS-specific behaviour. Keep core modules platform-agnostic where practical, as the architecture requires; do not write macOS-specific shims, workarounds or platform checks.
+
 ## EAIEF 3 redesign
 
 The product is being rebuilt as a general-purpose framework. The binding documents are:
