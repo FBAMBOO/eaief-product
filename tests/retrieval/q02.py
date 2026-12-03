@@ -65,7 +65,9 @@ async def prepare_corpus(database):
     return w, reader, index, names, digest
 
 
-async def measure_queries(world, reader, index, names, questions):
+async def measure_queries(
+    world, reader, index, names, questions, *, methods=METHODS, cutoffs=CUTOFFS
+):
     """Run the shipped methods at each actual k; fusion receives the same per-method k as a caller."""
     policy = index.policy
     permit = await policy.enforce(reader, "retrieval.query", tenant_ref(reader.tenant))
@@ -77,8 +79,8 @@ async def measure_queries(world, reader, index, names, questions):
         data = await index_data(unit)
         for row in questions:
             ranks = {}
-            for method in METHODS:
-                for k in CUTOFFS:
+            for method in methods:
+                for k in cutoffs:
                     query = SearchQuery(text=row["text"], as_of=at, limit=k, method=method)
                     hits = await index.method_hits(reader, data, view, query)
                     ids = [names[hit.revision_ref.id] for hit in hits]
