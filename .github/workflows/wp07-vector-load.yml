@@ -1,0 +1,36 @@
+name: WP-07 Windows vector loading
+on:
+  push:
+    branches: [diag/wp07-cp2-vector-load]
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Windows 3.13 SQLite extension in the distributed interpreter
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/python
+        with:
+          python: '3.13'
+      - run: python -m pip install --only-binary=:all: sqlite-vec==0.1.6
+      - name: Load the bundled DLL, disable loading and run scalar distance
+        shell: python
+        run: |
+          import json, platform, sqlite3, sys
+          import sqlite_vec
+          db = sqlite3.connect(':memory:')
+          try:
+              db.enable_load_extension(True)
+              try:
+                  sqlite_vec.load(db)
+              finally:
+                  db.enable_load_extension(False)
+              version, distance = db.execute("SELECT vec_version(), vec_distance_L2('[0,0]', '[3,4]')").fetchone()
+              assert version == 'v0.1.6' and distance == 5.0
+              print(json.dumps(dict(python=sys.version, sqlite=sqlite3.sqlite_version, arch=platform.machine(), extension=version, distance=distance)))
+          finally:
+              db.close()
