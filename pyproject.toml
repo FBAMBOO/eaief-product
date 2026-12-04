@@ -71,7 +71,7 @@ crypto = []
 cedar = ["cedarpy>=4.12.2,<5"]
 opa = []
 temporal = []
-litellm = []
+litellm = ["litellm==1.112.1"]
 docs = ["defusedxml>=0.7.1,<1", "pypdf>=7.2,<8"]
 dev = [
   "build>=1.2",
