@@ -12,6 +12,7 @@ from eaief.kernel.errors import InvalidValue, PolicyDenied, StorageConflict
 from eaief.model import JsonObject
 from eaief.ports import transaction
 from eaief.services.admin import KeyRegistration, OfflineRecovery, generate_key
+from tests.resilience.admin_commit import observations
 
 pytestmark = [pytest.mark.anyio, pytest.mark.security]
 
@@ -47,6 +48,45 @@ async def test_other_actor_and_tenant_cannot_read_key_receipt(world):
         assert key.identifier not in str(denied.value)
     confirmed = await world.identity.issue_key(ctx, world.admin, registration=key.registration)
     assert confirmed.identifier == key.identifier
+
+
+async def test_replay_with_same_verifier_and_different_identifier_conflicts(world, request):
+    ctx = world.request()
+    original = generate_key().registration
+    changed = replace(original, identifier=world.service.ids.new("key"))
+    assert changed.identifier != original.identifier
+    request_key = digest({"actor": ctx.principal, "request": ctx.request_id})
+
+    async def stored_registration():
+        async with transaction(world.database.store, ctx, write=False) as unit:
+            state = await unit.security()
+            key = (await state.get("key", original.identifier)).unpack()
+            receipt = (await state.get("administrative-request", request_key)).unpack()
+            return {
+                "original_key_digest": digest(key),
+                "verifier_matches": key["digest"] == original.verifier,
+                "changed_key_exists": await state.get("key", changed.identifier) is not None,
+                "receipt_digest": digest(receipt),
+                "receipt_result": receipt["result"],
+            }
+
+    first = await world.identity.issue_key(ctx, world.admin, registration=original)
+    before = await stored_registration()
+    try:
+        returned = await world.identity.issue_key(ctx, world.admin, registration=changed)
+    except StorageConflict as error:
+        delivered = {"problem": error.problem_details()["type"]}
+    else:
+        delivered = {"identifier": returned.identifier}
+    after = await stored_registration()
+    replay = await world.identity.issue_key(ctx, world.admin, registration=original)
+    observations(request, [before, after], {"changed": delivered, "repeat": replay.identifier})
+
+    assert first.identifier == replay.identifier == original.identifier
+    assert before["verifier_matches"] and not before["changed_key_exists"]
+    assert before["receipt_result"] == {"identifier": original.identifier}
+    assert after == before
+    assert delivered == {"problem": "urn:eaief:problem:storage-conflict"}
 
 
 async def test_legacy_public_issuance_receipt_and_existing_verifier_remain_readable(world):
