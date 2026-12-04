@@ -1,0 +1,40 @@
+# Model providers and token accounting
+
+## Local text counts
+
+Use `Utf8ByteBound` when the configured model tokenizes plain text as UTF-8 bytes with optional merges. Each byte contributes one to the estimate. A byte-level tokenizer can merge several bytes into a token. Message framing, tool definitions, special tokens and provider-specific normalization can add tokens outside this bound. The estimator applies only to the exact text passed to it.
+
+```python
+from eaief.adapters.models.tokenizers import Utf8ByteBound
+
+tokenizer = Utf8ByteBound()
+usage = await tokenizer.count(context, "Café")
+# usage.basis == "estimated", usage.count == 5, usage.estimator == "utf8-byte-bound"
+prefix = await tokenizer.truncate(context, "Café", 4)
+# prefix == "Caf"
+```
+
+`truncate` returns the longest prefix that fits and preserves the original whitespace and Unicode spelling. The prefix ends at a complete Unicode scalar. A negative or non-integer budget and an unpaired surrogate raise `InvalidValue`.
+
+Use `UnknownTokenizer` when there is no local counting method. Its count has `basis="unknown"` and `count=None`, including for empty text. It returns an empty prefix for a zero budget or empty input. For other truncations it raises `InvalidValue` because it cannot establish a bound. Both implementations run locally from their first call.
+
+Counts reported by the provider for the current call use `basis="actual"`. Local computations use `basis="estimated"` and identify their estimator. Earlier stored estimates without an estimator retain their original representation. An unknown count carries JSON `null`.
+
+## Testing a tokenizer plug-in
+
+Supply an independent example to the public `tokenizer_kit`. For a known method, give the exact raw count including its basis and estimator, a smaller positive budget, and the expected text prefix. For the unavailable method, give an unknown count and `prefix=None`.
+
+```python
+from eaief.model import TokenUsage
+from eaief.ports.testing import TokenizerExample, tokenizer_kit
+
+example = TokenizerExample(
+    text="Café",
+    usage=TokenUsage(basis="estimated", count=5, estimator="utf8-byte-bound"),
+    maximum=4,
+    prefix="Caf",
+)
+await tokenizer_kit.check_behaviour(tokenizer, context, example)
+```
+
+The kit exercises the async port, negative and zero budgets, truncation within a positive budget, the full-text boundary, and the original count after a refusal. For a preconfigured vocabulary, test loading and first use with name resolution and outbound connections disabled.

@@ -15323,6 +15323,20 @@
             }
           ],
           "title": "Count"
+        },
+        "estimator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Estimator"
         }
       },
       "required": [

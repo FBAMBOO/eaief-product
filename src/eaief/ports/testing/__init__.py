@@ -36,6 +36,8 @@ from .sources import check_source
 from .storage import StorageExample as StorageExample
 from .storage import check_blobs as check_blobs
 from .storage import check_storage
+from .tokenizers import TokenizerExample as TokenizerExample
+from .tokenizers import check_tokenizer
 
 Adapter = TypeVar("Adapter")
 
@@ -149,6 +151,17 @@ class RerankerKit(ConformanceKit[Reranker]):
         await checked_rerank(adapter, context, query, ())
 
 
+class TokenizerKit(ConformanceKit[Tokenizer]):
+    """Check a local estimator or an explicitly unavailable counting method."""
+
+    async def check_behaviour(
+        self, adapter: Tokenizer, context: RequestContext, example: TokenizerExample
+    ) -> None:
+        """Verify the async surface and run the author's independent text and budget control."""
+        self.check_surface(adapter)
+        await check_tokenizer(adapter, context, example)
+
+
 class StoreKit(ConformanceKit[Store]):
     """Check the asynchronous surface and the built-in durable storage behavior cases."""
 
@@ -196,4 +209,4 @@ claim_verifier_kit = ConformanceKit[ClaimVerifier](ClaimVerifier)
 secret_provider_kit = ConformanceKit[SecretProvider](SecretProvider)
 event_sink_kit = EventKit(EventSink)
 telemetry_kit = ConformanceKit[Telemetry](Telemetry)
-tokenizer_kit = ConformanceKit[Tokenizer](Tokenizer)
+tokenizer_kit = TokenizerKit(Tokenizer)

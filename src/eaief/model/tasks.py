@@ -211,11 +211,14 @@ class TokenUsage(Value):
 
     basis: Literal["actual", "estimated", "unknown"]
     count: Count | None
+    estimator: Text | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def _measurement(self) -> Self:
         if (self.count is None) != (self.basis == "unknown"):
             raise InvalidValue("The token count must agree with its measurement basis.")
+        if self.estimator is not None and self.basis != "estimated":
+            raise InvalidValue("Only a token estimate can name an estimator.")
         return self
 
 
