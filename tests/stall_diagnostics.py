@@ -13,45 +13,71 @@ import pytest
 _deadline = pytest.StashKey()
 
 
+def _read_field(read, *args, default="unavailable"):
+    # A private field can disappear or change during a snapshot. Its exception may contain data.
+    try:
+        return read(*args)
+    except Exception:
+        return default
+
+
+def _waiter_field(task):
+    waiter = task._fut_waiter
+    if waiter is None:
+        return "none"
+    name = _read_field(lambda: f"{type(waiter).__module__}.{type(waiter).__qualname__}")
+    states = {"PENDING": "pending", "FINISHED": "done", "CANCELLED": "cancelled"}
+    state = _read_field(lambda: states.get(waiter._state, "unavailable"))
+    return f"{name} state={state}"
+
+
+def _dump_loop(loop, stream):
+    running = _read_field(lambda: loop._thread_id is not None)
+    if running is False:
+        return
+    # A snapshot from the timer thread must never schedule work or inspect callback arguments.
+    # Copy the timer heap once because the owner can resume while it is being sampled.
+    timers = _read_field(
+        lambda: [t for t in tuple(loop._scheduled) if not t._cancelled], default=None
+    )
+    scheduled = "unavailable" if timers is None else len(timers)
+    nearest = "unavailable"
+    if timers is not None:
+        nearest = _read_field(
+            lambda: (
+                f"{max(0.0, min(t._when for t in timers) - monotonic()):.6f}" if timers else "none"
+            )
+        )
+    ready = _read_field(lambda: len(loop._ready))
+    label = "Running asyncio loop" if running is True else "Asyncio loop (running unavailable)"
+    print(
+        f"{label}: {type(loop).__name__} ready={ready} scheduled={scheduled} nearest_timer_seconds={nearest}",
+        file=stream,
+    )
+
+
+def _dump_connection(connection, stream):
+    opened = _read_field(lambda: connection._connection is not None)
+    if opened is False:
+        return
+    queued = _read_field(lambda: connection._tx.qsize())
+    alive = _read_field(lambda: connection._thread.is_alive())
+    label = "aiosqlite connection" if opened is True else "aiosqlite connection (open unavailable)"
+    print(f"{label}: work_queue={queued} thread_alive={alive}", file=stream)
+
+
 def dump_tasks(nodeid, stream):
     print(f"Stalled pytest item: {nodeid}", file=stream, flush=True)
-    connection_type = getattr(sys.modules.get("aiosqlite.core"), "Connection", None)
-    # Inspect suspended coroutine frames without asking a potentially blocked loop
-    # to run another callback or formatting the task's arguments and local data.
+    connection_type = _read_field(lambda: sys.modules["aiosqlite.core"].Connection, default=None)
     for obj in gc.get_objects():
-        if issubclass(type(obj), asyncio.BaseEventLoop) and getattr(obj, "_thread_id", None):
-            # CPython's selector and proactor use monotonic timestamps for TimerHandle._when.
-            # Copy the heap once: the owner may resume while the timer thread is reading it.
-            timers = [timer._when for timer in tuple(obj._scheduled) if not timer._cancelled]
-            nearest = f"{max(0.0, min(timers) - monotonic()):.6f}" if timers else "none"
-            print(
-                f"Running asyncio loop: {type(obj).__name__} ready={len(obj._ready)} "
-                f"scheduled={len(timers)} nearest_timer_seconds={nearest}",
-                file=stream,
-            )
-        if (
-            connection_type is not None
-            and issubclass(type(obj), connection_type)
-            and getattr(obj, "_connection", None) is not None
-        ):
-            print(
-                f"aiosqlite connection: work_queue={obj._tx.qsize()} thread_alive={obj._thread.is_alive()}",
-                file=stream,
-            )
+        if issubclass(type(obj), asyncio.BaseEventLoop):
+            _dump_loop(obj, stream)
+        if connection_type is not None and issubclass(type(obj), connection_type):
+            _dump_connection(obj, stream)
         if not issubclass(type(obj), asyncio.Task) or obj.done():
             continue
         print(f"Pending asyncio task: {obj.get_name()}", file=stream)
-        waiter = obj._fut_waiter
-        if waiter is None:
-            print("  Waiter: none", file=stream)
-        else:
-            state = {"PENDING": "pending", "FINISHED": "done", "CANCELLED": "cancelled"}.get(
-                getattr(waiter, "_state", None), "unavailable"
-            )
-            print(
-                f"  Waiter: {type(waiter).__module__}.{type(waiter).__qualname__} state={state}",
-                file=stream,
-            )
+        print(f"  Waiter: {_read_field(_waiter_field, obj)}", file=stream)
         coro = obj.get_coro()
         while (frame := getattr(coro, "cr_frame", None)) is not None:
             code = frame.f_code

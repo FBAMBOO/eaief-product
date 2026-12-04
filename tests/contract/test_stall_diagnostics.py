@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 
 import aiosqlite
 import pytest
@@ -181,3 +182,48 @@ def test_healthy_item_emits_no_snapshot():
     assert "1 passed" in result.stdout
     assert result.stderr == ""
     assert "Stalled pytest item:" not in result.stdout
+
+
+def test_unreadable_snapshot_fields_preserve_other_fields_and_suspended_frames(monkeypatch):
+    class ChangingTimers:
+        def __iter__(self):
+            raise RuntimeError("private synthetic detail")
+
+    class UnreadableWaiter(asyncio.Task):
+        @property
+        def _fut_waiter(self):
+            raise AttributeError("private waiter detail")
+
+    async def exercise():
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def suspended_reader():
+            entered.set()
+            await release.wait()
+
+        task = UnreadableWaiter(suspended_reader(), loop=asyncio.get_running_loop(), name="reader")
+        await entered.wait()
+        # This loop never runs. A second operation can change the diagnostic's view of a heap
+        # without touching the live runner, its wake-up sockets or the native storage worker.
+        sample = asyncio.BaseEventLoop()
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(sample, "_thread_id", 1)
+                patch.setattr(sample, "_scheduled", ChangingTimers())
+                patch.setattr(
+                    "tests.stall_diagnostics.gc",
+                    SimpleNamespace(get_objects=lambda: [sample, task]),
+                )
+                output = StringIO()
+                dump_tasks("unreadable diagnostic", output)
+                return output.getvalue()
+        finally:
+            sample.close()
+            release.set()
+            await task
+
+    raw = asyncio.run(exercise())
+    assert "ready=0 scheduled=unavailable nearest_timer_seconds=unavailable" in raw
+    assert "Pending asyncio task: reader\n  Waiter: unavailable" in raw
+    assert "in test_unreadable_snapshot_fields_preserve_other_fields_and_suspended_frames" in raw
+    assert "suspended_reader" in raw and "private" not in raw
