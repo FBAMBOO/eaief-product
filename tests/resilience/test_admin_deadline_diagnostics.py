@@ -41,6 +41,14 @@ PHASES = (
 TICK = 0.125
 
 
+class ScriptedLoopClock:
+    """Use a zero origin so each scripted tick and deadline is exactly representable."""
+
+    def __init__(self, patch: pytest.MonkeyPatch) -> None:
+        self.now = 0.0
+        patch.setattr(asyncio.get_running_loop(), "time", lambda: self.now)
+
+
 async def expire_at(monkeypatch, target, telemetry, *, finish_late=False):
     """A stale epoch, then a stale identity, then a valid writer. Only the chosen call stalls."""
     clock = ControllableClock(datetime(2025, 1, 1, tzinfo=UTC))
@@ -54,21 +62,16 @@ async def expire_at(monkeypatch, target, telemetry, *, finish_late=False):
     request = PolicyRequest(action="admin.role.set", resource=tenant, attributes=arguments)
     decision = policy_decision(clock, service.ids, ctx, request, epoch(default_bundle()), "permit")
     staged = enforcement.Evaluation(decision, decision, ())
-    loop = asyncio.get_running_loop()
-    # From zero, every eighth-second tick and the five-second deadline are exact.
-    now = 0.0
-    deadline = now + service.timeout
     visits = []
 
     async def visit(stage):
-        nonlocal now
         visits.append(stage)
         if stage == target:
-            now = deadline
+            loop_clock.now = deadline
             if not finish_late:
                 await anyio.sleep_forever()
         else:
-            now += TICK
+            loop_clock.now += TICK
 
     def step(stage, result=None):
         async def work(*args, **kwargs):
@@ -110,7 +113,8 @@ async def expire_at(monkeypatch, target, telemetry, *, finish_late=False):
     state.get.side_effect = read
     state.put.side_effect = step("request_record")
     with monkeypatch.context() as patch:
-        patch.setattr(loop, "time", lambda: now)
+        loop_clock = ScriptedLoopClock(patch)
+        deadline = loop_clock.now + service.timeout
         patch.setattr(service, "enforce", step("authorization", decision))
         patch.setattr(enforcement, "authority", authority)
         patch.setattr(service, "_evaluate_staged", step("staged_evaluation", staged))
@@ -208,28 +212,24 @@ async def test_default_warning_matches_pytest_note(monkeypatch, caplog):
 
 
 async def test_early_native_timeout_limits_export_to_remaining_budget(world, monkeypatch, caplog):
-    loop = asyncio.get_running_loop()
-    now = loop.time()
-    started = now
     remaining = []
     telemetry = create_autospec(Telemetry, instance=True)
     world.service.telemetry = telemetry
 
     async def expire(unit):
-        nonlocal now
         await (await unit.security()).put("example", "staged", JsonObject({"ready": True}))
-        now += 3
+        loop_clock.now += 3
         raise TimeoutError("private driver detail")
 
     async def stalled(ctx, point):
-        nonlocal now
-        remaining.append(anyio.current_effective_deadline() - now)
-        now = started + world.service.timeout
+        remaining.append(anyio.current_effective_deadline() - loop_clock.now)
+        loop_clock.now = deadline
         await anyio.sleep_forever()
 
     telemetry.log.side_effect = stalled
     with monkeypatch.context() as patch:
-        patch.setattr(loop, "time", lambda: now)
+        loop_clock = ScriptedLoopClock(patch)
+        deadline = loop_clock.now + world.service.timeout
         with pytest.raises(OperationTimeout) as caught:
             await world.service.change(
                 world.request(), "admin.role.set", world.tenant, JsonObject({}), expire
