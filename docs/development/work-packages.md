@@ -447,6 +447,8 @@ events; authentication by API key and by OIDC bearer token with JWKS verificatio
 health and readiness; `eaief serve`; OpenAPI exported to `contracts/v3/openapi.json` with drift and
 compatibility checks; property-based API tests generated from the OpenAPI document.
 
+The REST key operation registers a public identifier and verifier and never carries the credential secret.
+
 **Deliverables.** `api`, OpenAPI contract, API guide, tests.
 
 **Acceptance criteria.**
@@ -468,6 +470,8 @@ compatibility checks; property-based API tests generated from the OpenAPI docume
 interfaces as the embedded engine; MCP server over stdio and streamable HTTP with typed tools and resources
 generated from the model, per-call authentication and authorisation; OpenAI-compatible gateway with
 streaming; handoff service; sample integrations for two agent hosts under `examples/`.
+
+The SDK owns credential generation and gives the caller its complete key before registration.
 
 **Deliverables.** `sdk`, `mcp`, `gateway`, `services/handoffs`, examples, integration guide, tests.
 

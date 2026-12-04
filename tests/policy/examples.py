@@ -12,7 +12,7 @@ from eaief.kernel.context import ControlMode, RequestContext
 from eaief.kernel.refs import Ref
 from eaief.model import PolicyAuditRecord, PolicyDecision
 from eaief.ports import transaction
-from eaief.services.admin import Identity
+from eaief.services.admin import Identity, generate_key
 from eaief.services.policy import Enforcement, Policies, default_bundle
 
 
@@ -32,6 +32,14 @@ class World:
 
     def target(self, kind="other_registered", prefix="obj"):
         return Ref(kind, self.service.ids.new(prefix), 1, self.ctx.tenant)
+
+    async def issue_key(self, ctx, target, **kwargs):
+        candidate = generate_key()
+        receipt = await self.identity.issue_key(
+            ctx, target, registration=candidate.registration, **kwargs
+        )
+        assert receipt.identifier == candidate.identifier
+        return candidate
 
     async def authenticate(self, key, *, tenant=None):
         return await self.identity.authenticate(
@@ -83,7 +91,10 @@ async def world(database):
         engine.ids.new("trc"),
         ControlMode.EAIEF_CONTROLLED,
     )
-    initial = await identity.bootstrap(ctx, "Workshop", "First curator")
+    key = generate_key()
+    initial = await identity.bootstrap(
+        ctx, "Workshop", "First curator", registration=key.registration
+    )
     return World(
         database,
         engine,
@@ -92,7 +103,7 @@ async def world(database):
         ctx,
         initial.tenant,
         initial.principal,
-        initial.key,
+        key,
     )
 
 

@@ -9,7 +9,7 @@ import anyio
 import pytest
 
 from eaief.kernel.clock import ControllableClock
-from eaief.kernel.errors import OperationTimeout
+from eaief.kernel.errors import CommitOutcomeUnknown, OperationTimeout
 from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, PolicyRequest
 from eaief.model.policy import epoch, policy_decision
@@ -119,17 +119,24 @@ async def expire_at(monkeypatch, target, telemetry, *, finish_late=False):
         patch.setattr(enforcement, "authority", authority)
         patch.setattr(service, "_evaluate_staged", step("staged_evaluation", staged))
         patch.setattr(service, "change_record", step("audit"))
-        with pytest.raises(OperationTimeout) as caught:
+        with pytest.raises(
+            CommitOutcomeUnknown if target == "commit" else OperationTimeout
+        ) as caught:
             await service.change(
                 ctx, request.action, tenant, arguments, step("operation", arguments)
             )
     return visits, caught.value, service.timeout
 
 
-def assert_timeout(error):
-    assert type(error) is OperationTimeout
-    assert str(error) == DETAIL and error.args == (DETAIL,)
-    assert error.problem_details() == OperationTimeout(DETAIL).problem_details()
+def assert_timeout(error, phase=None):
+    expected = (
+        CommitOutcomeUnknown("The outcome is unknown. Repeat the same request.")
+        if phase == "commit"
+        else OperationTimeout(DETAIL)
+    )
+    assert type(error) is type(expected)
+    assert error.args == expected.args
+    assert error.problem_details() == expected.problem_details()
     (note,) = error.__notes__
     name, payload = note.split(" ", 1)
     assert name == SIGNAL
@@ -149,7 +156,7 @@ async def test_expiry_reports_reached_phase_elapsed_and_retries(monkeypatch, pha
     assert context_arg is None and point.name == SIGNAL
     assert (
         point.attributes.unpack()
-        == assert_timeout(error)
+        == assert_timeout(error, phase)
         == {
             "phase": phase,
             "elapsed_seconds": expected,
@@ -163,8 +170,9 @@ async def test_expiry_reports_reached_phase_elapsed_and_retries(monkeypatch, pha
 async def test_late_completion_withholds_result_and_keeps_expired_phase(monkeypatch, late_phase):
     telemetry = create_autospec(Telemetry, instance=True)
     visits, error, budget = await expire_at(monkeypatch, late_phase, telemetry, finish_late=True)
-    diagnostic = assert_timeout(error)
-    assert visits[-1] == "commit" and diagnostic["phase"] == late_phase
+    diagnostic = assert_timeout(error, late_phase)
+    # A savepoint exit that spent the final budget rolls back before commit.
+    assert ("commit" in visits) == (late_phase == "commit") and diagnostic["phase"] == late_phase
     assert sum(diagnostic["elapsed_seconds"].values()) == budget
     assert diagnostic["retries"] == 2
 

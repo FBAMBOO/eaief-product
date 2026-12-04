@@ -17,6 +17,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import JsonObject
 from eaief.model.policy import epoch
 from eaief.ports import transaction
+from eaief.services.admin import generate_key
 from eaief.services.policy import default_bundle
 from tests.storage.examples import bind_admin
 
@@ -35,7 +36,9 @@ async def test_bootstrap_is_idempotent_explicit_and_key_disclosed_once(world, ca
     secret = key.take()
     with pytest.raises(InvalidValue):
         key.take()
-    replay = await world.identity.bootstrap(world.ctx, "Workshop", "First curator")
+    replay = await world.identity.bootstrap(
+        world.ctx, "Workshop", "First curator", registration=key.registration
+    )
     assert replay.key.identifier == key.identifier and await world.chain() == before
     with pytest.raises(InvalidValue):
         replay.key.take()
@@ -90,7 +93,7 @@ async def test_bootstrap_is_idempotent_explicit_and_key_disclosed_once(world, ca
 )
 async def test_uniform_key_refusal_and_valid_control(world, case):
     ctx = world.ctx
-    issued = await world.identity.issue_key(
+    issued = await world.issue_key(
         world.request(), world.admin, expires=world.database.clock.now() + timedelta(seconds=5)
     )
     token = issued.take()
@@ -125,10 +128,11 @@ async def test_uniform_key_refusal_and_valid_control(world, case):
     tenant = world.service.ids.new("ten") if case == "foreign" else ctx.tenant
     if case == "foreign":
         # An enabled principal with the same identifier also exists in the other tenant.
-        other = await world.identity.bootstrap(replace(ctx, tenant=tenant), "Studio", "Curator")
-        assert (
-            await world.authenticate(other.key.take(), tenant=tenant)
-        ).principal == ctx.principal
+        other = generate_key()
+        await world.identity.bootstrap(
+            replace(ctx, tenant=tenant), "Studio", "Curator", registration=other.registration
+        )
+        assert (await world.authenticate(other.take(), tenant=tenant)).principal == ctx.principal
     with pytest.raises(AuthenticationFailed) as failure:
         await world.authenticate(token, tenant=tenant)
     assert failure.value.problem_details() == {
@@ -144,19 +148,22 @@ async def test_rotation_is_atomic_and_request_replay_does_not_disclose(world):
     old = world.key.take()
     request = world.request()
     target = Ref("other_registered", world.key.identifier, 1, request.tenant)
-    rotated = await world.identity.rotate_key(request, target)
+    rotated = generate_key()
+    await world.identity.rotate_key(request, target, registration=rotated.registration)
     token = rotated.take()
     assert (await world.authenticate(token)).principal == request.principal
     with pytest.raises(AuthenticationFailed):
         await world.authenticate(old)
-    replay = await world.identity.rotate_key(request, target)
+    replay = await world.identity.rotate_key(request, target, registration=rotated.registration)
     assert replay.identifier == rotated.identifier
     with pytest.raises(InvalidValue):
         replay.take()
     with pytest.raises(StorageConflict):
-        await world.identity.rotate_key(world.request(), target)
+        await world.identity.rotate_key(
+            world.request(), target, registration=generate_key().registration
+        )
     with pytest.raises(StorageConflict):
-        await world.identity.issue_key(request, world.admin)
+        await world.issue_key(request, world.admin)
 
 
 async def test_role_self_escalation_non_admin_activation_and_cross_tenant_admin(world):
@@ -165,7 +172,7 @@ async def test_role_self_escalation_non_admin_activation_and_cross_tenant_admin(
     await world.identity.create_principal(
         world.request(), target, "Reader", ("reader",), JsonObject({"department": "records"})
     )
-    key = (await world.identity.issue_key(world.request(), target)).take()
+    key = (await world.issue_key(world.request(), target)).take()
     reader = await world.authenticate(key)
     assert reader.roles == {"reader"} and reader.attributes == {"department": "records"}
     forged = replace(reader, roles=frozenset({"administrator"}))
@@ -211,14 +218,14 @@ async def test_missing_identity_bindings_and_unknown_roles_refuse_with_valid_con
 
     ref = world.target(prefix="pri")
     with pytest.raises(MissingRecord):
-        await world.identity.issue_key(world.request(), ref)
+        await world.issue_key(world.request(), ref)
     with pytest.raises(MissingRecord):
         await world.identity.create_principal(world.request(), ref, "Reader", ("unregistered",))
     await world.identity.set_role(world.request(), world.tenant, "reader", True)
     await world.identity.create_principal(world.request(), ref, "Reader", ("reader",))
     with pytest.raises(StorageConflict, match="Principal already exists"):
         await world.identity.create_principal(world.request(), ref, "Duplicate")
-    token = (await world.identity.issue_key(world.request(), ref)).take()
+    token = (await world.issue_key(world.request(), ref)).take()
     assert (await world.authenticate(token)).roles == {"reader"}
     with pytest.raises(MissingRecord):
         await world.identity.revoke_key(world.request(), world.target(prefix="key"))
@@ -233,7 +240,7 @@ async def test_permissive_bundle_cannot_authorise_role_self_escalation(world):
 
     ref = world.target(prefix="pri")
     await world.identity.create_principal(world.request(), ref, "Reader")
-    key = (await world.identity.issue_key(world.request(), ref)).take()
+    key = (await world.issue_key(world.request(), ref)).take()
     reader = await world.authenticate(key)
     await world.install(permit("*", id="broad-rule"))
     with pytest.raises(PolicyDenied):

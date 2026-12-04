@@ -92,6 +92,10 @@ method returns RFC 9457 fields. Supply a public message and an optional occurren
 | `ConfigurationError` | `invalid-configuration` | 400 |
 | `SecretUnavailable` | `secret-unavailable` | 503 |
 | `InvalidPlugin` | `invalid-plugin` | 422 |
+| `OperationTimeout` | `operation-timeout` | 504 |
+| `CommitOutcomeUnknown` | `commit-outcome-unknown` | 504 |
+
+The administrative deadline expiring before final commit returns “The administrative deadline expired.” Expiry once final commit starts returns “The outcome is unknown. Repeat the same request.” Retain the request ID and original arguments, including any key registration, for that repeat.
 
 Each type URI starts with `urn:eaief:problem:` and ends with the problem code.
 

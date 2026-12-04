@@ -2,8 +2,7 @@
 
 import hashlib
 import hmac
-import secrets
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
 
@@ -13,14 +12,16 @@ from pydantic import SecretStr
 from eaief.kernel.clock import as_utc
 from eaief.kernel.context import ControlMode, RequestContext
 from eaief.kernel.errors import AuthenticationFailed, InvalidValue, MissingRecord, StorageConflict
-from eaief.kernel.ids import IdGenerator, parse_id
+from eaief.kernel.ids import parse_id
 from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, PolicyRequest, Principal, Tenant
 from eaief.model.policy import policy_decision
 from eaief.ports import SecurityUnit, transaction
 from eaief.services.policy import Enforcement, default_bundle
 from eaief.services.policy.bundles import DEFAULT_ADMIN_ROLE
-from eaief.services.policy.enforcement import identity, operation_deadline
+from eaief.services.policy.enforcement import identity
+
+from .keys import IssuedKey, KeyRegistration, registration_arguments
 
 
 class Authenticator(Protocol):
@@ -38,24 +39,9 @@ class Authenticator(Protocol):
     ) -> RequestContext: ...
 
 
-@dataclass(repr=False)
-class IssuedKey:
-    """One-shot disclosure. Idempotent replays return only the public identifier."""
-
-    identifier: str
-    _value: SecretStr | None = field(repr=False)
-
-    def take(self) -> SecretStr:
-        """Return secret material once. Rotate a lost or previously disclosed key."""
-        if self._value is None:
-            raise InvalidValue("Key material has already been disclosed.")
-        result, self._value = self._value, None
-        return result
-
-
 @dataclass(frozen=True)
 class Bootstrap:
-    """Persistent identities plus the first administrator's one-time credential."""
+    """Persistent identities and the initial administrator's public key receipt."""
 
     tenant: Ref
     principal: Ref
@@ -63,28 +49,34 @@ class Bootstrap:
 
 
 async def issue_credential(
-    unit: SecurityUnit, principal: Ref, expires: datetime | None, ids: IdGenerator
+    unit: SecurityUnit,
+    principal: Ref,
+    expires: datetime | None,
+    registration: KeyRegistration | None,
 ) -> IssuedKey:
-    """Stage the verifier and retain the one-time plaintext only in the returned object."""
+    """Register a verifier under the tenant writer. Existing keys are immutable here."""
+    if registration is None:
+        raise InvalidValue("A new key requires a caller-prepared registration.")
     state = await unit.security()
     binding = await state.get("principal", principal.id)
     if binding is None or binding.unpack().get("enabled") is not True:
         raise MissingRecord("Principal unavailable.")
-    identifier = ids.new("key")
-    raw = identifier + "." + secrets.token_urlsafe(32)
+    identifier = registration.identifier
+    if await state.get("key", identifier) is not None:
+        raise StorageConflict("The key identifier cannot be registered.")
     await state.put(
         "key",
         identifier,
         JsonObject(
             {
                 "principal": principal.id,
-                "digest": hashlib.sha256(raw.encode()).hexdigest(),
+                "digest": registration.verifier,
                 "expires": None if expires is None else as_utc(expires).isoformat(),
                 "enabled": True,
             }
         ),
     )
-    return IssuedKey(identifier, SecretStr(raw))
+    return IssuedKey(identifier)
 
 
 class Identity:
@@ -94,9 +86,13 @@ class Identity:
         self.enforcement = enforcement
 
     async def _issue(
-        self, unit: SecurityUnit, principal: Ref, expires: datetime | None
+        self,
+        unit: SecurityUnit,
+        principal: Ref,
+        expires: datetime | None,
+        registration: KeyRegistration | None,
     ) -> IssuedKey:
-        return await issue_credential(unit, principal, expires, self.enforcement.ids)
+        return await issue_credential(unit, principal, expires, registration)
 
     async def bootstrap(
         self,
@@ -105,6 +101,7 @@ class Identity:
         principal_name: str,
         *,
         role: str = DEFAULT_ADMIN_ROLE,
+        registration: KeyRegistration | None = None,
     ) -> Bootstrap:
         """Provision a new tenant offline. A replay must identify the same initial administrator."""
         parse_id(ctx.tenant, expected_prefix="ten")
@@ -112,9 +109,11 @@ class Identity:
         tenant_ref = Ref("other_registered", ctx.tenant, 1, ctx.tenant)
         principal_ref = Ref("other_registered", ctx.principal, 1, ctx.tenant)
         document = default_bundle(role)
-        with operation_deadline(self.enforcement.timeout):
+        binding = registration_arguments(registration)
+        async with self.enforcement.operation_deadline("writer") as phases:
             async with transaction(self.enforcement.store, ctx) as unit:
                 state = await unit.security()
+                phases.enter("request_lookup")
                 existing = await state.get("tenant", "self")
                 if existing is not None:
                     data = existing.unpack()
@@ -125,9 +124,14 @@ class Identity:
                         data.get("bootstrap_role", DEFAULT_ADMIN_ROLE),
                     ) != (ctx.principal, tenant_name, principal_name, role):
                         raise StorageConflict("Tenant already provisioned.")
-                    return Bootstrap(
-                        tenant_ref, principal_ref, IssuedKey(str(data["initial_key"]), None)
-                    )
+                    if data.get("registration") != binding.get("registration") or (
+                        "bootstrap_request" in data and data["bootstrap_request"] != ctx.request_id
+                    ):
+                        raise StorageConflict("Tenant already provisioned.")
+                    key = IssuedKey(str(data["initial_key"]))
+                    phases.start_commit()
+                    return Bootstrap(tenant_ref, principal_ref, key)
+                phases.enter("operation")
                 now = self.enforcement.clock.now()
                 tenant = Tenant(
                     id=ctx.tenant,
@@ -153,7 +157,7 @@ class Identity:
                     "principal", ctx.principal, JsonObject({"enabled": True, "revision": 1})
                 )
                 await state.put("role", role, JsonObject({"enabled": True}))
-                key = await self._issue(unit, principal_ref, None)
+                key = await self._issue(unit, principal_ref, None, registration)
                 await state.put(
                     "tenant",
                     "self",
@@ -165,6 +169,8 @@ class Identity:
                             "tenant_name": tenant_name,
                             "principal_name": principal_name,
                             "bootstrap_role": role,
+                            "bootstrap_request": ctx.request_id,
+                            **binding,
                         }
                     ),
                 )
@@ -180,9 +186,11 @@ class Identity:
                     address,
                     "permit",
                 )
+                phases.enter("audit")
                 await self.enforcement.record(
                     unit, ctx, decision, None, ("Explicit initial provisioning.",)
                 )
+                phases.start_commit()
                 return Bootstrap(tenant_ref, principal_ref, key)
 
     async def authenticate(
@@ -394,25 +402,29 @@ class Identity:
         principal: Ref,
         *,
         expires: datetime | None = None,
+        registration: KeyRegistration | None = None,
         acknowledge_lockout: bool = False,
     ) -> IssuedKey:
-        """Issue a random one-time key for an enabled principal."""
-        issued = None
+        """Register a caller-held credential for an enabled principal."""
 
         async def create(unit: SecurityUnit) -> JsonObject:
-            nonlocal issued
-            issued = await self._issue(unit, principal, expires)
+            issued = await self._issue(unit, principal, expires, registration)
             return JsonObject({"identifier": issued.identifier})
 
         result = await self.enforcement.change(
             ctx,
             "admin.key.issue",
             principal,
-            JsonObject({"expires": as_utc(expires).isoformat() if expires else None}),
+            JsonObject(
+                {
+                    "expires": as_utc(expires).isoformat() if expires else None,
+                    **registration_arguments(registration),
+                }
+            ),
             create,
             acknowledge_lockout=acknowledge_lockout,
         )
-        return issued or IssuedKey(str(result.unpack()["identifier"]), None)
+        return IssuedKey(str(result.unpack()["identifier"]))
 
     async def revoke_key(
         self, ctx: RequestContext, target: Ref, *, acknowledge_lockout: bool = False
@@ -449,23 +461,29 @@ class Identity:
         target: Ref,
         *,
         expires: datetime | None = None,
+        registration: KeyRegistration | None = None,
         acknowledge_lockout: bool = False,
     ) -> IssuedKey:
-        """Revoke the old key and issue its replacement in the same writer transaction."""
-        issued = None
+        """Revoke the old key and register the caller-held replacement atomically."""
 
         async def rotate(unit: SecurityUnit) -> JsonObject:
-            nonlocal issued
             actor = await self._revoke(unit, target)
-            issued = await self._issue(unit, Ref("other_registered", actor, 1, ctx.tenant), expires)
+            issued = await self._issue(
+                unit, Ref("other_registered", actor, 1, ctx.tenant), expires, registration
+            )
             return JsonObject({"identifier": issued.identifier})
 
         result = await self.enforcement.change(
             ctx,
             "admin.key.rotate",
             target,
-            JsonObject({"expires": as_utc(expires).isoformat() if expires else None}),
+            JsonObject(
+                {
+                    "expires": as_utc(expires).isoformat() if expires else None,
+                    **registration_arguments(registration),
+                }
+            ),
             rotate,
             acknowledge_lockout=acknowledge_lockout,
         )
-        return issued or IssuedKey(str(result.unpack()["identifier"]), None)
+        return IssuedKey(str(result.unpack()["identifier"]))

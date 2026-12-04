@@ -20,7 +20,7 @@ from eaief.model.information import EpistemicStatus, LifecycleStatus
 from eaief.model.payloads import SOURCE_DOCUMENT
 from eaief.ports import transaction
 from eaief.ports.source_storage import source_data
-from eaief.services.admin import Identity
+from eaief.services.admin import Identity, generate_key
 from eaief.services.policy import Enforcement, Policies
 from eaief.services.sources.objects import Head, ObjectWriter, save_head
 from tests.policy.examples import World, permit
@@ -43,7 +43,10 @@ async def workshop(database, number):
     ctx = context(identifier("ten", number), identifier("pri", number))
     service = Enforcement(database.store, database.clock, lambda: BuiltinEngine(database.clock))
     identity = Identity(service)
-    initial = await identity.bootstrap(ctx, "Sample archive", "Public reader")
+    key = generate_key()
+    initial = await identity.bootstrap(
+        ctx, "Sample archive", "Public reader", registration=key.registration
+    )
     w = World(
         database,
         service,
@@ -52,7 +55,7 @@ async def workshop(database, number):
         ctx,
         initial.tenant,
         initial.principal,
-        initial.key,
+        key,
     )
     await w.install(permit("retrieval.query"))
     return w

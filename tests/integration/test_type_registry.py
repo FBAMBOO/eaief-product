@@ -24,6 +24,7 @@ from eaief.model import (
 )
 from eaief.model.payloads import SOURCE_DOCUMENT, builtin_types
 from eaief.ports import transaction
+from eaief.services.admin import generate_key
 from eaief.services.registry import Definition, TypeKey, TypeRegistry
 from eaief.services.sources import Ingestion, Sources
 from tests.integration.test_source_manifest import activate, stored
@@ -317,7 +318,9 @@ async def test_registration_rejects_bad_plans_foreign_types_and_oversized_defini
     other_tenant = world.service.ids.new("ten")
     foreign = TypeKey(tenant=other_tenant, name=new.name, version=new.version)
     other = replace(world.request(), tenant=other_tenant, principal=world.service.ids.new("pri"))
-    await world.identity.bootstrap(other, "Other workshop", "Other registrar")
+    await world.identity.bootstrap(
+        other, "Other workshop", "Other registrar", registration=generate_key().registration
+    )
     assert (await registry.register(world.request(other), foreign, first)).definition == first
     with pytest.raises(PolicyDenied):
         await registry.read(world.request(), foreign)

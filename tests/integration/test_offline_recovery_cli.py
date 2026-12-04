@@ -24,7 +24,7 @@ from eaief.kernel.errors import PolicyDenied
 from eaief.model import PolicyAuditRecord
 from eaief.model.policy import epoch
 from eaief.ports import transaction
-from eaief.services.admin import Identity
+from eaief.services.admin import Identity, generate_key
 from eaief.services.policy import Enforcement, Policies, default_bundle
 from tests.policy.examples import permit
 from tests.storage.examples import context
@@ -86,10 +86,19 @@ async def check_installed_recovery(store):
         "--request-id",
         service.ids.new("req"),
     ]
+
+    async def prepare():
+        generated = await anyio.run_process([str(executable), "admin", "prepare-key"])
+        return json.loads(generated.stdout)
+
+    candidate = await prepare()
+    args[3:3] = ["--key-id", candidate["identifier"], "--verifier", candidate["verifier"]]
     unknown = await anyio.run_process(args, check=False)
     assert unknown.returncode == 1 and not unknown.stdout
     assert json.loads(unknown.stderr)["type"] == "urn:eaief:problem:record-not-found"
-    initial = await identity.bootstrap(ctx, "Workshop", "Curator", role="steward")
+    initial = await identity.bootstrap(
+        ctx, "Workshop", "Curator", role="steward", registration=generate_key().registration
+    )
     with pytest.raises(PolicyDenied):
         await service.enforce(ctx, "admin.recover", initial.tenant)
     policies = Policies(service)
@@ -112,7 +121,7 @@ async def check_installed_recovery(store):
     assert public == {"identifier": result["identifier"]}
     restored = await identity.authenticate(
         ctx.tenant,
-        SecretStr(result["key"]),
+        SecretStr(candidate["key"]),
         purpose=ctx.purpose,
         request_id=ctx.request_id,
         trace_id=ctx.trace_id,
@@ -120,10 +129,12 @@ async def check_installed_recovery(store):
     )
     assert restored.principal == target and restored.roles == {"steward"}
     assert (await service.enforce(restored, "admin.inspect", initial.tenant)).effect == "permit"
-    assert set(result) == {"identifier", "key", "revision_before", "revision_after"}
+    assert set(result) == {"identifier", "revision_before", "revision_after"}
     assert result["revision_before"] == result["revision_after"] == chosen
     assert (await service.enforce(restored, "read", initial.tenant)).policy_epoch == chosen
 
+    next_key = await prepare()
+    args[4], args[6] = next_key["identifier"], next_key["verifier"]
     args[-1] = service.ids.new("req")
     packaged = epoch(default_bundle("steward"))
     selected = json.loads((await anyio.run_process([*args, "--packaged-policy"])).stdout)
@@ -134,6 +145,8 @@ async def check_installed_recovery(store):
         [*args, "--policy-revision", chosen, "--packaged-policy"], check=False
     )
     assert both.returncode != 0 and not both.stdout
+    next_key = await prepare()
+    args[4], args[6] = next_key["identifier"], next_key["verifier"]
     args[-1] = service.ids.new("req")
     stored = json.loads((await anyio.run_process([*args, "--policy-revision", chosen])).stdout)
     assert (stored["revision_before"], stored["revision_after"]) == (packaged, chosen)
@@ -151,5 +164,5 @@ async def check_installed_recovery(store):
             if a.outcome == "permit"
         }
         assert transitions == {(chosen, chosen), (chosen, packaged), (packaged, chosen)}
-        assert all(result["key"] not in a.model_dump_json() for a in recoveries)
+        assert all(candidate["key"] not in a.model_dump_json() for a in recoveries)
         assert await (await unit.audit()).verify() >= 6

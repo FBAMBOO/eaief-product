@@ -21,9 +21,10 @@ from eaief.model.policy import policy_decision
 from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, transaction
 from eaief.services.policy import Enforcement, default_bundle
 from eaief.services.policy.bundles import DEFAULT_ADMIN_ROLE
-from eaief.services.policy.enforcement import active_address, operation_deadline
+from eaief.services.policy.enforcement import active_address
 
-from .identity import IssuedKey, issue_credential
+from .identity import issue_credential
+from .keys import IssuedKey, KeyRegistration, registration_arguments
 
 StoreOpener = Callable[[str, Clock], AbstractAsyncContextManager[SecurityStore]]
 _public_address = TypeAdapter(Digest | None)
@@ -33,7 +34,7 @@ _choose_policy = (
 )
 
 
-@dataclass
+@dataclass(frozen=True)
 class RecoveredKey(IssuedKey):
     """The first successful recovery includes the public policy transition."""
 
@@ -91,11 +92,12 @@ class OfflineRecovery:
         name: str,
         request_id: str,
         *,
+        registration: KeyRegistration | None = None,
         revision: str | None = None,
         packaged_policy: bool = False,
         role: str | None = None,
     ) -> IssuedKey:
-        """Restore a named operator and policy atomically. The same request discloses its key once."""
+        """Restore a named operator and policy atomically. Register the operator's caller-held key."""
         parse_id(tenant, expected_prefix="ten")
         parse_id(principal, expected_prefix="pri")
         if not name.strip() or (role is not None and not role.strip()):
@@ -125,12 +127,14 @@ class OfflineRecovery:
                 # the packaged policy even from its identical explicit content address.
                 "revision": revision,
                 "role": role,
+                **registration_arguments(registration),
                 **({"packaged": True} if packaged_policy else {}),
             }
         )
-        with operation_deadline(self.enforcement.timeout) as deadline:
+        async with self.enforcement.operation_deadline("writer") as phases:
             async with transaction(self.enforcement.store, ctx) as unit:
                 state = await unit.security()
+                phases.enter("request_lookup")
                 tenant_row = await state.get("tenant", "self")
                 if tenant_row is None or not tenant_row.unpack().get("founder"):
                     raise MissingRecord("Tenant has not been bootstrapped.")
@@ -141,7 +145,10 @@ class OfflineRecovery:
                         raise StorageConflict(
                             "The recovery request identifies a different operation."
                         )
-                    return IssuedKey(str(data["key"]), None)
+                    key = IssuedKey(str(data["key"]))
+                    phases.start_commit()
+                    return key
+                phases.enter("operation")
                 values = tenant_row.unpack()
                 assigned = (
                     role if role is not None else values.get("bootstrap_role", DEFAULT_ADMIN_ROLE)
@@ -166,16 +173,18 @@ class OfflineRecovery:
                 operator = await self._principal(unit, ctx, name, assigned)
                 if address != before:
                     await state.put("policy", "active", JsonObject({"epoch": address}))
+                phases.enter("staged_evaluation")
                 try:
                     await self.enforcement.verify_recovery_policy(
-                        unit, ctx, target, address, deadline.deadline
+                        unit, ctx, target, address, phases.deadline
                     )
                 except (StorageConflict, MissingRecord, StorageIntegrity):
                     if revision is None and not packaged_policy:
                         raise StorageConflict(_choose_policy) from None
                     raise
                 transition = JsonObject({"revision_before": before, "revision_after": address})
-                key = await issue_credential(unit, operator, None, self.enforcement.ids)
+                phases.enter("operation")
+                key = await issue_credential(unit, operator, None, registration)
                 await state.put(
                     "offline-recovery",
                     request_id,
@@ -189,6 +198,7 @@ class OfflineRecovery:
                     address,
                     "permit",
                 )
+                phases.enter("audit")
                 await self.enforcement.record(
                     unit,
                     ctx,
@@ -201,7 +211,8 @@ class OfflineRecovery:
                     ),
                     details=transition,
                 )
-                return RecoveredKey(key.identifier, key.take(), before, address)
+                phases.start_commit()
+                return RecoveredKey(key.identifier, before, address)
 
 
 async def recover_database(
@@ -214,6 +225,7 @@ async def recover_database(
     revision: str | None,
     role: str | None,
     packaged_policy: bool = False,
+    registration: KeyRegistration | None = None,
 ) -> str:
     """Compose the offline operator against installed storage and the portable interpreter."""
     clock = SystemClock()
@@ -228,11 +240,11 @@ async def recover_database(
             revision=revision,
             role=role,
             packaged_policy=packaged_policy,
+            registration=registration,
         )
     response: dict[str, str | None] = {"identifier": key.identifier}
     if isinstance(key, RecoveredKey):
         response.update(
-            key=key.take().get_secret_value(),
             revision_before=key.revision_before,
             revision_after=key.revision_after,
         )

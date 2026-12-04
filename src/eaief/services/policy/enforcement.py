@@ -17,6 +17,7 @@ from eaief.kernel.canonical import digest
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
+    CommitOutcomeUnknown,
     ConfigurationError,
     InvalidValue,
     OperationTimeout,
@@ -146,22 +147,12 @@ def _operation_budget(seconds: float) -> Iterator[anyio.CancelScope]:
             raise TimeoutError
 
 
-@contextmanager
-def operation_deadline(seconds: float) -> Iterator[anyio.CancelScope]:
-    """Translate this operation's expiry and preserve external cancellation."""
-    try:
-        with _operation_budget(seconds) as scope:
-            yield scope
-    except TimeoutError:
-        raise OperationTimeout(_ADMIN_DEADLINE) from None
-
-
 class _ChangePhases:
     """Monotonic seconds spent in each reached phase, summed across writer retries."""
 
-    def __init__(self, deadline: float) -> None:
+    def __init__(self, deadline: float, phase: str) -> None:
         self.deadline = deadline
-        self.phase = "authorization"
+        self.phase = phase
         self.started = anyio.current_time()
         self.elapsed: dict[str, float] = {}
         self.retries = 0
@@ -177,6 +168,12 @@ class _ChangePhases:
         self.expired = now >= self.deadline
         if not self.expired:
             self.phase = phase
+
+    def start_commit(self) -> None:
+        """At normal transaction exit, reject an expired budget before the commit begins."""
+        self.enter("commit")
+        if self.expired:
+            raise TimeoutError
 
     def retry(self, phase: str) -> None:
         self.enter(phase)
@@ -638,15 +635,20 @@ class Enforcement:
                 return tuple(str(note) for note in notes)
 
     @asynccontextmanager
-    async def _change_deadline(self) -> AsyncIterator[_ChangePhases]:
+    async def operation_deadline(self, first_phase: str) -> AsyncIterator[_ChangePhases]:
+        """Report the reached phase and distinguish expiry inside the final commit."""
         try:
             with _operation_budget(self.timeout) as budget:
-                phases = _ChangePhases(budget.deadline)
+                phases = _ChangePhases(budget.deadline, first_phase)
                 yield phases
         except TimeoutError as error:
             name = "eaief.policy.change.timeout"
             attributes = phases.failure(error)
-            problem = OperationTimeout(_ADMIN_DEADLINE)
+            problem = (
+                CommitOutcomeUnknown("The outcome is unknown. Repeat the same request.")
+                if phases.phase == "commit"
+                else OperationTimeout(_ADMIN_DEADLINE)
+            )
             problem.add_note(f"{name} {json.dumps(attributes.unpack(), sort_keys=True)}")
             await self._report_failure(None, name, attributes, budget.deadline)
             raise problem from None
@@ -674,7 +676,7 @@ class Enforcement:
                 **({"acknowledge_lockout": True} if acknowledge_lockout is True else {}),
             }
         )
-        async with self._change_deadline() as phases:
+        async with self.operation_deadline("authorization") as phases:
             while True:
                 phases.enter("authorization")
                 decision = await self.enforce(ctx, action, resource, attributes=arguments)
@@ -704,7 +706,7 @@ class Enforcement:
                         if not isinstance(result, dict):
                             raise InvalidValue("Invalid administrative response.")
                         response = JsonObject(result)
-                        phases.enter("commit")
+                        phases.start_commit()
                         return response
                     request = PolicyRequest(action=action, resource=resource, attributes=arguments)
                     try:
@@ -748,7 +750,7 @@ class Enforcement:
                                 f"Post-change authority denied under {evaluation.decision.policy_epoch}.",
                             ),
                         )
-                        phases.enter("commit")
+                        phases.start_commit()
                         break
                     phases.enter("request_record")
                     await state.put(
@@ -774,7 +776,7 @@ class Enforcement:
                         )
                     phases.enter("audit")
                     await self.change_record(unit, ctx, decision, details)
-                    phases.enter("commit")
+                    phases.start_commit()
                     return outcome
         raise StorageConflict("The change would remove the caller's authority.")
 

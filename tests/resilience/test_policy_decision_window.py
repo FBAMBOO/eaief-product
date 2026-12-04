@@ -10,6 +10,7 @@ from eaief.adapters.policy.builtin import BuiltinEngine
 from eaief.kernel.errors import EAIEFError, PolicyDenied
 from eaief.model import JsonObject
 from eaief.ports import transaction
+from eaief.services.admin import generate_key
 from eaief.services.policy import Enforcement
 from tests.policy.examples import permit
 
@@ -81,7 +82,7 @@ async def test_writer_can_change_state_before_inflight_decision_commits(world, m
     await world.identity.set_role(world.request(), world.tenant, "reader", True)
     reader = world.target(prefix="pri")
     await world.identity.create_principal(world.request(), reader, "Reader", ("reader",))
-    ctx = await world.authenticate((await world.identity.issue_key(world.request(), reader)).take())
+    ctx = await world.authenticate((await world.issue_key(world.request(), reader)).take())
     entered, resume = asyncio.Event(), asyncio.Event()
     raw = []
 
@@ -149,6 +150,7 @@ async def test_administrative_deadline_is_a_stable_problem_and_rolls_back(
     )
     before = await world.chain()
     service = world.service
+    candidate = generate_key()
     old_issue = world.identity._issue
 
     async def block(*_):
@@ -163,7 +165,9 @@ async def test_administrative_deadline_is_a_stable_problem_and_rolls_back(
         monkeypatch.setattr(world.identity, "_issue", block)
     with pytest.raises(EAIEFError) as found:
         if operation == "bootstrap":
-            await world.identity.bootstrap(ctx, "Annex", "Steward")
+            await world.identity.bootstrap(
+                ctx, "Annex", "Steward", registration=candidate.registration
+            )
         else:
             await service.change(ctx, "admin.role.set", world.tenant, JsonObject({}), stage)
     assert found.value.problem_details()["type"] == "urn:eaief:problem:operation-timeout"
@@ -176,9 +180,9 @@ async def test_administrative_deadline_is_a_stable_problem_and_rolls_back(
     assert await world.chain() == before + int(operation == "change")
     if operation == "bootstrap":
         monkeypatch.setattr(world.identity, "_issue", old_issue)
-        initial = await world.identity.bootstrap(ctx, "Annex", "Steward")
+        await world.identity.bootstrap(ctx, "Annex", "Steward", registration=candidate.registration)
         assert (
-            await world.authenticate(initial.key.take(), tenant=ctx.tenant)
+            await world.authenticate(candidate.take(), tenant=ctx.tenant)
         ).principal == ctx.principal
     else:
         await world.identity.set_role(world.request(), world.tenant, "operator", True)
