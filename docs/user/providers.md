@@ -20,6 +20,12 @@ Use `UnknownTokenizer` when there is no local counting method. Its count has `ba
 
 Counts reported by the provider for the current call use `basis="actual"`. Local computations use `basis="estimated"` and identify their estimator. Earlier stored estimates without an estimator retain their original representation. An unknown count carries JSON `null`.
 
+## Dated token prices
+
+`PriceTable` takes a sequence of `TokenPrice` rows. Each row identifies the configured model, the first date it applies, the currency and a decimal rate per token for each billing category. Supply rates as `Decimal` values constructed from strings. For a given model and day, the latest applicable row determines the charge. Two rows for the same model and effective date are refused.
+
+Pass each category's labelled `TokenUsage` to `charge`. A locally estimated category makes the charge an estimate. A missing rate row, a missing required count or a previous potentially billed attempt with unreported usage produces an unknown amount. The wire value for an unknown amount is `null`. A known amount retains its decimal digits, currency and effective date.
+
 ## Testing a tokenizer plug-in
 
 Supply an independent example to the public `tokenizer_kit`. For a known method, give the exact raw count including its basis and estimator, a smaller positive budget, and the expected text prefix. For the unavailable method, give an unknown count and `prefix=None`.
