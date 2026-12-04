@@ -44,3 +44,14 @@ await tokenizer_kit.check_behaviour(tokenizer, context, example)
 ```
 
 The kit exercises the async port, negative and zero budgets, truncation within a positive budget, the full-text boundary, and the original count after a refusal. For a preconfigured vocabulary, test loading and first use with name resolution and outbound connections disabled.
+
+## Reference embedder
+
+The `deterministic` entry in `eaief.embedders` constructs the WP-07 local feature-hash embedder. Give each space a name and an integer dimension from 1 through 16,000. Callers that use the existing class directly get identical vectors for the same inputs and settings.
+
+```python
+from eaief.kernel.plugins import discover_plugins
+
+registration = discover_plugins("eaief.embedders")["deterministic"]
+embedder = registration.factory({"name": "Workshop reference space", "dimension": 128})
+```

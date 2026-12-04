@@ -59,6 +59,9 @@ open = "eaief.adapters.storage.operations:operator_store"
 [project.entry-points."eaief.telemetry"]
 logging = "eaief.adapters.telemetry:LoggingTelemetry"
 
+[project.entry-points."eaief.embedders"]
+deterministic = "eaief.adapters.embedders.plugins:deterministic"
+
 # Integration dependencies arrive with the packages that implement each adapter.
 [project.optional-dependencies]
 server = []
