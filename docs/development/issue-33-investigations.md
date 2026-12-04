@@ -32,3 +32,26 @@ The execution report and evidence archive retain the phase readings, pytest outc
 | SQL statements and cursor time | 476 / 0.189 s | 5 / 0.005 s |
 
 Cumulative profiler timings overlap. In the separately measured covered test, PostgreSQL met both limits in both modes. SQLite met both limits serially. Under two workers its median was 0.258 seconds and its maximum was **1.201560 seconds**. Sample 18 on worker 0 had no retry. All 80 calls returned normally. The host observer saw no other test suite and did not identify the cause of the longer interval. The maximum remains in the series and T1 is open.
+
+## Ruling 62 — timing the first call on an idle host
+
+### Point of failure
+
+In the original 13:39–13:41 UTC SQLite run, both workers slowed together. In start order, samples 17, 7, 18, 8, 19 and 9 took 0.426–1.202 s in the operation and 0.184–0.313 s in authorization. The other fourteen operations took 0.219–0.261 s. The one-minute load average rose from 1.20 to 2.52. Those records contain wall time only. The cause of sample 18 remains unknown. The original archive is preserved byte for byte. [Ruling and original figures](https://github.com/FBAMBOO/eaief-product/issues/33#issuecomment-7413873983)
+
+The failure-point search used `process CPU time`, `real time`, `sleep` and `benchmark` on GitHub. Google Benchmark v1.9.1 reads `CLOCK_PROCESS_CPUTIME_ID` on Linux. Its threading tests exercise real time alongside process CPU time, and its sleep test measures elapsed time across a deliberate delay. One worker's clock includes its threads but cannot account for a sibling worker or database backend. The external observer records both the worker's CPU and elapsed time on the first real call. The T1 duration still comes from the native operation phase. [Clock implementation](https://github.com/google/benchmark/blob/c58e6d0710581e3a08d65c349664128a8d9a2461/src/timers.cc#L142) · [Threading test](https://github.com/google/benchmark/blob/c58e6d0710581e3a08d65c349664128a8d9a2461/test/internal_threading_test.cc#L46) · [Sleep test](https://github.com/google/benchmark/blob/c58e6d0710581e3a08d65c349664128a8d9a2461/test/benchmark_test.cc#L195)
+
+### Point of containment
+
+The containment search used `proc/stat`, `iowait`, `steal`, `cgroup v2 cpu.stat`, `usage_usec` and `tests` on GitHub. Prometheus procfs v0.17.0 reads the machine-wide CPU fields in ticks and checks the conversion against a fixture. OpenContainers cgroups v0.0.5 reads cumulative `usage_usec` for a cgroup. Its v1 accounting tests check expected usage values. Those tests do not establish v2 membership for this run. A local preflight verified that a dedicated v2 group accounted for an exited child and contained the private PostgreSQL 19 postmaster and a restricted connection's backend. Neither upstream implementation defines an idle threshold. [procfs implementation](https://github.com/prometheus/procfs/blob/61fe41207276bc95c4c391762e9ef137385e8a5d/stat.go#L83) · [procfs test](https://github.com/prometheus/procfs/blob/61fe41207276bc95c4c391762e9ef137385e8a5d/stat_test.go#L18) · [cgroup v2 implementation](https://github.com/opencontainers/cgroups/blob/6a793b6ea778415b3c0f7a3d2efdb70c786fad92/fs2/cpu.go#L79) · [Accounting test](https://github.com/opencontainers/cgroups/blob/6a793b6ea778415b3c0f7a3d2efdb70c786fad92/fs/cpuacct_test.go#L26)
+
+At each boundary the observer records host ticks for busy work (user, nice, system, IRQ and soft IRQ), idle, I/O wait and steal. It subtracts CPU used by the run's cgroup from the host's busy time. Guest ticks already contribute to user and nice. Each decision uses the signed difference and the exact elapsed nanoseconds at the fixed limit of 0.25 processor-seconds per second. Load and I/O pressure are supplementary observations. The same calculation covers the 30 seconds before launch. A single invalid sample voids the full series.
+
+Both scratch controls used 20 fresh SQLite fixtures, one worker, coverage enabled and the original addressability test. The foreign-load process ran in a separate cgroup. For the delay control the scratch copy awaited 1.1 s once inside the operation that writes the missing types. Both start gates passed. The normal test assertions passed in all 40 runs.
+
+| Scratch control | Start gate, foreign CPU s/s | Operation min / median / max, s | Samples within host bound | Series decision |
+|---|---:|---|---:|---|
+| Deliberate foreign processor load | 0.104636 | 0.211636 / 0.222568 / 0.248387 | 0/20 | Void, as required |
+| 1.1 s delay inside the operation | 0.107298 | 1.310059 / 1.315796 / 1.380483 | 17/20 | Void, so the required valid T1 failure was not demonstrated |
+
+Delay-control samples 5, 6 and 7 had foreign CPU rates of 0.816652, 1.080010 and 1.112142 s/s. Every delayed operation exceeded the one-second limit. Ruling 62 requires all 20 samples to qualify, so the 17 individually valid readings cannot establish a series result. Measurement stopped at this control. SQLite serial, SQLite two-worker, PostgreSQL 19 serial and PostgreSQL 19 two-worker each have zero candidate attempts and no first valid series. T1 remains unmet. The evidence keeps per-call counters, phase vectors and the original failure separately from pytest outcomes and series decisions. [Draft PR and execution report](https://github.com/FBAMBOO/eaief-product/pull/41)
