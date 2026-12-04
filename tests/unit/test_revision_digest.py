@@ -141,7 +141,14 @@ def field_witnesses(model, field):
             input_digest=digest("Which permit?"),
         )
         values = st.just({"operation": "token_count"})
-    elif (model, field) in ((ModelInputRecord, "context"), (ModelObservation, "egress_decision")):
+    elif model is ModelObservation and field == "output":
+        # An incomplete reservation requires absent output. A completed revision permits both choices.
+        wire["call"]["state"] = "completed"
+    elif (model, field) in (
+        (ModelInputRecord, "context"),
+        (ModelObservation, "egress_decision"),
+        (ModelObservation, "call"),
+    ):
         values = present_retrieval_field(model, field)
     elif model is ApprovalRequest:
         wire.update(approvers=["first", "second"], quorum=1)

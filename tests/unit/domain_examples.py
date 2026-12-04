@@ -290,8 +290,10 @@ def wire_instance(draw, model):
         wire.pop("direct", None)
         wire["context"] = draw(present_retrieval_field(model, "context"))
     if model is ModelObservation:
-        wire["egress_decision"] = draw(present_retrieval_field(model, "egress_decision"))
-        if wire.get("call") and wire["call"]["state"] == "incomplete":
+        # Generate the complete current wire shape. Stored pre-journal examples cover absence.
+        for name in ("egress_decision", "call"):
+            wire[name] = draw(present_retrieval_field(model, name))
+        if wire["call"]["state"] == "incomplete":
             wire["output"] = None
     if model is Tombstone:
         # The complete current shape carries a position. Legacy absence has a separate wire oracle.

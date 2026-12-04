@@ -11,6 +11,7 @@ from eaief.kernel.errors import (
     InvalidPlugin,
     InvalidValue,
     MissingRecord,
+    ObservationUnconfirmed,
     OperationTimeout,
     PolicyDenied,
     SecretUnavailable,
@@ -97,9 +98,25 @@ def test_every_error_class_has_a_problem_contract():
     def subclasses(cls):
         return {child for direct in cls.__subclasses__() for child in {direct, *subclasses(direct)}}
 
-    assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} | {DocumentLimit, InvalidModelOutput} == {
+    special = {DocumentLimit, InvalidModelOutput, ObservationUnconfirmed}
+    assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} | special == {
         EAIEFError,
         *subclasses(EAIEFError),
+    }
+
+
+def test_unconfirmed_observation_problem_requires_local_readback():
+    identity = "obs_01941f29-7c00-7000-8000-000000000000"
+    error = ObservationUnconfirmed(identity)
+    assert error.observation == identity and error.retryable is False
+    assert error.problem_details(instance="urn:request:sample") == {
+        "type": "urn:eaief:problem:observation-unconfirmed",
+        "title": "Model observation unconfirmed",
+        "status": 503,
+        "detail": "The observation could not be confirmed. Read back its identity.",
+        "instance": "urn:request:sample",
+        "observation": identity,
+        "retryable": False,
     }
 
 
