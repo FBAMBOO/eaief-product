@@ -14,8 +14,17 @@ ROOT = Path(__file__).resolve().parents[1]
 SCOPE_LABELS = {"shipped": "Shipped", "build-development": "Build / development"}
 ExceptionKey = tuple[str, str, str]
 
-# These wheels predate SPDX metadata. The exact releases' bundled licence texts were read.
+# Exact releases with legacy metadata were classified from their shipped notices.
+# The tokenizers wheel omits its notice. Its sdist and matching source tag supply the licence.
 REVIEWED = {
+    ("aiosignal", "1.4.0"): "Apache-2.0",
+    ("fastuuid", "0.14.0"): "BSD-3-Clause",
+    ("hyperframe", "6.1.0"): "MIT",
+    ("jinja2", "3.1.6"): "BSD-3-Clause",
+    ("python-dateutil", "2.9.0.post0"): "Apache-2.0 AND BSD-3-Clause",
+    ("s3transfer", "0.19.3"): "Apache-2.0",
+    ("tiktoken", "0.14.0"): "MIT",
+    ("tokenizers", "0.23.3"): "Apache-2.0",
     ("sqlite-vec", "0.1.6"): "MIT OR Apache-2.0",
     ("aiosqlite", "0.22.1"): "MIT",
     ("cedarpy", "4.12.2"): "Apache-2.0",
