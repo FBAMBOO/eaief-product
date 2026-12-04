@@ -156,6 +156,7 @@ async def test_direct_observation_resolves_its_own_tenant_egress_decision(world)
     wrong_tenant = Ref("policy_decision", allowed.id, 1, "other-workshop")
     for missing in [
         {},
+        {"egress_decision": w.target(kind="policy_decision", prefix="pol")},
         {"egress_decision": wrong_tenant},
         {"egress_decision": ref("policy_decision", other_action)},
     ]:
