@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -42,30 +43,37 @@ class Keys:
 @asynccontextmanager
 async def peer():
     received = []
+    connections = []
     replies = []
 
     async def serve(reader, writer):
+        connections.append(True)
         try:
             header = await reader.readuntil(b"\r\n\r\n")
             lines = header.decode("ascii").split("\r\n")
             method, _, _ = lines[0].split()
             fields = dict(s.lower().split(": ", 1) for s in lines[1:] if s)
-            body = await reader.readexactly(int(fields["content-length"]))
-            assert method == "POST"
-            received.append((body, fields["authorization"].startswith("bearer synthetic-")))
-            status, raw = replies.pop(0)
+            body = await reader.readexactly(int(fields.get("content-length", 0)))
+            received.append((body, fields.get("authorization", "").startswith("bearer synthetic-")))
+            if replies:
+                assert method == "POST"
+                status, raw = replies.pop(0)
+            else:
+                status, raw = 200, b"Unexpected second request."
             writer.write(
                 f"HTTP/1.1 {status} Test\r\nLocation: /other\r\nContent-Length: {len(raw)}\r\n\r\n".encode()
                 + raw
             )
             await writer.drain()
+        except asyncio.IncompleteReadError:
+            pass
         finally:
             writer.close()
             await writer.wait_closed()
 
     async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
-        yield f"http://127.0.0.1:{port}/configured", received, replies
+        yield f"http://127.0.0.1:{port}/configured", received, replies, connections
 
 
 def endpoint(w, destination, url, keys, **changes):
@@ -82,7 +90,10 @@ def endpoint(w, destination, url, keys, **changes):
 
 
 @pytest.mark.anyio
-async def test_decision_before_resolver_secret_and_peer_on_every_attempt(world, monkeypatch):
+async def test_decision_before_resolver_secret_and_peer_on_every_attempt(
+    world, monkeypatch, caplog
+):
+    caplog.set_level(logging.DEBUG)
     w = world
     dest = w.target(prefix="dst")
     keys = Keys()
@@ -90,7 +101,7 @@ async def test_decision_before_resolver_secret_and_peer_on_every_attempt(world, 
     monkeypatch.setenv("HTTP_PROXY", "http://outside.invalid")
     monkeypatch.setenv("HTTPS_PROXY", "http://outside.invalid")
     monkeypatch.setenv("NO_PROXY", "")
-    async with peer() as (url, received, replies):
+    async with peer() as (url, received, replies, connections):
         client = endpoint(w, dest, url, keys)
         lookups = []
         resolve = client._http.client.resolve
@@ -109,7 +120,9 @@ async def test_decision_before_resolver_secret_and_peer_on_every_attempt(world, 
             for denied in [None, "confidential", "outside-the-lattice"]:
                 with pytest.raises(PolicyDenied):
                     await client.post(w.request(), denied, body)
-                assert len(received) == len(lookups) == len(keys.names) == before
+                assert (
+                    len(connections) == len(received) == len(lookups) == len(keys.names) == before
+                )
             replies.append((200, valid))
             outcome = await client.post(w.request(), "public", body)
             decision, _, _ = await w.evidence(outcome.decision.id)
@@ -119,11 +132,11 @@ async def test_decision_before_resolver_secret_and_peer_on_every_attempt(world, 
             replies.append((status, keys.value.get_secret_value().encode()))
             response = await client.post(w.request(), "public", b"same request")
             assert response.status == status and response.body == b""
-        assert len(received) == len(lookups) == len(keys.names) == 5
+        assert len(connections) == len(received) == len(lookups) == len(keys.names) == 5
         await w.install(destinations={dest.id: "public"})
         with pytest.raises(PolicyDenied):
             await client.post(w.request(), "public", b"same request")
-        assert len(received) == len(lookups) == len(keys.names) == 5
+        assert len(connections) == len(received) == len(lookups) == len(keys.names) == 5
         await w.install(permit("egress.*"), destinations={dest.id: "public"})
         replies.append((200, b"restored"))
         assert (await client.post(w.request(), "public", b"same request")).body == b"restored"
@@ -131,7 +144,12 @@ async def test_decision_before_resolver_secret_and_peer_on_every_attempt(world, 
         with pytest.raises(DeliveryFailed) as error:
             await client.post(w.request(), "public", b"same request")
         assert keys.value.get_secret_value() not in str(error.value) + repr(client) + repr(response)
-        assert len(received) == len(lookups) == len(keys.names) == 7
+        assert len(connections) == len(received) == len(lookups) == len(keys.names) == 7
+        canary = keys.value.get_secret_value()
+        assert canary not in caplog.text
+        assert error.value.__context__ is None and error.value.__cause__ is None
+        decision, audit, _ = await w.evidence(response.decision.id)
+        assert canary not in decision.model_dump_json() + audit.model_dump_json()
 
 
 @pytest.mark.anyio
@@ -150,7 +168,7 @@ async def test_uncommitted_or_wrong_decision_never_reaches_the_peer(world):
             return self.row
 
     supplied = Given()
-    async with peer() as (url, received, replies):
+    async with peer() as (url, received, replies, connections):
         with pytest.raises(PolicyDenied):
             await endpoint(w, dest, url, keys, egress=None).post(ctx, "public", b"one")
         for changed, problem in [
@@ -167,7 +185,7 @@ async def test_uncommitted_or_wrong_decision_never_reaches_the_peer(world):
             await endpoint(w, dest, url, keys).post(
                 replace(ctx, tenant="elsewhere"), "public", b"one"
             )
-        assert not received and not keys.names
+        assert not received and not connections and not keys.names
         replies.append((200, b"good"))
         assert (await endpoint(w, dest, url, keys).post(ctx, "public", b"one")).body == b"good"
         with pytest.raises(DeliveryFailed):
@@ -178,7 +196,7 @@ async def test_uncommitted_or_wrong_decision_never_reaches_the_peer(world):
             keys.value = SecretStr(key)
             with pytest.raises(SecretUnavailable):
                 await endpoint(w, dest, url, keys).post(ctx, "public", b"one")
-        assert len(received) == 1
+        assert len(received) == len(connections) == 1
 
 
 def test_provider_tls_uses_only_the_configured_public_ca(monkeypatch, tmp_path):
@@ -236,7 +254,7 @@ async def test_guarded_chat_and_embedding_wire_results_keep_the_original_output(
         cost_unit="call",
         supports_idempotency=True,
     )
-    async with peer() as (url, received, replies):
+    async with peer() as (url, received, replies, connections):
         client = endpoint(w, destination, url, Keys())
         for kind, text, accepted in [
             ("structured", ' { "count": 4 } ', True),
@@ -296,3 +314,4 @@ async def test_guarded_chat_and_embedding_wire_results_keep_the_original_output(
         assert decode_embeddings(result.body.decode(), count, dim).vectors == tuple(
             tuple(row["embedding"]) for row in expected
         )
+        assert len(connections) == len(received) == 7
