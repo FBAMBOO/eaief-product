@@ -23,7 +23,7 @@ def verify(body: str, nodes: set[str], criteria: list[str]) -> None:
         raise ValueError("Missing, duplicated or out-of-order execution report section.")
     rows = {}
     for line in body.splitlines():
-        if row := re.match(r"^\|\s*([ACK]\d+)\s*\|", line):
+        if row := re.match(r"^\|\s*([ACKT]\d+)\s*\|", line):
             name = row[1]
             tests = NODE_ID.findall(line)
             if name in rows or not tests or set(tests) - nodes:

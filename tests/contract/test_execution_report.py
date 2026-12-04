@@ -22,7 +22,8 @@ def test_execution_report_rejects_missing_sections_and_uncollected_ids():
     sections = [line.split("  ", 1)[0] for line in template.splitlines() if line.startswith("## ")]
     body = "\n".join(sections) + f"\n| A1 | `{test_id}` |"
     verify(body, {test_id}, ["A1"])
-    verify(body.replace("| A1 |", "| K1 |"), {test_id}, ["K1"])
+    for kind in ("C1", "K1", "T1"):
+        verify(body.replace("| A1 |", f"| {kind} |"), {test_id}, [kind])
     for invalid in (
         body.replace("## Not run or not verified", ""),
         body.replace(test_id, test_id + "-absent"),

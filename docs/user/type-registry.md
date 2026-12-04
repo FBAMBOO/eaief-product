@@ -14,6 +14,8 @@ Use `TypeRegistry(enforcement)` from `eaief.services.registry`. A `TypeKey` cont
 
 Preview and dry run each record one policy decision and its chained audit entry, including on denial. WP-04 publishes its usual policy notices. Type definitions, plans, objects, quarantine, cursors and domain notices stay unchanged. Preview and dry run return transformed object payload data. Grant `type.migration.preview` only to principals authorized to see those payloads. Preview and apply permissions can be granted independently. Administrative actions require an explicit administrative permit. [Policy and identity](policy.md)
 
+Installation commits the missing definitions, their version indexes, validation records and notices in one administrative change. Repeating it preserves existing revisions. The packaged first revisions use a record of canonical schema digests checked against Draft 2020-12 at release. A mismatch refuses installation. Each tenant-submitted registration runs the full schema check.
+
 ## Names, versions and compatibility
 
 Type names begin with a lowercase ASCII letter and can contain up to 128 lowercase letters, digits, dots, underscores and hyphens. Versions use `major.minor`, with a positive major, nonnegative minor, up to nine digits per component and no leading zeroes. Versions increase numerically. Each accepted version also takes a consecutive integer revision, which is the value stored in `TypedPayload.type_revision`. Exact earlier versions remain readable. Repeating the current registration with the same definition returns the existing revision.

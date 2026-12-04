@@ -74,6 +74,19 @@ def projected_state(record: Revision) -> str | None:
     return None
 
 
+def revision_values(record: Revision, raw: bytes) -> dict[str, object]:
+    return {
+        "tenant": record.tenant,
+        "model": type(record).__name__,
+        "identifier": record.id,
+        "revision": record.revision,
+        "digest": record.digest,
+        "state": projected_state(record),
+        "wire_digest": byte_address(raw),
+        "wire": raw,
+    }
+
+
 def decode(model: type[R], raw: bytes, scope: Scope, registry: PayloadRegistry | None = None) -> R:
     """Reject missing or incorrect digests, noncanonical bytes and invalid domain payloads."""
     try:
@@ -159,18 +172,7 @@ class RevisionRepository(Repository[R]):
                 or record.revision != expected_revision + 1
             ):
                 raise StorageConflict("The expected revision does not match the aggregate.")
-            await self.scope.db.execute(
-                insert(revisions).values(
-                    tenant=self.scope.tenant,
-                    model=self.model.__name__,
-                    identifier=record.id,
-                    revision=record.revision,
-                    digest=record.digest,
-                    state=projected_state(record),
-                    wire_digest=byte_address(raw),
-                    wire=raw,
-                )
-            )
+            await self.scope.db.execute(insert(revisions).values(revision_values(record, raw)))
 
     async def list(self) -> tuple[R, ...]:
         with self.scope.operation():

@@ -7,6 +7,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import Event, JsonObject, RevisionNotice, TypeDefinition, Validation
 from eaief.model.base import Positive, Text, Value
 from eaief.ports import SecurityUnit, transaction
+from eaief.ports.registry_storage import RegistryUnit, TypeRegistration
 from eaief.ports.source_storage import source_data
 from eaief.services.policy import Enforcement
 
@@ -18,6 +19,7 @@ from .definitions import (
     builtin,
     builtin_definitions,
     classify,
+    initial_type,
 )
 
 
@@ -33,6 +35,29 @@ def tenant_ref(tenant: str) -> Ref:
     return Ref("other_registered", tenant, 1, tenant)
 
 
+def _notice(
+    policy: Enforcement,
+    ctx: RequestContext,
+    target: Ref,
+    event_type: str,
+    reason: str,
+    evidence: tuple[Ref, ...],
+) -> Event:
+    now = policy.clock.now()
+    return Event(
+        id=policy.ids.new("evt"),
+        tenant=ctx.tenant,
+        revision=1,
+        createdat=now,
+        createdby=ctx.principal,
+        time=now,
+        subject=target.id,
+        source="urn:eaief:registry",
+        type=event_type,
+        data=RevisionNotice(kind="revision", record=target, evidence=evidence, reason=reason),
+    )
+
+
 async def notice(
     unit: SecurityUnit,
     policy: Enforcement,
@@ -42,21 +67,36 @@ async def notice(
     reason: str,
     evidence: tuple[Ref, ...] = (),
 ) -> None:
-    now = policy.clock.now()
-    await (await unit.outbox()).append(
-        Event(
-            id=policy.ids.new("evt"),
-            tenant=ctx.tenant,
-            revision=1,
-            createdat=now,
-            createdby=ctx.principal,
-            time=now,
-            subject=target.id,
-            source="urn:eaief:registry",
-            type=event_type,
-            data=RevisionNotice(kind="revision", record=target, evidence=evidence, reason=reason),
-        )
+    await (await unit.outbox()).append(_notice(policy, ctx, target, event_type, reason, evidence))
+
+
+def _validation(
+    policy: Enforcement,
+    ctx: RequestContext,
+    target: Ref,
+    detail: str,
+    evidence: tuple[Ref, ...] = (),
+) -> tuple[Validation, Event]:
+    result = Validation(
+        id=policy.ids.new("val"),
+        tenant=ctx.tenant,
+        revision=1,
+        created_at=policy.clock.now(),
+        created_by=ctx.principal,
+        target=target,
+        outcome="passed",
+        evidence=evidence,
+        detail=detail,
     )
+    event = _notice(
+        policy,
+        ctx,
+        Ref("validation", result.id, 1, ctx.tenant),
+        "eaief.validation.completed.v1",
+        detail,
+        (target, *evidence),
+    )
+    return result, event
 
 
 async def record_validation(
@@ -69,27 +109,9 @@ async def record_validation(
     evidence: tuple[Ref, ...] = (),
 ) -> None:
     """Publish the catalogued validation result referencing the checked schema or mapping."""
-    result = Validation(
-        id=policy.ids.new("val"),
-        tenant=ctx.tenant,
-        revision=1,
-        created_at=policy.clock.now(),
-        created_by=ctx.principal,
-        target=target,
-        outcome="passed",
-        evidence=evidence,
-        detail=detail,
-    )
+    result, event = _validation(policy, ctx, target, detail, evidence)
     await (await unit.repository(Validation)).append(result, 0)
-    await notice(
-        unit,
-        policy,
-        ctx,
-        Ref("validation", result.id, 1, ctx.tenant),
-        "eaief.validation.completed.v1",
-        detail,
-        (target, *evidence),
-    )
+    await (await unit.outbox()).append(event)
 
 
 async def stored_type(unit: SecurityUnit, key: TypeKey, entry: IndexEntry) -> RegisteredType:
@@ -135,43 +157,52 @@ class Catalog:
         async with transaction(self.policy.store, ctx, False) as unit:
             return await resolve(unit, key)
 
-    async def _save(
-        self, unit: SecurityUnit, ctx: RequestContext, version: RegisteredType, identifier: str
-    ) -> None:
+    def _registration(
+        self, ctx: RequestContext, version: RegisteredType, identifier: str
+    ) -> tuple[IndexEntry, TypeRegistration]:
         key = version.key
-        definition = TypeDefinition.model_validate_json(
-            canonical_json(
-                {
-                    **version.definition.model_dump(mode="json"),
-                    "id": identifier,
-                    "type_id": key.name,
-                    "tenant": ctx.tenant,
-                    "revision": version.revision,
-                    "created_at": self.policy.clock.now().isoformat(),
-                    "created_by": ctx.principal,
-                }
-            )
+        spec = version.definition
+        definition = TypeDefinition(
+            id=identifier,
+            type_id=key.name,
+            tenant=ctx.tenant,
+            revision=version.revision,
+            created_at=self.policy.clock.now(),
+            created_by=ctx.principal,
+            payload_schema=spec.payload_schema,
+            identity_keys=spec.identity_keys,
+            temporal_fields=spec.temporal_fields,
+            units=spec.units,
+            classification=spec.classification,
         )
-        await (await unit.repository(TypeDefinition)).append(definition, version.revision - 1)
-        row = JsonObject(
-            IndexEntry(
-                identifier=identifier,
-                version=key.version,
-                revision=version.revision,
-                compatibility=version.compatibility,
-                reason=version.reason,
-            ).model_dump(mode="json")
+        entry = IndexEntry(
+            identifier=identifier,
+            version=key.version,
+            revision=version.revision,
+            compatibility=version.compatibility,
+            reason=version.reason,
         )
-        data = await source_data(unit)
-        for index in ("latest", "v/" + key.version, f"r/{version.revision}"):
-            await data.put("type_versions", key.name, index, row)
-        await record_validation(
-            unit,
+        validation, event = _validation(
             self.policy,
             ctx,
             Ref("type_registration", identifier, version.revision, ctx.tenant),
             f"Registered type version {key.version} ({version.compatibility}). {version.reason}",
         )
+        return entry, TypeRegistration(
+            definition, JsonObject(entry.model_dump(mode="json")), validation, event
+        )
+
+    async def _save(
+        self, unit: SecurityUnit, ctx: RequestContext, version: RegisteredType, identifier: str
+    ) -> IndexEntry:
+        entry, rows = self._registration(ctx, version, identifier)
+        await (await unit.repository(TypeDefinition)).append(rows.definition, version.revision - 1)
+        data = await source_data(unit)
+        for index in ("latest", "v/" + version.key.version, f"r/{version.revision}"):
+            await data.put("type_versions", version.key.name, index, rows.index)
+        await (await unit.repository(Validation)).append(rows.validation, 0)
+        await (await unit.outbox()).append(rows.notice)
+        return entry
 
     async def _base(self, unit: SecurityUnit, ctx: RequestContext, name: str) -> IndexEntry | None:
         data = await source_data(unit)
@@ -179,17 +210,32 @@ class Catalog:
         if row is None:
             portable = builtin(TypeKey(tenant=ctx.tenant, name=name, version="1.0"))
             if portable is not None:
-                await self._save(unit, ctx, portable, self.policy.ids.new("typ"))
-                row = await data.get("type_versions", name, "latest")
+                return await self._save(unit, ctx, portable, self.policy.ids.new("typ"))
         return IndexEntry.model_validate_json(canonical_json(row.unpack())) if row else None
 
     async def install_builtins(self, ctx: RequestContext) -> None:
         """Materialise all packaged first revisions for this tenant, including existing installations."""
 
         async def install(unit: SecurityUnit) -> JsonObject:
-            for name in builtin_definitions():
-                await self._base(unit, ctx, name)
-            return JsonObject({"definitions": len(builtin_definitions())})
+            schemas = builtin_definitions()
+            if isinstance(unit, RegistryUnit):
+                writer = await unit.initial_types()
+                existing = await writer.latest(tuple(schemas))
+                for row in existing.values():
+                    IndexEntry.model_validate(row.unpack())
+                missing = []
+                for name, schema in schemas.items():
+                    if name not in existing:
+                        key = TypeKey(tenant=ctx.tenant, name=name, version="1.0")
+                        version = initial_type(key, schema)
+                        _, rows = self._registration(ctx, version, self.policy.ids.new("typ"))
+                        missing.append(rows)
+                if missing:
+                    await writer.insert(tuple(missing))
+            else:
+                for name in schemas:
+                    await self._base(unit, ctx, name)
+            return JsonObject({"definitions": len(schemas)})
 
         await self.policy.change(
             ctx,

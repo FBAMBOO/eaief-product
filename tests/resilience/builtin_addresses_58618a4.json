@@ -1,0 +1,448 @@
+{
+  "resolved": {
+    "agent_self": [
+      {
+        "name": "agent_self",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:b0a7069ad1b31a07631a4f7a09ce331f0928a97b1c34bdd2d4d077d35cec3d39"
+    ],
+    "capability": [
+      {
+        "name": "capability",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:8ec29b2b4e20ae1c81ecef7170c905623856f3a37c781c0cdb1ee18fe6dbe8aa"
+    ],
+    "change": [
+      {
+        "name": "change",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:e45d8a7a8a70bc1aad921f2b2e91e73f6d1c827247dcbb6c66afd5ad91a84aff"
+    ],
+    "collaboration": [
+      {
+        "name": "collaboration",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:7b1808c797ffcec1a6f33b0765bbe4d9de1ec0f647d56b281d7aba8aa36f2c8f"
+    ],
+    "conversation": [
+      {
+        "name": "conversation",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:66674a8b67b65ad6b1cf37afb071d101a5df044acccff70b51a0124512e5637b"
+    ],
+    "counterevidence": [
+      {
+        "name": "counterevidence",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:8c3a26468e7a26c6a69a5e96f6ac17ba316a2c1a2da227515aa51ff04806522d"
+    ],
+    "data_asset": [
+      {
+        "name": "data_asset",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:f0eb92b7bde409455db85f6e4d4d76fb9afd927f5dcf61a68452f72ef06b1657"
+    ],
+    "dependency": [
+      {
+        "name": "dependency",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:6dfcdd7de7b6fe7a9ef8aeca9144aa832a1726ba73e15f06419ad7c141bada59"
+    ],
+    "domain": [
+      {
+        "name": "domain",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:d3888022b635933abc3f59248761a2cd0db18920a4256f4aa6b7a49c94134c0a"
+    ],
+    "eaief.definition": [
+      {
+        "name": "eaief.definition",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:9b5c1c34cc173e4a68c5d807081bee089d1957e0db46e7b171e10f70a5fa3937"
+    ],
+    "eaief.entity": [
+      {
+        "name": "eaief.entity",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:b279917c25d45e7f0dd66bc880652e5a6f10d63e0cdf5346388f2904423721b1"
+    ],
+    "eaief.equivalence": [
+      {
+        "name": "eaief.equivalence",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:4512a21a2f3e8d71e359949da83450c9c694c3cf5cd200ef1ae841dbb8582cc8"
+    ],
+    "eaief.relation": [
+      {
+        "name": "eaief.relation",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:7407dbf3f8b72baedd52ae2a75a2bab4642b9cf0c20907839463f739f472385c"
+    ],
+    "eaief.source_document": [
+      {
+        "name": "eaief.source_document",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:6a77990d840eb4f251459d767119d15780d725f58f892740c43bc5143a2d8865"
+    ],
+    "engineering": [
+      {
+        "name": "engineering",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:ea42358ef03e3995faf69fd96e4305f67be9d85117cc0069d477944e26b0c258"
+    ],
+    "evaluation": [
+      {
+        "name": "evaluation",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:aafd267bd01c8ded77623292fdd2f3ccee64c38c89e6755265a8a14ba85e8401"
+    ],
+    "evidence_description": [
+      {
+        "name": "evidence_description",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:caf3bf0e683a1588e0612dd9010efc955afcac2f22017ff11c53b9f35249e80f"
+    ],
+    "external_claim": [
+      {
+        "name": "external_claim",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:65a47b24cfc935d11307ff3af7380ca18d91d213af152e08223e9b7408d228fb"
+    ],
+    "gap": [
+      {
+        "name": "gap",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:c7b9d449bd7d4ad6a24c68ace49a1bd542b55810fa7cf890263d8b820bdffd05"
+    ],
+    "goal": [
+      {
+        "name": "goal",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:ff82622099023359e9e3bd2bb34a185ac174cd92f6f906eae9b8839e6cbd99cb"
+    ],
+    "identity": [
+      {
+        "name": "identity",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:fb6c2238ac90fba45815b4dcfbe5a82226713662260b31aaf9f3ecbd29e0cb17"
+    ],
+    "knowledge_claim": [
+      {
+        "name": "knowledge_claim",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:50ff555b0d7350db1b4c9f60a4a8291f9378fb545a4b3663047f107b7847deaf"
+    ],
+    "legal_obligation": [
+      {
+        "name": "legal_obligation",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:a4ba19ecb81040341d53a4b73fc988c9b9898ca54349cff1a0869e0cf1a762b8"
+    ],
+    "memory": [
+      {
+        "name": "memory",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:020643ff9b7e0be88b845907b62990d2b5ba4c75ed8cf3bc47e92c33d8fac5cd"
+    ],
+    "metric": [
+      {
+        "name": "metric",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:157929d1db6e5c2d9b25a013c7a4df96bc2622b6a2f07d5512296314a8b9fe62"
+    ],
+    "observation": [
+      {
+        "name": "observation",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:f76ce3f820e6af9bead653049410caea208a8041b2648cca6e7f7f3aa38f86ff"
+    ],
+    "policy": [
+      {
+        "name": "policy",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:14ef3c748d1b88b265b49f6118c6d659bbe36c91bdab718d4f1965d191b4c313"
+    ],
+    "procedure": [
+      {
+        "name": "procedure",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:f02913e875908dcdddfe7c796d27d3fafba9b307060a55d0da0c1057b5e9c0b4"
+    ],
+    "resource_budget": [
+      {
+        "name": "resource_budget",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:da35cccb99a7b0d90c6861057facbb678501125641e1ca6f016285728afc6d17"
+    ],
+    "runtime_environment": [
+      {
+        "name": "runtime_environment",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:e02290a61bf2fa6c8de62a007dcbaa17e254d9b0687658c930ffc61b1b210858"
+    ],
+    "semantic_mapping": [
+      {
+        "name": "semantic_mapping",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:07eef4cbdd0ff105b54fade1fcfdb147d6840e2b3444e5f9de5753a518903777"
+    ],
+    "task_state": [
+      {
+        "name": "task_state",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:7520d9f5d2e01dfc87ac4c4c9811a6d42bd1b8b63109b1b5e6b510f4bd09255c"
+    ],
+    "time_fact": [
+      {
+        "name": "time_fact",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:5aaa582e2dc8b7d478469dd94bf8580c0c0394d28da7c4e9780a45e3c03ac256"
+    ],
+    "uncertainty": [
+      {
+        "name": "uncertainty",
+        "tenant": "ten_01941f29-7c00-7000-8000-000000007a69",
+        "version": "1.0"
+      },
+      "sha256:4885d25d58a2c4a1deb203d196bee782257e49e73ea5bb2604545e0ea543f138"
+    ]
+  },
+  "stored": {
+    "agent_self": [
+      "typ_01941f29-a310-7000-8000-000000007a6c",
+      1,
+      "sha256:b72395a6caab00576ae15d9ac6a40ead2d5b1c8a3c7046391c7530c24f90c4eb"
+    ],
+    "capability": [
+      "typ_01941f29-a310-7000-8000-000000007a6f",
+      1,
+      "sha256:ed9c1b811dda0981af367a7f9be6213a59929ee78ecb07a922215b12543eaa7b"
+    ],
+    "change": [
+      "typ_01941f29-a310-7000-8000-000000007a72",
+      1,
+      "sha256:db28925f2ab07f8e838db5cef1a9567ccb1f16f931e9d228f783806ef5bc8dd7"
+    ],
+    "collaboration": [
+      "typ_01941f29-a310-7000-8000-000000007a75",
+      1,
+      "sha256:4ab61b6487e7915356892f449d1bd91f3ed91f164cae9463175045cfc33e6e39"
+    ],
+    "conversation": [
+      "typ_01941f29-a310-7000-8000-000000007a78",
+      1,
+      "sha256:8f8f473a302c7e3eac4bd55312655781edc5e71ac9abe634f4e36d8d3366f9f9"
+    ],
+    "counterevidence": [
+      "typ_01941f29-a310-7000-8000-000000007a7b",
+      1,
+      "sha256:b0a36b430df811424a42671021a0dd1ac22082f5938979090122858c5d0d0a76"
+    ],
+    "data_asset": [
+      "typ_01941f29-a310-7000-8000-000000007a7e",
+      1,
+      "sha256:025600c9d044e49b9ced59f9eef6b0a81b6d86ac82d93c2cd5530e03d6b5ec49"
+    ],
+    "dependency": [
+      "typ_01941f29-a310-7000-8000-000000007a81",
+      1,
+      "sha256:7603c561824d12ee7f9702e3268b7256a5f312a50a5b8e9e857159e6853f1cea"
+    ],
+    "domain": [
+      "typ_01941f29-a310-7000-8000-000000007a84",
+      1,
+      "sha256:9595aec37c4fc152be9da5380d7270c92a7ab36a7d7d6291f41685ab9700f513"
+    ],
+    "eaief.definition": [
+      "typ_01941f29-a310-7000-8000-000000007ac6",
+      1,
+      "sha256:714ba84d4e583e290ea1081e8c418cbdcef91408ca6c743f7409147e2431265b"
+    ],
+    "eaief.entity": [
+      "typ_01941f29-a310-7000-8000-000000007ac9",
+      1,
+      "sha256:b326e5edd951a691d7bd77983f577b03f017b74935c6c6edee60773b779362f3"
+    ],
+    "eaief.equivalence": [
+      "typ_01941f29-a310-7000-8000-000000007acc",
+      1,
+      "sha256:8e2e73787374fb3e0c4fb16c149fe867219d9dcad64b5f910dcfd86d84d418e7"
+    ],
+    "eaief.relation": [
+      "typ_01941f29-a310-7000-8000-000000007acf",
+      1,
+      "sha256:2ce0a7efce265ab8a2d0404af74e4e621f1fa3de93890a3890392b93b28c6945"
+    ],
+    "eaief.source_document": [
+      "typ_01941f29-a310-7000-8000-000000007ac3",
+      1,
+      "sha256:e45d5f989fd9257be4ff1fd4de9a0819a07a5209ae5dc9dfa1d918b54d5570eb"
+    ],
+    "engineering": [
+      "typ_01941f29-a310-7000-8000-000000007a87",
+      1,
+      "sha256:7bf96dcc4860dec7d6e557da6aaf6755b2daf283897685757659c363faef4da0"
+    ],
+    "evaluation": [
+      "typ_01941f29-a310-7000-8000-000000007a8a",
+      1,
+      "sha256:7f732f44fd904cd4b64a74fc2cd6b5761d18ec064cdb73db3829d237e233240c"
+    ],
+    "evidence_description": [
+      "typ_01941f29-a310-7000-8000-000000007a8d",
+      1,
+      "sha256:49a8dd62131f8aed5a696b895a56cd877f506df7f7614fa96d8853fb76d73bb6"
+    ],
+    "external_claim": [
+      "typ_01941f29-a310-7000-8000-000000007a90",
+      1,
+      "sha256:23ca343c61836d32efb8232afd7a6ea494babc3c85de216315381716a0bc24ce"
+    ],
+    "gap": [
+      "typ_01941f29-a310-7000-8000-000000007a93",
+      1,
+      "sha256:a823a18f22671fdf849d186f1683f04851fedb244b6b8cf35e4a52e42d1eb628"
+    ],
+    "goal": [
+      "typ_01941f29-a310-7000-8000-000000007a96",
+      1,
+      "sha256:6a4a0ca24b90f52ce37ea5daa26db3e2bb2bc1a86d3413a9e5e238a699b1d229"
+    ],
+    "identity": [
+      "typ_01941f29-a310-7000-8000-000000007a99",
+      1,
+      "sha256:68879fc297bdbec94f14d7b698dd4e9b7f6cad5ab1e82810dd18c5d7f97da062"
+    ],
+    "knowledge_claim": [
+      "typ_01941f29-a310-7000-8000-000000007a9c",
+      1,
+      "sha256:f5a022396a9161fe7f7a1f79d51163fe9c1fac143b1ee14aea459c5198b33109"
+    ],
+    "legal_obligation": [
+      "typ_01941f29-a310-7000-8000-000000007a9f",
+      1,
+      "sha256:e1aceceb1993d8993c9c3a6dd68c9a11a46b2d76f138b06678635abebaba43a6"
+    ],
+    "memory": [
+      "typ_01941f29-a310-7000-8000-000000007aa2",
+      1,
+      "sha256:9097498a6df8c0dc13d8a0b6e46c47191c3e6f715a08592202791367bcd47221"
+    ],
+    "metric": [
+      "typ_01941f29-a310-7000-8000-000000007aa5",
+      1,
+      "sha256:3dba78e39c5ec642bfc76a8e9e4012fe8124f2da7de42c1e41912815da60556f"
+    ],
+    "observation": [
+      "typ_01941f29-a310-7000-8000-000000007aa8",
+      1,
+      "sha256:4564d099f5c3fd94d4abe9ef79808bf0e01bca7e4a68012c82638c28cdb6df8b"
+    ],
+    "policy": [
+      "typ_01941f29-a310-7000-8000-000000007aab",
+      1,
+      "sha256:66fa984351b92470762881615826cc5cfad74f5540f9b317171665a2bcee3fac"
+    ],
+    "procedure": [
+      "typ_01941f29-a310-7000-8000-000000007aae",
+      1,
+      "sha256:9b101598aaeaa939ee692891c37a073a765a6d43a0da23a3bd583c078c552517"
+    ],
+    "resource_budget": [
+      "typ_01941f29-a310-7000-8000-000000007ab1",
+      1,
+      "sha256:ca792e6e32558439cce3eec0f0eeaa769adcaa9816888a092375adb82b07363b"
+    ],
+    "runtime_environment": [
+      "typ_01941f29-a310-7000-8000-000000007ab4",
+      1,
+      "sha256:babca1c3e08da5331e6f296fea090cacb1c3bbb4f8c638a05b186338163ab431"
+    ],
+    "semantic_mapping": [
+      "typ_01941f29-a310-7000-8000-000000007ab7",
+      1,
+      "sha256:97724bf34fc218bf9b118bf43baf4a63aec9b8dc7fba1bb2e18c49e292f63c6e"
+    ],
+    "task_state": [
+      "typ_01941f29-a310-7000-8000-000000007aba",
+      1,
+      "sha256:34f51cb23a6f2fd137ed16e04b59cfd8d5eb298084034a1c8fd5e300b62fbe31"
+    ],
+    "time_fact": [
+      "typ_01941f29-a310-7000-8000-000000007abd",
+      1,
+      "sha256:ec7e4f118fd55d723e652e3ff252fa1dc35eccd43e32c2a7e60bdde1182c91d1"
+    ],
+    "uncertainty": [
+      "typ_01941f29-a310-7000-8000-000000007ac0",
+      1,
+      "sha256:3ef42f3689a6d947684be136a0e043aa4bef89d133b3959724ec63528850d431"
+    ]
+  }
+}
