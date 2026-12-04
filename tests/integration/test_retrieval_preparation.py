@@ -169,7 +169,15 @@ async def test_one_failed_preparation_publishes_nothing_and_seven_peers_succeed(
     assert len(new[PolicyAuditRecord]) == len(permitted) == final_chain - chain == 7
     points = [json.loads(r.getMessage()) for r in caplog.records if r.name == "eaief.telemetry"]
     failures = [p["attributes"] for p in points if p["name"] == "eaief.policy.enforcement.failure"]
-    assert failures == [{"exception_type": "StorageError", "phase": "retrieval"}]
+    (failure,) = failures
+    elapsed = failure["elapsed_seconds"]
+    assert failure == {
+        "exception_type": "StorageError",
+        "phase": "retrieval",
+        "elapsed_seconds": elapsed,
+    }
+    assert set(elapsed) == {"reader", "evaluation", "retrieval"}
+    assert all(seconds >= 0 for seconds in elapsed.values())
     record(
         request,
         {
