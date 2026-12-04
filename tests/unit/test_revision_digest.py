@@ -19,6 +19,8 @@ from eaief.model import (
     Delivery,
     Event,
     KnowledgeTransition,
+    ModelInputRecord,
+    ModelObservation,
     Requirement,
     RetrievalPlan,
     Revision,
@@ -57,9 +59,10 @@ def wire_content(record):
     content = json.loads(record.model_dump_json(by_alias=True))
     for name in ENVELOPE:
         del content[wire_name(model, name)]
-    assert content.keys() == {
-        wire_name(model, name) for name in model.model_fields if name not in ENVELOPE
-    }
+    fields = {wire_name(model, name) for name in model.model_fields if name not in ENVELOPE}
+    if model is ModelInputRecord:
+        fields.remove("direct" if record.context is not None else "context")
+    assert content.keys() == fields
     return content
 
 
@@ -130,6 +133,16 @@ def field_witnesses(model, field):
 
     if model is ClaimAssessment:
         wire["outcome"] = "unsupported"
+    elif model is ModelInputRecord and field == "direct":
+        del wire["context"]
+        wire.update(
+            direct={"operation": "completion"},
+            observed_input="Which permit?",
+            input_digest=digest("Which permit?"),
+        )
+        values = st.just({"operation": "token_count"})
+    elif (model, field) in ((ModelInputRecord, "context"), (ModelObservation, "egress_decision")):
+        values = present_retrieval_field(model, field)
     elif model is ApprovalRequest:
         wire.update(approvers=["first", "second"], quorum=1)
     elif model is Delivery:

@@ -2154,6 +2154,82 @@
       "title": "Delivery",
       "type": "object"
     },
+    "DirectModelInput": {
+      "additionalProperties": false,
+      "description": "Describe the source of a direct request. Stored embedding inputs travel by reference.",
+      "properties": {
+        "operation": {
+          "enum": [
+            "completion",
+            "token_count",
+            "embedding"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "retrieval_plan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^rtp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "retrieval_plan"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EmbeddingSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operation"
+      ],
+      "title": "DirectModelInput",
+      "type": "object"
+    },
+    "EmbeddingSegment": {
+      "additionalProperties": false,
+      "description": "Identify a submitted stored segment without copying its text.",
+      "properties": {
+        "locator": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Locator",
+          "type": "string"
+        },
+        "object_ref": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^obj_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "information"
+            }
+          }
+        }
+      },
+      "required": [
+        "object_ref",
+        "locator"
+      ],
+      "title": "EmbeddingSegment",
+      "type": "object"
+    },
     "EpistemicStatus": {
       "description": "How a statement is known.",
       "enum": [
@@ -7803,17 +7879,86 @@
     "ModelInputRecord": {
       "additionalProperties": false,
       "description": "Record the actual input when observable and name unobservable components.",
-      "properties": {
-        "context": {
-          "$ref": "#/$defs/Ref",
+      "oneOf": [
+        {
+          "not": {
+            "required": [
+              "direct"
+            ]
+          },
           "properties": {
-            "id": {
-              "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            "context": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "context"
+          ]
+        },
+        {
+          "else": {
+            "properties": {
+              "observed_input": {
+                "type": "string"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "direct": {
+                "properties": {
+                  "operation": {
+                    "const": "embedding"
+                  }
+                }
+              }
+            }
+          },
+          "not": {
+            "required": [
+              "context"
+            ]
+          },
+          "properties": {
+            "direct": {
+              "type": "object"
             },
-            "kind": {
-              "const": "context"
+            "input_digest": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "direct",
+            "input_digest"
+          ],
+          "then": {
+            "properties": {
+              "observed_input": {
+                "type": "null"
+              }
             }
           }
+        }
+      ],
+      "properties": {
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "context"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "created_at": {
           "format": "date-time",
@@ -7830,6 +7975,17 @@
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
           "type": "string"
+        },
+        "direct": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DirectModelInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "minLength": 1,
@@ -7892,7 +8048,6 @@
         "revision",
         "created_at",
         "created_by",
-        "context",
         "observed_at",
         "observed_input",
         "input_digest",
@@ -7947,6 +8102,25 @@
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
           "type": "string"
+        },
+        "egress_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^pol_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "policy_decision"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "minLength": 1,
@@ -16454,7 +16628,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:eaief:contracts:3",
+  "$id": "urn:eaief:contracts:4",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "x-contract-version": 3
+  "x-contract-version": 4
 }

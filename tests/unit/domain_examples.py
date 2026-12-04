@@ -16,6 +16,8 @@ from eaief.model import (
     Event,
     Evidence,
     KnowledgeTransition,
+    ModelInputRecord,
+    ModelObservation,
     Relation,
     Requirement,
     RetrievalPlan,
@@ -164,6 +166,13 @@ def object_value(draw, schema, definitions):
     if name == "TokenUsage":
         basis = draw(st.sampled_from(("actual", "estimated", "unknown")))
         return dict(basis=basis, count=None if basis == "unknown" else draw(st.integers(0, 8)))
+    if name == "DirectModelInput":
+        operation = draw(st.sampled_from(("embedding", "completion", "token_count")))
+        data = {"operation": operation}
+        if operation == "embedding":
+            field = draw(st.sampled_from(("segments", "retrieval_plan")))
+            data[field] = field_value(draw, schema["properties"][field], definitions)
+        return data
     if name == "Validity":
         start = instant(draw)
         end = (datetime.fromisoformat(start) + timedelta(hours=1)).isoformat()
@@ -256,6 +265,11 @@ def present_catalogue_field(draw, model, field):
 def wire_instance(draw, model):
     schema = shape(model)
     wire = object_value(draw, schema, schema.get("$defs", {}))
+    if model is ModelInputRecord:
+        wire.pop("direct", None)
+        wire["context"] = draw(present_retrieval_field(model, "context"))
+    if model is ModelObservation:
+        wire["egress_decision"] = draw(present_retrieval_field(model, "egress_decision"))
     if model is Tombstone:
         # The complete current shape carries a position. Legacy absence has a separate wire oracle.
         wire["position"] = draw(WORDS)

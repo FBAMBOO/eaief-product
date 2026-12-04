@@ -323,6 +323,7 @@ class ModelObservation(Revision):
     input_record: InputRecordRef
     output: str | None
     unobservable: tuple[Text, ...]
+    egress_decision: PolicyRef | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class AuditRecord(Revision):
