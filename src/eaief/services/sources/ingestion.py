@@ -35,7 +35,6 @@ from eaief.model.base import Value
 from eaief.model.policy import compiled_bundle, reference
 from eaief.model.state_machines import SourceState
 from eaief.ports import SecurityUnit, SourceConnector, transaction
-from eaief.ports.source_manifest import byte_address
 from eaief.ports.source_runtime import FeedPosition, check_locator
 from eaief.ports.source_storage import SourceData, source_data
 from eaief.services.policy.enforcement import active_address
@@ -430,24 +429,7 @@ class Ingestion:
             )
         except MissingRecord:
             raise SourceRefused(SourceRule.LOCATOR) from None
-        metadata = entry.metadata.unpack()
-        if (
-            record.media_type != entry.media_type
-            or record.refusal != entry.refusal
-            or (record.source is not None and record.source != cursor.snapshot.source)
-            or (
-                "classification" in metadata and metadata["classification"] != record.classification
-            )
-            or ("acl" in metadata and metadata["acl"] != list(record.acl))
-        ):
-            raise SourceRefused(SourceRule.IDENTITY)
-        if entry.refusal is None:
-            try:
-                raw = record.raw_bytes(entry.size or 0)
-            except InvalidValue:
-                raise SourceRefused(SourceRule.IDENTITY) from None
-            if len(raw) != entry.size or byte_address(raw) != entry.content_digest:
-                raise SourceRefused(SourceRule.IDENTITY)
+        self.sources.check_manifest_record(record, entry, cursor.snapshot.source)
         try:
             result = await run.documents.inspect(
                 run.ctx, record, entry, run.registration.source.classification_ceiling, run.allowed

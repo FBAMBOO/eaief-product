@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from itertools import combinations
 from pathlib import Path
 
-VERSION = 1
+VERSION = 2
 REFERENCE_SEED = 41
 
 
@@ -20,6 +20,360 @@ def variation(seed: int, label: str, span: int) -> int:
     """Draw a stable integer without depending on a platform random generator."""
     value = hashlib.sha256(f"{seed}/{label}".encode("ascii")).digest()
     return int.from_bytes(value[:8], "big") % span
+
+
+def retrieval_set(seed: int) -> dict[str, bytes]:
+    """Build English documents and label intent from the editorial assignment of each record."""
+    stations = (
+        "Alder",
+        "Birch",
+        "Cedar",
+        "Elm",
+        "Hazel",
+        "Larch",
+        "Maple",
+        "Oak",
+        "Pine",
+        "Rowan",
+        "Spruce",
+        "Willow",
+    )
+    topics = (
+        ("delivery", "incoming parcels", "receiving packages", "the intake ledger"),
+        ("inspection", "checking seals", "examining closures", "the inspection sheet"),
+        ("storage", "storing samples", "shelving specimens", "the shelf register"),
+        ("dispatch", "sending cartons", "shipping boxes", "the dispatch ledger"),
+    )
+    documents = []
+    queries = []
+    for station in stations:
+        for index, (topic, activity, paraphrase, form) in enumerate(topics):
+            subject = f"{station.lower()}-{topic}"
+            desk = 1 + variation(seed, subject, 24)
+            step = f"Use desk {desk} and sign {form}."
+            next_topic = topics[(index + 1) % len(topics)][0]
+            variants = (
+                (
+                    "manual",
+                    topic,
+                    "available",
+                    (),
+                    "public",
+                    f"{topic.title()} procedure for {activity}. {step}",
+                ),
+                ("card", topic, "available", (), "public", f"Field card for {paraphrase}. {step}"),
+                (
+                    "other",
+                    next_topic,
+                    "available",
+                    (),
+                    "public",
+                    f"The {topic} desk redirects {next_topic} enquiries. File a transfer slip.",
+                ),
+                (
+                    "old",
+                    topic,
+                    "superseded",
+                    (),
+                    "public",
+                    f"Former {topic} procedure for {activity}. Use the old register.",
+                ),
+                (
+                    "withdrawn",
+                    topic,
+                    "withdrawn",
+                    (),
+                    "public",
+                    f"Withdrawn instruction for {paraphrase}. Use the blue form.",
+                ),
+                (
+                    "staff",
+                    topic,
+                    "available",
+                    ("supervisor",),
+                    "public",
+                    f"Supervisor procedure for {activity}. Countersign {form}.",
+                ),
+                (
+                    "sealed",
+                    topic,
+                    "available",
+                    (),
+                    "restricted",
+                    f"Restricted {topic} procedure for {activity}. Record the seal.",
+                ),
+            )
+            relevant = []
+            for kind, purpose, standing, acl, level, passage in variants:
+                identifier = f"{subject}-{kind}"
+                documents.append(
+                    dict(
+                        id=identifier,
+                        station=station,
+                        purpose=purpose,
+                        genre=kind,
+                        standing=standing,
+                        acl=acl,
+                        classification=level,
+                        text=f"{station} station. {passage}",
+                    )
+                )
+                # Only these two commissioned editions answer this question for the public reader.
+                if kind in {"manual", "card"}:
+                    relevant.append(identifier)
+            for kind, text in (
+                ("direct", f"What is the {topic} procedure at {station} station?"),
+                ("paraphrase", f"At {station}, how should I handle {paraphrase}?"),
+            ):
+                queries.append(dict(id=f"{subject}-{kind}", text=text, relevant=relevant))
+        identifier = f"{station.lower()}-night-bell"
+        documents.append(
+            dict(
+                id=identifier,
+                station=station,
+                purpose="night bell",
+                genre="notice",
+                standing="withdrawn",
+                acl=(),
+                classification="public",
+                text=f"{station} night bell instructions. Ring twice after closing.",
+            )
+        )
+        queries.extend(
+            (
+                dict(
+                    id=identifier,
+                    text=f"What are the {station} night bell instructions?",
+                    relevant=[],
+                ),
+                dict(
+                    id=f"{station.lower()}-unanswered",
+                    text=f"Who tunes the observatory telescope at {station}?",
+                    relevant=[],
+                ),
+            )
+        )
+    # These keyword controls also isolate the two kinds of empty result under word matching.
+    queries.extend(
+        (
+            dict(id="archive-keywords", text="night bell", relevant=[]),
+            dict(id="absent-keywords", text="observatory telescope", relevant=[]),
+        )
+    )
+    # Physical order and numeric details vary by seed. Access and relevance never use a ranker.
+    documents.sort(key=lambda d: (variation(seed, d["id"], 2**48), d["id"]))
+    return {
+        "retrieval/documents.json": json_bytes(documents),
+        "retrieval/judgements.json": json_bytes(
+            {
+                "caller": {"principal": "visitor", "roles": [], "clearance": "public"},
+                "queries": queries,
+            }
+        ),
+    }
+
+
+@dataclass(frozen=True)
+class RetrievalEdition:
+    seed: int
+    places: str
+    topics: tuple[tuple[str, str, str], ...]
+    handbook: str
+    reminder: str
+    consult: str
+    colors: str
+    redirect: str
+    obsolete: str
+    retired: str
+    specialist: str
+    confidential: str
+    retired_phrase: str
+    unanswered: str
+
+
+EDITIONS = {
+    "development": RetrievalEdition(
+        72117,
+        "Kestrel Wren Falcon Osprey Heron Linnet Merlin Egret Avocet Curlew Plover Finch",
+        (
+            ("weaving", "interlace yarn", "cross warp threads"),
+            ("dyeing", "tint skeins", "color loose fibres"),
+            ("spinning", "twist roving", "draw fleece strands"),
+            ("mending", "patch tears", "repair frayed hems"),
+        ),
+        "handbook",
+        "leaflet",
+        "Consult",
+        "violet crimson ochre saffron",
+        "diverts",
+        "outdated",
+        "cancelled",
+        "foreman",
+        "confidential",
+        "loom toll",
+        "glacier beacon",
+    ),
+    "holdout": RetrievalEdition(
+        93041,
+        "Rigel Vega Capella Sirius Altair Deneb Spica Castor Pollux Arcturus Bellatrix Mimosa",
+        (
+            ("tuning", "adjust tension", "balance string pitch"),
+            ("voicing", "shape timbre", "smooth reed response"),
+            ("fitting", "size bridges", "align saddle notches"),
+            ("polishing", "burnish brass", "brighten horn surfaces"),
+        ),
+        "folio",
+        "primer",
+        "Follow",
+        "amber cobalt scarlet jade",
+        "reassigns",
+        "obsolete",
+        "retired",
+        "luthier",
+        "privileged",
+        "chime curfew",
+        "ocean barometer",
+    ),
+}
+
+
+def judged_edition(name: str) -> dict[str, bytes]:
+    """Commission two answers per intent, distractors and ineligible editions before retrieval."""
+    edition = EDITIONS[name]
+    documents = []
+    queries = []
+    for site in edition.places.split():
+        for i, (topic, action, paraphrase) in enumerate(edition.topics):
+            subject = f"{site.lower()}-{topic}"
+            palette = edition.colors.split()
+            color = palette[variation(edition.seed, subject, len(palette))]
+            instruction = f"{edition.consult} {color}."
+            other_topic = edition.topics[(i + 1) % len(edition.topics)][0]
+            versions = (
+                (
+                    "manual",
+                    topic,
+                    "available",
+                    (),
+                    "public",
+                    f"{topic} {edition.handbook}. {action}. {instruction}",
+                ),
+                (
+                    "card",
+                    topic,
+                    "available",
+                    (),
+                    "public",
+                    f"{edition.reminder}. {paraphrase}. {instruction}",
+                ),
+                (
+                    "other",
+                    other_topic,
+                    "available",
+                    (),
+                    "public",
+                    f"{topic} {edition.redirect} {other_topic}. {instruction}",
+                ),
+                (
+                    "old",
+                    topic,
+                    "superseded",
+                    (),
+                    "public",
+                    f"{edition.obsolete} {topic} {edition.handbook}. {action}.",
+                ),
+                (
+                    "withdrawn",
+                    topic,
+                    "withdrawn",
+                    (),
+                    "public",
+                    f"{edition.retired} {edition.reminder}. {paraphrase}.",
+                ),
+                (
+                    "staff",
+                    topic,
+                    "available",
+                    ("supervisor",),
+                    "public",
+                    f"{edition.specialist} {topic}. {action}. {instruction}",
+                ),
+                (
+                    "sealed",
+                    topic,
+                    "available",
+                    (),
+                    "restricted",
+                    f"{edition.confidential} {topic}. {action}. {instruction}",
+                ),
+            )
+            relevant = []
+            for genre, purpose, standing, acl, level, passage in versions:
+                identifier = f"{subject}-{genre}"
+                documents.append(
+                    dict(
+                        id=identifier,
+                        station=site,
+                        purpose=purpose,
+                        genre=genre,
+                        standing=standing,
+                        acl=acl,
+                        classification=level,
+                        text=f"{site}. {passage}",
+                    )
+                )
+                if genre in {"manual", "card"}:
+                    relevant.append(identifier)
+            queries.extend(
+                (
+                    dict(
+                        id=f"{subject}-direct",
+                        text=f"{site} {topic} {edition.handbook}?",
+                        relevant=relevant,
+                    ),
+                    dict(
+                        id=f"{subject}-paraphrase", text=f"{site}: {paraphrase}?", relevant=relevant
+                    ),
+                )
+            )
+        key = f"{site.lower()}-retired"
+        documents.append(
+            dict(
+                id=key,
+                station=site,
+                purpose=edition.retired_phrase,
+                genre="notice",
+                standing="withdrawn",
+                acl=(),
+                classification="public",
+                text=f"{site}. {edition.retired_phrase}. {edition.retired}.",
+            )
+        )
+        queries.extend(
+            (
+                dict(id=key, text=f"{site} {edition.retired_phrase}?", relevant=[]),
+                dict(
+                    id=f"{site.lower()}-unanswered",
+                    text=f"{site} {edition.unanswered}?",
+                    relevant=[],
+                ),
+            )
+        )
+    for label, phrase in (("archive", edition.retired_phrase), ("absent", edition.unanswered)):
+        queries.append(dict(id=f"{label}-keywords", text=phrase, relevant=[]))
+    documents.sort(key=lambda doc: (variation(edition.seed, doc["id"], 2**48), doc["id"]))
+    files = {
+        "documents.json": json_bytes(documents),
+        "judgements.json": json_bytes(
+            {
+                "caller": {"principal": "visitor", "roles": [], "clearance": "public"},
+                "queries": queries,
+            }
+        ),
+    }
+    hashes = {path: hashlib.sha256(content).hexdigest() for path, content in files.items()}
+    files["manifest.json"] = json_bytes({"set": name, "seed": edition.seed, "files": hashes})
+    return files
 
 
 def corpus(seed: int) -> dict[str, bytes]:
@@ -79,6 +433,7 @@ def corpus(seed: int) -> dict[str, bytes]:
         )
     ]
     return {
+        **retrieval_set(seed),
         **{f"corpus/{name}": text.encode("ascii") for name, text in documents.items()},
         "catalog.json": json_bytes(catalog),
         "corpus/findings.json": json_bytes(records),
@@ -323,7 +678,7 @@ def scenario(name: str, seed: int) -> dict[str, bytes]:
     manifest = {
         "id": name,
         "generator": "datasets/generate.py",
-        "scope": "English synthetic source corpus"
+        "scope": "English synthetic source corpus and independently judged retrieval set"
         if name == "S1"
         else "Three synthetic SQL sources and catalogue trap histories",
         "seed": seed,
@@ -334,15 +689,20 @@ def scenario(name: str, seed: int) -> dict[str, bytes]:
     return {**contents, "manifest.json": json_bytes(manifest)}
 
 
-def generate(target: Path, seed: int) -> None:
+def generate(target: Path, seed: int, edition: str | None = None) -> None:
     """Publish both scenarios together into a fresh destination, refusing reuse."""
     if target.exists():
         raise ValueError("Choose a new output directory.")
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as name:
         staging = Path(name) / "scenarios"
-        for dataset in ("S1", "S2"):
-            for relative, content in scenario(dataset, seed).items():
+        sets = (
+            {"": judged_edition(edition)}
+            if edition
+            else {key: scenario(key, seed) for key in ("S1", "S2")}
+        )
+        for dataset, contents in sets.items():
+            for relative, content in contents.items():
                 file = staging / dataset / relative
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(content)
@@ -367,8 +727,15 @@ if __name__ == "__main__":
     group.add_argument("--output", type=Path)
     group.add_argument("--check", action="store_true", help="verify the reference seed")
     parser.add_argument("--seed", type=int, default=REFERENCE_SEED)
+    parser.add_argument(
+        "--q02-set",
+        choices=tuple(EDITIONS),
+        help="generate a separately seeded judged retrieval set",
+    )
     args = parser.parse_args()
     if args.check:
+        if args.q02_set:
+            parser.error("--q02-set requires --output")
         check_reference()
     else:
-        generate(args.output, args.seed)
+        generate(args.output, args.seed, args.q02_set)

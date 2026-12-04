@@ -1,0 +1,907 @@
+{
+  "caller": {
+    "clearance": "public",
+    "principal": "visitor",
+    "roles": []
+  },
+  "queries": [
+    {
+      "id": "alder-delivery-direct",
+      "relevant": [
+        "alder-delivery-manual",
+        "alder-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Alder station?"
+    },
+    {
+      "id": "alder-delivery-paraphrase",
+      "relevant": [
+        "alder-delivery-manual",
+        "alder-delivery-card"
+      ],
+      "text": "At Alder, how should I handle receiving packages?"
+    },
+    {
+      "id": "alder-inspection-direct",
+      "relevant": [
+        "alder-inspection-manual",
+        "alder-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Alder station?"
+    },
+    {
+      "id": "alder-inspection-paraphrase",
+      "relevant": [
+        "alder-inspection-manual",
+        "alder-inspection-card"
+      ],
+      "text": "At Alder, how should I handle examining closures?"
+    },
+    {
+      "id": "alder-storage-direct",
+      "relevant": [
+        "alder-storage-manual",
+        "alder-storage-card"
+      ],
+      "text": "What is the storage procedure at Alder station?"
+    },
+    {
+      "id": "alder-storage-paraphrase",
+      "relevant": [
+        "alder-storage-manual",
+        "alder-storage-card"
+      ],
+      "text": "At Alder, how should I handle shelving specimens?"
+    },
+    {
+      "id": "alder-dispatch-direct",
+      "relevant": [
+        "alder-dispatch-manual",
+        "alder-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Alder station?"
+    },
+    {
+      "id": "alder-dispatch-paraphrase",
+      "relevant": [
+        "alder-dispatch-manual",
+        "alder-dispatch-card"
+      ],
+      "text": "At Alder, how should I handle shipping boxes?"
+    },
+    {
+      "id": "alder-night-bell",
+      "relevant": [],
+      "text": "What are the Alder night bell instructions?"
+    },
+    {
+      "id": "alder-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Alder?"
+    },
+    {
+      "id": "birch-delivery-direct",
+      "relevant": [
+        "birch-delivery-manual",
+        "birch-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Birch station?"
+    },
+    {
+      "id": "birch-delivery-paraphrase",
+      "relevant": [
+        "birch-delivery-manual",
+        "birch-delivery-card"
+      ],
+      "text": "At Birch, how should I handle receiving packages?"
+    },
+    {
+      "id": "birch-inspection-direct",
+      "relevant": [
+        "birch-inspection-manual",
+        "birch-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Birch station?"
+    },
+    {
+      "id": "birch-inspection-paraphrase",
+      "relevant": [
+        "birch-inspection-manual",
+        "birch-inspection-card"
+      ],
+      "text": "At Birch, how should I handle examining closures?"
+    },
+    {
+      "id": "birch-storage-direct",
+      "relevant": [
+        "birch-storage-manual",
+        "birch-storage-card"
+      ],
+      "text": "What is the storage procedure at Birch station?"
+    },
+    {
+      "id": "birch-storage-paraphrase",
+      "relevant": [
+        "birch-storage-manual",
+        "birch-storage-card"
+      ],
+      "text": "At Birch, how should I handle shelving specimens?"
+    },
+    {
+      "id": "birch-dispatch-direct",
+      "relevant": [
+        "birch-dispatch-manual",
+        "birch-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Birch station?"
+    },
+    {
+      "id": "birch-dispatch-paraphrase",
+      "relevant": [
+        "birch-dispatch-manual",
+        "birch-dispatch-card"
+      ],
+      "text": "At Birch, how should I handle shipping boxes?"
+    },
+    {
+      "id": "birch-night-bell",
+      "relevant": [],
+      "text": "What are the Birch night bell instructions?"
+    },
+    {
+      "id": "birch-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Birch?"
+    },
+    {
+      "id": "cedar-delivery-direct",
+      "relevant": [
+        "cedar-delivery-manual",
+        "cedar-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Cedar station?"
+    },
+    {
+      "id": "cedar-delivery-paraphrase",
+      "relevant": [
+        "cedar-delivery-manual",
+        "cedar-delivery-card"
+      ],
+      "text": "At Cedar, how should I handle receiving packages?"
+    },
+    {
+      "id": "cedar-inspection-direct",
+      "relevant": [
+        "cedar-inspection-manual",
+        "cedar-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Cedar station?"
+    },
+    {
+      "id": "cedar-inspection-paraphrase",
+      "relevant": [
+        "cedar-inspection-manual",
+        "cedar-inspection-card"
+      ],
+      "text": "At Cedar, how should I handle examining closures?"
+    },
+    {
+      "id": "cedar-storage-direct",
+      "relevant": [
+        "cedar-storage-manual",
+        "cedar-storage-card"
+      ],
+      "text": "What is the storage procedure at Cedar station?"
+    },
+    {
+      "id": "cedar-storage-paraphrase",
+      "relevant": [
+        "cedar-storage-manual",
+        "cedar-storage-card"
+      ],
+      "text": "At Cedar, how should I handle shelving specimens?"
+    },
+    {
+      "id": "cedar-dispatch-direct",
+      "relevant": [
+        "cedar-dispatch-manual",
+        "cedar-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Cedar station?"
+    },
+    {
+      "id": "cedar-dispatch-paraphrase",
+      "relevant": [
+        "cedar-dispatch-manual",
+        "cedar-dispatch-card"
+      ],
+      "text": "At Cedar, how should I handle shipping boxes?"
+    },
+    {
+      "id": "cedar-night-bell",
+      "relevant": [],
+      "text": "What are the Cedar night bell instructions?"
+    },
+    {
+      "id": "cedar-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Cedar?"
+    },
+    {
+      "id": "elm-delivery-direct",
+      "relevant": [
+        "elm-delivery-manual",
+        "elm-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Elm station?"
+    },
+    {
+      "id": "elm-delivery-paraphrase",
+      "relevant": [
+        "elm-delivery-manual",
+        "elm-delivery-card"
+      ],
+      "text": "At Elm, how should I handle receiving packages?"
+    },
+    {
+      "id": "elm-inspection-direct",
+      "relevant": [
+        "elm-inspection-manual",
+        "elm-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Elm station?"
+    },
+    {
+      "id": "elm-inspection-paraphrase",
+      "relevant": [
+        "elm-inspection-manual",
+        "elm-inspection-card"
+      ],
+      "text": "At Elm, how should I handle examining closures?"
+    },
+    {
+      "id": "elm-storage-direct",
+      "relevant": [
+        "elm-storage-manual",
+        "elm-storage-card"
+      ],
+      "text": "What is the storage procedure at Elm station?"
+    },
+    {
+      "id": "elm-storage-paraphrase",
+      "relevant": [
+        "elm-storage-manual",
+        "elm-storage-card"
+      ],
+      "text": "At Elm, how should I handle shelving specimens?"
+    },
+    {
+      "id": "elm-dispatch-direct",
+      "relevant": [
+        "elm-dispatch-manual",
+        "elm-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Elm station?"
+    },
+    {
+      "id": "elm-dispatch-paraphrase",
+      "relevant": [
+        "elm-dispatch-manual",
+        "elm-dispatch-card"
+      ],
+      "text": "At Elm, how should I handle shipping boxes?"
+    },
+    {
+      "id": "elm-night-bell",
+      "relevant": [],
+      "text": "What are the Elm night bell instructions?"
+    },
+    {
+      "id": "elm-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Elm?"
+    },
+    {
+      "id": "hazel-delivery-direct",
+      "relevant": [
+        "hazel-delivery-manual",
+        "hazel-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Hazel station?"
+    },
+    {
+      "id": "hazel-delivery-paraphrase",
+      "relevant": [
+        "hazel-delivery-manual",
+        "hazel-delivery-card"
+      ],
+      "text": "At Hazel, how should I handle receiving packages?"
+    },
+    {
+      "id": "hazel-inspection-direct",
+      "relevant": [
+        "hazel-inspection-manual",
+        "hazel-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Hazel station?"
+    },
+    {
+      "id": "hazel-inspection-paraphrase",
+      "relevant": [
+        "hazel-inspection-manual",
+        "hazel-inspection-card"
+      ],
+      "text": "At Hazel, how should I handle examining closures?"
+    },
+    {
+      "id": "hazel-storage-direct",
+      "relevant": [
+        "hazel-storage-manual",
+        "hazel-storage-card"
+      ],
+      "text": "What is the storage procedure at Hazel station?"
+    },
+    {
+      "id": "hazel-storage-paraphrase",
+      "relevant": [
+        "hazel-storage-manual",
+        "hazel-storage-card"
+      ],
+      "text": "At Hazel, how should I handle shelving specimens?"
+    },
+    {
+      "id": "hazel-dispatch-direct",
+      "relevant": [
+        "hazel-dispatch-manual",
+        "hazel-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Hazel station?"
+    },
+    {
+      "id": "hazel-dispatch-paraphrase",
+      "relevant": [
+        "hazel-dispatch-manual",
+        "hazel-dispatch-card"
+      ],
+      "text": "At Hazel, how should I handle shipping boxes?"
+    },
+    {
+      "id": "hazel-night-bell",
+      "relevant": [],
+      "text": "What are the Hazel night bell instructions?"
+    },
+    {
+      "id": "hazel-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Hazel?"
+    },
+    {
+      "id": "larch-delivery-direct",
+      "relevant": [
+        "larch-delivery-manual",
+        "larch-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Larch station?"
+    },
+    {
+      "id": "larch-delivery-paraphrase",
+      "relevant": [
+        "larch-delivery-manual",
+        "larch-delivery-card"
+      ],
+      "text": "At Larch, how should I handle receiving packages?"
+    },
+    {
+      "id": "larch-inspection-direct",
+      "relevant": [
+        "larch-inspection-manual",
+        "larch-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Larch station?"
+    },
+    {
+      "id": "larch-inspection-paraphrase",
+      "relevant": [
+        "larch-inspection-manual",
+        "larch-inspection-card"
+      ],
+      "text": "At Larch, how should I handle examining closures?"
+    },
+    {
+      "id": "larch-storage-direct",
+      "relevant": [
+        "larch-storage-manual",
+        "larch-storage-card"
+      ],
+      "text": "What is the storage procedure at Larch station?"
+    },
+    {
+      "id": "larch-storage-paraphrase",
+      "relevant": [
+        "larch-storage-manual",
+        "larch-storage-card"
+      ],
+      "text": "At Larch, how should I handle shelving specimens?"
+    },
+    {
+      "id": "larch-dispatch-direct",
+      "relevant": [
+        "larch-dispatch-manual",
+        "larch-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Larch station?"
+    },
+    {
+      "id": "larch-dispatch-paraphrase",
+      "relevant": [
+        "larch-dispatch-manual",
+        "larch-dispatch-card"
+      ],
+      "text": "At Larch, how should I handle shipping boxes?"
+    },
+    {
+      "id": "larch-night-bell",
+      "relevant": [],
+      "text": "What are the Larch night bell instructions?"
+    },
+    {
+      "id": "larch-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Larch?"
+    },
+    {
+      "id": "maple-delivery-direct",
+      "relevant": [
+        "maple-delivery-manual",
+        "maple-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Maple station?"
+    },
+    {
+      "id": "maple-delivery-paraphrase",
+      "relevant": [
+        "maple-delivery-manual",
+        "maple-delivery-card"
+      ],
+      "text": "At Maple, how should I handle receiving packages?"
+    },
+    {
+      "id": "maple-inspection-direct",
+      "relevant": [
+        "maple-inspection-manual",
+        "maple-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Maple station?"
+    },
+    {
+      "id": "maple-inspection-paraphrase",
+      "relevant": [
+        "maple-inspection-manual",
+        "maple-inspection-card"
+      ],
+      "text": "At Maple, how should I handle examining closures?"
+    },
+    {
+      "id": "maple-storage-direct",
+      "relevant": [
+        "maple-storage-manual",
+        "maple-storage-card"
+      ],
+      "text": "What is the storage procedure at Maple station?"
+    },
+    {
+      "id": "maple-storage-paraphrase",
+      "relevant": [
+        "maple-storage-manual",
+        "maple-storage-card"
+      ],
+      "text": "At Maple, how should I handle shelving specimens?"
+    },
+    {
+      "id": "maple-dispatch-direct",
+      "relevant": [
+        "maple-dispatch-manual",
+        "maple-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Maple station?"
+    },
+    {
+      "id": "maple-dispatch-paraphrase",
+      "relevant": [
+        "maple-dispatch-manual",
+        "maple-dispatch-card"
+      ],
+      "text": "At Maple, how should I handle shipping boxes?"
+    },
+    {
+      "id": "maple-night-bell",
+      "relevant": [],
+      "text": "What are the Maple night bell instructions?"
+    },
+    {
+      "id": "maple-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Maple?"
+    },
+    {
+      "id": "oak-delivery-direct",
+      "relevant": [
+        "oak-delivery-manual",
+        "oak-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Oak station?"
+    },
+    {
+      "id": "oak-delivery-paraphrase",
+      "relevant": [
+        "oak-delivery-manual",
+        "oak-delivery-card"
+      ],
+      "text": "At Oak, how should I handle receiving packages?"
+    },
+    {
+      "id": "oak-inspection-direct",
+      "relevant": [
+        "oak-inspection-manual",
+        "oak-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Oak station?"
+    },
+    {
+      "id": "oak-inspection-paraphrase",
+      "relevant": [
+        "oak-inspection-manual",
+        "oak-inspection-card"
+      ],
+      "text": "At Oak, how should I handle examining closures?"
+    },
+    {
+      "id": "oak-storage-direct",
+      "relevant": [
+        "oak-storage-manual",
+        "oak-storage-card"
+      ],
+      "text": "What is the storage procedure at Oak station?"
+    },
+    {
+      "id": "oak-storage-paraphrase",
+      "relevant": [
+        "oak-storage-manual",
+        "oak-storage-card"
+      ],
+      "text": "At Oak, how should I handle shelving specimens?"
+    },
+    {
+      "id": "oak-dispatch-direct",
+      "relevant": [
+        "oak-dispatch-manual",
+        "oak-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Oak station?"
+    },
+    {
+      "id": "oak-dispatch-paraphrase",
+      "relevant": [
+        "oak-dispatch-manual",
+        "oak-dispatch-card"
+      ],
+      "text": "At Oak, how should I handle shipping boxes?"
+    },
+    {
+      "id": "oak-night-bell",
+      "relevant": [],
+      "text": "What are the Oak night bell instructions?"
+    },
+    {
+      "id": "oak-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Oak?"
+    },
+    {
+      "id": "pine-delivery-direct",
+      "relevant": [
+        "pine-delivery-manual",
+        "pine-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Pine station?"
+    },
+    {
+      "id": "pine-delivery-paraphrase",
+      "relevant": [
+        "pine-delivery-manual",
+        "pine-delivery-card"
+      ],
+      "text": "At Pine, how should I handle receiving packages?"
+    },
+    {
+      "id": "pine-inspection-direct",
+      "relevant": [
+        "pine-inspection-manual",
+        "pine-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Pine station?"
+    },
+    {
+      "id": "pine-inspection-paraphrase",
+      "relevant": [
+        "pine-inspection-manual",
+        "pine-inspection-card"
+      ],
+      "text": "At Pine, how should I handle examining closures?"
+    },
+    {
+      "id": "pine-storage-direct",
+      "relevant": [
+        "pine-storage-manual",
+        "pine-storage-card"
+      ],
+      "text": "What is the storage procedure at Pine station?"
+    },
+    {
+      "id": "pine-storage-paraphrase",
+      "relevant": [
+        "pine-storage-manual",
+        "pine-storage-card"
+      ],
+      "text": "At Pine, how should I handle shelving specimens?"
+    },
+    {
+      "id": "pine-dispatch-direct",
+      "relevant": [
+        "pine-dispatch-manual",
+        "pine-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Pine station?"
+    },
+    {
+      "id": "pine-dispatch-paraphrase",
+      "relevant": [
+        "pine-dispatch-manual",
+        "pine-dispatch-card"
+      ],
+      "text": "At Pine, how should I handle shipping boxes?"
+    },
+    {
+      "id": "pine-night-bell",
+      "relevant": [],
+      "text": "What are the Pine night bell instructions?"
+    },
+    {
+      "id": "pine-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Pine?"
+    },
+    {
+      "id": "rowan-delivery-direct",
+      "relevant": [
+        "rowan-delivery-manual",
+        "rowan-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Rowan station?"
+    },
+    {
+      "id": "rowan-delivery-paraphrase",
+      "relevant": [
+        "rowan-delivery-manual",
+        "rowan-delivery-card"
+      ],
+      "text": "At Rowan, how should I handle receiving packages?"
+    },
+    {
+      "id": "rowan-inspection-direct",
+      "relevant": [
+        "rowan-inspection-manual",
+        "rowan-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Rowan station?"
+    },
+    {
+      "id": "rowan-inspection-paraphrase",
+      "relevant": [
+        "rowan-inspection-manual",
+        "rowan-inspection-card"
+      ],
+      "text": "At Rowan, how should I handle examining closures?"
+    },
+    {
+      "id": "rowan-storage-direct",
+      "relevant": [
+        "rowan-storage-manual",
+        "rowan-storage-card"
+      ],
+      "text": "What is the storage procedure at Rowan station?"
+    },
+    {
+      "id": "rowan-storage-paraphrase",
+      "relevant": [
+        "rowan-storage-manual",
+        "rowan-storage-card"
+      ],
+      "text": "At Rowan, how should I handle shelving specimens?"
+    },
+    {
+      "id": "rowan-dispatch-direct",
+      "relevant": [
+        "rowan-dispatch-manual",
+        "rowan-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Rowan station?"
+    },
+    {
+      "id": "rowan-dispatch-paraphrase",
+      "relevant": [
+        "rowan-dispatch-manual",
+        "rowan-dispatch-card"
+      ],
+      "text": "At Rowan, how should I handle shipping boxes?"
+    },
+    {
+      "id": "rowan-night-bell",
+      "relevant": [],
+      "text": "What are the Rowan night bell instructions?"
+    },
+    {
+      "id": "rowan-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Rowan?"
+    },
+    {
+      "id": "spruce-delivery-direct",
+      "relevant": [
+        "spruce-delivery-manual",
+        "spruce-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Spruce station?"
+    },
+    {
+      "id": "spruce-delivery-paraphrase",
+      "relevant": [
+        "spruce-delivery-manual",
+        "spruce-delivery-card"
+      ],
+      "text": "At Spruce, how should I handle receiving packages?"
+    },
+    {
+      "id": "spruce-inspection-direct",
+      "relevant": [
+        "spruce-inspection-manual",
+        "spruce-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Spruce station?"
+    },
+    {
+      "id": "spruce-inspection-paraphrase",
+      "relevant": [
+        "spruce-inspection-manual",
+        "spruce-inspection-card"
+      ],
+      "text": "At Spruce, how should I handle examining closures?"
+    },
+    {
+      "id": "spruce-storage-direct",
+      "relevant": [
+        "spruce-storage-manual",
+        "spruce-storage-card"
+      ],
+      "text": "What is the storage procedure at Spruce station?"
+    },
+    {
+      "id": "spruce-storage-paraphrase",
+      "relevant": [
+        "spruce-storage-manual",
+        "spruce-storage-card"
+      ],
+      "text": "At Spruce, how should I handle shelving specimens?"
+    },
+    {
+      "id": "spruce-dispatch-direct",
+      "relevant": [
+        "spruce-dispatch-manual",
+        "spruce-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Spruce station?"
+    },
+    {
+      "id": "spruce-dispatch-paraphrase",
+      "relevant": [
+        "spruce-dispatch-manual",
+        "spruce-dispatch-card"
+      ],
+      "text": "At Spruce, how should I handle shipping boxes?"
+    },
+    {
+      "id": "spruce-night-bell",
+      "relevant": [],
+      "text": "What are the Spruce night bell instructions?"
+    },
+    {
+      "id": "spruce-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Spruce?"
+    },
+    {
+      "id": "willow-delivery-direct",
+      "relevant": [
+        "willow-delivery-manual",
+        "willow-delivery-card"
+      ],
+      "text": "What is the delivery procedure at Willow station?"
+    },
+    {
+      "id": "willow-delivery-paraphrase",
+      "relevant": [
+        "willow-delivery-manual",
+        "willow-delivery-card"
+      ],
+      "text": "At Willow, how should I handle receiving packages?"
+    },
+    {
+      "id": "willow-inspection-direct",
+      "relevant": [
+        "willow-inspection-manual",
+        "willow-inspection-card"
+      ],
+      "text": "What is the inspection procedure at Willow station?"
+    },
+    {
+      "id": "willow-inspection-paraphrase",
+      "relevant": [
+        "willow-inspection-manual",
+        "willow-inspection-card"
+      ],
+      "text": "At Willow, how should I handle examining closures?"
+    },
+    {
+      "id": "willow-storage-direct",
+      "relevant": [
+        "willow-storage-manual",
+        "willow-storage-card"
+      ],
+      "text": "What is the storage procedure at Willow station?"
+    },
+    {
+      "id": "willow-storage-paraphrase",
+      "relevant": [
+        "willow-storage-manual",
+        "willow-storage-card"
+      ],
+      "text": "At Willow, how should I handle shelving specimens?"
+    },
+    {
+      "id": "willow-dispatch-direct",
+      "relevant": [
+        "willow-dispatch-manual",
+        "willow-dispatch-card"
+      ],
+      "text": "What is the dispatch procedure at Willow station?"
+    },
+    {
+      "id": "willow-dispatch-paraphrase",
+      "relevant": [
+        "willow-dispatch-manual",
+        "willow-dispatch-card"
+      ],
+      "text": "At Willow, how should I handle shipping boxes?"
+    },
+    {
+      "id": "willow-night-bell",
+      "relevant": [],
+      "text": "What are the Willow night bell instructions?"
+    },
+    {
+      "id": "willow-unanswered",
+      "relevant": [],
+      "text": "Who tunes the observatory telescope at Willow?"
+    },
+    {
+      "id": "archive-keywords",
+      "relevant": [],
+      "text": "night bell"
+    },
+    {
+      "id": "absent-keywords",
+      "relevant": [],
+      "text": "observatory telescope"
+    }
+  ]
+}

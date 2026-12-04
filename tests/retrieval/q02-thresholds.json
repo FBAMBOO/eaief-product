@@ -1,0 +1,49 @@
+{
+  "configuration": {
+    "dimension": 256,
+    "embedder": "s1-feature-hash",
+    "rrf": 60
+  },
+  "documents_sha256": "5ab8960178f507e8a9bdebf38a6760c773e8be1437e1a0a0e5a273cccca7aa21",
+  "hybrid_thresholds": {
+    "1": {
+      "precision_at_k": [
+        89,
+        122
+      ],
+      "recall_at_k": [
+        89,
+        192
+      ],
+      "returned": 122,
+      "shortfall": 0
+    },
+    "10": {
+      "precision_at_k": [
+        107,
+        1220
+      ],
+      "recall_at_k": [
+        107,
+        192
+      ],
+      "returned": 1220,
+      "shortfall": 0
+    },
+    "5": {
+      "precision_at_k": [
+        97,
+        610
+      ],
+      "recall_at_k": [
+        97,
+        192
+      ],
+      "returned": 610,
+      "shortfall": 0
+    }
+  },
+  "judgements_sha256": "b2f08aaa791fe4c1c2c688a27c7b35d8c721cdb960ccf8c4eec6b9c5cd22cf36",
+  "raw_sha256": "b0a028381ff0eb3432bce953d1ada60b2c25917e0037af914278fde8d69f9885",
+  "reference_commit": "cdcc8cad32638575eb39b51b95d2abc27de65e4f"
+}

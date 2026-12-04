@@ -104,6 +104,10 @@ class StorageConflict(StorageError):
     status = 409
 
 
+class SnapshotConflict(StorageConflict):
+    """A concurrent change prevented opening a consistent retrieval snapshot."""
+
+
 class StorageBusy(StorageError):
     """The bounded writer wait expired. The caller can retry the transaction."""
 

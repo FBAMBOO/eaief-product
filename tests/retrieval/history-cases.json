@@ -1,0 +1,10 @@
+{
+  "seed": 27018,
+  "text": "Station delivery procedure at Alder.",
+  "replacement": "Alder equipment inspection.",
+  "queries": ["station", "inspection", "withdrawn", "Alder", "directory"],
+  "histories": [
+    [{}, {"withheld": true}, {}, {"acl": ["closed"]}, {"classification": "restricted"}, {"state": "superseded"}, {"until": "2025-01-01T00:00:01+00:00"}, {"deleted": true}],
+    [{"acl": ["closed"]}, {}, {"deleted": true}, {}, {"withheld": true}, {}, {"state": "revoked"}]
+  ]
+}

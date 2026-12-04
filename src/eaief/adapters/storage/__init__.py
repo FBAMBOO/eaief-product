@@ -10,6 +10,7 @@ from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue
 from eaief.model import CONTRACT_MODELS, PayloadRegistry, Revision
+from eaief.ports.index_storage import IndexData
 from eaief.ports.storage import (
     AuditLog,
     Idempotency,
@@ -74,6 +75,11 @@ class SQLUnit(SecurityUnit):
     async def source_data(self) -> SQLSourceData:
         return SQLSourceData(self.scope)
 
+    async def index_data(self) -> IndexData:
+        from ..index import LexicalProjection
+
+        return LexicalProjection(self.scope)
+
     async def catalogue_data(self) -> SQLCatalogueData:
         return SQLCatalogueData(self.scope)
 
@@ -119,15 +125,27 @@ class SQLStore(SecurityStore):
             finally:
                 scope.closed = True
 
+    @asynccontextmanager
+    async def retrieval_snapshot(self, ctx: RequestContext) -> AsyncIterator[SQLUnit]:
+        """Use WAL or repeatable read for native plan reads without a tenant writer lock."""
+        unit = await self._begin(ctx, write=False, snapshot=True)
+        try:
+            yield unit
+        finally:
+            await unit.rollback()
+
     async def begin(self, context: RequestContext, write: bool = True) -> SQLUnit:
         """Acquire a tenant-bound connection and writer lock, or raise a redacted problem."""
+        return await self._begin(context, write=write, snapshot=False)
+
+    async def _begin(self, context: RequestContext, *, write: bool, snapshot: bool) -> SQLUnit:
         async with connection_errors():
             connection = await self.engine.connect()
             try:
                 if self.engine.dialect.name == "postgresql":
                     from .postgres import bind_context
 
-                    await bind_context(connection, context.tenant, write)
+                    await bind_context(connection, context.tenant, write, snapshot=snapshot)
                 else:
                     await sqlite.bind_context(connection, write, self.timeout_ms)
             except BaseException:

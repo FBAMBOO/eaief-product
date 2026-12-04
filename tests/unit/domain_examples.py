@@ -10,6 +10,7 @@ from eaief.kernel.canonical import digest
 from eaief.model import (
     CONTRACT_MODELS,
     MACHINES,
+    AdapterManifest,
     Conflict,
     Delivery,
     Event,
@@ -17,6 +18,8 @@ from eaief.model import (
     KnowledgeTransition,
     Relation,
     Requirement,
+    RetrievalPlan,
+    RetrievalResult,
     Tombstone,
 )
 
@@ -28,6 +31,51 @@ CATALOGUE_EXTENSIONS = {
     Evidence: ("predecessor",),
     Relation: ("validity",),
 }
+
+# Full-shape examples are independent of the production serialization predicates.
+RETRIEVAL_EXTENSIONS = {
+    AdapterManifest: ("dimension",),
+    RetrievalPlan: (
+        "as_of",
+        "history",
+        "limit",
+        "per_source_limit",
+        "expansion_depth",
+        "verification_limit",
+        "deadline_seconds",
+        "catalogue_query",
+    ),
+    RetrievalResult: (
+        "object_ref",
+        "locator",
+        "method",
+        "method_scores",
+        "standing",
+        "notice_position",
+        "returned",
+        "shortfall",
+        "method_details",
+    ),
+}
+
+
+@st.composite
+def present_retrieval_field(draw, model, name):
+    if name == "history":
+        return True
+    if name == "method_scores":
+        return [
+            [draw(st.sampled_from(("lexical", "vector"))), draw(st.sampled_from((0.25, 0.5, 0.75)))]
+        ]
+    if name == "standing":
+        return [draw(st.sampled_from(("expired", "revoked", "superseded")))]
+    schema = shape(model)
+    item = schema["properties"][name]
+    if "anyOf" in item:
+        item = next(choice for choice in item["anyOf"] if choice.get("type") != "null")
+    if item.get("type") == "integer":
+        return draw(st.integers(1, 9))
+    return field_value(draw, item, schema.get("$defs", {}))
 
 
 def identifier(draw, prefix):
@@ -213,4 +261,6 @@ def wire_instance(draw, model):
         wire["position"] = draw(WORDS)
     for field in CATALOGUE_EXTENSIONS.get(model, ()):
         wire[field] = draw(present_catalogue_field(model, field))
+    for field in RETRIEVAL_EXTENSIONS.get(model, ()):
+        wire[field] = draw(present_retrieval_field(model, field))
     return wire

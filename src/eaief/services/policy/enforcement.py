@@ -3,10 +3,11 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
 from functools import cache
 from math import isfinite
+from time import monotonic
 from typing import cast
 
 import anyio
@@ -20,6 +21,7 @@ from eaief.kernel.errors import (
     InvalidValue,
     OperationTimeout,
     PolicyDenied,
+    SnapshotConflict,
     StorageConflict,
 )
 from eaief.kernel.ids import IdGenerator
@@ -39,7 +41,10 @@ from eaief.model.policy import INACTIVE, Bundle, compiled_bundle, epoch, policy_
 from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, Telemetry, transaction
 from eaief.ports.security import SecurityState
 
+MAX_RETRIEVAL_PREPARATIONS = 2
+
 Operation = Callable[[SecurityUnit], Awaitable[JsonObject]]
+RetrievalWrite = Callable[[SecurityUnit, PolicyDecision], Awaitable[JsonObject | None]]
 
 
 @cache
@@ -266,6 +271,7 @@ class Enforcement:
         explanation: tuple[str, ...],
         *,
         details: JsonObject | None = None,
+        publish_notices: bool = True,
     ) -> None:
         """Stage one immutable decision, chained audit record and catalogued notices together."""
         await (await unit.repository(PolicyDecision)).append(decision, 0)
@@ -299,6 +305,8 @@ class Enforcement:
         )
         await chain.append(audit)
         await (await unit.repository(PolicyAuditRecord)).append(audit, 0)
+        if not publish_notices:
+            return
         queue = await unit.outbox()
         notices = [("eaief.policy.decided.v1", decision_ref)]
         audit_ref = Ref("other_registered", audit.id, 1, ctx.tenant)
@@ -460,9 +468,17 @@ class Enforcement:
         *,
         attributes: JsonObject | None = None,
         supported: frozenset[str] = frozenset(),
+        store_retrieval: RetrievalWrite | None = None,
+        prepare_retrieval: Callable[[PolicyDecision], Awaitable[None]] | None = None,
+        retrieval_deadline: float | None = None,
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
+        if (store_retrieval is not None and action != "retrieval.query") or (
+            prepare_retrieval is not None and store_retrieval is None
+        ):
+            raise InvalidValue("Only retrieval.query can record a retrieval plan.")
         identifier = self.ids.new("pol")
+        preparations = 0
         phase = "reader"
         deadline = anyio.current_time()
         failure_type: str | None
@@ -474,7 +490,8 @@ class Enforcement:
             request = PolicyRequest(
                 action=action, resource=local, attributes=attributes or JsonObject({})
             )
-            with anyio.fail_after(self.timeout) as budget:
+            with ExitStack() as deadlines:
+                budget = deadlines.enter_context(anyio.fail_after(self.timeout))
                 deadline = budget.deadline
                 await checkpoint(budget.deadline)
                 while True:
@@ -497,12 +514,40 @@ class Enforcement:
                         budget.deadline,
                         identifier,
                     )
+                    if prepare_retrieval is not None and result.decision.effect != "deny":
+                        await checkpoint(budget.deadline)
+                        deadlines.close()
+                        # External adapters run before the writer is acquired. The ordinary
+                        # authority stamp below invalidates their input when policy changes.
+                        phase = "retrieval"
+                        preparations += 1
+                        try:
+                            await prepare_retrieval(result.decision)
+                        except SnapshotConflict:
+                            if (
+                                preparations >= MAX_RETRIEVAL_PREPARATIONS
+                                or retrieval_deadline is None
+                            ):
+                                raise
+                            remaining = retrieval_deadline - monotonic()
+                            if remaining <= 0:
+                                raise
+                            # A fresh transaction uses the same budget as a later publication retry.
+                            preparations += 1
+                            with anyio.fail_after(remaining):
+                                await prepare_retrieval(result.decision)
+                        budget = deadlines.enter_context(anyio.fail_after(self.timeout))
+                        deadline = budget.deadline
                     phase = "writer"
                     async with transaction(self.store, ctx) as writer:
                         current = await authority(writer, ctx)
                         if current.stamp != snapshot.stamp:
                             # Never put a superseded evaluation in the decision chain.
-                            if anyio.current_time() < budget.deadline - min(self.timeout / 10, 0.1):
+                            if (
+                                preparations < MAX_RETRIEVAL_PREPARATIONS
+                                and anyio.current_time()
+                                < budget.deadline - min(self.timeout / 10, 0.1)
+                            ):
                                 phase = "commit"
                                 continue
                             result = Evaluation(
@@ -517,7 +562,9 @@ class Enforcement:
                                 ),
                                 None,
                                 (
-                                    "Authority changed before commit and the retry deadline expired.",
+                                    "Authority changed before commit and the retry budget expired."
+                                    if preparations
+                                    else "Authority changed before commit and the retry deadline expired.",
                                 ),
                             )
                         state = await writer.security()
@@ -530,8 +577,31 @@ class Enforcement:
                                 identifier,
                                 JsonObject({"binding": current.binding}),
                             )
+                        details = None
+                        if store_retrieval is not None and decision.effect != "deny":
+                            # Ranking has finished. Its fence and atomic publication share
+                            # the ordinary writer budget, including record and commit.
+                            details = await store_retrieval(writer, decision)
+                            if details is None:
+                                if preparations >= MAX_RETRIEVAL_PREPARATIONS:
+                                    raise StorageConflict(
+                                        "Retrieval observations did not stabilize."
+                                    )
+                                phase = "commit"
+                                continue
                         phase = "record"
-                        await self.record(writer, ctx, decision, result.raw, result.explanation)
+                        if store_retrieval is None:
+                            await self.record(writer, ctx, decision, result.raw, result.explanation)
+                        else:
+                            await self.record(
+                                writer,
+                                ctx,
+                                decision,
+                                result.raw,
+                                result.explanation,
+                                details=details,
+                                publish_notices=False,
+                            )
                         phase = "commit"
                         await checkpoint(budget.deadline)
                     # A commit may finish after the caller has already cancelled.

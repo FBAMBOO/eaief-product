@@ -1,0 +1,907 @@
+{
+  "caller": {
+    "clearance": "public",
+    "principal": "visitor",
+    "roles": []
+  },
+  "queries": [
+    {
+      "id": "kestrel-weaving-direct",
+      "relevant": [
+        "kestrel-weaving-manual",
+        "kestrel-weaving-card"
+      ],
+      "text": "Kestrel weaving handbook?"
+    },
+    {
+      "id": "kestrel-weaving-paraphrase",
+      "relevant": [
+        "kestrel-weaving-manual",
+        "kestrel-weaving-card"
+      ],
+      "text": "Kestrel: cross warp threads?"
+    },
+    {
+      "id": "kestrel-dyeing-direct",
+      "relevant": [
+        "kestrel-dyeing-manual",
+        "kestrel-dyeing-card"
+      ],
+      "text": "Kestrel dyeing handbook?"
+    },
+    {
+      "id": "kestrel-dyeing-paraphrase",
+      "relevant": [
+        "kestrel-dyeing-manual",
+        "kestrel-dyeing-card"
+      ],
+      "text": "Kestrel: color loose fibres?"
+    },
+    {
+      "id": "kestrel-spinning-direct",
+      "relevant": [
+        "kestrel-spinning-manual",
+        "kestrel-spinning-card"
+      ],
+      "text": "Kestrel spinning handbook?"
+    },
+    {
+      "id": "kestrel-spinning-paraphrase",
+      "relevant": [
+        "kestrel-spinning-manual",
+        "kestrel-spinning-card"
+      ],
+      "text": "Kestrel: draw fleece strands?"
+    },
+    {
+      "id": "kestrel-mending-direct",
+      "relevant": [
+        "kestrel-mending-manual",
+        "kestrel-mending-card"
+      ],
+      "text": "Kestrel mending handbook?"
+    },
+    {
+      "id": "kestrel-mending-paraphrase",
+      "relevant": [
+        "kestrel-mending-manual",
+        "kestrel-mending-card"
+      ],
+      "text": "Kestrel: repair frayed hems?"
+    },
+    {
+      "id": "kestrel-retired",
+      "relevant": [],
+      "text": "Kestrel loom toll?"
+    },
+    {
+      "id": "kestrel-unanswered",
+      "relevant": [],
+      "text": "Kestrel glacier beacon?"
+    },
+    {
+      "id": "wren-weaving-direct",
+      "relevant": [
+        "wren-weaving-manual",
+        "wren-weaving-card"
+      ],
+      "text": "Wren weaving handbook?"
+    },
+    {
+      "id": "wren-weaving-paraphrase",
+      "relevant": [
+        "wren-weaving-manual",
+        "wren-weaving-card"
+      ],
+      "text": "Wren: cross warp threads?"
+    },
+    {
+      "id": "wren-dyeing-direct",
+      "relevant": [
+        "wren-dyeing-manual",
+        "wren-dyeing-card"
+      ],
+      "text": "Wren dyeing handbook?"
+    },
+    {
+      "id": "wren-dyeing-paraphrase",
+      "relevant": [
+        "wren-dyeing-manual",
+        "wren-dyeing-card"
+      ],
+      "text": "Wren: color loose fibres?"
+    },
+    {
+      "id": "wren-spinning-direct",
+      "relevant": [
+        "wren-spinning-manual",
+        "wren-spinning-card"
+      ],
+      "text": "Wren spinning handbook?"
+    },
+    {
+      "id": "wren-spinning-paraphrase",
+      "relevant": [
+        "wren-spinning-manual",
+        "wren-spinning-card"
+      ],
+      "text": "Wren: draw fleece strands?"
+    },
+    {
+      "id": "wren-mending-direct",
+      "relevant": [
+        "wren-mending-manual",
+        "wren-mending-card"
+      ],
+      "text": "Wren mending handbook?"
+    },
+    {
+      "id": "wren-mending-paraphrase",
+      "relevant": [
+        "wren-mending-manual",
+        "wren-mending-card"
+      ],
+      "text": "Wren: repair frayed hems?"
+    },
+    {
+      "id": "wren-retired",
+      "relevant": [],
+      "text": "Wren loom toll?"
+    },
+    {
+      "id": "wren-unanswered",
+      "relevant": [],
+      "text": "Wren glacier beacon?"
+    },
+    {
+      "id": "falcon-weaving-direct",
+      "relevant": [
+        "falcon-weaving-manual",
+        "falcon-weaving-card"
+      ],
+      "text": "Falcon weaving handbook?"
+    },
+    {
+      "id": "falcon-weaving-paraphrase",
+      "relevant": [
+        "falcon-weaving-manual",
+        "falcon-weaving-card"
+      ],
+      "text": "Falcon: cross warp threads?"
+    },
+    {
+      "id": "falcon-dyeing-direct",
+      "relevant": [
+        "falcon-dyeing-manual",
+        "falcon-dyeing-card"
+      ],
+      "text": "Falcon dyeing handbook?"
+    },
+    {
+      "id": "falcon-dyeing-paraphrase",
+      "relevant": [
+        "falcon-dyeing-manual",
+        "falcon-dyeing-card"
+      ],
+      "text": "Falcon: color loose fibres?"
+    },
+    {
+      "id": "falcon-spinning-direct",
+      "relevant": [
+        "falcon-spinning-manual",
+        "falcon-spinning-card"
+      ],
+      "text": "Falcon spinning handbook?"
+    },
+    {
+      "id": "falcon-spinning-paraphrase",
+      "relevant": [
+        "falcon-spinning-manual",
+        "falcon-spinning-card"
+      ],
+      "text": "Falcon: draw fleece strands?"
+    },
+    {
+      "id": "falcon-mending-direct",
+      "relevant": [
+        "falcon-mending-manual",
+        "falcon-mending-card"
+      ],
+      "text": "Falcon mending handbook?"
+    },
+    {
+      "id": "falcon-mending-paraphrase",
+      "relevant": [
+        "falcon-mending-manual",
+        "falcon-mending-card"
+      ],
+      "text": "Falcon: repair frayed hems?"
+    },
+    {
+      "id": "falcon-retired",
+      "relevant": [],
+      "text": "Falcon loom toll?"
+    },
+    {
+      "id": "falcon-unanswered",
+      "relevant": [],
+      "text": "Falcon glacier beacon?"
+    },
+    {
+      "id": "osprey-weaving-direct",
+      "relevant": [
+        "osprey-weaving-manual",
+        "osprey-weaving-card"
+      ],
+      "text": "Osprey weaving handbook?"
+    },
+    {
+      "id": "osprey-weaving-paraphrase",
+      "relevant": [
+        "osprey-weaving-manual",
+        "osprey-weaving-card"
+      ],
+      "text": "Osprey: cross warp threads?"
+    },
+    {
+      "id": "osprey-dyeing-direct",
+      "relevant": [
+        "osprey-dyeing-manual",
+        "osprey-dyeing-card"
+      ],
+      "text": "Osprey dyeing handbook?"
+    },
+    {
+      "id": "osprey-dyeing-paraphrase",
+      "relevant": [
+        "osprey-dyeing-manual",
+        "osprey-dyeing-card"
+      ],
+      "text": "Osprey: color loose fibres?"
+    },
+    {
+      "id": "osprey-spinning-direct",
+      "relevant": [
+        "osprey-spinning-manual",
+        "osprey-spinning-card"
+      ],
+      "text": "Osprey spinning handbook?"
+    },
+    {
+      "id": "osprey-spinning-paraphrase",
+      "relevant": [
+        "osprey-spinning-manual",
+        "osprey-spinning-card"
+      ],
+      "text": "Osprey: draw fleece strands?"
+    },
+    {
+      "id": "osprey-mending-direct",
+      "relevant": [
+        "osprey-mending-manual",
+        "osprey-mending-card"
+      ],
+      "text": "Osprey mending handbook?"
+    },
+    {
+      "id": "osprey-mending-paraphrase",
+      "relevant": [
+        "osprey-mending-manual",
+        "osprey-mending-card"
+      ],
+      "text": "Osprey: repair frayed hems?"
+    },
+    {
+      "id": "osprey-retired",
+      "relevant": [],
+      "text": "Osprey loom toll?"
+    },
+    {
+      "id": "osprey-unanswered",
+      "relevant": [],
+      "text": "Osprey glacier beacon?"
+    },
+    {
+      "id": "heron-weaving-direct",
+      "relevant": [
+        "heron-weaving-manual",
+        "heron-weaving-card"
+      ],
+      "text": "Heron weaving handbook?"
+    },
+    {
+      "id": "heron-weaving-paraphrase",
+      "relevant": [
+        "heron-weaving-manual",
+        "heron-weaving-card"
+      ],
+      "text": "Heron: cross warp threads?"
+    },
+    {
+      "id": "heron-dyeing-direct",
+      "relevant": [
+        "heron-dyeing-manual",
+        "heron-dyeing-card"
+      ],
+      "text": "Heron dyeing handbook?"
+    },
+    {
+      "id": "heron-dyeing-paraphrase",
+      "relevant": [
+        "heron-dyeing-manual",
+        "heron-dyeing-card"
+      ],
+      "text": "Heron: color loose fibres?"
+    },
+    {
+      "id": "heron-spinning-direct",
+      "relevant": [
+        "heron-spinning-manual",
+        "heron-spinning-card"
+      ],
+      "text": "Heron spinning handbook?"
+    },
+    {
+      "id": "heron-spinning-paraphrase",
+      "relevant": [
+        "heron-spinning-manual",
+        "heron-spinning-card"
+      ],
+      "text": "Heron: draw fleece strands?"
+    },
+    {
+      "id": "heron-mending-direct",
+      "relevant": [
+        "heron-mending-manual",
+        "heron-mending-card"
+      ],
+      "text": "Heron mending handbook?"
+    },
+    {
+      "id": "heron-mending-paraphrase",
+      "relevant": [
+        "heron-mending-manual",
+        "heron-mending-card"
+      ],
+      "text": "Heron: repair frayed hems?"
+    },
+    {
+      "id": "heron-retired",
+      "relevant": [],
+      "text": "Heron loom toll?"
+    },
+    {
+      "id": "heron-unanswered",
+      "relevant": [],
+      "text": "Heron glacier beacon?"
+    },
+    {
+      "id": "linnet-weaving-direct",
+      "relevant": [
+        "linnet-weaving-manual",
+        "linnet-weaving-card"
+      ],
+      "text": "Linnet weaving handbook?"
+    },
+    {
+      "id": "linnet-weaving-paraphrase",
+      "relevant": [
+        "linnet-weaving-manual",
+        "linnet-weaving-card"
+      ],
+      "text": "Linnet: cross warp threads?"
+    },
+    {
+      "id": "linnet-dyeing-direct",
+      "relevant": [
+        "linnet-dyeing-manual",
+        "linnet-dyeing-card"
+      ],
+      "text": "Linnet dyeing handbook?"
+    },
+    {
+      "id": "linnet-dyeing-paraphrase",
+      "relevant": [
+        "linnet-dyeing-manual",
+        "linnet-dyeing-card"
+      ],
+      "text": "Linnet: color loose fibres?"
+    },
+    {
+      "id": "linnet-spinning-direct",
+      "relevant": [
+        "linnet-spinning-manual",
+        "linnet-spinning-card"
+      ],
+      "text": "Linnet spinning handbook?"
+    },
+    {
+      "id": "linnet-spinning-paraphrase",
+      "relevant": [
+        "linnet-spinning-manual",
+        "linnet-spinning-card"
+      ],
+      "text": "Linnet: draw fleece strands?"
+    },
+    {
+      "id": "linnet-mending-direct",
+      "relevant": [
+        "linnet-mending-manual",
+        "linnet-mending-card"
+      ],
+      "text": "Linnet mending handbook?"
+    },
+    {
+      "id": "linnet-mending-paraphrase",
+      "relevant": [
+        "linnet-mending-manual",
+        "linnet-mending-card"
+      ],
+      "text": "Linnet: repair frayed hems?"
+    },
+    {
+      "id": "linnet-retired",
+      "relevant": [],
+      "text": "Linnet loom toll?"
+    },
+    {
+      "id": "linnet-unanswered",
+      "relevant": [],
+      "text": "Linnet glacier beacon?"
+    },
+    {
+      "id": "merlin-weaving-direct",
+      "relevant": [
+        "merlin-weaving-manual",
+        "merlin-weaving-card"
+      ],
+      "text": "Merlin weaving handbook?"
+    },
+    {
+      "id": "merlin-weaving-paraphrase",
+      "relevant": [
+        "merlin-weaving-manual",
+        "merlin-weaving-card"
+      ],
+      "text": "Merlin: cross warp threads?"
+    },
+    {
+      "id": "merlin-dyeing-direct",
+      "relevant": [
+        "merlin-dyeing-manual",
+        "merlin-dyeing-card"
+      ],
+      "text": "Merlin dyeing handbook?"
+    },
+    {
+      "id": "merlin-dyeing-paraphrase",
+      "relevant": [
+        "merlin-dyeing-manual",
+        "merlin-dyeing-card"
+      ],
+      "text": "Merlin: color loose fibres?"
+    },
+    {
+      "id": "merlin-spinning-direct",
+      "relevant": [
+        "merlin-spinning-manual",
+        "merlin-spinning-card"
+      ],
+      "text": "Merlin spinning handbook?"
+    },
+    {
+      "id": "merlin-spinning-paraphrase",
+      "relevant": [
+        "merlin-spinning-manual",
+        "merlin-spinning-card"
+      ],
+      "text": "Merlin: draw fleece strands?"
+    },
+    {
+      "id": "merlin-mending-direct",
+      "relevant": [
+        "merlin-mending-manual",
+        "merlin-mending-card"
+      ],
+      "text": "Merlin mending handbook?"
+    },
+    {
+      "id": "merlin-mending-paraphrase",
+      "relevant": [
+        "merlin-mending-manual",
+        "merlin-mending-card"
+      ],
+      "text": "Merlin: repair frayed hems?"
+    },
+    {
+      "id": "merlin-retired",
+      "relevant": [],
+      "text": "Merlin loom toll?"
+    },
+    {
+      "id": "merlin-unanswered",
+      "relevant": [],
+      "text": "Merlin glacier beacon?"
+    },
+    {
+      "id": "egret-weaving-direct",
+      "relevant": [
+        "egret-weaving-manual",
+        "egret-weaving-card"
+      ],
+      "text": "Egret weaving handbook?"
+    },
+    {
+      "id": "egret-weaving-paraphrase",
+      "relevant": [
+        "egret-weaving-manual",
+        "egret-weaving-card"
+      ],
+      "text": "Egret: cross warp threads?"
+    },
+    {
+      "id": "egret-dyeing-direct",
+      "relevant": [
+        "egret-dyeing-manual",
+        "egret-dyeing-card"
+      ],
+      "text": "Egret dyeing handbook?"
+    },
+    {
+      "id": "egret-dyeing-paraphrase",
+      "relevant": [
+        "egret-dyeing-manual",
+        "egret-dyeing-card"
+      ],
+      "text": "Egret: color loose fibres?"
+    },
+    {
+      "id": "egret-spinning-direct",
+      "relevant": [
+        "egret-spinning-manual",
+        "egret-spinning-card"
+      ],
+      "text": "Egret spinning handbook?"
+    },
+    {
+      "id": "egret-spinning-paraphrase",
+      "relevant": [
+        "egret-spinning-manual",
+        "egret-spinning-card"
+      ],
+      "text": "Egret: draw fleece strands?"
+    },
+    {
+      "id": "egret-mending-direct",
+      "relevant": [
+        "egret-mending-manual",
+        "egret-mending-card"
+      ],
+      "text": "Egret mending handbook?"
+    },
+    {
+      "id": "egret-mending-paraphrase",
+      "relevant": [
+        "egret-mending-manual",
+        "egret-mending-card"
+      ],
+      "text": "Egret: repair frayed hems?"
+    },
+    {
+      "id": "egret-retired",
+      "relevant": [],
+      "text": "Egret loom toll?"
+    },
+    {
+      "id": "egret-unanswered",
+      "relevant": [],
+      "text": "Egret glacier beacon?"
+    },
+    {
+      "id": "avocet-weaving-direct",
+      "relevant": [
+        "avocet-weaving-manual",
+        "avocet-weaving-card"
+      ],
+      "text": "Avocet weaving handbook?"
+    },
+    {
+      "id": "avocet-weaving-paraphrase",
+      "relevant": [
+        "avocet-weaving-manual",
+        "avocet-weaving-card"
+      ],
+      "text": "Avocet: cross warp threads?"
+    },
+    {
+      "id": "avocet-dyeing-direct",
+      "relevant": [
+        "avocet-dyeing-manual",
+        "avocet-dyeing-card"
+      ],
+      "text": "Avocet dyeing handbook?"
+    },
+    {
+      "id": "avocet-dyeing-paraphrase",
+      "relevant": [
+        "avocet-dyeing-manual",
+        "avocet-dyeing-card"
+      ],
+      "text": "Avocet: color loose fibres?"
+    },
+    {
+      "id": "avocet-spinning-direct",
+      "relevant": [
+        "avocet-spinning-manual",
+        "avocet-spinning-card"
+      ],
+      "text": "Avocet spinning handbook?"
+    },
+    {
+      "id": "avocet-spinning-paraphrase",
+      "relevant": [
+        "avocet-spinning-manual",
+        "avocet-spinning-card"
+      ],
+      "text": "Avocet: draw fleece strands?"
+    },
+    {
+      "id": "avocet-mending-direct",
+      "relevant": [
+        "avocet-mending-manual",
+        "avocet-mending-card"
+      ],
+      "text": "Avocet mending handbook?"
+    },
+    {
+      "id": "avocet-mending-paraphrase",
+      "relevant": [
+        "avocet-mending-manual",
+        "avocet-mending-card"
+      ],
+      "text": "Avocet: repair frayed hems?"
+    },
+    {
+      "id": "avocet-retired",
+      "relevant": [],
+      "text": "Avocet loom toll?"
+    },
+    {
+      "id": "avocet-unanswered",
+      "relevant": [],
+      "text": "Avocet glacier beacon?"
+    },
+    {
+      "id": "curlew-weaving-direct",
+      "relevant": [
+        "curlew-weaving-manual",
+        "curlew-weaving-card"
+      ],
+      "text": "Curlew weaving handbook?"
+    },
+    {
+      "id": "curlew-weaving-paraphrase",
+      "relevant": [
+        "curlew-weaving-manual",
+        "curlew-weaving-card"
+      ],
+      "text": "Curlew: cross warp threads?"
+    },
+    {
+      "id": "curlew-dyeing-direct",
+      "relevant": [
+        "curlew-dyeing-manual",
+        "curlew-dyeing-card"
+      ],
+      "text": "Curlew dyeing handbook?"
+    },
+    {
+      "id": "curlew-dyeing-paraphrase",
+      "relevant": [
+        "curlew-dyeing-manual",
+        "curlew-dyeing-card"
+      ],
+      "text": "Curlew: color loose fibres?"
+    },
+    {
+      "id": "curlew-spinning-direct",
+      "relevant": [
+        "curlew-spinning-manual",
+        "curlew-spinning-card"
+      ],
+      "text": "Curlew spinning handbook?"
+    },
+    {
+      "id": "curlew-spinning-paraphrase",
+      "relevant": [
+        "curlew-spinning-manual",
+        "curlew-spinning-card"
+      ],
+      "text": "Curlew: draw fleece strands?"
+    },
+    {
+      "id": "curlew-mending-direct",
+      "relevant": [
+        "curlew-mending-manual",
+        "curlew-mending-card"
+      ],
+      "text": "Curlew mending handbook?"
+    },
+    {
+      "id": "curlew-mending-paraphrase",
+      "relevant": [
+        "curlew-mending-manual",
+        "curlew-mending-card"
+      ],
+      "text": "Curlew: repair frayed hems?"
+    },
+    {
+      "id": "curlew-retired",
+      "relevant": [],
+      "text": "Curlew loom toll?"
+    },
+    {
+      "id": "curlew-unanswered",
+      "relevant": [],
+      "text": "Curlew glacier beacon?"
+    },
+    {
+      "id": "plover-weaving-direct",
+      "relevant": [
+        "plover-weaving-manual",
+        "plover-weaving-card"
+      ],
+      "text": "Plover weaving handbook?"
+    },
+    {
+      "id": "plover-weaving-paraphrase",
+      "relevant": [
+        "plover-weaving-manual",
+        "plover-weaving-card"
+      ],
+      "text": "Plover: cross warp threads?"
+    },
+    {
+      "id": "plover-dyeing-direct",
+      "relevant": [
+        "plover-dyeing-manual",
+        "plover-dyeing-card"
+      ],
+      "text": "Plover dyeing handbook?"
+    },
+    {
+      "id": "plover-dyeing-paraphrase",
+      "relevant": [
+        "plover-dyeing-manual",
+        "plover-dyeing-card"
+      ],
+      "text": "Plover: color loose fibres?"
+    },
+    {
+      "id": "plover-spinning-direct",
+      "relevant": [
+        "plover-spinning-manual",
+        "plover-spinning-card"
+      ],
+      "text": "Plover spinning handbook?"
+    },
+    {
+      "id": "plover-spinning-paraphrase",
+      "relevant": [
+        "plover-spinning-manual",
+        "plover-spinning-card"
+      ],
+      "text": "Plover: draw fleece strands?"
+    },
+    {
+      "id": "plover-mending-direct",
+      "relevant": [
+        "plover-mending-manual",
+        "plover-mending-card"
+      ],
+      "text": "Plover mending handbook?"
+    },
+    {
+      "id": "plover-mending-paraphrase",
+      "relevant": [
+        "plover-mending-manual",
+        "plover-mending-card"
+      ],
+      "text": "Plover: repair frayed hems?"
+    },
+    {
+      "id": "plover-retired",
+      "relevant": [],
+      "text": "Plover loom toll?"
+    },
+    {
+      "id": "plover-unanswered",
+      "relevant": [],
+      "text": "Plover glacier beacon?"
+    },
+    {
+      "id": "finch-weaving-direct",
+      "relevant": [
+        "finch-weaving-manual",
+        "finch-weaving-card"
+      ],
+      "text": "Finch weaving handbook?"
+    },
+    {
+      "id": "finch-weaving-paraphrase",
+      "relevant": [
+        "finch-weaving-manual",
+        "finch-weaving-card"
+      ],
+      "text": "Finch: cross warp threads?"
+    },
+    {
+      "id": "finch-dyeing-direct",
+      "relevant": [
+        "finch-dyeing-manual",
+        "finch-dyeing-card"
+      ],
+      "text": "Finch dyeing handbook?"
+    },
+    {
+      "id": "finch-dyeing-paraphrase",
+      "relevant": [
+        "finch-dyeing-manual",
+        "finch-dyeing-card"
+      ],
+      "text": "Finch: color loose fibres?"
+    },
+    {
+      "id": "finch-spinning-direct",
+      "relevant": [
+        "finch-spinning-manual",
+        "finch-spinning-card"
+      ],
+      "text": "Finch spinning handbook?"
+    },
+    {
+      "id": "finch-spinning-paraphrase",
+      "relevant": [
+        "finch-spinning-manual",
+        "finch-spinning-card"
+      ],
+      "text": "Finch: draw fleece strands?"
+    },
+    {
+      "id": "finch-mending-direct",
+      "relevant": [
+        "finch-mending-manual",
+        "finch-mending-card"
+      ],
+      "text": "Finch mending handbook?"
+    },
+    {
+      "id": "finch-mending-paraphrase",
+      "relevant": [
+        "finch-mending-manual",
+        "finch-mending-card"
+      ],
+      "text": "Finch: repair frayed hems?"
+    },
+    {
+      "id": "finch-retired",
+      "relevant": [],
+      "text": "Finch loom toll?"
+    },
+    {
+      "id": "finch-unanswered",
+      "relevant": [],
+      "text": "Finch glacier beacon?"
+    },
+    {
+      "id": "archive-keywords",
+      "relevant": [],
+      "text": "loom toll"
+    },
+    {
+      "id": "absent-keywords",
+      "relevant": [],
+      "text": "glacier beacon"
+    }
+  ]
+}

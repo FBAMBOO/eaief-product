@@ -2,7 +2,7 @@
 
 from typing import Literal, Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from eaief.kernel.context import ControlMode
 from eaief.kernel.errors import InvalidValue
@@ -311,6 +311,8 @@ class AdapterManifest(Revision):
     control_modes: tuple[ControlMode, ...]
     observable_fields: tuple[Text, ...]
     limitations: tuple[Text, ...]
+
+    dimension: Positive | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ModelObservation(Revision):

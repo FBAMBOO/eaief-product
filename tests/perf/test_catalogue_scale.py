@@ -146,7 +146,7 @@ def test_each_scale_archive_wire_round_trips_through_the_registered_model(block)
         assert record.validity.valid_until == datetime.fromisoformat(row["end"])
 
 
-async def test_governed_resolve_on_five_thousand_records(world, tmp_path):
+async def test_governed_resolve_on_five_thousand_records(world, tmp_path, request):
     w = await Workshop(world).install()
     ref = await w.source({"sample": finding()}, ["kiln"], "inspection")
     await w.ingest(ref)
@@ -240,7 +240,7 @@ async def test_governed_resolve_on_five_thousand_records(world, tmp_path):
 
     def observe(connection, cursor, statement, parameters, context, many):
         if "catalogue_evidence" in statement:
-            statements.append(statement)
+            statements.append((statement, parameters))
 
     engine = world.database.store.engine.sync_engine
     event.listen(engine, "before_cursor_execute", observe)
@@ -254,7 +254,7 @@ async def test_governed_resolve_on_five_thousand_records(world, tmp_path):
     assert actual == expected and elapsed < 5.0, f"Resolution took {elapsed:.3f}s"
     assert len(statements) == 1
     assert all(
-        field in statements[0]
+        field in statements[0][0]
         for field in (
             "catalogue_evidence.tenant",
             "catalogue_evidence.claim",
@@ -262,3 +262,27 @@ async def test_governed_resolve_on_five_thousand_records(world, tmp_path):
             "superseded_at",
         )
     )
+    statement, parameters = statements[0]
+    postgres = world.database.name == "postgres"
+    explain = "EXPLAIN (FORMAT JSON)" if postgres else "EXPLAIN QUERY PLAN"
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        rows = (await unit.scope.db.exec_driver_sql(explain + " " + statement, parameters)).all()
+    if postgres:
+
+        def nodes(node):
+            yield node
+            for child in node.get("Plans", []):
+                yield from nodes(child)
+
+        plan = rows[0][0][0]["Plan"]
+        assert any(
+            n.get("Index Name") == "ix_catalogue_claim" and "claim" in n.get("Index Cond", "")
+            for n in nodes(plan)
+        ), plan
+    else:
+        plan = [row[3] for row in rows]
+        assert any(
+            "SEARCH catalogue_evidence USING INDEX ix_catalogue_claim" in step and "claim=?" in step
+            for step in plan
+        ), plan
+    request.node.user_properties.append(("catalogue_native_plan", json.dumps(plan)))

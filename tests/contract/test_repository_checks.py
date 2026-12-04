@@ -137,3 +137,43 @@ def test_model_coverage_gate_withholds_below_floor_and_accepts_control(
     finish = runpy.run_path(str(TOOLS.parent / "tests" / "conftest.py"))["pytest_sessionfinish"]
     finish(session, 0)
     assert session.exitstatus == expected
+
+
+def test_only_controller_checks_model_coverage_after_both_workers_save(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from coverage import Coverage, CoverageData
+
+    module = tmp_path / "eaief" / "model" / "sample.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("one = 1\ntwo = 2\nthree = 3\n", encoding="utf-8")
+    path = tmp_path / ".coverage"
+    rcfile = tmp_path / "coverage.ini"
+    rcfile.write_text("[report]\nprecision = 2\n", encoding="utf-8")
+    monkeypatch.setenv("COVERAGE_FILE", str(path))
+    monkeypatch.setenv("COVERAGE_RCFILE", str(rcfile))
+
+    active = CoverageData(basename=str(path), suffix=True)
+    active.add_lines({str(module): {1}})
+    finished = CoverageData(basename=str(path), suffix=True)
+    finished.add_lines({str(module): {2, 3}})
+    finished.write()
+
+    options = {"no_cov": False, "cov_source": ["eaief"], "cov_fail_under": 85}
+    config = {"getoption": options.get, "pluginmanager": SimpleNamespace(getplugin=lambda _: None)}
+    worker = SimpleNamespace(
+        exitstatus=0, config=SimpleNamespace(**config, workerinput={"workerid": "gw1"})
+    )
+    controller = SimpleNamespace(exitstatus=0, config=SimpleNamespace(**config))
+    finish = runpy.run_path(str(TOOLS.parent / "tests" / "conftest.py"))["pytest_sessionfinish"]
+    finish(worker, 0)
+    active.write()
+    assert worker.exitstatus == 0 and not path.exists()
+
+    # The controller receives both finished data files, just as pytest-cov does after xdist shuts down.
+    combined = Coverage(data_file=str(path), config_file=str(rcfile))
+    combined.combine(strict=True)
+    combined.save()
+    finish(controller, 0)
+    assert controller.exitstatus == 0
+    assert sorted(combined.get_data().lines(str(module))) == [1, 2, 3]

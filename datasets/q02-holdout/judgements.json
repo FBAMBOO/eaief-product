@@ -1,0 +1,907 @@
+{
+  "caller": {
+    "clearance": "public",
+    "principal": "visitor",
+    "roles": []
+  },
+  "queries": [
+    {
+      "id": "rigel-tuning-direct",
+      "relevant": [
+        "rigel-tuning-manual",
+        "rigel-tuning-card"
+      ],
+      "text": "Rigel tuning folio?"
+    },
+    {
+      "id": "rigel-tuning-paraphrase",
+      "relevant": [
+        "rigel-tuning-manual",
+        "rigel-tuning-card"
+      ],
+      "text": "Rigel: balance string pitch?"
+    },
+    {
+      "id": "rigel-voicing-direct",
+      "relevant": [
+        "rigel-voicing-manual",
+        "rigel-voicing-card"
+      ],
+      "text": "Rigel voicing folio?"
+    },
+    {
+      "id": "rigel-voicing-paraphrase",
+      "relevant": [
+        "rigel-voicing-manual",
+        "rigel-voicing-card"
+      ],
+      "text": "Rigel: smooth reed response?"
+    },
+    {
+      "id": "rigel-fitting-direct",
+      "relevant": [
+        "rigel-fitting-manual",
+        "rigel-fitting-card"
+      ],
+      "text": "Rigel fitting folio?"
+    },
+    {
+      "id": "rigel-fitting-paraphrase",
+      "relevant": [
+        "rigel-fitting-manual",
+        "rigel-fitting-card"
+      ],
+      "text": "Rigel: align saddle notches?"
+    },
+    {
+      "id": "rigel-polishing-direct",
+      "relevant": [
+        "rigel-polishing-manual",
+        "rigel-polishing-card"
+      ],
+      "text": "Rigel polishing folio?"
+    },
+    {
+      "id": "rigel-polishing-paraphrase",
+      "relevant": [
+        "rigel-polishing-manual",
+        "rigel-polishing-card"
+      ],
+      "text": "Rigel: brighten horn surfaces?"
+    },
+    {
+      "id": "rigel-retired",
+      "relevant": [],
+      "text": "Rigel chime curfew?"
+    },
+    {
+      "id": "rigel-unanswered",
+      "relevant": [],
+      "text": "Rigel ocean barometer?"
+    },
+    {
+      "id": "vega-tuning-direct",
+      "relevant": [
+        "vega-tuning-manual",
+        "vega-tuning-card"
+      ],
+      "text": "Vega tuning folio?"
+    },
+    {
+      "id": "vega-tuning-paraphrase",
+      "relevant": [
+        "vega-tuning-manual",
+        "vega-tuning-card"
+      ],
+      "text": "Vega: balance string pitch?"
+    },
+    {
+      "id": "vega-voicing-direct",
+      "relevant": [
+        "vega-voicing-manual",
+        "vega-voicing-card"
+      ],
+      "text": "Vega voicing folio?"
+    },
+    {
+      "id": "vega-voicing-paraphrase",
+      "relevant": [
+        "vega-voicing-manual",
+        "vega-voicing-card"
+      ],
+      "text": "Vega: smooth reed response?"
+    },
+    {
+      "id": "vega-fitting-direct",
+      "relevant": [
+        "vega-fitting-manual",
+        "vega-fitting-card"
+      ],
+      "text": "Vega fitting folio?"
+    },
+    {
+      "id": "vega-fitting-paraphrase",
+      "relevant": [
+        "vega-fitting-manual",
+        "vega-fitting-card"
+      ],
+      "text": "Vega: align saddle notches?"
+    },
+    {
+      "id": "vega-polishing-direct",
+      "relevant": [
+        "vega-polishing-manual",
+        "vega-polishing-card"
+      ],
+      "text": "Vega polishing folio?"
+    },
+    {
+      "id": "vega-polishing-paraphrase",
+      "relevant": [
+        "vega-polishing-manual",
+        "vega-polishing-card"
+      ],
+      "text": "Vega: brighten horn surfaces?"
+    },
+    {
+      "id": "vega-retired",
+      "relevant": [],
+      "text": "Vega chime curfew?"
+    },
+    {
+      "id": "vega-unanswered",
+      "relevant": [],
+      "text": "Vega ocean barometer?"
+    },
+    {
+      "id": "capella-tuning-direct",
+      "relevant": [
+        "capella-tuning-manual",
+        "capella-tuning-card"
+      ],
+      "text": "Capella tuning folio?"
+    },
+    {
+      "id": "capella-tuning-paraphrase",
+      "relevant": [
+        "capella-tuning-manual",
+        "capella-tuning-card"
+      ],
+      "text": "Capella: balance string pitch?"
+    },
+    {
+      "id": "capella-voicing-direct",
+      "relevant": [
+        "capella-voicing-manual",
+        "capella-voicing-card"
+      ],
+      "text": "Capella voicing folio?"
+    },
+    {
+      "id": "capella-voicing-paraphrase",
+      "relevant": [
+        "capella-voicing-manual",
+        "capella-voicing-card"
+      ],
+      "text": "Capella: smooth reed response?"
+    },
+    {
+      "id": "capella-fitting-direct",
+      "relevant": [
+        "capella-fitting-manual",
+        "capella-fitting-card"
+      ],
+      "text": "Capella fitting folio?"
+    },
+    {
+      "id": "capella-fitting-paraphrase",
+      "relevant": [
+        "capella-fitting-manual",
+        "capella-fitting-card"
+      ],
+      "text": "Capella: align saddle notches?"
+    },
+    {
+      "id": "capella-polishing-direct",
+      "relevant": [
+        "capella-polishing-manual",
+        "capella-polishing-card"
+      ],
+      "text": "Capella polishing folio?"
+    },
+    {
+      "id": "capella-polishing-paraphrase",
+      "relevant": [
+        "capella-polishing-manual",
+        "capella-polishing-card"
+      ],
+      "text": "Capella: brighten horn surfaces?"
+    },
+    {
+      "id": "capella-retired",
+      "relevant": [],
+      "text": "Capella chime curfew?"
+    },
+    {
+      "id": "capella-unanswered",
+      "relevant": [],
+      "text": "Capella ocean barometer?"
+    },
+    {
+      "id": "sirius-tuning-direct",
+      "relevant": [
+        "sirius-tuning-manual",
+        "sirius-tuning-card"
+      ],
+      "text": "Sirius tuning folio?"
+    },
+    {
+      "id": "sirius-tuning-paraphrase",
+      "relevant": [
+        "sirius-tuning-manual",
+        "sirius-tuning-card"
+      ],
+      "text": "Sirius: balance string pitch?"
+    },
+    {
+      "id": "sirius-voicing-direct",
+      "relevant": [
+        "sirius-voicing-manual",
+        "sirius-voicing-card"
+      ],
+      "text": "Sirius voicing folio?"
+    },
+    {
+      "id": "sirius-voicing-paraphrase",
+      "relevant": [
+        "sirius-voicing-manual",
+        "sirius-voicing-card"
+      ],
+      "text": "Sirius: smooth reed response?"
+    },
+    {
+      "id": "sirius-fitting-direct",
+      "relevant": [
+        "sirius-fitting-manual",
+        "sirius-fitting-card"
+      ],
+      "text": "Sirius fitting folio?"
+    },
+    {
+      "id": "sirius-fitting-paraphrase",
+      "relevant": [
+        "sirius-fitting-manual",
+        "sirius-fitting-card"
+      ],
+      "text": "Sirius: align saddle notches?"
+    },
+    {
+      "id": "sirius-polishing-direct",
+      "relevant": [
+        "sirius-polishing-manual",
+        "sirius-polishing-card"
+      ],
+      "text": "Sirius polishing folio?"
+    },
+    {
+      "id": "sirius-polishing-paraphrase",
+      "relevant": [
+        "sirius-polishing-manual",
+        "sirius-polishing-card"
+      ],
+      "text": "Sirius: brighten horn surfaces?"
+    },
+    {
+      "id": "sirius-retired",
+      "relevant": [],
+      "text": "Sirius chime curfew?"
+    },
+    {
+      "id": "sirius-unanswered",
+      "relevant": [],
+      "text": "Sirius ocean barometer?"
+    },
+    {
+      "id": "altair-tuning-direct",
+      "relevant": [
+        "altair-tuning-manual",
+        "altair-tuning-card"
+      ],
+      "text": "Altair tuning folio?"
+    },
+    {
+      "id": "altair-tuning-paraphrase",
+      "relevant": [
+        "altair-tuning-manual",
+        "altair-tuning-card"
+      ],
+      "text": "Altair: balance string pitch?"
+    },
+    {
+      "id": "altair-voicing-direct",
+      "relevant": [
+        "altair-voicing-manual",
+        "altair-voicing-card"
+      ],
+      "text": "Altair voicing folio?"
+    },
+    {
+      "id": "altair-voicing-paraphrase",
+      "relevant": [
+        "altair-voicing-manual",
+        "altair-voicing-card"
+      ],
+      "text": "Altair: smooth reed response?"
+    },
+    {
+      "id": "altair-fitting-direct",
+      "relevant": [
+        "altair-fitting-manual",
+        "altair-fitting-card"
+      ],
+      "text": "Altair fitting folio?"
+    },
+    {
+      "id": "altair-fitting-paraphrase",
+      "relevant": [
+        "altair-fitting-manual",
+        "altair-fitting-card"
+      ],
+      "text": "Altair: align saddle notches?"
+    },
+    {
+      "id": "altair-polishing-direct",
+      "relevant": [
+        "altair-polishing-manual",
+        "altair-polishing-card"
+      ],
+      "text": "Altair polishing folio?"
+    },
+    {
+      "id": "altair-polishing-paraphrase",
+      "relevant": [
+        "altair-polishing-manual",
+        "altair-polishing-card"
+      ],
+      "text": "Altair: brighten horn surfaces?"
+    },
+    {
+      "id": "altair-retired",
+      "relevant": [],
+      "text": "Altair chime curfew?"
+    },
+    {
+      "id": "altair-unanswered",
+      "relevant": [],
+      "text": "Altair ocean barometer?"
+    },
+    {
+      "id": "deneb-tuning-direct",
+      "relevant": [
+        "deneb-tuning-manual",
+        "deneb-tuning-card"
+      ],
+      "text": "Deneb tuning folio?"
+    },
+    {
+      "id": "deneb-tuning-paraphrase",
+      "relevant": [
+        "deneb-tuning-manual",
+        "deneb-tuning-card"
+      ],
+      "text": "Deneb: balance string pitch?"
+    },
+    {
+      "id": "deneb-voicing-direct",
+      "relevant": [
+        "deneb-voicing-manual",
+        "deneb-voicing-card"
+      ],
+      "text": "Deneb voicing folio?"
+    },
+    {
+      "id": "deneb-voicing-paraphrase",
+      "relevant": [
+        "deneb-voicing-manual",
+        "deneb-voicing-card"
+      ],
+      "text": "Deneb: smooth reed response?"
+    },
+    {
+      "id": "deneb-fitting-direct",
+      "relevant": [
+        "deneb-fitting-manual",
+        "deneb-fitting-card"
+      ],
+      "text": "Deneb fitting folio?"
+    },
+    {
+      "id": "deneb-fitting-paraphrase",
+      "relevant": [
+        "deneb-fitting-manual",
+        "deneb-fitting-card"
+      ],
+      "text": "Deneb: align saddle notches?"
+    },
+    {
+      "id": "deneb-polishing-direct",
+      "relevant": [
+        "deneb-polishing-manual",
+        "deneb-polishing-card"
+      ],
+      "text": "Deneb polishing folio?"
+    },
+    {
+      "id": "deneb-polishing-paraphrase",
+      "relevant": [
+        "deneb-polishing-manual",
+        "deneb-polishing-card"
+      ],
+      "text": "Deneb: brighten horn surfaces?"
+    },
+    {
+      "id": "deneb-retired",
+      "relevant": [],
+      "text": "Deneb chime curfew?"
+    },
+    {
+      "id": "deneb-unanswered",
+      "relevant": [],
+      "text": "Deneb ocean barometer?"
+    },
+    {
+      "id": "spica-tuning-direct",
+      "relevant": [
+        "spica-tuning-manual",
+        "spica-tuning-card"
+      ],
+      "text": "Spica tuning folio?"
+    },
+    {
+      "id": "spica-tuning-paraphrase",
+      "relevant": [
+        "spica-tuning-manual",
+        "spica-tuning-card"
+      ],
+      "text": "Spica: balance string pitch?"
+    },
+    {
+      "id": "spica-voicing-direct",
+      "relevant": [
+        "spica-voicing-manual",
+        "spica-voicing-card"
+      ],
+      "text": "Spica voicing folio?"
+    },
+    {
+      "id": "spica-voicing-paraphrase",
+      "relevant": [
+        "spica-voicing-manual",
+        "spica-voicing-card"
+      ],
+      "text": "Spica: smooth reed response?"
+    },
+    {
+      "id": "spica-fitting-direct",
+      "relevant": [
+        "spica-fitting-manual",
+        "spica-fitting-card"
+      ],
+      "text": "Spica fitting folio?"
+    },
+    {
+      "id": "spica-fitting-paraphrase",
+      "relevant": [
+        "spica-fitting-manual",
+        "spica-fitting-card"
+      ],
+      "text": "Spica: align saddle notches?"
+    },
+    {
+      "id": "spica-polishing-direct",
+      "relevant": [
+        "spica-polishing-manual",
+        "spica-polishing-card"
+      ],
+      "text": "Spica polishing folio?"
+    },
+    {
+      "id": "spica-polishing-paraphrase",
+      "relevant": [
+        "spica-polishing-manual",
+        "spica-polishing-card"
+      ],
+      "text": "Spica: brighten horn surfaces?"
+    },
+    {
+      "id": "spica-retired",
+      "relevant": [],
+      "text": "Spica chime curfew?"
+    },
+    {
+      "id": "spica-unanswered",
+      "relevant": [],
+      "text": "Spica ocean barometer?"
+    },
+    {
+      "id": "castor-tuning-direct",
+      "relevant": [
+        "castor-tuning-manual",
+        "castor-tuning-card"
+      ],
+      "text": "Castor tuning folio?"
+    },
+    {
+      "id": "castor-tuning-paraphrase",
+      "relevant": [
+        "castor-tuning-manual",
+        "castor-tuning-card"
+      ],
+      "text": "Castor: balance string pitch?"
+    },
+    {
+      "id": "castor-voicing-direct",
+      "relevant": [
+        "castor-voicing-manual",
+        "castor-voicing-card"
+      ],
+      "text": "Castor voicing folio?"
+    },
+    {
+      "id": "castor-voicing-paraphrase",
+      "relevant": [
+        "castor-voicing-manual",
+        "castor-voicing-card"
+      ],
+      "text": "Castor: smooth reed response?"
+    },
+    {
+      "id": "castor-fitting-direct",
+      "relevant": [
+        "castor-fitting-manual",
+        "castor-fitting-card"
+      ],
+      "text": "Castor fitting folio?"
+    },
+    {
+      "id": "castor-fitting-paraphrase",
+      "relevant": [
+        "castor-fitting-manual",
+        "castor-fitting-card"
+      ],
+      "text": "Castor: align saddle notches?"
+    },
+    {
+      "id": "castor-polishing-direct",
+      "relevant": [
+        "castor-polishing-manual",
+        "castor-polishing-card"
+      ],
+      "text": "Castor polishing folio?"
+    },
+    {
+      "id": "castor-polishing-paraphrase",
+      "relevant": [
+        "castor-polishing-manual",
+        "castor-polishing-card"
+      ],
+      "text": "Castor: brighten horn surfaces?"
+    },
+    {
+      "id": "castor-retired",
+      "relevant": [],
+      "text": "Castor chime curfew?"
+    },
+    {
+      "id": "castor-unanswered",
+      "relevant": [],
+      "text": "Castor ocean barometer?"
+    },
+    {
+      "id": "pollux-tuning-direct",
+      "relevant": [
+        "pollux-tuning-manual",
+        "pollux-tuning-card"
+      ],
+      "text": "Pollux tuning folio?"
+    },
+    {
+      "id": "pollux-tuning-paraphrase",
+      "relevant": [
+        "pollux-tuning-manual",
+        "pollux-tuning-card"
+      ],
+      "text": "Pollux: balance string pitch?"
+    },
+    {
+      "id": "pollux-voicing-direct",
+      "relevant": [
+        "pollux-voicing-manual",
+        "pollux-voicing-card"
+      ],
+      "text": "Pollux voicing folio?"
+    },
+    {
+      "id": "pollux-voicing-paraphrase",
+      "relevant": [
+        "pollux-voicing-manual",
+        "pollux-voicing-card"
+      ],
+      "text": "Pollux: smooth reed response?"
+    },
+    {
+      "id": "pollux-fitting-direct",
+      "relevant": [
+        "pollux-fitting-manual",
+        "pollux-fitting-card"
+      ],
+      "text": "Pollux fitting folio?"
+    },
+    {
+      "id": "pollux-fitting-paraphrase",
+      "relevant": [
+        "pollux-fitting-manual",
+        "pollux-fitting-card"
+      ],
+      "text": "Pollux: align saddle notches?"
+    },
+    {
+      "id": "pollux-polishing-direct",
+      "relevant": [
+        "pollux-polishing-manual",
+        "pollux-polishing-card"
+      ],
+      "text": "Pollux polishing folio?"
+    },
+    {
+      "id": "pollux-polishing-paraphrase",
+      "relevant": [
+        "pollux-polishing-manual",
+        "pollux-polishing-card"
+      ],
+      "text": "Pollux: brighten horn surfaces?"
+    },
+    {
+      "id": "pollux-retired",
+      "relevant": [],
+      "text": "Pollux chime curfew?"
+    },
+    {
+      "id": "pollux-unanswered",
+      "relevant": [],
+      "text": "Pollux ocean barometer?"
+    },
+    {
+      "id": "arcturus-tuning-direct",
+      "relevant": [
+        "arcturus-tuning-manual",
+        "arcturus-tuning-card"
+      ],
+      "text": "Arcturus tuning folio?"
+    },
+    {
+      "id": "arcturus-tuning-paraphrase",
+      "relevant": [
+        "arcturus-tuning-manual",
+        "arcturus-tuning-card"
+      ],
+      "text": "Arcturus: balance string pitch?"
+    },
+    {
+      "id": "arcturus-voicing-direct",
+      "relevant": [
+        "arcturus-voicing-manual",
+        "arcturus-voicing-card"
+      ],
+      "text": "Arcturus voicing folio?"
+    },
+    {
+      "id": "arcturus-voicing-paraphrase",
+      "relevant": [
+        "arcturus-voicing-manual",
+        "arcturus-voicing-card"
+      ],
+      "text": "Arcturus: smooth reed response?"
+    },
+    {
+      "id": "arcturus-fitting-direct",
+      "relevant": [
+        "arcturus-fitting-manual",
+        "arcturus-fitting-card"
+      ],
+      "text": "Arcturus fitting folio?"
+    },
+    {
+      "id": "arcturus-fitting-paraphrase",
+      "relevant": [
+        "arcturus-fitting-manual",
+        "arcturus-fitting-card"
+      ],
+      "text": "Arcturus: align saddle notches?"
+    },
+    {
+      "id": "arcturus-polishing-direct",
+      "relevant": [
+        "arcturus-polishing-manual",
+        "arcturus-polishing-card"
+      ],
+      "text": "Arcturus polishing folio?"
+    },
+    {
+      "id": "arcturus-polishing-paraphrase",
+      "relevant": [
+        "arcturus-polishing-manual",
+        "arcturus-polishing-card"
+      ],
+      "text": "Arcturus: brighten horn surfaces?"
+    },
+    {
+      "id": "arcturus-retired",
+      "relevant": [],
+      "text": "Arcturus chime curfew?"
+    },
+    {
+      "id": "arcturus-unanswered",
+      "relevant": [],
+      "text": "Arcturus ocean barometer?"
+    },
+    {
+      "id": "bellatrix-tuning-direct",
+      "relevant": [
+        "bellatrix-tuning-manual",
+        "bellatrix-tuning-card"
+      ],
+      "text": "Bellatrix tuning folio?"
+    },
+    {
+      "id": "bellatrix-tuning-paraphrase",
+      "relevant": [
+        "bellatrix-tuning-manual",
+        "bellatrix-tuning-card"
+      ],
+      "text": "Bellatrix: balance string pitch?"
+    },
+    {
+      "id": "bellatrix-voicing-direct",
+      "relevant": [
+        "bellatrix-voicing-manual",
+        "bellatrix-voicing-card"
+      ],
+      "text": "Bellatrix voicing folio?"
+    },
+    {
+      "id": "bellatrix-voicing-paraphrase",
+      "relevant": [
+        "bellatrix-voicing-manual",
+        "bellatrix-voicing-card"
+      ],
+      "text": "Bellatrix: smooth reed response?"
+    },
+    {
+      "id": "bellatrix-fitting-direct",
+      "relevant": [
+        "bellatrix-fitting-manual",
+        "bellatrix-fitting-card"
+      ],
+      "text": "Bellatrix fitting folio?"
+    },
+    {
+      "id": "bellatrix-fitting-paraphrase",
+      "relevant": [
+        "bellatrix-fitting-manual",
+        "bellatrix-fitting-card"
+      ],
+      "text": "Bellatrix: align saddle notches?"
+    },
+    {
+      "id": "bellatrix-polishing-direct",
+      "relevant": [
+        "bellatrix-polishing-manual",
+        "bellatrix-polishing-card"
+      ],
+      "text": "Bellatrix polishing folio?"
+    },
+    {
+      "id": "bellatrix-polishing-paraphrase",
+      "relevant": [
+        "bellatrix-polishing-manual",
+        "bellatrix-polishing-card"
+      ],
+      "text": "Bellatrix: brighten horn surfaces?"
+    },
+    {
+      "id": "bellatrix-retired",
+      "relevant": [],
+      "text": "Bellatrix chime curfew?"
+    },
+    {
+      "id": "bellatrix-unanswered",
+      "relevant": [],
+      "text": "Bellatrix ocean barometer?"
+    },
+    {
+      "id": "mimosa-tuning-direct",
+      "relevant": [
+        "mimosa-tuning-manual",
+        "mimosa-tuning-card"
+      ],
+      "text": "Mimosa tuning folio?"
+    },
+    {
+      "id": "mimosa-tuning-paraphrase",
+      "relevant": [
+        "mimosa-tuning-manual",
+        "mimosa-tuning-card"
+      ],
+      "text": "Mimosa: balance string pitch?"
+    },
+    {
+      "id": "mimosa-voicing-direct",
+      "relevant": [
+        "mimosa-voicing-manual",
+        "mimosa-voicing-card"
+      ],
+      "text": "Mimosa voicing folio?"
+    },
+    {
+      "id": "mimosa-voicing-paraphrase",
+      "relevant": [
+        "mimosa-voicing-manual",
+        "mimosa-voicing-card"
+      ],
+      "text": "Mimosa: smooth reed response?"
+    },
+    {
+      "id": "mimosa-fitting-direct",
+      "relevant": [
+        "mimosa-fitting-manual",
+        "mimosa-fitting-card"
+      ],
+      "text": "Mimosa fitting folio?"
+    },
+    {
+      "id": "mimosa-fitting-paraphrase",
+      "relevant": [
+        "mimosa-fitting-manual",
+        "mimosa-fitting-card"
+      ],
+      "text": "Mimosa: align saddle notches?"
+    },
+    {
+      "id": "mimosa-polishing-direct",
+      "relevant": [
+        "mimosa-polishing-manual",
+        "mimosa-polishing-card"
+      ],
+      "text": "Mimosa polishing folio?"
+    },
+    {
+      "id": "mimosa-polishing-paraphrase",
+      "relevant": [
+        "mimosa-polishing-manual",
+        "mimosa-polishing-card"
+      ],
+      "text": "Mimosa: brighten horn surfaces?"
+    },
+    {
+      "id": "mimosa-retired",
+      "relevant": [],
+      "text": "Mimosa chime curfew?"
+    },
+    {
+      "id": "mimosa-unanswered",
+      "relevant": [],
+      "text": "Mimosa ocean barometer?"
+    },
+    {
+      "id": "archive-keywords",
+      "relevant": [],
+      "text": "chime curfew"
+    },
+    {
+      "id": "absent-keywords",
+      "relevant": [],
+      "text": "ocean barometer"
+    }
+  ]
+}

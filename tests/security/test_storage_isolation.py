@@ -13,6 +13,7 @@ from eaief.adapters.storage.schema import (
     catalogue_indexes,
     leases,
     metadata,
+    retrieval_indexes,
     revisions,
     source_indexes,
 )
@@ -308,6 +309,27 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
             if table in source_indexes:
                 await (await unit.source_data()).put(
                     table, "owner", "key", JsonObject({"present": True})
+                )
+
+            if table in retrieval_indexes:
+                sample = (
+                    {"sequence": 1}
+                    if table == "index_positions"
+                    else {"lexeme": "sample", "segment_id": 1}
+                    if table == "index_postings"
+                    else {
+                        "object_id": prompt.id,
+                        "revision": 1,
+                        "locator_key": "address",
+                        "locator": "line",
+                        "source_id": "source",
+                        "head_key": "address",
+                        "body": "shared",
+                        "lexemes": "shared",
+                    }
+                )
+                await unit.scope.db.execute(
+                    insert(retrieval_indexes[table]).values(tenant=ctx.tenant, **sample)
                 )
 
             if table in catalogue_indexes:

@@ -57,8 +57,12 @@ def pg_urls(tmp_path_factory):
     secret = secrets.token_hex(24)
     version = os.environ.get("EAIEF_TEST_PG_MAJOR", "19")
     assert version.isdecimal()
+    vector = os.environ.get("EAIEF_TEST_VECTOR") == "postgres"
+    if vector and version != "19":
+        pytest.fail("The vector conformance cell uses PostgreSQL 19.")
+    extension_setup = "CREATE EXTENSION vector;" if vector else ""
     service = {
-        "image": "postgres:" + version,
+        "image": "pgvector/pgvector:0.8.7-pg19-trixie" if vector else "postgres:" + version,
         "ports": ["127.0.0.1::5432"],
         "environment": {"POSTGRES_USER": owner, "POSTGRES_PASSWORD": secret},
         "healthcheck": {
@@ -85,6 +89,7 @@ def pg_urls(tmp_path_factory):
                 f"CREATE ROLE {app} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '{secret}';"
                 f"CREATE ROLE {migrator} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '{secret}';"
                 f"GRANT CREATE ON DATABASE {owner} TO {migrator};"
+                f"{extension_setup}"
             ),
             encoding="utf-8",
             check=True,
@@ -169,7 +174,11 @@ async def postgres_database(addresses, clock):
             await con.exec_driver_sql(
                 f"GRANT SELECT, INSERT, UPDATE ON leases, outbox, audit_heads, security_state TO {role}"
             )
-            from eaief.adapters.storage.schema import catalogue_indexes, source_indexes
+            from eaief.adapters.storage.schema import (
+                catalogue_indexes,
+                retrieval_indexes,
+                source_indexes,
+            )
 
             for name in (*source_indexes, *catalogue_indexes):
                 grants = (
@@ -178,6 +187,10 @@ async def postgres_database(addresses, clock):
                     else "SELECT, INSERT, UPDATE"
                 )
                 await con.exec_driver_sql(f"GRANT {grants} ON {name} TO {role}")
+            for name in retrieval_indexes:
+                await con.exec_driver_sql(
+                    f"GRANT SELECT, INSERT, UPDATE, DELETE ON {name} TO {role}"
+                )
             await con.exec_driver_sql(f"GRANT DELETE ON leases TO {role}")
         yield Database("postgres", SQLStore(app, clock), admin, clock)
     finally:

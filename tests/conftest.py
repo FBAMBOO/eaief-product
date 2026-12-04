@@ -50,9 +50,10 @@ def revisions():
 
 
 def pytest_sessionfinish(session, exitstatus):
-    """Apply the configured coverage floor to the model in each measured pytest run."""
+    """Check the model floor once, after the controller has combined all worker data."""
     if (
         exitstatus
+        or hasattr(session.config, "workerinput")
         or session.config.getoption("no_cov")
         or not session.config.getoption("cov_source")
     ):

@@ -314,6 +314,19 @@
           "title": "Digest",
           "type": "string"
         },
+        "dimension": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimension"
+        },
         "id": {
           "minLength": 1,
           "pattern": "^adp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
@@ -7176,6 +7189,47 @@
           "title": "Acl",
           "type": "array"
         },
+        "dimension": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimension"
+        },
+        "embedder": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embedder"
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
         "revision_ref": {
           "$ref": "#/$defs/Ref"
         },
@@ -7204,12 +7258,90 @@
       "additionalProperties": false,
       "description": "Refer to an indexed revision at the returned score.",
       "properties": {
+        "locator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
+        "method": {
+          "default": "lexical",
+          "enum": [
+            "lexical",
+            "vector",
+            "fused"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "method_scores": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "enum": [
+                  "lexical",
+                  "vector"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Method Scores",
+          "type": "array"
+        },
         "revision_ref": {
           "$ref": "#/$defs/Ref"
         },
         "score": {
           "title": "Score",
           "type": "number"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^src_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "source"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "standing": {
+          "default": [],
+          "items": {
+            "enum": [
+              "superseded",
+              "revoked",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "title": "Standing",
+          "type": "array"
         }
       },
       "required": [
@@ -13293,6 +13425,19 @@
       "additionalProperties": false,
       "description": "Bound an evidence search by method, source, budget, filters and stop conditions.",
       "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of"
+        },
         "budget": {
           "$ref": "#/$defs/Ref",
           "properties": {
@@ -13303,6 +13448,21 @@
               "const": "other_registered"
             }
           }
+        },
+        "catalogue_query": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalogue Query"
         },
         "created_at": {
           "format": "date-time",
@@ -13315,10 +13475,29 @@
           "title": "Created By",
           "type": "string"
         },
+        "deadline_seconds": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline Seconds"
+        },
         "digest": {
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
           "type": "string"
+        },
+        "expansion_depth": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Expansion Depth",
+          "type": "integer"
         },
         "filters": {
           "items": {
@@ -13327,11 +13506,22 @@
           "title": "Filters",
           "type": "array"
         },
+        "history": {
+          "default": false,
+          "title": "History",
+          "type": "boolean"
+        },
         "id": {
           "minLength": 1,
           "pattern": "^rtp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
           "title": "Id",
           "type": "string"
+        },
+        "limit": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
         },
         "methods": {
           "items": {
@@ -13346,6 +13536,12 @@
           },
           "title": "Methods",
           "type": "array"
+        },
+        "per_source_limit": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Per Source Limit",
+          "type": "integer"
         },
         "query": {
           "minLength": 1,
@@ -13398,6 +13594,12 @@
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "verification_limit": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Verification Limit",
+          "type": "integer"
         }
       },
       "required": [
@@ -13470,6 +13672,102 @@
           "title": "Id",
           "type": "string"
         },
+        "locator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "enum": [
+                "lexical",
+                "vector",
+                "fused",
+                "live",
+                "catalogue",
+                "relation"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method"
+        },
+        "method_details": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method Details"
+        },
+        "method_scores": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "enum": [
+                  "lexical",
+                  "vector"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Method Scores",
+          "type": "array"
+        },
+        "notice_position": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Notice Position",
+          "type": "integer"
+        },
+        "object_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^obj_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "information"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "outcome": {
           "enum": [
             "found",
@@ -13491,6 +13789,12 @@
             }
           }
         },
+        "returned": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Returned",
+          "type": "integer"
+        },
         "revision": {
           "minimum": 1,
           "title": "Revision",
@@ -13510,6 +13814,12 @@
           "default": null,
           "title": "Score"
         },
+        "shortfall": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Shortfall",
+          "type": "integer"
+        },
         "source": {
           "$ref": "#/$defs/Ref",
           "properties": {
@@ -13520,6 +13830,19 @@
               "const": "source"
             }
           }
+        },
+        "standing": {
+          "default": [],
+          "items": {
+            "enum": [
+              "superseded",
+              "revoked",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "title": "Standing",
+          "type": "array"
         },
         "tenant": {
           "minLength": 1,
@@ -13917,6 +14240,46 @@
       "additionalProperties": false,
       "description": "A scoped lexical, vector or structured query with a result limit.",
       "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of"
+        },
+        "dimension": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimension"
+        },
+        "embedder": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embedder"
+        },
         "filters": {
           "default": [],
           "items": {
@@ -13925,10 +14288,48 @@
           "title": "Filters",
           "type": "array"
         },
+        "history": {
+          "default": false,
+          "title": "History",
+          "type": "boolean"
+        },
         "limit": {
           "minimum": 1,
           "title": "Limit",
           "type": "integer"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "enum": [
+                "lexical",
+                "vector",
+                "fused"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method"
+        },
+        "sources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^src_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "source"
+              }
+            }
+          },
+          "title": "Sources",
+          "type": "array"
         },
         "text": {
           "title": "Text",

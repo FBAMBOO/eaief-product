@@ -6,7 +6,7 @@ from typing import TypeVar
 
 from sqlalchemy import RowMapping, and_, distinct, func, insert, select
 
-from eaief.kernel.canonical import canonical_json, digest
+from eaief.kernel.canonical import canonical_json
 from eaief.kernel.errors import (
     EAIEFError,
     InvalidValue,
@@ -16,6 +16,7 @@ from eaief.kernel.errors import (
 )
 from eaief.kernel.refs import Ref
 from eaief.model import InformationObject, PayloadRegistry, Revision, TypeDefinition
+from eaief.ports.source_manifest import byte_address
 from eaief.ports.source_storage import payload_registry
 from eaief.ports.storage import Repository
 
@@ -121,7 +122,7 @@ class RevisionRepository(Repository[R]):
             row["digest"],
         ):
             raise StorageIntegrity("The stored identity or digest disagrees with its columns.")
-        if digest(record.model_dump(mode="json", by_alias=True)) != row["wire_digest"]:
+        if byte_address(raw) != row["wire_digest"]:
             raise StorageIntegrity("The complete revision envelope failed verification.")
         if row["state"] != projected_state(record):
             raise StorageIntegrity("The stored state disagrees with the revision.")
@@ -166,7 +167,7 @@ class RevisionRepository(Repository[R]):
                     revision=record.revision,
                     digest=record.digest,
                     state=projected_state(record),
-                    wire_digest=digest(record.model_dump(mode="json", by_alias=True)),
+                    wire_digest=byte_address(raw),
                     wire=raw,
                 )
             )
