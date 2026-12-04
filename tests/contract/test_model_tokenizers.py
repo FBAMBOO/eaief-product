@@ -121,12 +121,14 @@ def offline(event, args):
     if event in ("socket.connect", "socket.sendto") or event.startswith("socket.get"):
         attempts.append(event)
         raise AssertionError(event)
-sys.addaudithook(offline)
-from eaief.adapters.models.tokenizers import UnknownTokenizer, Utf8ByteBound
-from eaief.kernel.context import ControlMode, RequestContext
-ctx = RequestContext("workshop", "reader", frozenset(), {}, "count", "request", "trace",
-                     ControlMode.EAIEF_CONTROLLED)
 async def use():
+    # The event loop owns a wake-up socket on Windows. Start guarding before the first EAIEF import.
+    sys.addaudithook(offline)
+    assert "eaief" not in sys.modules
+    from eaief.adapters.models.tokenizers import UnknownTokenizer, Utf8ByteBound
+    from eaief.kernel.context import ControlMode, RequestContext
+    ctx = RequestContext("workshop", "reader", frozenset(), {}, "count", "request", "trace",
+                         ControlMode.EAIEF_CONTROLLED)
     assert (await Utf8ByteBound().count(ctx, "first use")).count == 9
     assert await Utf8ByteBound().truncate(ctx, "first use", 5) == "first"
     assert (await UnknownTokenizer().count(ctx, "first use")).count is None
