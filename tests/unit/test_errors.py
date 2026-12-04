@@ -1,5 +1,6 @@
 import pytest
 
+from eaief.adapters.models.validation import InvalidModelOutput, validate_output
 from eaief.kernel.errors import (
     AuthenticationFailed,
     CommitOutcomeUnknown,
@@ -28,6 +29,7 @@ from eaief.kernel.source_errors import (
     SourceRefused,
     SourceRule,
 )
+from eaief.model import JsonObject
 
 pytestmark = pytest.mark.unit
 
@@ -95,10 +97,26 @@ def test_every_error_class_has_a_problem_contract():
     def subclasses(cls):
         return {child for direct in cls.__subclasses__() for child in {direct, *subclasses(direct)}}
 
-    assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} | {DocumentLimit} == {
+    assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} | {DocumentLimit, InvalidModelOutput} == {
         EAIEFError,
         *subclasses(EAIEFError),
     }
+
+
+def test_invalid_model_output_problem_preserves_raw_text_only_on_the_exception():
+    schema = JsonObject({"type": "integer"})
+    raw = '"Synthetic confidential response"'
+    with pytest.raises(InvalidModelOutput) as caught:
+        validate_output(raw, schema)
+    assert caught.value.raw_output == raw
+    assert caught.value.problem_details(instance="urn:request:sample") == {
+        "type": "urn:eaief:problem:invalid-model-output",
+        "title": "Invalid model output",
+        "status": 422,
+        "detail": "The model response does not satisfy the requested schema.",
+        "instance": "urn:request:sample",
+    }
+    assert validate_output("4", schema) is None
 
 
 @pytest.mark.parametrize(("cls", "code", "title", "status"), CASES)
