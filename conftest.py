@@ -2,6 +2,8 @@
 
 import os
 import sys
+from pathlib import Path
+from runpy import run_path
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -14,8 +16,8 @@ def pytest_sessionfinish(session, exitstatus):
         and session.config.getoption("no_cov")
         and not hasattr(session.config, "workerinput")
     ):
-        from diagnostics.issue33.windows import measure
-
+        observer = Path(__file__).resolve().parent / "diagnostics" / "issue33" / "windows.py"
+        measure = run_path(str(observer))["measure"]
         reporter = session.config.pluginmanager.getplugin("terminalreporter")
         if not measure(reporter.write_line):
             session.exitstatus = 1
