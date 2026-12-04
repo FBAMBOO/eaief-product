@@ -53,9 +53,14 @@ async def bind_context(
     if not snapshot:
         await connection.execute(text(statement), {"tenant": tenant})
     try:
-        await connection.execute(text("SELECT eaief_bind_tenant(:tenant)"), {"tenant": tenant})
+        bind = (
+            "SELECT eaief_bind_tenant_snapshot(:tenant)"
+            if snapshot
+            else "SELECT eaief_bind_tenant(:tenant)"
+        )
+        await connection.execute(text(bind), {"tenant": tenant})
     except DBAPIError as error:
-        # A peer can commit cleanup of a scope row visible to our repeatable-read snapshot.
+        # Preserve bounded recovery for a serialization failure while opening a snapshot.
         if snapshot and getattr(error.orig, "sqlstate", None) == "40001":
             raise SnapshotConflict(
                 "The tenant binding changed while opening a snapshot."

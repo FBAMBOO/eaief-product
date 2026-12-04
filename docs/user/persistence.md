@@ -48,7 +48,7 @@ async def persist_prompt(
 
 `repository(model)` accepts every registered v3 `Revision` type. `append(record, expected_revision)` inserts the next revision. A stale precondition raises `storage-conflict`. `get(ref)` reads one typed tenant/ID/revision identity. `history(identifier)` orders revisions by number, `list()` returns the latest revision of each identity in ID order and `count()` counts distinct identities. Physical revision rows are append-only in both databases. A missing or foreign reference raises `record-not-found`. An inconsistent canonical record raises `storage-integrity`. Registered payloads resolve against their exact tenant-local definition on each read and append. A store can also supply an explicit `PayloadRegistry` for definitions provisioned outside the registry service. [Type registry](type-registry.md)
 
-SQLite uses WAL, foreign keys and `BEGIN IMMEDIATE` for writers. Its default busy timeout is 5000 milliseconds. Pass a different positive `timeout_ms` to both `database_engine` and `SQLStore` to select a different bound. A timeout raises the retryable `storage-busy` problem. PostgreSQL writers acquire a transaction-scoped lock for the tenant. Readers share that tenant lock. This serializes allocation of revisions, sequence numbers and request effects, including concurrent first inserts. Tenants can progress independently. A hash collision on a lock can add contention. All data access still compares explicit tenant identities.
+SQLite uses WAL, foreign keys and `BEGIN IMMEDIATE` for writers. Its default busy timeout is 5000 milliseconds. Pass a different positive `timeout_ms` to both `database_engine` and `SQLStore` to select a different bound. A timeout raises the retryable `storage-busy` problem. PostgreSQL writers acquire a transaction-scoped lock for the tenant. Ordinary readers share that tenant lock. Retrieval snapshots use PostgreSQL repeatable read or a SQLite WAL read transaction without taking the tenant writer lock. This serializes allocation of revisions, sequence numbers and request effects, including concurrent first inserts. Tenants can progress independently. A hash collision on a lock can add contention. All data access still compares explicit tenant identities.
 
 ## Table design
 
@@ -60,7 +60,7 @@ SQLite uses WAL, foreign keys and `BEGIN IMMEDIATE` for writers. Its default bus
 | `outbox` | Tenant, subject and sequence determine stream order. Event ID is unique within the tenant. Wire bytes, content and envelope digests and the delivery flag travel with each event. |
 | `audit_entries` | Tenant and sequence identify an immutable canonical audit envelope and its chain digest. Each envelope carries the preceding chain digest. |
 | `audit_heads` | One row per tenant records the terminal sequence and digest. Append updates both tables in the same transaction. |
-| `transaction_scope` | The PostgreSQL migration owner's functions bind a full tenant name to a unique database transaction ID. A later transaction prunes visible, finished markers for its tenant. Concurrent live markers remain isolated. SQLite leaves this table empty. |
+| `transaction_scope` | The PostgreSQL migration owner's functions bind a full tenant name to a unique database transaction ID. A writer or ordinary reader prunes visible, finished markers for its tenant. A retrieval snapshot inserts only its own marker and rolls it back on exit. Concurrent live markers remain isolated. SQLite leaves this table empty. |
 
 ## PostgreSQL roles and isolation
 
@@ -69,13 +69,17 @@ Use a dedicated schema owned by the migration role. Set the application and migr
 | Object | Application privileges |
 |---|---|
 | Dedicated schema | USAGE |
-| `eaief_bind_tenant(text)`, `eaief_current_tenant()` | EXECUTE |
+| `eaief_bind_tenant(text)`, `eaief_bind_tenant_snapshot(text)`, `eaief_current_tenant()` | EXECUTE |
 | `revisions`, `audit_entries`, `request_bindings` | SELECT, INSERT |
 | `outbox`, `audit_heads` | SELECT, INSERT, UPDATE |
 | `leases` | SELECT, INSERT, UPDATE, DELETE |
 | `transaction_scope`, `alembic_version` | Managed by the migration owner |
 
 The port filters every statement by its authenticated tenant. PostgreSQL also enables and forces row-level security with predicates for both reads and writes. On beginning a transaction, the store binds the tenant through a parameterized call. The database sets `app.tenant` locally and records the initial tenant against the transaction ID. An absent, empty or subsequently changed setting cannot deliver a foreign record. A second binding in the same transaction conflicts. The raw-SQL control checks this through a non-owner role. The database receives the identity on the **first** bind from trusted application code. That code must authenticate the caller and derive the tenant itself. Keep the application connection and arbitrary SQL execution outside the end-user interface. The migration role and database administrator remain trusted.
+
+Revision `0006` adds the PostgreSQL snapshot binder. On upgrade it inherits the existing binder’s owner and explicit execute grantees, including their grant options. Provision fresh application roles with the three function grants above. The fixed search path and forced tenant policies also apply to snapshot reads.
+
+On both supported stores, the retrieval snapshot context owns rollback and connection release. Calling `commit()` or `rollback()` on its unit raises `StorageError` at the call. The caller can catch that error and continue reading the same view. Normal exit, exceptions and cancellation discard the snapshot. A PostgreSQL serialization failure during binding still allows one fresh preparation within the original plan deadline.
 
 ## Idempotency, events and leases
 

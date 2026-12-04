@@ -73,12 +73,44 @@ async def test_first_snapshot_read_overlaps_committed_tenant_binding(
     finally:
         event.remove(engine, "handle_error", native_error)
         event.remove(engine, "after_cursor_execute", after_read)
-    assert errors == (["40001"] if database.name == "postgres" else [])
-    assert attempts == [receipt.access_decision.id] * (len(errors) + 1)
+    assert errors == []
+    assert attempts == [receipt.access_decision.id]
     assert receipt.object_ref == entry.revision_ref and receipt.outcome == "found"
     record(
         request,
         {"native_errors": errors, "preparations": len(attempts), "delivered": receipt.outcome},
+    )
+
+
+@pytest.mark.postgres
+async def test_binding_serialization_still_allows_one_fresh_snapshot(pg_database, request):
+    world, retrieval, entry, source = await collection(pg_database)
+    plan = plan_for(world, (source,), "amber", ("lexical",))
+    bindings, errors = [], []
+
+    def fail_first(conn, cursor, statement, params, execution_context, many):
+        if "SELECT eaief_bind_tenant_snapshot(" in statement:
+            bindings.append(statement)
+            if len(bindings) == 1:
+                return "DO $$ BEGIN RAISE serialization_failure; END $$", ()
+        return statement, params
+
+    def observe_error(context):
+        errors.append(context.original_exception.sqlstate)
+
+    engine = pg_database.store.engine.sync_engine
+    event.listen(engine, "before_cursor_execute", fail_first, retval=True)
+    event.listen(engine, "handle_error", observe_error)
+    try:
+        (receipt,) = await retrieval.execute(world.request(), plan)
+    finally:
+        event.remove(engine, "handle_error", observe_error)
+        event.remove(engine, "before_cursor_execute", fail_first)
+    assert errors == ["40001"] and len(bindings) == 2
+    assert receipt.object_ref == entry.revision_ref and receipt.outcome == "found"
+    record(
+        request,
+        {"native_errors": errors, "snapshot_opens": len(bindings), "delivered": receipt.outcome},
     )
 
 
