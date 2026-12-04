@@ -3,6 +3,7 @@
 import ipaddress
 import re
 import socket
+import ssl
 import zlib
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
@@ -203,6 +204,8 @@ class HTTPClient:
         headers: Mapping[str, str],
         *,
         private_server: bool = False,
+        private_addresses: frozenset[Address] = frozenset(),
+        tls_context: ssl.SSLContext | None = None,
     ) -> Response:
         with anyio.fail_after(self.limits.connect):
             addresses = tuple(
@@ -210,10 +213,21 @@ class HTTPClient:
             )
             if not addresses:
                 raise DeliveryFailed("Destination unavailable.")
-            if any("%" in str(a) or (not private_server and not _public(a)) for a in addresses):
+            if any(
+                "%" in str(a)
+                or (not private_server and a not in private_addresses and not _public(a))
+                for a in addresses
+            ):
                 raise DestinationRefused(SourceRule.ADDRESS)
             stream: anyio.abc.ByteStream
-            if target.tls:
+            if target.tls and tls_context is not None:
+                stream = await anyio.connect_tcp(
+                    str(addresses[0]),
+                    target.port,
+                    tls_hostname=target.host,
+                    ssl_context=tls_context,
+                )
+            elif target.tls:
                 stream = await anyio.connect_tcp(
                     str(addresses[0]), target.port, tls_hostname=target.host
                 )
@@ -328,6 +342,8 @@ class HTTPPost:
         *,
         allow_http: bool = False,
         private_server: bool = False,
+        private_addresses: frozenset[Address] = frozenset(),
+        tls_context: ssl.SSLContext | None = None,
     ) -> None:
         self.client = HTTPClient(allow_hosts, limits, allow_http=allow_http)
         try:
@@ -337,6 +353,8 @@ class HTTPPost:
         self.url = url
         self.tls = self.target.tls
         self.private_server = private_server
+        self.private_addresses = private_addresses
+        self.tls_context = tls_context
         self.limits = limits
 
     async def post(self, body: bytes, headers: Mapping[str, str]) -> tuple[int, bytes]:
@@ -350,6 +368,8 @@ class HTTPPost:
                     body,
                     headers,
                     private_server=self.private_server,
+                    private_addresses=self.private_addresses,
+                    tls_context=self.tls_context,
                 )
                 return result.status, result.body
         except Exception:

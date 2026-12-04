@@ -1,0 +1,20 @@
+{
+  "provenance": "constructed",
+  "api_version": "OpenAI Chat Completions v1",
+  "reference": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+  "reference_read": "2026-12-04",
+  "request": {
+    "model": "workshop/configured-name",
+    "messages": [
+      {
+        "role": "user",
+        "content": "How many blue cases were catalogued?"
+      }
+    ],
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    }
+  },
+  "response": "data: {\"id\":\"workshop-stream\",\"created\":1,\"object\":\"chat.completion.chunk\",\"model\":\"workshop/reported-name\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Four \"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"workshop-stream\",\"created\":1,\"object\":\"chat.completion.chunk\",\"model\":\"workshop/reported-name\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"cases.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"workshop-stream\",\"created\":1,\"object\":\"chat.completion.chunk\",\"model\":\"workshop/reported-name\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"workshop-stream\",\"created\":1,\"object\":\"chat.completion.chunk\",\"model\":\"workshop/reported-name\",\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":3,\"total_tokens\":13}}\n\ndata: [DONE]\n\n"
+}
