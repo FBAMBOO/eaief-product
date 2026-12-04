@@ -132,8 +132,18 @@ def admin() -> None:
     """Run offline identity administration with direct database access."""
 
 
+@admin.command("prepare-key")
+def prepare_key() -> None:
+    """Print a newly generated credential for the caller to retain before registration."""
+    from eaief.engine import prepare_key_json
+
+    click.echo(prepare_key_json())
+
+
 @admin.command()
 @_database_option
+@click.option("--key-id", help="Public identifier from the caller's prepared credential.")
+@click.option("--verifier", help="SHA-256 verifier from the same prepared credential.")
 @click.option("--tenant", required=True)
 @click.option("--principal", required=True)
 @click.option("--name", required=True)
@@ -159,11 +169,13 @@ def recover(
     principal: str,
     name: str,
     request_id: str,
+    key_id: str | None,
+    verifier: str | None,
     policy_revision: str | None,
     packaged_policy: bool,
     role: str | None,
 ) -> None:
-    """Restore administration and print the new key once.
+    """Restore administration with a caller-held credential and print its public receipt.
 
     Keep the active policy if it grants policy administration. Otherwise select
     a stored revision or the packaged policy explicitly.
@@ -172,7 +184,16 @@ def recover(
 
     try:
         result = recover_administrator(
-            database, tenant, principal, name, request_id, policy_revision, role, packaged_policy
+            database,
+            tenant,
+            principal,
+            name,
+            request_id,
+            policy_revision,
+            role,
+            packaged_policy,
+            key_id,
+            verifier,
         )
     except EAIEFError as error:
         click.echo(json.dumps(error.problem_details()), err=True)

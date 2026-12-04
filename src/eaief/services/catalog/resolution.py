@@ -15,7 +15,6 @@ from eaief.model import Relation, Validity
 from eaief.model.base import Instant
 from eaief.ports import SecurityUnit
 from eaief.ports.catalogue_storage import CatalogueData, catalogue_data, catalogue_snapshot
-from eaief.services.policy.enforcement import operation_deadline
 from eaief.services.registry.catalog import tenant_ref
 
 from .administration import Administration
@@ -206,11 +205,13 @@ class Catalogue(Administration):
     async def _snapshot(self, ctx: RequestContext) -> AsyncIterator[Snapshot]:
         async with AsyncExitStack() as stack:
             # A second writer may arrive between the committed policy audit and this snapshot.
-            with operation_deadline(self.policy.timeout):
+            async with self.policy.operation_deadline("authorization") as phases:
                 decision = await self.policy.enforce(
                     ctx, "catalogue.resolve", tenant_ref(ctx.tenant)
                 )
+                phases.enter("snapshot")
                 unit = await stack.enter_async_context(catalogue_snapshot(self.policy.store, ctx))
+                phases.enter("authority")
                 view = await audience(unit, ctx, decision.policy_epoch)
                 data = await catalogue_data(unit)
                 latest = min(self.policy.clock.now(), decision.created_at)

@@ -22,6 +22,22 @@ def storage_operation(action: str, database: str, tenant: str | None = None) -> 
     return anyio.run(function, action, database, tenant)
 
 
+def prepare_key_json() -> str:
+    """Generate locally for the operator before opening any database."""
+    import json
+
+    from eaief.services.admin import generate_key
+
+    key = generate_key()
+    return json.dumps(
+        {
+            "identifier": key.identifier,
+            "verifier": key.registration.verifier,
+            "key": key.take().get_secret_value(),
+        }
+    )
+
+
 def recover_administrator(
     database: str,
     tenant: str,
@@ -31,6 +47,8 @@ def recover_administrator(
     revision: str | None,
     role: str | None,
     packaged_policy: bool = False,
+    key_id: str | None = None,
+    verifier: str | None = None,
 ) -> str:
     """Run the direct-store recovery composition outside of the credentialed service interface."""
     from importlib.metadata import distribution
@@ -38,8 +56,13 @@ def recover_administrator(
 
     import anyio
 
-    from eaief.services.admin import StoreOpener, recover_database
+    from eaief.services.admin import KeyRegistration, StoreOpener, recover_database
 
+    if (key_id is None) != (verifier is None):
+        raise InvalidValue("Supply both the key identifier and its verifier.")
+    registration = (
+        KeyRegistration(key_id, verifier) if key_id is not None and verifier is not None else None
+    )
     entries = distribution("eaief").entry_points.select(group="eaief.storage", name="open")
     opener = cast(StoreOpener, next(iter(entries)).load())
     return anyio.run(
@@ -53,4 +76,5 @@ def recover_administrator(
         revision,
         role,
         packaged_policy,
+        registration,
     )

@@ -2,6 +2,7 @@ import pytest
 
 from eaief.kernel.errors import (
     AuthenticationFailed,
+    CommitOutcomeUnknown,
     ConfigurationError,
     DeliveryFailed,
     EAIEFError,
@@ -31,6 +32,7 @@ from eaief.kernel.source_errors import (
 pytestmark = pytest.mark.unit
 
 CASES = [
+    (CommitOutcomeUnknown, "commit-outcome-unknown", "Commit outcome unknown", 504),
     (OperationTimeout, "operation-timeout", "Operation timed out", 504),
     (PolicyDenied, "policy-denied", "Access denied", 403),
     (AuthenticationFailed, "authentication-failed", "Authentication failed", 401),

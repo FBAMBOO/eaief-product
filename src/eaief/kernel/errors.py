@@ -151,6 +151,14 @@ class OperationTimeout(EAIEFError):
     status = 504
 
 
+class CommitOutcomeUnknown(EAIEFError):
+    """The final commit started before expiry and its outcome is indeterminate."""
+
+    code = "commit-outcome-unknown"
+    title = "Commit outcome unknown"
+    status = 504
+
+
 class AuthenticationFailed(EAIEFError):
     """Uniform API-key authentication refusal."""
 

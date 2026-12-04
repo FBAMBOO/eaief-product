@@ -18,6 +18,7 @@ from hypothesis import strategies as st
 
 from eaief.kernel.canonical import canonical_json
 from eaief.model import JsonObject
+from eaief.services.admin import generate_key
 from eaief.services.catalog import Binding
 from tests.catalog.examples import Workshop, builtin_binding, finding, witnesses
 from tests.oracles.catalogue_histories import Link, Reading, enumerate_answer
@@ -127,7 +128,9 @@ async def isolated_world(world):
         request_id=ids.new("req"),
         trace_id=ids.new("trc"),
     )
-    initial = await world.identity.bootstrap(ctx, "Reference workshop", "Curator")
+    initial = await world.identity.bootstrap(
+        ctx, "Reference workshop", "Curator", registration=generate_key().registration
+    )
     return replace(world, ctx=ctx, tenant=initial.tenant, admin=initial.principal, key=initial.key)
 
 

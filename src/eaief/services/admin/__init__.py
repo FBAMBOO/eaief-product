@@ -7,7 +7,10 @@ from eaief.kernel.errors import EAIEFError as EAIEFError
 from .identity import Authenticator as Authenticator
 from .identity import Bootstrap as Bootstrap
 from .identity import Identity as Identity
-from .identity import IssuedKey as IssuedKey
+from .keys import IssuedKey as IssuedKey
+from .keys import KeyRegistration as KeyRegistration
+from .keys import PreparedKey as PreparedKey
+from .keys import generate_key as generate_key
 from .recovery import OfflineRecovery as OfflineRecovery
 from .recovery import StoreOpener as StoreOpener
 from .recovery import recover_database as recover_database

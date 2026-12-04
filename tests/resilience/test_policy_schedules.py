@@ -293,7 +293,7 @@ async def test_administrative_write_rechecks_authorisation_under_its_own_lock(
     await world.identity.create_principal(
         world.request(), other, "Second curator", ("administrator",)
     )
-    ctx = await world.authenticate((await world.identity.issue_key(world.request(), other)).take())
+    ctx = await world.authenticate((await world.issue_key(world.request(), other)).take())
     bundle = default_bundle().unpack()
     bundle["rules"].append({"id": "closed", "action": "admin.role.set", "effect": "forbid"})
     address = await world.policies.install(world.request(ctx), world.tenant, yaml.safe_dump(bundle))
