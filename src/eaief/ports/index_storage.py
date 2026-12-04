@@ -1,19 +1,26 @@
 """Transaction-local projection used by the governed Index port."""
 
-from collections.abc import Iterator
-from contextlib import AbstractAsyncContextManager, AbstractContextManager, contextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import (
+    AbstractAsyncContextManager,
+    AbstractContextManager,
+    asynccontextmanager,
+    contextmanager,
+)
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ConfigurationError, InvalidValue
+from eaief.kernel.errors import ConfigurationError, InvalidValue, StorageError
 from eaief.kernel.refs import Ref
 from eaief.model import IndexEntry, IndexHit, SearchQuery
 from eaief.model.information import LifecycleStatus
 from eaief.model.object_access import Audience
 
-from .storage import SecurityStore, SecurityUnit, UnitOfWork, transaction
+from .catalogue_storage import CatalogueData, catalogue_data
+from .source_storage import SourceData, source_data
+from .storage import SecurityStore, SecurityUnit, UnitOfWork
 
 _query_deadline: ContextVar[float | None] = ContextVar("retrieval_deadline", default=None)
 
@@ -89,13 +96,60 @@ class _RetrievalSnapshots(Protocol):
     ) -> AbstractAsyncContextManager[SecurityUnit]: ...
 
 
-def retrieval_snapshot(
+class _SnapshotView:
+    """Lend the unit's ports while reserving transaction finalization for its owner."""
+
+    def __init__(self, unit: SecurityUnit) -> None:
+        self._unit = unit
+        self.repository = unit.repository
+        self.outbox = unit.outbox
+        self.audit = unit.audit
+        self.idempotency = unit.idempotency
+        self.leases = unit.leases
+        self.security = unit.security
+        self.savepoint = unit.savepoint
+
+    async def index_data(self) -> IndexData:
+        return await index_data(self._unit)
+
+    async def source_data(self) -> SourceData:
+        return await source_data(self._unit)
+
+    async def catalogue_data(self) -> CatalogueData:
+        return await catalogue_data(self._unit)
+
+    async def commit(self) -> None:
+        raise StorageError("The retrieval snapshot context owns its transaction.")
+
+    async def rollback(self) -> None:
+        raise StorageError("The retrieval snapshot context owns its transaction.")
+
+
+@asynccontextmanager
+async def managed_snapshot(unit: SecurityUnit) -> AsyncIterator[SecurityUnit]:
+    """Give a retrieval caller access to reads and roll back the owned unit on every exit."""
+    try:
+        yield _SnapshotView(unit)
+    finally:
+        await unit.rollback()
+
+
+@asynccontextmanager
+async def retrieval_snapshot(
     store: SecurityStore, ctx: RequestContext
-) -> AbstractAsyncContextManager[SecurityUnit]:
-    """Read one consistent ranking view without reserving a native writer."""
-    if isinstance(store, _RetrievalSnapshots):
-        return store.retrieval_snapshot(ctx)
-    return transaction(store, ctx, write=False)
+) -> AsyncIterator[SecurityUnit]:
+    """Read a consistent ranking view. Its context owns rollback and release.
+
+    Explicit commit and rollback raise StorageError at the call. Reads can continue
+    until the context exits. Native stores can open the view without a writer lock.
+    """
+    manager = (
+        store.retrieval_snapshot(ctx)
+        if isinstance(store, _RetrievalSnapshots)
+        else managed_snapshot(await store.begin(ctx, write=False))
+    )
+    async with manager as unit:
+        yield unit
 
 
 @runtime_checkable

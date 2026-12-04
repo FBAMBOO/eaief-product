@@ -10,7 +10,7 @@ from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue
 from eaief.model import CONTRACT_MODELS, PayloadRegistry, Revision
-from eaief.ports.index_storage import IndexData
+from eaief.ports.index_storage import IndexData, managed_snapshot
 from eaief.ports.storage import (
     AuditLog,
     Idempotency,
@@ -126,13 +126,11 @@ class SQLStore(SecurityStore):
                 scope.closed = True
 
     @asynccontextmanager
-    async def retrieval_snapshot(self, ctx: RequestContext) -> AsyncIterator[SQLUnit]:
+    async def retrieval_snapshot(self, ctx: RequestContext) -> AsyncIterator[SecurityUnit]:
         """Use WAL or repeatable read for native plan reads without a tenant writer lock."""
         unit = await self._begin(ctx, write=False, snapshot=True)
-        try:
-            yield unit
-        finally:
-            await unit.rollback()
+        async with managed_snapshot(unit) as snapshot:
+            yield snapshot
 
     async def begin(self, context: RequestContext, write: bool = True) -> SQLUnit:
         """Acquire a tenant-bound connection and writer lock, or raise a redacted problem."""
