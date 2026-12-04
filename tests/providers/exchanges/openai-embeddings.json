@@ -1,0 +1,19 @@
+{
+  "provenance": "constructed",
+  "api_version": "OpenAI v1 embeddings, reference read 2026-12-04",
+  "reference": "https://developers.openai.com/api/reference/resources/embeddings/methods/create",
+  "request": {
+    "model": "workshop/configured-name",
+    "input": ["The north bridge has a permit.", "The greenhouse contains ferns."],
+    "encoding_format": "float"
+  },
+  "response": {
+    "object": "list",
+    "model": "workshop/reported-name",
+    "data": [
+      {"object": "embedding", "index": 1, "embedding": [0, 0.5]},
+      {"object": "embedding", "index": 0, "embedding": [0.75, 0]}
+    ],
+    "usage": {"prompt_tokens": 12, "total_tokens": 12}
+  }
+}

@@ -36,7 +36,8 @@ def _invalid_constant(_: str) -> Never:
     raise ValueError("Non-JSON number.")
 
 
-def _validated(raw: str, schema: JsonObject) -> JsonValue:
+def decode_json(raw: str) -> JsonValue:
+    """Decode a provider's exact I-JSON value without losing repeated keys or non-finite numbers."""
     try:
         value = cast(
             JsonValue, json.loads(raw, object_pairs_hook=_object, parse_constant=_invalid_constant)
@@ -44,9 +45,18 @@ def _validated(raw: str, schema: JsonObject) -> JsonValue:
         # The revision store holds I-JSON. Reject overflow, unpaired surrogates and unsafe
         # integers before a successful validation can escape the observation boundary.
         canonical_json(value)
-        validate_instance(schema, value)
         return value
     except (InvalidValue, ValueError, RecursionError):
+        pass
+    raise InvalidModelOutput("The model response is not an I-JSON value.", raw)
+
+
+def _validated(raw: str, schema: JsonObject) -> JsonValue:
+    value = decode_json(raw)
+    try:
+        validate_instance(schema, value)
+        return value
+    except InvalidValue:
         pass
     raise InvalidModelOutput("The model response does not satisfy the requested schema.", raw)
 
