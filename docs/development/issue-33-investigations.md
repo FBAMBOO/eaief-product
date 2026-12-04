@@ -55,3 +55,30 @@ Both scratch controls used 20 fresh SQLite fixtures, one worker, coverage enable
 | 1.1 s delay inside the operation | 0.107298 | 1.310059 / 1.315796 / 1.380483 | 17/20 | Void, so the required valid T1 failure was not demonstrated |
 
 Delay-control samples 5, 6 and 7 had foreign CPU rates of 0.816652, 1.080010 and 1.112142 s/s. Every delayed operation exceeded the one-second limit. Ruling 62 requires all 20 samples to qualify, so the 17 individually valid readings cannot establish a series result. Measurement stopped at this control. SQLite serial, SQLite two-worker, PostgreSQL 19 serial and PostgreSQL 19 two-worker each have zero candidate attempts and no first valid series. T1 remains unmet. The evidence keeps per-call counters, phase vectors and the original failure separately from pytest outcomes and series decisions. [Draft PR and execution report](https://github.com/FBAMBOO/eaief-product/pull/41)
+
+## Ruling 63 — first valid measurements
+
+Ruling 63 kept the accounting, idle threshold, 30-second gate, delay patch and two T1 timing limits. It applied the five-attempt rule to the delay control. The original load control remains accepted. The original delay series counts as attempt 1. That series predates the foreign-process snapshots, so the processes responsible for its three invalid calls are unknown. The original 1.2015604459447786 s observation also has no worker or foreign CPU breakdown. [Ruling 63](https://github.com/FBAMBOO/eaief-product/issues/33#issuecomment-7414919767)
+
+The external observer now records a process inventory immediately before starting pytest and immediately after it returns. The reader runs in the measurement cgroup. Each inventory records the PID, command name, process start ticks and cumulative user and system ticks of each process outside that group. Matching PID and start ticks distinguishes reused PIDs. These inventories help explain a void series. The per-call validity decision still uses only host busy time, group usage and the elapsed time of the call. No other Developer check ran during a series.
+
+| SQLite serial control | Attempt | Within host bound | Highest foreign CPU, s/s | Operation min / median / max, s | Decision |
+|---|---:|---:|---:|---|---|
+| Foreign CPU load | 1 | 0/20 | 1.371284 | 0.211636 / 0.222568 / 0.248387 | Void as required |
+| 1.1 s delay | 1 | 17/20 | 1.112142 | 1.310059 / 1.315796 / 1.380483 | Void, samples 5–7 |
+| 1.1 s delay | 2 | 19/20 | 0.250665 | 1.308589 / 1.315157 / 1.344176 | Void, sample 5 |
+| 1.1 s delay | 3 | 19/20 | 0.385285 | 1.309017 / 1.318012 / 1.363429 | Void, sample 17 |
+| 1.1 s delay | 4 | 20/20 | 0.115105 | 1.303268 / 1.307634 / 1.323953 | Valid T1 failure, control passed |
+
+The deliberately loaded series recorded the burner as PID 1070647 in its own service. For delay attempts 2 and 3, `MainThread` (PID 354961) had the largest visible whole-series CPU increase, 9.33 and 9.57 s respectively. On attempt 2, `tailscaled` (123117) used 0.94 s, `claude` (1079458) 0.65 s and `codex` (1069018) 0.42 s. On attempt 3, those processes used 0.29, 0.40 and 0.42 s. All 31 and 34 positive process deltas, respectively, are retained. Five start-only processes on attempt 3 had exited by the second snapshot. Two endpoints cannot assign any one process to a particular invalid call or measure a process that started and exited between snapshots.
+
+**T1 was met in all four cells on the first valid series of 20 fresh installations per cell.** The candidate was `c0e6e76edb2c77392dae3019e974286e2886cf37`, with coverage enabled on the original acceptance node. Every cell qualified on its first attempt, with no void candidate series. The process and phase observations are retained separately from pytest outcomes and series decisions.
+
+| Candidate cell | Attempt | Within host bound | Highest foreign CPU, s/s | Operation min / median / max, s | >0.5 s | ≥1 s | Retries / errors |
+|---|---:|---:|---:|---|---:|---:|---:|
+| SQLite, serial | 1 | 20/20 | 0.195488 | 0.194457 / 0.202744 / 0.224731 | 0 | 0 | 0 / 0 |
+| SQLite, two workers | 1 | 20/20 | 0.249047 | 0.206230 / 0.239060 / 0.422123 | 0 | 0 | 0 / 0 |
+| PostgreSQL 19, serial | 1 | 20/20 | 0.227692 | 0.213455 / 0.223936 / 0.231283 | 0 | 0 | 0 / 0 |
+| PostgreSQL 19, two workers | 1 | 20/20 | 0.210963 | 0.225592 / 0.239433 / 0.261883 | 0 | 0 | 0 / 0 |
+
+A separate calculation from the raw kernel ticks and elapsed nanoseconds reproduced all 180 sample decisions, every gate, all nine series outcomes and the first valid selection in each cell. The earlier failure remains in its original archive. [PR #41 execution report](https://github.com/FBAMBOO/eaief-product/pull/41#issue-contents)
