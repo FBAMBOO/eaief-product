@@ -147,23 +147,48 @@ def _operation_budget(seconds: float) -> Iterator[anyio.CancelScope]:
             raise TimeoutError
 
 
-class _ChangePhases:
-    """Monotonic seconds spent in each reached phase, summed across writer retries."""
+class _PhaseTimes:
+    """Accumulate each completed or interrupted interval on the event loop's clock."""
 
-    def __init__(self, deadline: float, phase: str) -> None:
-        self.deadline = deadline
+    def __init__(self, phase: str) -> None:
         self.phase = phase
         self.started = anyio.current_time()
         self.elapsed: dict[str, float] = {}
+
+    def finish_interval(self) -> float:
+        now = anyio.current_time()
+        self.elapsed[self.phase] = self.elapsed.get(self.phase, 0.0) + (now - self.started)
+        self.started = now
+        return now
+
+    def enter(self, phase: str) -> None:
+        self.finish_interval()
+        self.phase = phase
+
+
+class _ChangePhases(_PhaseTimes):
+    """Track the outer budget separately from time inside its authorization calls."""
+
+    def __init__(self, deadline: float, phase: str) -> None:
+        super().__init__(phase)
+        self.deadline = deadline
         self.retries = 0
         self.expired = False
+        self.authorization_elapsed: dict[str, float] | None = None
+
+    def add_authorization(self, elapsed: dict[str, float]) -> None:
+        if self.authorization_elapsed is None:
+            self.authorization_elapsed = elapsed
+        else:
+            for phase, seconds in elapsed.items():
+                self.authorization_elapsed[phase] = (
+                    self.authorization_elapsed.get(phase, 0.0) + seconds
+                )
 
     def enter(self, phase: str) -> None:
         if self.expired:
             return
-        now = anyio.current_time()
-        self.elapsed[self.phase] = self.elapsed.get(self.phase, 0.0) + (now - self.started)
-        self.started = now
+        now = self.finish_interval()
         # A shielded database operation may return after the deadline. Keep its phase.
         self.expired = now >= self.deadline
         if not self.expired:
@@ -182,14 +207,15 @@ class _ChangePhases:
 
     def failure(self, error: TimeoutError) -> JsonObject:
         self.enter(self.phase)
-        return JsonObject(
-            {
-                "phase": self.phase,
-                "elapsed_seconds": {**self.elapsed},
-                "retries": self.retries,
-                "exception_type": type(error).__name__,
-            }
-        )
+        attributes: dict[str, JsonValue] = {
+            "phase": self.phase,
+            "elapsed_seconds": {**self.elapsed},
+            "retries": self.retries,
+            "exception_type": type(error).__name__,
+        }
+        if self.authorization_elapsed is not None:
+            attributes["authorization_elapsed_seconds"] = {**self.authorization_elapsed}
+        return JsonObject(attributes)
 
 
 async def _export_before(
@@ -468,6 +494,7 @@ class Enforcement:
         store_retrieval: RetrievalWrite | None = None,
         prepare_retrieval: Callable[[PolicyDecision], Awaitable[None]] | None = None,
         retrieval_deadline: float | None = None,
+        _change: _ChangePhases | None = None,
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
         if (store_retrieval is not None and action != "retrieval.query") or (
@@ -476,8 +503,8 @@ class Enforcement:
             raise InvalidValue("Only retrieval.query can record a retrieval plan.")
         identifier = self.ids.new("pol")
         preparations = 0
-        phase = "reader"
-        deadline = anyio.current_time()
+        times = _PhaseTimes("reader")
+        deadline = times.started
         failure_type: str | None
         try:
             same_tenant = resource.tenant == ctx.tenant
@@ -492,7 +519,7 @@ class Enforcement:
                 deadline = budget.deadline
                 await checkpoint(budget.deadline)
                 while True:
-                    phase = "reader"
+                    times.enter("reader")
                     async with transaction(self.store, ctx, write=False) as reader:
                         snapshot = await authority(reader, ctx)
                         document = (
@@ -500,7 +527,7 @@ class Enforcement:
                             if snapshot.address
                             else None
                         )
-                    phase = "evaluation"
+                    times.enter("evaluation")
                     result = await self._evaluate(
                         ctx,
                         request,
@@ -516,7 +543,7 @@ class Enforcement:
                         deadlines.close()
                         # External adapters run before the writer is acquired. The ordinary
                         # authority stamp below invalidates their input when policy changes.
-                        phase = "retrieval"
+                        times.enter("retrieval")
                         preparations += 1
                         try:
                             await prepare_retrieval(result.decision)
@@ -535,7 +562,7 @@ class Enforcement:
                                 await prepare_retrieval(result.decision)
                         budget = deadlines.enter_context(anyio.fail_after(self.timeout))
                         deadline = budget.deadline
-                    phase = "writer"
+                    times.enter("writer")
                     async with transaction(self.store, ctx) as writer:
                         current = await authority(writer, ctx)
                         if current.stamp != snapshot.stamp:
@@ -545,7 +572,7 @@ class Enforcement:
                                 and anyio.current_time()
                                 < budget.deadline - min(self.timeout / 10, 0.1)
                             ):
-                                phase = "commit"
+                                times.enter("commit")
                                 continue
                             result = Evaluation(
                                 policy_decision(
@@ -584,9 +611,9 @@ class Enforcement:
                                     raise StorageConflict(
                                         "Retrieval observations did not stabilize."
                                     )
-                                phase = "commit"
+                                times.enter("commit")
                                 continue
-                        phase = "record"
+                        times.enter("record")
                         if store_retrieval is None:
                             await self.record(writer, ctx, decision, result.raw, result.explanation)
                         else:
@@ -599,23 +626,34 @@ class Enforcement:
                                 details=details,
                                 publish_notices=False,
                             )
-                        phase = "commit"
+                        times.enter("commit")
                         await checkpoint(budget.deadline)
                     # A commit may finish after the caller has already cancelled.
                     await checkpoint(budget.deadline)
                     break
         except Exception as error:
             failure_type = type(error).__name__
+            phase = times.phase
         else:
             if decision.effect != "deny":
                 return decision
             failure_type = result.failure_type
             phase = "evaluation"
+        finally:
+            times.finish_interval()
+            if _change is not None:
+                _change.add_authorization(times.elapsed)
         if failure_type is not None:
             await self._report_failure(
                 ctx,
                 "eaief.policy.enforcement.failure",
-                JsonObject({"phase": phase, "exception_type": failure_type}),
+                JsonObject(
+                    {
+                        "phase": phase,
+                        "exception_type": failure_type,
+                        "elapsed_seconds": {**times.elapsed},
+                    }
+                ),
                 deadline,
             )
         raise PolicyDenied(decision=identifier) from None
@@ -679,7 +717,9 @@ class Enforcement:
         async with self.operation_deadline("authorization") as phases:
             while True:
                 phases.enter("authorization")
-                decision = await self.enforce(ctx, action, resource, attributes=arguments)
+                decision = await self.enforce(
+                    ctx, action, resource, attributes=arguments, _change=phases
+                )
                 phases.enter("writer")
                 async with transaction(self.store, ctx) as unit:
                     state = await unit.security()
