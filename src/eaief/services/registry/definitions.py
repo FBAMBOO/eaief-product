@@ -77,6 +77,10 @@ def builtin(key: TypeKey) -> RegisteredType | None:
     schema = builtin_definitions().get(key.name)
     if key.version != "1.0" or schema is None:
         return None
+    return initial_type(key, schema)
+
+
+def initial_type(key: TypeKey, schema: JsonObject) -> RegisteredType:
     definition = Definition(payload_schema=schema)
     classification, reason = classify(None, definition)
     return RegisteredType(

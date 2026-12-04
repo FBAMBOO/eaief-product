@@ -30,6 +30,7 @@ from .connection import Scope, connection_errors
 from .coordination import FencedLeases, RequestBindings
 from .outbox import EventQueue
 from .records import RevisionRepository
+from .registry import SQLInitialTypes
 from .security import SQLSecurity
 from .sources import SQLBlobStore, SQLSourceData
 
@@ -71,6 +72,9 @@ class SQLUnit(SecurityUnit):
 
     async def security(self) -> SQLSecurity:
         return SQLSecurity(self.scope)
+
+    async def initial_types(self) -> SQLInitialTypes:
+        return SQLInitialTypes(self.scope)
 
     async def source_data(self) -> SQLSourceData:
         return SQLSourceData(self.scope)

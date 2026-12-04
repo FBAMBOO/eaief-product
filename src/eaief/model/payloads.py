@@ -10,6 +10,7 @@ from pydantic import JsonValue, ValidationInfo, model_validator
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
+from eaief.kernel.canonical import digest
 from eaief.kernel.errors import InvalidValue, UnknownPayloadType
 
 from .base import JsonObject, Positive, Revision, Text, Value
@@ -17,8 +18,8 @@ from .base import JsonObject, Positive, Revision, Text, Value
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
 
-@lru_cache(maxsize=128)
-def _validator(schema: JsonObject) -> Draft202012Validator:
+def check_schema(schema: JsonObject) -> None:
+    """Run the full Draft 2020-12 meta-schema check for a submitted definition."""
     document = schema.unpack()
     if document.get("$schema", DIALECT) != DIALECT:
         raise InvalidValue("Payload definitions require JSON Schema Draft 2020-12.")
@@ -26,13 +27,13 @@ def _validator(schema: JsonObject) -> Draft202012Validator:
         Draft202012Validator.check_schema(document)
     except SchemaError:
         raise InvalidValue("Invalid payload schema.") from None
+
+
+@lru_cache(maxsize=128)
+def _validator(schema: JsonObject) -> Draft202012Validator:
+    check_schema(schema)
     # Supply an empty registry so external references never cause network I/O.
-    return Draft202012Validator(document, registry=Registry())
-
-
-def check_schema(schema: JsonObject) -> None:
-    """Validate a local Draft 2020-12 definition before accepting configuration."""
-    _validator(schema)
+    return Draft202012Validator(schema.unpack(), registry=Registry())
 
 
 def validate_instance(schema: JsonObject, value: object) -> None:
@@ -58,7 +59,8 @@ class TypeDefinition(Revision):
 
     @model_validator(mode="after")
     def _check_schema(self) -> Self:
-        _validator(self.payload_schema)
+        if self.revision != 1 or self.payload_schema != _packaged_schemas().get(self.type_id):
+            _validator(self.payload_schema)
         return self
 
 
@@ -84,6 +86,24 @@ def registered_builtins() -> tuple[tuple[str, JsonObject], ...]:
         (SOURCE_DOCUMENT, document),
         *((name, JsonObject(schema)) for name, schema in sorted(catalogue.items())),
     )
+
+
+def _verify_packaged(
+    schemas: tuple[tuple[str, JsonObject], ...], recorded: dict[str, str]
+) -> dict[str, JsonObject]:
+    verified = dict(schemas)
+    if (
+        len(verified) != len(schemas)
+        or {name: digest(schema.unpack()) for name, schema in schemas} != recorded
+    ):
+        raise InvalidValue("The packaged payload schemas disagree with their recorded digests.")
+    return verified
+
+
+@lru_cache(maxsize=1)
+def _packaged_schemas() -> dict[str, JsonObject]:
+    resource = files(__package__).joinpath("data", "payload_schema_digests.json")
+    return _verify_packaged(registered_builtins(), json.loads(resource.read_bytes()))
 
 
 class PayloadRegistry:

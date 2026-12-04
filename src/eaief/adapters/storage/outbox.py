@@ -2,12 +2,12 @@
 
 from sqlalchemy import RowMapping, and_, func, insert, select, update
 
-from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue, StorageConflict, StorageIntegrity
 from eaief.kernel.refs import Ref
 from eaief.model import Event
 from eaief.ports import EventSink, Outbox, OutboxClaim, Store, transaction
+from eaief.ports.source_manifest import byte_address
 
 from .connection import Scope
 from .coordination import FencedLeases
@@ -24,9 +24,22 @@ def read_event_row(scope: Scope, row: RowMapping) -> Event:
         row["digest"],
     ):
         raise StorageIntegrity("Stored event identity or digest mismatch.")
-    if row["wire_digest"] != digest(event.model_dump(mode="json", by_alias=True)):
+    if row["wire_digest"] != byte_address(row["wire"]):
         raise StorageIntegrity("The stored event envelope failed verification.")
     return event
+
+
+def event_values(event: Event, raw: bytes, sequence: int) -> dict[str, object]:
+    return {
+        "tenant": event.tenant,
+        "subject": event.subject,
+        "sequence": sequence,
+        "event_id": event.id,
+        "digest": event.digest,
+        "wire_digest": byte_address(raw),
+        "wire": raw,
+        "delivered": False,
+    }
 
 
 class EventQueue(Outbox):
@@ -49,16 +62,7 @@ class EventQueue(Outbox):
                 )
             )
             await self.scope.db.execute(
-                insert(outbox).values(
-                    tenant=self.scope.tenant,
-                    subject=event.subject,
-                    sequence=(previous or 0) + 1,
-                    event_id=event.id,
-                    digest=event.digest,
-                    wire_digest=digest(event.model_dump(mode="json", by_alias=True)),
-                    wire=raw,
-                    delivered=False,
-                )
+                insert(outbox).values(event_values(event, raw, (previous or 0) + 1))
             )
 
     async def claim(self, holder: str, ttl_seconds: int) -> OutboxClaim | None:
