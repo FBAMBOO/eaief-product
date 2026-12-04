@@ -10,7 +10,7 @@ from eaief.kernel.refs import Ref
 from eaief.model.base import Revision
 from eaief.model.commands import Command
 from eaief.model.events import Event
-from eaief.model.governance import AuditRecord
+from eaief.model.governance import AuditRecord, PolicyDecision
 from eaief.model.port_types import IdempotencyEntry, Lease
 
 from .security import SecurityState
@@ -157,6 +157,9 @@ class UnitOfWork(Protocol):
     async def rollback(self) -> None:
         """Discard staged work or raise if the transaction cannot be closed."""
         ...
+
+
+ModelReservationWrite = Callable[[UnitOfWork, PolicyDecision], Awaitable[None]]
 
 
 class SecurityUnit(UnitOfWork, Protocol):

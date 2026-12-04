@@ -7832,6 +7832,131 @@
       "title": "LifecycleStatus",
       "type": "string"
     },
+    "ModelCallDetails": {
+      "additionalProperties": false,
+      "description": "Describe the lifecycle and measured outcome of one logical provider call.",
+      "properties": {
+        "adapter": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Adapter",
+          "type": "string"
+        },
+        "adapter_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Adapter Version",
+          "type": "string"
+        },
+        "attempts": {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "title": "Attempts",
+          "type": "array"
+        },
+        "classification": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Classification"
+        },
+        "completion_tokens": {
+          "$ref": "#/$defs/TokenUsage"
+        },
+        "cost": {
+          "$ref": "#/$defs/ObservationCost"
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "finish_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finish Reason"
+        },
+        "prompt_tokens": {
+          "$ref": "#/$defs/TokenUsage"
+        },
+        "reported_model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reported Model"
+        },
+        "state": {
+          "enum": [
+            "incomplete",
+            "completed",
+            "failed",
+            "denied",
+            "cancelled",
+            "timed_out"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "tool_calls": {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "title": "Tool Calls",
+          "type": "array"
+        },
+        "trust": {
+          "const": "untrusted",
+          "default": "untrusted",
+          "title": "Trust",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "adapter",
+        "adapter_version",
+        "classification",
+        "reported_model",
+        "prompt_tokens",
+        "completion_tokens",
+        "cost",
+        "finish_reason",
+        "attempts",
+        "elapsed_seconds",
+        "tool_calls"
+      ],
+      "title": "ModelCallDetails",
+      "type": "object"
+    },
     "ModelChunk": {
       "additionalProperties": false,
       "description": "A completion fragment or the final completion, with ordered sequence and tool calls.",
@@ -7839,6 +7964,25 @@
         "final": {
           "title": "Final",
           "type": "boolean"
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^obs_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "model_observation"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "request_id": {
           "minLength": 1,
@@ -7865,6 +8009,19 @@
           },
           "title": "Tool Calls",
           "type": "array"
+        },
+        "trust": {
+          "anyOf": [
+            {
+              "const": "untrusted",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trust"
         }
       },
       "required": [
@@ -8087,6 +8244,17 @@
       "additionalProperties": false,
       "description": "Identify the model input and output and explain limits on observation.",
       "properties": {
+        "call": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelCallDetails"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "created_at": {
           "format": "date-time",
           "title": "Created At",
@@ -8196,6 +8364,39 @@
       "additionalProperties": false,
       "description": "Input to completion, including optional tools, output schema and streaming mode.",
       "properties": {
+        "classification": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classification"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "context"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "messages": {
           "items": {
             "$ref": "#/$defs/ModelMessage"
@@ -8243,6 +8444,68 @@
         "messages"
       ],
       "title": "ModelRequest",
+      "type": "object"
+    },
+    "ObservationCost": {
+      "additionalProperties": false,
+      "description": "Exact configured charge and its token basis for one model call.",
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Amount"
+        },
+        "basis": {
+          "enum": [
+            "actual",
+            "estimated",
+            "unknown"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currency"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective"
+        }
+      },
+      "required": [
+        "basis",
+        "amount",
+        "currency",
+        "effective"
+      ],
+      "title": "ObservationCost",
       "type": "object"
     },
     "Operation": {

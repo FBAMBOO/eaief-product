@@ -1,6 +1,7 @@
 """One fixed-destination HTTP attempt, shared by model and embedding operations."""
 
 import ipaddress
+import json
 import ssl
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -10,18 +11,55 @@ from urllib.parse import urlsplit
 
 from eaief.adapters.http import HTTPPost, Limits
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ConfigurationError, DeliveryFailed, PolicyDenied, SecretUnavailable
+from eaief.kernel.errors import (
+    ConfigurationError,
+    DeliveryFailed,
+    MissingRecord,
+    ObservationUnconfirmed,
+    PolicyDenied,
+    SecretUnavailable,
+)
 from eaief.kernel.refs import Ref
 from eaief.kernel.secrets import SecretProvider, SecretReference, resolve_secret
-from eaief.model import JsonObject, PolicyDecision
-from eaief.ports.storage import Store, transaction
+from eaief.model import JsonObject, ModelObservation, PolicyDecision
+from eaief.ports.storage import ModelReservationWrite, Store, transaction
+
+from .observations import CompletionReservation
+
+
+def _contains_credential(body: bytes, secret: bytes) -> bool:
+    if secret in body:
+        return True
+    # JSON escaping can change the wire bytes without changing a string delivered to the caller.
+    try:
+        value = json.loads(body)
+    except (ValueError, RecursionError):
+        return False
+    needle = secret.decode("ascii")
+    parts = [value]
+    while parts:
+        part = parts.pop()
+        if isinstance(part, str) and needle in part:
+            return True
+        if isinstance(part, dict):
+            parts.extend(part.keys())
+            parts.extend(part.values())
+        elif isinstance(part, list):
+            parts.extend(part)
+    return False
 
 
 class Egress(Protocol):
     """Return the effective policy decision after its audit commits, or raise a refusal."""
 
     async def enforce(
-        self, ctx: RequestContext, action: str, resource: Ref, *, attributes: JsonObject
+        self,
+        ctx: RequestContext,
+        action: str,
+        resource: Ref,
+        *,
+        attributes: JsonObject,
+        reserve_model: ModelReservationWrite | None = None,
     ) -> PolicyDecision: ...
 
 
@@ -75,14 +113,19 @@ class ProviderPost:
             private_addresses=allowed,
             tls_context=trust,
         )
-        self._store = store
+        self.store = store
         self._egress = egress
         self._resource = resource
         self._credential = credential
         self._secrets = dict(secrets)
 
     async def post(
-        self, ctx: RequestContext, classification: str | None, body: bytes
+        self,
+        ctx: RequestContext,
+        classification: str | None,
+        body: bytes,
+        *,
+        reservation: CompletionReservation | None = None,
     ) -> AttemptResponse:
         if self._egress is None:
             raise PolicyDenied()
@@ -90,13 +133,25 @@ class ProviderPost:
         attributes = JsonObject({"classification": classification})
         decision = None
         try:
-            decision = await self._egress.enforce(
-                ctx, "egress.model", self._resource, attributes=attributes
-            )
-        except PolicyDenied:
-            raise
+            if reservation is None:
+                decision = await self._egress.enforce(
+                    ctx, "egress.model", self._resource, attributes=attributes
+                )
+            else:
+                decision = await self._egress.enforce(
+                    ctx,
+                    "egress.model",
+                    self._resource,
+                    attributes=attributes,
+                    reserve_model=reservation.stage,
+                )
+        except PolicyDenied as refusal:
+            if reservation is None or await reservation.denied(refusal.decision):
+                raise
         except Exception:
             pass
+        if reservation is not None and decision is None:
+            raise ObservationUnconfirmed(reservation.identity)
         if (
             decision is None
             or classification is None
@@ -112,12 +167,18 @@ class ProviderPost:
         ref = Ref("policy_decision", decision.id, decision.revision, ctx.tenant)
         committed = None
         try:
-            async with transaction(self._store, ctx, write=False) as unit:
-                committed = await (await unit.repository(PolicyDecision)).get(ref)
+            async with transaction(self.store, ctx, write=False) as unit:
+                verified = await (await unit.repository(PolicyDecision)).get(ref)
+                if reservation is None or await reservation.confirmed(unit, ref):
+                    committed = verified
         except Exception:
-            pass
+            committed = None
         if committed is None or committed.digest != decision.digest:
+            if reservation is not None:
+                raise ObservationUnconfirmed(reservation.identity)
             raise PolicyDenied()
+        if reservation is not None:
+            reservation.ready = True
         headers = {"content-type": "application/json"}
         secret = None
         if self._credential is not None:
@@ -129,10 +190,41 @@ class ProviderPost:
             if not secret or any(c < 33 or c > 126 for c in secret):
                 raise SecretUnavailable("The provider credential is unavailable.")
             headers["authorization"] = "Bearer " + secret.decode("ascii")
+        if reservation is not None:
+            reservation.attempted = True
         status, raw = await self._http.post(body, headers)
         # Error bodies are unnecessary for status classification. Never forward their content.
         if not 200 <= status < 300:
             return AttemptResponse(ref, status, b"")
-        if secret is not None and secret in raw:
+        if secret is not None and _contains_credential(raw, secret):
             raise DeliveryFailed("The provider response contained credential material.")
         return AttemptResponse(ref, status, raw)
+
+    async def read_observation(self, ctx: RequestContext, identifier: str) -> ModelObservation:
+        """Return the latest locally stored revision after the ordinary classification-aware read check."""
+        async with transaction(self.store, ctx, write=False) as unit:
+            rows = await (await unit.repository(ModelObservation)).history(identifier)
+        if not rows:
+            raise MissingRecord("Model call unavailable.")
+        result = rows[-1]
+        if result.call is None:
+            raise MissingRecord("Model call unavailable.")
+        ref = Ref("model_observation", result.id, result.revision, ctx.tenant)
+        if self._egress is None:
+            raise PolicyDenied()
+        decision = await self._egress.enforce(
+            ctx,
+            "observation.read",
+            ref,
+            attributes=JsonObject({"classification": result.call.classification}),
+        )
+        if (
+            decision.effect != "permit"
+            or decision.obligations
+            or decision.resource != ref
+            or decision.action != "observation.read"
+            or decision.principal != ctx.principal
+            or decision.tenant != ctx.tenant
+        ):
+            raise PolicyDenied()
+        return result

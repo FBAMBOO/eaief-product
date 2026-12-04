@@ -55,3 +55,13 @@ from eaief.kernel.plugins import discover_plugins
 registration = discover_plugins("eaief.embedders")["deterministic"]
 embedder = registration.factory({"name": "Workshop reference space", "dimension": 128})
 ```
+
+## Reading back a completion
+
+The Python adapter `eaief.adapters.models.completion.OpenAIProvider` accepts a configured model identifier, the guarded provider transport, a clock and a price table. Its non-streaming `complete(context, request)` uses the exact configured identifier. For a direct call, supply the classification on `ModelRequest`. For a context-backed call, pass the exact tenant-scoped context reference. The adapter reads the stored package classification and rejects a conflicting request label. Token prices use the units `input` and `output`. The usage counts come from the provider's response. A missing count or applicable price leaves the charge unknown.
+
+A successful final chunk carries the caller's request ID, its observation reference and the `untrusted` label. Tool proposals are data. Local validation runs before the final result is stored. The same principal can use the request ID to cancel a running completion. The request's context and the observation carry separate references to their respective egress decisions.
+
+When the final write cannot be confirmed, the caller receives the public problem `observation-unconfirmed`, its `observation` identity and `retryable=false`. Read the current revision with `await provider.readback(context, observation_id)`. The tenant's `observation.read` policy is evaluated using the stored classification. A completed revision exposes the confirmed output. An incomplete reservation exposes its state, empty output, unknown token usage and unknown cost. Readback is local. The adapter does not submit another model request after a storage error. A later explicit completion is a new call with a fresh decision and observation. [Ruling 72](https://github.com/FBAMBOO/eaief-product/issues/44#issuecomment-7426802372)
+
+Plug-in authors can run `eaief.ports.testing.models.check_completion_confirmation` against a controlled provider and its local readback method. Supply the expected response text and the fixture's independently known terminal acknowledgement and commit outcomes. Run the healthy case on both sides of a failed or uncertain write. The same row checks that an unknown-but-landed call becomes available on readback. Only a final, confirmed chunk is a completed result.

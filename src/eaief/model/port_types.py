@@ -11,7 +11,7 @@ from eaief.kernel.refs import Ref
 from .base import Count, Digest, Instant, JsonObject, Positive, Text, Value
 from .governance import Capability
 from .information import Classification
-from .references import SnapshotRef, SourceRef
+from .references import ContextRef, ObservationRef, SnapshotRef, SourceRef
 from .tasks import Predicate
 
 
@@ -186,6 +186,8 @@ class ModelRequest(Value):
     tools: tuple[Capability, ...] = ()
     output_schema: JsonObject | None = None
     stream: bool = False
+    classification: Text | None = Field(default=None, exclude_if=lambda value: value is None)
+    context: ContextRef | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ModelChunk(Value):
@@ -196,6 +198,8 @@ class ModelChunk(Value):
     text: str
     tool_calls: tuple[JsonObject, ...] = ()
     final: bool
+    observation: ObservationRef | None = Field(default=None, exclude_if=lambda value: value is None)
+    trust: Literal["untrusted"] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class PolicyRequest(Value):

@@ -166,6 +166,17 @@ def object_value(draw, schema, definitions):
     if name == "TokenUsage":
         basis = draw(st.sampled_from(("actual", "estimated", "unknown")))
         return dict(basis=basis, count=None if basis == "unknown" else draw(st.integers(0, 8)))
+    if name == "ObservationCost":
+        basis = draw(st.sampled_from(("actual", "estimated", "unknown")))
+        quoted = basis != "unknown" or draw(st.booleans())
+        return dict(
+            basis=basis,
+            amount=None
+            if basis == "unknown"
+            else str(draw(st.decimals(min_value=0, max_value=10, places=8))),
+            currency="EUR" if quoted else None,
+            effective="2025-01-01" if quoted else None,
+        )
     if name == "DirectModelInput":
         operation = draw(st.sampled_from(("embedding", "completion", "token_count")))
         data = {"operation": operation}
@@ -250,6 +261,16 @@ def object_value(draw, schema, definitions):
                 "reason": draw(WORDS),
             },
         )
+    if name == "ModelCallDetails" and data["state"] == "incomplete":
+        data.update(
+            prompt_tokens={"basis": "unknown", "count": None},
+            completion_tokens={"basis": "unknown", "count": None},
+            tool_calls=[],
+            attempts=[],
+            finish_reason=None,
+            reported_model=None,
+            cost={"basis": "unknown", "amount": None, "currency": None, "effective": None},
+        )
     return data
 
 
@@ -270,6 +291,8 @@ def wire_instance(draw, model):
         wire["context"] = draw(present_retrieval_field(model, "context"))
     if model is ModelObservation:
         wire["egress_decision"] = draw(present_retrieval_field(model, "egress_decision"))
+        if wire.get("call") and wire["call"]["state"] == "incomplete":
+            wire["output"] = None
     if model is Tombstone:
         # The complete current shape carries a position. Legacy absence has a separate wire oracle.
         wire["position"] = draw(WORDS)

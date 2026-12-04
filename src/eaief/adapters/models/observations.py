@@ -1,0 +1,176 @@
+"""Reserve and complete one immutable observation identity around a provider exchange."""
+
+from dataclasses import dataclass
+from typing import Literal
+
+from eaief.kernel.clock import Clock
+from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import ObservationUnconfirmed
+from eaief.kernel.refs import Ref
+from eaief.model import JsonObject, ModelInputRecord, ModelObservation, PolicyDecision, TokenUsage
+from eaief.model.governance import ModelCallDetails, ObservationCost
+from eaief.model.policy import reference
+from eaief.ports.storage import Store, UnitOfWork, transaction
+
+from .accounting import PriceTable
+
+Outcome = Literal["completed", "failed", "cancelled", "timed_out"]
+UNKNOWN = TokenUsage(basis="unknown", count=None)
+
+
+@dataclass
+class CompletionReservation:
+    """The egress writer owns revision one. Only an acknowledged terminal write releases a result."""
+
+    store: Store
+    clock: Clock
+    prices: PriceTable
+    context: RequestContext
+    identity: str
+    model: str
+    adapter: str
+    version: str
+    classification: str | None
+    input_record: ModelInputRecord
+    initial: ModelObservation | None = None
+    attempted: bool = False
+    ready: bool = False
+    finishing: bool = False
+
+    async def stage(self, unit: UnitOfWork, decision: PolicyDecision) -> None:
+        """Append the exact input and reservation in the same writer as the policy record."""
+        ctx = self.context
+        details = ModelCallDetails(
+            state="incomplete" if decision.effect == "permit" else "denied",
+            adapter=self.adapter,
+            adapter_version=self.version,
+            classification=self.classification,
+            reported_model=None,
+            prompt_tokens=UNKNOWN,
+            completion_tokens=UNKNOWN,
+            cost=ObservationCost(basis="unknown", amount=None, currency=None, effective=None),
+            finish_reason=None,
+            attempts=(),
+            elapsed_seconds=0.0,
+            tool_calls=(),
+        )
+        initial = ModelObservation(
+            id=self.identity,
+            tenant=ctx.tenant,
+            created_by=ctx.principal,
+            revision=1,
+            created_at=self.input_record.observed_at,
+            model=self.model,
+            input_record=Ref("other_registered", self.input_record.id, 1, ctx.tenant),
+            output=None,
+            unobservable=("provider output and usage",),
+            egress_decision=reference(decision),
+            call=details,
+        )
+        await (await unit.repository(ModelInputRecord)).append(self.input_record, 0)
+        await (await unit.repository(ModelObservation)).append(initial, 0)
+        self.initial = initial
+
+    async def confirmed(self, unit: UnitOfWork, decision: Ref) -> bool:
+        """Verify the reservation and its exact input independently of the writer's objects."""
+        initial = self.initial
+        if initial is None or initial.egress_decision != decision:
+            return False
+        ref = Ref("model_observation", self.identity, 1, self.context.tenant)
+        observed = await (await unit.repository(ModelObservation)).get(ref)
+        source = await (await unit.repository(ModelInputRecord)).get(initial.input_record)
+        return observed.digest == initial.digest and source.digest == self.input_record.digest
+
+    async def denied(self, decision_id: str | None) -> bool:
+        initial = self.initial
+        if (
+            initial is None
+            or initial.call is None
+            or initial.call.state != "denied"
+            or initial.egress_decision is None
+            or initial.egress_decision.id != decision_id
+        ):
+            return False
+        try:
+            async with transaction(self.store, self.context, write=False) as unit:
+                return await self.confirmed(unit, initial.egress_decision)
+        except Exception:
+            return False
+
+    async def finish(
+        self,
+        state: Outcome,
+        *,
+        output: str | None = None,
+        reason: str,
+        reported_model: str | None = None,
+        prompt: TokenUsage = UNKNOWN,
+        completion: TokenUsage = UNKNOWN,
+        tools: tuple[JsonObject, ...] = (),
+        status: int | None = None,
+    ) -> None:
+        initial = self.initial
+        if initial is None:
+            raise ObservationUnconfirmed(self.identity)
+        self.finishing = True
+        try:
+            now = self.clock.now()
+            charge = self.prices.charge(
+                self.model,
+                initial.created_at.date(),
+                {"input": prompt, "output": completion},
+                unreported_attempt=False,
+            )
+            attempts = (
+                (JsonObject({"status": status, "outcome": reason, "retry_reason": None}),)
+                if self.attempted
+                else ()
+            )
+            details = ModelCallDetails(
+                state=state,
+                adapter=self.adapter,
+                adapter_version=self.version,
+                classification=self.classification,
+                reported_model=reported_model,
+                prompt_tokens=prompt,
+                completion_tokens=completion,
+                cost=ObservationCost(
+                    basis=charge.basis,
+                    amount=charge.amount,
+                    currency=charge.currency,
+                    effective=charge.effective,
+                ),
+                finish_reason=reason,
+                attempts=attempts,
+                elapsed_seconds=(now - initial.created_at).total_seconds(),
+                tool_calls=tools,
+            )
+            missing = tuple(
+                name
+                for name, known in (
+                    ("provider model", reported_model is not None),
+                    ("prompt tokens", prompt.count is not None),
+                    ("completion tokens", completion.count is not None),
+                )
+                if not known
+            )
+            terminal = ModelObservation(
+                id=initial.id,
+                revision=2,
+                tenant=initial.tenant,
+                created_by=initial.created_by,
+                created_at=now,
+                model=initial.model,
+                input_record=initial.input_record,
+                output=output,
+                unobservable=missing,
+                egress_decision=initial.egress_decision,
+                call=details,
+            )
+            async with transaction(self.store, self.context) as unit:
+                await (await unit.repository(ModelObservation)).append(terminal, 1)
+            return
+        except Exception:
+            pass
+        # A driver error can mean rollback or a lost acknowledgement. The caller must read back.
+        raise ObservationUnconfirmed(self.identity)

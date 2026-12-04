@@ -1,0 +1,239 @@
+"""Journalled non-streaming OpenAI-compatible completions through the bounded HTTP adapter."""
+
+from dataclasses import dataclass
+from importlib.metadata import version
+from typing import TypedDict
+
+import anyio
+
+from eaief.kernel.clock import Clock
+from eaief.kernel.context import ControlMode, RequestContext
+from eaief.kernel.errors import (
+    DeliveryFailed,
+    EAIEFError,
+    InvalidValue,
+    ObservationUnconfirmed,
+    PolicyDenied,
+)
+from eaief.kernel.ids import IdGenerator
+from eaief.kernel.refs import Ref
+from eaief.model import (
+    AdapterManifest,
+    ContextPackage,
+    DirectModelInput,
+    ModelChunk,
+    ModelInputRecord,
+    ModelObservation,
+    ModelRequest,
+    TokenUsage,
+)
+from eaief.model.references import ContextRef
+from eaief.ports.adapters import Tokenizer
+from eaief.ports.source_manifest import byte_address
+from eaief.ports.storage import transaction
+
+from ._transport import ProviderPost
+from .accounting import PriceTable
+from .observations import UNKNOWN, CompletionReservation
+from .openai import chat_request, decode_chat
+from .validation import InvalidModelOutput
+
+
+class _InputForm(TypedDict, total=False):
+    direct: DirectModelInput
+    context: ContextRef
+
+
+@dataclass
+class _Active:
+    scope: anyio.CancelScope
+    done: anyio.Event
+    completed: bool = False
+
+
+class OpenAIProvider:
+    """Call the configured model. Final output is available only after its journal commit."""
+
+    name = "openai-compatible"
+
+    def __init__(
+        self,
+        model: str,
+        transport: ProviderPost,
+        clock: Clock,
+        prices: PriceTable,
+        *,
+        tokenizer: Tokenizer | None = None,
+    ) -> None:
+        if not model.strip():
+            raise InvalidValue("Configure a model identifier.")
+        self.model = model
+        self.transport = transport
+        self.clock = clock
+        self.prices = prices
+        self.tokenizer = tokenizer
+        self.version = version("eaief")
+        self.ids = IdGenerator(clock)
+        self._active: dict[tuple[str, str, str], _Active] = {}
+
+    async def capabilities(self, context: RequestContext) -> AdapterManifest:
+        return AdapterManifest(
+            id=self.ids.new("adp"),
+            revision=1,
+            tenant=context.tenant,
+            created_by=context.principal,
+            created_at=self.clock.now(),
+            name=self.name,
+            version=self.version,
+            port="ModelProvider",
+            capabilities=(
+                "completion",
+                "structured_output",
+                "tools",
+                "local_token_count" if self.tokenizer else "unknown_token_count",
+            ),
+            control_modes=tuple(ControlMode),
+            observable_fields=("input", "output", "reported_model", "reported_usage"),
+            limitations=("Provider internals are unobservable.",),
+        )
+
+    async def count_tokens(self, context: RequestContext, request: ModelRequest) -> TokenUsage:
+        self._supported(request)
+        if self.tokenizer is None:
+            return UNKNOWN
+        return await self.tokenizer.count(context, chat_request(request).decode())
+
+    def _supported(self, request: ModelRequest) -> None:
+        if request.model != self.model or request.stream:
+            raise InvalidValue(
+                "This adapter requires its configured model and a non-streaming request."
+            )
+
+    async def complete(self, context: RequestContext, request: ModelRequest) -> ModelChunk:
+        self._supported(request)
+        wire = chat_request(request)
+        classification = request.classification
+        if request.context is not None:
+            async with transaction(self.transport.store, context, write=False) as unit:
+                package = await (await unit.repository(ContextPackage)).get(request.context)
+            if classification is not None and classification != package.classification:
+                raise InvalidValue("The message classification must match its context package.")
+            classification = package.classification
+        now = self.clock.now()
+        form: _InputForm = (
+            {"direct": DirectModelInput(operation="completion")}
+            if request.context is None
+            else {"context": request.context}
+        )
+        record = ModelInputRecord(
+            id=self.ids.new("inp"),
+            revision=1,
+            tenant=context.tenant,
+            created_by=context.principal,
+            created_at=now,
+            observed_at=now,
+            observed_input=wire.decode(),
+            input_digest=byte_address(wire),
+            unobservable=(),
+            **form,
+        )
+        call = CompletionReservation(
+            self.transport.store,
+            self.clock,
+            self.prices,
+            context,
+            self.ids.new("obs"),
+            self.model,
+            self.name,
+            self.version,
+            classification,
+            record,
+        )
+        key = (context.tenant, context.principal, context.request_id)
+        if key in self._active:
+            raise InvalidValue("The caller already has an active call with this request identity.")
+        active = _Active(anyio.CancelScope(), anyio.Event())
+        self._active[key] = active
+        try:
+            with active.scope:
+                try:
+                    chunk = await self._exchange(context, request, wire, call)
+                    active.completed = True
+                    return chunk
+                except anyio.get_cancelled_exc_class():
+                    if call.ready and not call.finishing:
+                        with anyio.CancelScope(shield=True):
+                            await call.finish("cancelled", reason="cancelled")
+                    raise
+            raise DeliveryFailed("The model request was cancelled.")
+        finally:
+            del self._active[key]
+            active.done.set()
+
+    async def _exchange(
+        self,
+        context: RequestContext,
+        request: ModelRequest,
+        wire: bytes,
+        call: CompletionReservation,
+    ) -> ModelChunk:
+        status = None
+        failure = None
+        try:
+            response = await self.transport.post(
+                context, call.classification, wire, reservation=call
+            )
+            status = response.status
+            if not 200 <= status < 300:
+                raise DeliveryFailed("The model provider refused the request.")
+            try:
+                raw = response.body.decode("utf-8")
+            except UnicodeDecodeError:
+                raw = None
+            if raw is None:
+                raise DeliveryFailed("The model provider returned invalid text.")
+            result = decode_chat(request, context.request_id, raw)
+        except (ObservationUnconfirmed, PolicyDenied):
+            raise
+        except EAIEFError as problem:
+            failure = problem
+        if failure is not None:
+            if call.ready:
+                await call.finish(
+                    "failed",
+                    reason=failure.code,
+                    status=status,
+                    output=failure.raw_output if isinstance(failure, InvalidModelOutput) else None,
+                )
+            raise failure
+        await call.finish(
+            "completed",
+            output=result.chunk.text,
+            reason=result.finish_reason,
+            reported_model=result.reported_model,
+            prompt=result.prompt_tokens,
+            completion=result.completion_tokens,
+            tools=result.chunk.tool_calls,
+            status=status,
+        )
+        return ModelChunk(
+            request_id=context.request_id,
+            sequence=0,
+            text=result.chunk.text,
+            tool_calls=result.chunk.tool_calls,
+            final=True,
+            trust="untrusted",
+            observation=Ref("model_observation", call.identity, 2, context.tenant),
+        )
+
+    async def readback(self, context: RequestContext, observation_id: str) -> ModelObservation:
+        return await self.transport.read_observation(context, observation_id)
+
+    async def cancel(self, context: RequestContext, request_id: str) -> None:
+        active = self._active.get((context.tenant, context.principal, request_id))
+        if active is None:
+            raise InvalidValue("No active call is available to cancel.")
+        active.scope.cancel()
+        await active.done.wait()
+        if active.completed:
+            raise InvalidValue("The model call had already completed.")
