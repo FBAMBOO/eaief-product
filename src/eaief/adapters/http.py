@@ -6,7 +6,7 @@ import socket
 import ssl
 import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
-from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
+from contextlib import AbstractContextManager, AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Protocol
@@ -70,16 +70,27 @@ class HTTPTimeout(TimeoutError):
         super().__init__(phase)
 
 
+@dataclass(frozen=True)
+class DeadlineClock:
+    """A monotonic time source and a cancellation scope driven by that same clock."""
+
+    now: Callable[[], float]
+    after: Callable[[float], AbstractContextManager[object]]
+
+
+ANYIO_CLOCK = DeadlineClock(anyio.current_time, anyio.fail_after)
+
+
 class HTTPBudget:
     """Bound each I/O wait by its own limit and the shared monotonic call deadline."""
 
-    def __init__(self, total: float, clock: Callable[[], float] = anyio.current_time) -> None:
+    def __init__(self, total: float, clock: DeadlineClock = ANYIO_CLOCK) -> None:
         self.clock = clock
-        self.deadline = clock() + total
+        self.deadline = clock.now() + total
 
     @contextmanager
     def limit(self, phase: str = "total", seconds: float | None = None) -> Iterator[None]:
-        start = self.clock()
+        start = self.clock.now()
         end = self.deadline
         if seconds is not None and start + seconds < end:
             end = start + seconds
@@ -89,13 +100,13 @@ class HTTPBudget:
             raise HTTPTimeout(phase)
         expired = False
         try:
-            with anyio.fail_after(end - start):
+            with self.clock.after(end - start):
                 yield
         except HTTPTimeout:
             raise
         except TimeoutError:
             expired = True
-        if expired or self.clock() >= end:
+        if expired or self.clock.now() >= end:
             raise HTTPTimeout(phase)
 
 

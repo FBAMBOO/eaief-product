@@ -48,7 +48,6 @@ class RetryPolicy:
     max_delay: float
     jitter: Callable[[], float] = random.random
     sleep: Callable[[float], Awaitable[None]] = anyio.sleep
-    monotonic: Callable[[], float] = anyio.current_time
 
     def __post_init__(self) -> None:
         if (

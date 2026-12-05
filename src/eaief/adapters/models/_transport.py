@@ -3,16 +3,21 @@
 import ipaddress
 import json
 import ssl
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import anyio
-
-from eaief.adapters.http import HTTPBudget, HTTPPost, Limits, StreamingResponse
+from eaief.adapters.http import (
+    ANYIO_CLOCK,
+    DeadlineClock,
+    HTTPBudget,
+    HTTPPost,
+    Limits,
+    StreamingResponse,
+)
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
     ConfigurationError,
@@ -99,7 +104,7 @@ class ProviderPost(JournalAccess):
         credential: SecretReference | None,
         secrets: Mapping[str, SecretProvider],
         retries: RetryPolicy | None = None,
-        monotonic: Callable[[], float] = anyio.current_time,
+        clock: DeadlineClock = ANYIO_CLOCK,
     ) -> None:
         try:
             address = urlsplit(url)
@@ -128,7 +133,7 @@ class ProviderPost(JournalAccess):
             tls_context=trust,
         )
         self.retries = retries
-        self.monotonic = monotonic
+        self.clock = clock
         self.limitations = (
             f"Connect timeout {limits.connect:g} s, first byte {limits.first_byte or limits.read:g} s, "
             f"between fragments {limits.read:g} s, total {limits.total:g} s.",
@@ -196,8 +201,7 @@ class ProviderPost(JournalAccess):
     ) -> AsyncIterator[StreamAttempt]:
         """Retry only explicit transient statuses before handing a response to the consumer."""
         policy = self.retries
-        clock = policy.monotonic if policy else self.monotonic
-        budget = HTTPBudget(self._http.limits.total, clock)
+        budget = HTTPBudget(self._http.limits.total, self.clock)
         remaining_retries = policy.max_retries if policy else 0
         backoff = policy.initial_delay if policy else 0.0
         while True:
@@ -223,7 +227,7 @@ class ProviderPost(JournalAccess):
                 now = reservation.clock.now() if reservation else datetime.now(UTC)
                 minimum = retry_after(response.headers.get("retry-after"), now)
                 delay = policy.delay(backoff, minimum)
-                if delay >= budget.deadline - clock():
+                if delay >= budget.deadline - self.clock.now():
                     # The peer's minimum cannot fit. Return its original refusal without another POST.
                     yield StreamAttempt(ref, response, secret)
                     return

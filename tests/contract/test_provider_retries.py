@@ -15,6 +15,7 @@ from tests.contract.test_embedding_observation_recovery import TEXTS, VECTORS, e
 from tests.contract.test_model_observation_recovery import EXCHANGE, TEXT, Writes, provider, request
 from tests.contract.test_model_streaming import FIRST, Exchange, lookups, peer
 from tests.policy.examples import permit
+from tests.providers.clock import ManualTime
 from tests.providers.credentials import assert_redacted
 from tests.security.test_provider_transport import Keys
 
@@ -27,18 +28,18 @@ pytestmark = [
 
 class Backoff:
     def __init__(self):
-        self.now = 0.0
+        self.timer = ManualTime()
         self.sleeps = []
         self.during = None
 
     async def sleep(self, seconds):
         self.sleeps.append(seconds)
-        self.now += seconds
+        self.timer.advance(seconds)
         if self.during:
             await self.during()
 
     def policy(self):
-        return RetryPolicy(2, 0.5, 1.0, lambda: 0.5, self.sleep, lambda: self.now)
+        return RetryPolicy(2, 0.5, 1.0, lambda: 0.5, self.sleep)
 
 
 def success(operation):
@@ -82,6 +83,7 @@ async def test_retry_rechecks_policy_and_records_one_identity(
             else provider(world, destination, url, keys)
         )
         adapter.transport.retries = backoff.policy()
+        adapter.transport.clock = backoff.timer.clock
         dns = lookups(adapter, monkeypatch)
         for allowed in (False, True):
             await install(True)
@@ -183,6 +185,7 @@ async def test_retryable_limits_and_first_stream_fragment(world, monkeypatch):
         dns = lookups(model, monkeypatch)
         backoff = Backoff()
         model.transport.retries = backoff.policy()
+        model.transport.clock = backoff.timer.clock
         rates = canonical_json({"error": {"code": "rate_limit_exceeded"}})
         quota = canonical_json({"error": {"code": "insufficient_quota"}})
         for exchanges, expected_delivered, sleeps in [

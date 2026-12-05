@@ -15,6 +15,7 @@ from tests.contract.test_model_observation_recovery import TEXT, Writes, provide
 from tests.contract.test_model_streaming import FIRST
 from tests.contract.test_provider_retries import call, success
 from tests.policy.examples import permit
+from tests.providers.clock import ManualTime
 from tests.providers.credentials import assert_redacted
 from tests.providers.peer import single_connection
 from tests.security.test_provider_transport import Keys
@@ -47,7 +48,7 @@ async def exercise_deadline(world, monkeypatch, caplog, operation, target, dest,
     config = Limits(connect=2, first_byte=3, read=12 if target == "total" else 4, total=10)
     original_limit = HTTPBudget.limit
     original_connect = anyio.connect_tcp
-    ticks = [0.0]
+    timer = ManualTime()
     entered = asyncio.Event()
     closed = asyncio.Event()
     accepted = []
@@ -72,7 +73,7 @@ async def exercise_deadline(world, monkeypatch, caplog, operation, target, dest,
         stream = await original_connect(*args, **kwargs)
         native.append(stream.extra(SocketAttribute.raw_socket))
         if target == "connect":
-            ticks[0] += 2.5
+            timer.now += 2.5
         return stream
 
     async def serve(reader, writer):
@@ -90,13 +91,13 @@ async def exercise_deadline(world, monkeypatch, caplog, operation, target, dest,
         raw.append(await reader.readexactly(length))
         if target == "first_byte":
             await entered.wait()
-            ticks[0] += 3.5
+            timer.now += 3.5
         response = f"HTTP/1.1 200 OK\r\nContent-Type: {outgoing.media}\r\nContent-Length: {len(raw_body)}\r\n\r\n".encode()
         writer.write(response + prefix)
         await writer.drain()
         if target in ("between_fragments", "total"):
             await entered.wait()
-            ticks[0] += 4.5 if target == "between_fragments" else 10.5
+            timer.now += 4.5 if target == "between_fragments" else 10.5
         writer.write(raw_body[len(prefix) :])
         await writer.drain()
         assert await reader.read() == b""
@@ -112,7 +113,7 @@ async def exercise_deadline(world, monkeypatch, caplog, operation, target, dest,
                 if operation == "embedding"
                 else provider(world, dest, url, keys)
             )
-            adapter.transport.monotonic = lambda: ticks[0]
+            adapter.transport.clock = timer.clock
             client = adapter.transport._http
             client.limits = client.client.limits = config
             delivered = []
@@ -173,14 +174,14 @@ async def exercise_deadline(world, monkeypatch, caplog, operation, target, dest,
 
 
 @pytest.mark.anyio
-async def test_silent_stream_expires_on_the_injected_event_loop_clock(world, monkeypatch):
+async def test_silent_stream_expires_on_the_injected_clock(world, monkeypatch):
     from tests.contract.test_model_observation_recovery import request
 
     dest = world.target(prefix="dst")
     await world.install(permit("*"), destinations={dest.id: "public"})
     ctx = world.request()
     loop = asyncio.get_running_loop()
-    ticks = [loop.time()]
+    timer = ManualTime()
     closed = asyncio.Event()
     pending = []
 
@@ -203,7 +204,7 @@ async def test_silent_stream_expires_on_the_injected_event_loop_clock(world, mon
         closed.set()
 
     def advance():
-        ticks[0] += 3
+        timer.advance(3)
 
     limit = HTTPBudget.limit
 
@@ -220,7 +221,7 @@ async def test_silent_stream_expires_on_the_injected_event_loop_clock(world, mon
         client = model.transport._http
         client.limits = client.client.limits = Limits(connect=3, first_byte=3, read=2, total=10)
         with monkeypatch.context() as patch:
-            patch.setattr(loop, "time", lambda: ticks[0])
+            model.transport.clock = timer.clock
             stream = await model.complete(ctx, request(stream=True))
             first = await anext(stream)
             assert first.text == "Four " and not first.final
@@ -231,3 +232,4 @@ async def test_silent_stream_expires_on_the_injected_event_loop_clock(world, mon
     row = await model.readback(ctx, first.observation.id)
     assert row.call.state == "timed_out" and row.call.finish_reason == "between_fragments"
     assert row.output == "Four " and row.call.output_complete is False
+    assert not timer.timers
