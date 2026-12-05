@@ -22,8 +22,17 @@ from eaief.kernel.errors import (
     StorageError,
 )
 from eaief.kernel.refs import Ref
-from eaief.model import JsonObject, ModelInputRecord, ModelObservation, ModelRequest, PolicyDecision
+from eaief.model import (
+    JsonObject,
+    ModelInputRecord,
+    ModelObservation,
+    ModelRequest,
+    ObservationCost,
+    PolicyDecision,
+    TokenUsage,
+)
 from eaief.ports import transaction
+from eaief.ports.testing import model_provider_kit
 from tests.policy.examples import permit
 from tests.providers.peer import single_connection
 from tests.security.test_provider_transport import Keys, endpoint, peer
@@ -189,6 +198,22 @@ async def test_confirmed_observation_gates_completion_and_readback(world, monkey
                 )
                 assert observed.call.cost.basis == "actual" and observed.call.cost.currency == "EUR"
                 assert observed.call.cost.amount == Decimal("0.00600000000000000130")
+                expected = {
+                    "prompt": TokenUsage(basis="actual", count=10),
+                    "completion": TokenUsage(basis="actual", count=3),
+                    "cost": ObservationCost(
+                        basis="actual",
+                        amount=Decimal("0.00600000000000000130"),
+                        currency="EUR",
+                        effective=date(2024, 1, 1),
+                    ),
+                }
+                model_provider_kit.check_accounting(observed, **expected)
+                wrong = ObservationCost(
+                    basis="actual", amount=Decimal(0), currency="EUR", effective=date(2024, 1, 1)
+                )
+                with pytest.raises(InvalidValue, match="accounting"):
+                    model_provider_kit.check_accounting(observed, **(expected | {"cost": wrong}))
                 assert len(observed.call.attempts) == 1 and observed.call.finish_reason == "stop"
             else:
                 assert observed.call.state == "incomplete" and observed.output is None
@@ -244,7 +269,7 @@ async def test_effective_denial_has_one_terminal_identity_and_no_transport(world
 
 @pytest.mark.anyio
 async def test_context_backed_call_preserves_classification_validation_and_exact_raw_result(world):
-    from eaief.model import ContextPackage, TokenUsage
+    from eaief.model import ContextPackage
 
     w = world
     dest = w.target(prefix="dst")

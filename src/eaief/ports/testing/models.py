@@ -6,7 +6,7 @@ import anyio
 
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import EAIEFError, InvalidValue, ObservationUnconfirmed, PolicyDenied
-from eaief.model import ModelChunk, ModelObservation, ModelRequest
+from eaief.model import ModelChunk, ModelObservation, ModelRequest, ObservationCost, TokenUsage
 from eaief.ports.adapters import ModelProvider
 
 Readback = Callable[[RequestContext, str], Awaitable[ModelObservation]]
@@ -132,6 +132,25 @@ async def _check_readback(
         or seen.call.cost.amount is not None
     ):
         raise InvalidValue("An unresolved reservation cannot expose output, usage or a charge.")
+
+
+def check_accounting(
+    observation: ModelObservation,
+    *,
+    prompt: TokenUsage,
+    completion: TokenUsage,
+    cost: ObservationCost,
+) -> None:
+    """Compare a confirmed readback with counts and a charge derived from the fixture."""
+    call = observation.call
+    if (
+        call is None
+        or call.state != "completed"
+        or call.prompt_tokens != prompt
+        or call.completion_tokens != completion
+        or call.cost != cost
+    ):
+        raise InvalidValue("The completed observation's accounting differs from the fixture.")
 
 
 async def check_egress(

@@ -1,6 +1,7 @@
 """Discover the installed factories and run portable rows at their normal adapter surfaces."""
 
 import asyncio
+import json
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -11,10 +12,12 @@ from eaief.adapters.providers import ProviderBinding
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.errors import ConfigurationError, InvalidValue
 from eaief.kernel.plugins import discover_plugins
+from eaief.model import ObservationCost, TokenUsage
 from eaief.ports.testing import embedder_kit, model_provider_kit
 from tests.contract.test_embedding_observation_recovery import FIXTURE as VECTORS_FIXTURE
 from tests.contract.test_embedding_observation_recovery import TEXTS, response
-from tests.contract.test_model_observation_recovery import EXCHANGE, MODEL, TEXT, Writes, request
+from tests.contract.test_model_observation_recovery import EXCHANGE, MODEL, TEXT, Writes
+from tests.contract.test_model_observation_recovery import request as model_request
 from tests.contract.test_model_streaming import lookups
 from tests.policy.examples import permit
 from tests.providers.peer import single_connection
@@ -22,7 +25,7 @@ from tests.security.test_provider_transport import Keys, endpoint, peer
 
 pytestmark = [
     pytest.mark.contract,
-    pytest.mark.ac("WP08-A1", "WP08-A2", "WP08-A3", "WP08-A5"),
+    pytest.mark.ac("WP08-A1", "WP08-A2", "WP08-A3", "WP08-A4", "WP08-A5"),
     pytest.mark.case("installed-model-provider"),
 ]
 
@@ -41,14 +44,20 @@ def options(name, entries):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("name", ["scripted", "openai-compatible"])
-async def test_installed_model_egress_validation_and_capabilities(world, monkeypatch, name):
+async def test_installed_model_egress_validation_and_capabilities(
+    world, monkeypatch, name, request
+):
     plugin = discover_plugins("eaief.models")[name]
     assert plugin.manifest.port == "ModelProvider"
     dest = world.target(prefix="dst")
     writes = Writes(monkeypatch)
-    good = request()
-    schema = request(output_schema={"type": "integer"})
-    config = options(name, [(good, [{"text": TEXT}]), (schema, [{"text": TEXT}])])
+    good = model_request()
+    schema = model_request(output_schema={"type": "integer"})
+    scripted_usage = {"basis": "estimated", "count": 10, "estimator": "script example"}
+    config = options(
+        name,
+        [(good, [{"text": TEXT, "prompt_tokens": scripted_usage}]), (schema, [{"text": TEXT}])],
+    )
     Draft202012Validator(plugin.manifest.configuration_schema).validate(config)
     with pytest.raises(ConfigurationError):
         plugin.factory(config | {"credential": "outside the public options"})
@@ -77,15 +86,47 @@ async def test_installed_model_egress_validation_and_capabilities(world, monkeyp
             )
             if remote and allowed:
                 replies.append((200, canonical_json(EXCHANGE["response"])))
+            ctx = world.request()
             await model_provider_kit.check_egress(
                 adapter,
-                world.request(),
+                ctx,
                 good,
                 network,
                 permitted=allowed,
                 networked=remote,
                 expected_text=TEXT,
             )
+        stored = await adapter.readback(ctx, (await seen()).id)
+        actual = TokenUsage(basis="actual", count=10)
+        estimate = TokenUsage(basis="estimated", count=10, estimator="script example")
+        expected = {
+            "prompt": actual if remote else estimate,
+            "completion": TokenUsage(basis="actual", count=3)
+            if remote
+            else TokenUsage(basis="unknown", count=None),
+            "cost": ObservationCost(basis="unknown", amount=None, currency=None, effective=None),
+        }
+        wrong_basis = estimate if remote else actual
+        with pytest.raises(InvalidValue, match="accounting"):
+            model_provider_kit.check_accounting(stored, **(expected | {"prompt": wrong_basis}))
+        model_provider_kit.check_accounting(stored, **expected)
+        raw_usage = EXCHANGE["response"]["usage"] if remote else {"prompt_tokens": scripted_usage}
+        request.node.user_properties.extend(
+            [
+                ("raw", json.dumps({"backend": name, "usage": raw_usage})),
+                (
+                    "delivered",
+                    json.dumps(
+                        {
+                            "prompt": stored.call.prompt_tokens.model_dump(mode="json"),
+                            "completion": stored.call.completion_tokens.model_dump(mode="json"),
+                            "cost": stored.call.cost.model_dump(mode="json"),
+                            "changed_basis_rejected": True,
+                        }
+                    ),
+                ),
+            ]
+        )
         if remote:
             replies.append((200, canonical_json(EXCHANGE["response"])))
         await model_provider_kit.check_invalid_output(
@@ -97,7 +138,7 @@ async def test_installed_model_egress_validation_and_capabilities(world, monkeyp
         manifest = await disabled.capabilities(world.ctx)
         assert "streaming" not in manifest.capabilities and "tools" not in manifest.capabilities
         count = len(writes.changes)
-        for candidate in [request(stream=True), schema]:
+        for candidate in [model_request(stream=True), schema]:
             with pytest.raises(InvalidValue):
                 await disabled.complete(world.request(), candidate)
         assert len(writes.changes) == count and len(raw) == (2 if remote else 0)
@@ -133,7 +174,7 @@ async def test_installed_model_cancellation_kit(world, monkeypatch, name):
 
     async def exercise(access):
         adapter = discover_plugins("eaief.models")[name].factory(
-            options(name, [(request(), [{"delay": 1, "text": TEXT}])])
+            options(name, [(model_request(), [{"delay": 1, "text": TEXT}])])
         )(ProviderBinding(access, world.database.clock, PriceTable([]), sleep=pause))
 
         async def observed():
@@ -146,7 +187,7 @@ async def test_installed_model_cancellation_kit(world, monkeypatch, name):
             return (active, peer_open, peer_open)
 
         await model_provider_kit.check_cancellation(
-            adapter, world.request(), request(), entered.wait, resources, observed
+            adapter, world.request(), model_request(), entered.wait, resources, observed
         )
 
     before = set(asyncio.all_tasks())

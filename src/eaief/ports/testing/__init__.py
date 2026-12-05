@@ -157,6 +157,7 @@ class ModelProviderKit(ConformanceKit[ModelProvider]):
 
     check_completion_confirmation = staticmethod(model_rows.check_completion_confirmation)
     check_stream_confirmation = staticmethod(model_rows.check_stream_confirmation)
+    check_accounting = staticmethod(model_rows.check_accounting)
     check_egress = staticmethod(model_rows.check_egress)
     check_invalid_output = staticmethod(model_rows.check_invalid_output)
     check_cancellation = staticmethod(model_rows.check_cancellation)
