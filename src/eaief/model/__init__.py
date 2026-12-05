@@ -1,6 +1,7 @@
 """Public domain contracts, immutable value types and state transitions."""
 
 from .base import JsonObject, Revision, Value
+from .budget import BudgetObservation, BudgetQuantity, BudgetSpend
 from .commands import (
     AcceptHandoff,
     AcceptKnowledge,
@@ -118,12 +119,16 @@ from .state_machines import (
     transition,
 )
 from .tasks import (
+    Ambiguity,
     ContextDiff,
     ContextItem,
     ContextPackage,
     DirectModelInput,
     EmbeddingSegment,
+    EnrichmentRound,
+    EnrichmentRun,
     EvidenceRule,
+    EvidenceSelector,
     Gap,
     ModelInputRecord,
     Operation,
@@ -131,6 +136,7 @@ from .tasks import (
     Predicate,
     RequestEnvelope,
     Requirement,
+    RequirementAssessment,
     RequirementProfile,
     RetrievalPlan,
     RetrievalResult,
@@ -141,6 +147,14 @@ from .tasks import (
 )
 
 CONTRACT_MODELS: tuple[type[Value], ...] = (
+    Ambiguity,
+    BudgetObservation,
+    BudgetQuantity,
+    BudgetSpend,
+    EnrichmentRound,
+    EnrichmentRun,
+    EvidenceSelector,
+    RequirementAssessment,
     AcceptHandoff,
     AcceptKnowledge,
     ActionIntent,
@@ -271,6 +285,7 @@ __all__ = [
     "AcceptKnowledge",
     "ActionIntent",
     "AdapterManifest",
+    "Ambiguity",
     "Approval",
     "ApprovalBinding",
     "ApprovalRequest",
@@ -278,6 +293,9 @@ __all__ = [
     "AuditRecord",
     "AuthorityScope",
     "Budget",
+    "BudgetObservation",
+    "BudgetQuantity",
+    "BudgetSpend",
     "CancelTask",
     "Capability",
     "ChangeCursor",
@@ -294,11 +312,14 @@ __all__ = [
     "Delivery",
     "DirectModelInput",
     "EmbeddingSegment",
+    "EnrichmentRound",
+    "EnrichmentRun",
     "EpistemicStatus",
     "EvaluateGate",
     "Event",
     "Evidence",
     "EvidenceRule",
+    "EvidenceSelector",
     "Execution",
     "ExecutionState",
     "Feedback",
@@ -360,6 +381,7 @@ __all__ = [
     "RequestEnvelope",
     "RequestExecution",
     "Requirement",
+    "RequirementAssessment",
     "RequirementProfile",
     "Reservation",
     "ResolveConflict",

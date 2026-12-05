@@ -399,6 +399,30 @@
       "title": "AdapterManifest",
       "type": "object"
     },
+    "Ambiguity": {
+      "additionalProperties": false,
+      "description": "Identify an unresolved field and the clarification it needs.",
+      "properties": {
+        "field": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Field",
+          "type": "string"
+        },
+        "question": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "question"
+      ],
+      "title": "Ambiguity",
+      "type": "object"
+    },
     "Approval": {
       "additionalProperties": false,
       "description": "Record an approver's decision about exactly one binding.",
@@ -772,10 +796,33 @@
           "title": "Dimension",
           "type": "string"
         },
+        "exact_limit": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exact Limit"
+        },
         "id": {
           "minLength": 1,
           "pattern": "^bdg_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
           "title": "Id",
+          "type": "string"
+        },
+        "level": {
+          "default": "task",
+          "enum": [
+            "stage",
+            "task",
+            "tenant"
+          ],
+          "title": "Level",
           "type": "string"
         },
         "limit": {
@@ -791,6 +838,20 @@
           "title": "Revision",
           "type": "integer"
         },
+        "stage": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stage"
+        },
         "tenant": {
           "minLength": 1,
           "pattern": "\\S",
@@ -802,6 +863,11 @@
           "pattern": "\\S",
           "title": "Unit",
           "type": "string"
+        },
+        "unlimited": {
+          "default": false,
+          "title": "Unlimited",
+          "type": "boolean"
         }
       },
       "required": [
@@ -817,6 +883,104 @@
         "digest"
       ],
       "title": "Budget",
+      "type": "object"
+    },
+    "BudgetObservation": {
+      "additionalProperties": false,
+      "description": "Known usage carries a quantity. Unknown usage carries no measured value.",
+      "properties": {
+        "basis": {
+          "enum": [
+            "actual",
+            "estimated",
+            "unknown"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BudgetQuantity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "basis"
+      ],
+      "title": "BudgetObservation",
+      "type": "object"
+    },
+    "BudgetQuantity": {
+      "additionalProperties": false,
+      "description": "An integer counter or an exact decimal string in a named currency.",
+      "properties": {
+        "dimension": {
+          "enum": [
+            "tokens",
+            "calls",
+            "bytes",
+            "seconds",
+            "cost"
+          ],
+          "title": "Dimension",
+          "type": "string"
+        },
+        "unit": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "dimension",
+        "unit",
+        "value"
+      ],
+      "title": "BudgetQuantity",
+      "type": "object"
+    },
+    "BudgetSpend": {
+      "additionalProperties": false,
+      "description": "The charged quantity, including the reserved bound booked for unknown usage.",
+      "properties": {
+        "basis": {
+          "enum": [
+            "actual",
+            "estimated",
+            "unknown"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "booked": {
+          "$ref": "#/$defs/BudgetQuantity"
+        }
+      },
+      "required": [
+        "booked",
+        "basis"
+      ],
+      "title": "BudgetSpend",
       "type": "object"
     },
     "CancelTask": {
@@ -2228,6 +2392,138 @@
         "locator"
       ],
       "title": "EmbeddingSegment",
+      "type": "object"
+    },
+    "EnrichmentRound": {
+      "additionalProperties": false,
+      "description": "Record executed retrieval keys and their immutable plans.",
+      "properties": {
+        "keys": {
+          "items": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "title": "Keys",
+          "type": "array"
+        },
+        "plans": {
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^rtp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "retrieval_plan"
+              }
+            }
+          },
+          "title": "Plans",
+          "type": "array"
+        }
+      },
+      "required": [
+        "keys",
+        "plans"
+      ],
+      "title": "EnrichmentRound",
+      "type": "object"
+    },
+    "EnrichmentRun": {
+      "additionalProperties": false,
+      "description": "One terminal enrichment run with its ordered rounds and labelled spend.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "elapsed_microseconds": {
+          "minimum": 0,
+          "title": "Elapsed Microseconds",
+          "type": "integer"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^enr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "rounds": {
+          "items": {
+            "$ref": "#/$defs/EnrichmentRound"
+          },
+          "title": "Rounds",
+          "type": "array"
+        },
+        "spend": {
+          "items": {
+            "$ref": "#/$defs/BudgetSpend"
+          },
+          "title": "Spend",
+          "type": "array"
+        },
+        "stop_reason": {
+          "enum": [
+            "sufficient",
+            "awaiting_input",
+            "deadline",
+            "round_limit",
+            "repeated_key",
+            "budget_exhausted",
+            "no_progress"
+          ],
+          "title": "Stop Reason",
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "task"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "task",
+        "rounds",
+        "stop_reason",
+        "elapsed_microseconds",
+        "spend",
+        "digest"
+      ],
+      "title": "EnrichmentRun",
       "type": "object"
     },
     "EpistemicStatus": {
@@ -6620,6 +6916,86 @@
         "independent_sources"
       ],
       "title": "EvidenceRule",
+      "type": "object"
+    },
+    "EvidenceSelector": {
+      "additionalProperties": false,
+      "description": "Match a registered payload revision and exact claim or passage metadata.",
+      "properties": {
+        "channel": {
+          "enum": [
+            "catalogue",
+            "retrieval"
+          ],
+          "title": "Channel",
+          "type": "string"
+        },
+        "conclusion_field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conclusion Field"
+        },
+        "predicate": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Predicate",
+          "type": "string"
+        },
+        "record_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "draft",
+                "final"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Status"
+        },
+        "subject_fields": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Subject Fields",
+          "type": "array"
+        },
+        "type_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Type Id",
+          "type": "string"
+        },
+        "type_revision": {
+          "minimum": 1,
+          "title": "Type Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "channel",
+        "type_id",
+        "type_revision",
+        "subject_fields",
+        "predicate"
+      ],
+      "title": "EvidenceSelector",
       "type": "object"
     },
     "Execution": {
@@ -13531,6 +13907,17 @@
           "title": "Revision",
           "type": "integer"
         },
+        "selector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceSelector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "tenant": {
           "minLength": 1,
           "pattern": "\\S",
@@ -13550,6 +13937,78 @@
         "digest"
       ],
       "title": "Requirement",
+      "type": "object"
+    },
+    "RequirementAssessment": {
+      "additionalProperties": false,
+      "description": "Bind the requirement revision and its applicability to its witnesses or gap.",
+      "properties": {
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "evidence"
+              }
+            }
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "gap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^gap_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "gap"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hard": {
+          "title": "Hard",
+          "type": "boolean"
+        },
+        "requirement": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^rqt_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "state": {
+          "enum": [
+            "satisfied",
+            "gap",
+            "inapplicable"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requirement",
+        "state",
+        "hard"
+      ],
+      "title": "RequirementAssessment",
       "type": "object"
     },
     "RequirementProfile": {
@@ -13637,6 +14096,23 @@
           "title": "Amount",
           "type": "integer"
         },
+        "basis": {
+          "anyOf": [
+            {
+              "enum": [
+                "actual",
+                "estimated",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Basis"
+        },
         "budget": {
           "$ref": "#/$defs/Ref",
           "properties": {
@@ -13647,6 +14123,22 @@
               "const": "other_registered"
             }
           }
+        },
+        "budgets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^bdg_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "other_registered"
+              }
+            }
+          },
+          "title": "Budgets",
+          "type": "array"
         },
         "created_at": {
           "format": "date-time",
@@ -13664,6 +14156,38 @@
           "title": "Digest",
           "type": "string"
         },
+        "dimension": {
+          "anyOf": [
+            {
+              "enum": [
+                "tokens",
+                "calls",
+                "bytes",
+                "seconds",
+                "cost"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimension"
+        },
+        "exact_amount": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exact Amount"
+        },
         "expires_at": {
           "format": "date-time",
           "title": "Expires At",
@@ -13675,10 +14199,51 @@
           "title": "Id",
           "type": "string"
         },
+        "late": {
+          "default": false,
+          "title": "Late",
+          "type": "boolean"
+        },
+        "observed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed"
+        },
+        "overrun": {
+          "default": false,
+          "title": "Overrun",
+          "type": "boolean"
+        },
         "revision": {
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stage"
         },
         "state": {
           "enum": [
@@ -13689,11 +14254,44 @@
           "title": "State",
           "type": "string"
         },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "task"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "tenant": {
           "minLength": 1,
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
         }
       },
       "required": [
@@ -15330,6 +15928,24 @@
       "additionalProperties": false,
       "description": "Record a sufficiency assessment, evidence, gaps and disclosure conditions.",
       "properties": {
+        "assessments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RequirementAssessment"
+          },
+          "title": "Assessments",
+          "type": "array"
+        },
+        "awaited_input": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Awaited Input",
+          "type": "array"
+        },
         "conditions": {
           "items": {
             "minLength": 1,
@@ -15418,6 +16034,20 @@
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stage"
         },
         "task": {
           "$ref": "#/$defs/Ref",
@@ -15535,6 +16165,14 @@
       "additionalProperties": false,
       "description": "Define the task objective, subjects, constraints and acceptance criteria.",
       "properties": {
+        "ambiguities": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ambiguity"
+          },
+          "title": "Ambiguities",
+          "type": "array"
+        },
         "constraints": {
           "items": {
             "minLength": 1,
@@ -15568,6 +16206,21 @@
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
           "type": "string"
+        },
+        "fields": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fields"
         },
         "id": {
           "minLength": 1,

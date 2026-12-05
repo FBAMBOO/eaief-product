@@ -22,7 +22,6 @@ from eaief.model import (
     ModelInputRecord,
     ModelObservation,
     Requirement,
-    RetrievalPlan,
     Revision,
     Tombstone,
     TypeDefinition,
@@ -30,10 +29,13 @@ from eaief.model import (
 )
 
 from .domain_examples import (
+    BUDGET_EXTENSIONS,
     CATALOGUE_EXTENSIONS,
+    PRESENCE_FLAGS,
     RETRIEVAL_EXTENSIONS,
     WORDS,
     field_value,
+    present_budget_field,
     present_catalogue_field,
     present_retrieval_field,
     shape,
@@ -183,12 +185,14 @@ def field_witnesses(model, field):
     elif model is Tombstone and field == "position":
         # Compare two present values so this single-field test keeps identical wire keys.
         values = WORDS
-    elif model is RetrievalPlan and field == "history":
+    elif (model.__name__, field) in PRESENCE_FLAGS:
         # False is absent from the wire. True is its only valid present value.
         return (
-            model.model_validate_json(json.dumps(wire | {"history": False})),
-            model.model_validate_json(json.dumps(wire | {"history": True})),
+            model.model_validate_json(json.dumps(wire | {field: False})),
+            model.model_validate_json(json.dumps(wire | {field: True})),
         )
+    elif field in BUDGET_EXTENSIONS.get(model.__name__, ()):
+        values = present_budget_field(model, field)
     elif field in RETRIEVAL_EXTENSIONS.get(model, ()):
         values = present_retrieval_field(model, field)
     elif field in CATALOGUE_EXTENSIONS.get(model, ()):
@@ -218,9 +222,9 @@ def test_changing_one_domain_field_changes_the_revision_digest(model, field):
     left, right = field_witnesses(model, field)
     before, after = (json.loads(record.model_dump_json(by_alias=True)) for record in (left, right))
     del before["digest"], after["digest"]
-    if model is RetrievalPlan and field == "history":
-        assert "history" not in before and after["history"] is True
-        assert before == {key: value for key, value in after.items() if key != "history"}
+    if (model.__name__, field) in PRESENCE_FLAGS:
+        assert field not in before and after[field] is True
+        assert before == {key: value for key, value in after.items() if key != field}
     else:
         assert before.keys() == after.keys()
         assert {key for key in before if before[key] != after[key]} == {wire_name(model, field)}

@@ -12,6 +12,7 @@ from eaief.kernel.ids import parse_id
 from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Revision, Text, Value
+from .budget import Amount, Basis, DecimalText, Dimension, Level
 from .information import EpistemicStatus, LifecycleStatus
 from .references import (
     ActionIntentRef,
@@ -440,6 +441,10 @@ class Budget(Revision):
     dimension: Text
     unit: Text
     limit: Count
+    level: Level = Field(default="task", exclude_if=lambda v: v == "task")
+    stage: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    exact_limit: DecimalText | None = Field(default=None, exclude_if=lambda v: v is None)
+    unlimited: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class Reservation(Revision):
@@ -450,6 +455,16 @@ class Reservation(Revision):
     amount: Count
     expires_at: Instant
     state: Literal["reserved", "settled", "expired"]
+    budgets: tuple[BudgetRef, ...] = Field(default=(), exclude_if=lambda v: not v)
+    task: TaskRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    stage: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    dimension: Dimension | None = Field(default=None, exclude_if=lambda v: v is None)
+    unit: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    exact_amount: DecimalText | None = Field(default=None, exclude_if=lambda v: v is None)
+    observed: Amount | None = Field(default=None, exclude_if=lambda v: v is None)
+    basis: Basis | None = Field(default=None, exclude_if=lambda v: v is None)
+    late: bool = Field(default=False, exclude_if=lambda v: not v)
+    overrun: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class Tenant(Revision):
