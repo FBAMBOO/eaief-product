@@ -345,3 +345,29 @@ async def test_converter_startup_refusal_and_owned_resources(tmp_path, monkeypat
                     pytest.fail("The caller received an unavailable converter.")
         assert not paths[-1].exists()
         assert all(proc.returncode is not None for proc in handles)
+
+
+@pytest.mark.anyio
+async def test_litellm_replay_extension_preserves_scripted_tool_input(world):
+    from eaief.adapters.models.scripted import ScriptedExchanges
+    from eaief.kernel.errors import InvalidValue
+    from eaief.model import ModelInputRecord
+    from eaief.ports import transaction
+    from tests.contract.test_scripted_provider import provider, revision
+    from tests.policy.examples import permit
+
+    dest = world.target(prefix="dst")
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    req = model_request(messages=[{"role": "tool", "content": "Four cases."}])
+    other = model_request(messages=[{"role": "tool", "content": "Five cases."}])
+    original = provider(world, dest, revision((req, [{"text": "Recorded."}])))
+    ctx = world.request()
+    result = await original.complete(ctx, req)
+    row = await original.readback(ctx, result.observation.id)
+    async with transaction(world.database.store, ctx, False) as unit:
+        source = await (await unit.repository(ModelInputRecord)).get(row.input_record)
+    with pytest.raises(InvalidValue):
+        ScriptedExchanges.replay(2, [(other, source, row)])
+    replay = ScriptedExchanges.replay(2, [(req, source, row)])
+    player = provider(world, dest, replay)
+    assert (await player.complete(world.request(), req)).text == result.text == "Recorded."

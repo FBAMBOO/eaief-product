@@ -134,9 +134,11 @@ class ScriptedExchanges:
                     and maximum > 0
                     and raw == messages_request(request, maximum)
                 )
+            elif raw == full:
+                matches = True
             else:
                 logical = chat_request(request)
-                matches = raw == full or raw == logical
+                matches = raw == logical
                 if not matches and detail.adapter == "litellm":
                     native = decode_json(source.observed_input)
                     matches = raw == canonical_json(native) and matches_request(
