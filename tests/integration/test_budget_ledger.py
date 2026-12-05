@@ -199,6 +199,21 @@ async def test_exact_currency_and_explicit_unlimited(world, ledger):
         Decimal(smaller),
         False,
     )
+    # Prior v3 budgets represented whole currency units with only the integer limit.
+    other = world.target("task", "tsk")
+    old = definition(world, other, "task", "2", "cost", "EUR")
+    old_wire = old.model_dump(mode="json", exclude={"exact_limit", "digest"})
+    from eaief.kernel.canonical import canonical_json
+
+    legacy_cost = Budget.model_validate_json(canonical_json(old_wire))
+    await ledger.configure(world.request(), legacy_cost)
+    await ledger.reserve(
+        world.request(), other, STAGE, (quantity("2", "cost", "EUR"),), expiry(world)
+    )
+    with pytest.raises(BudgetRefused):
+        await ledger.reserve(
+            world.request(), other, STAGE, (quantity("0.01", "cost", "EUR"),), expiry(world)
+        )
     free = definition(world, task, "tenant", 0, "bytes", unlimited=True)
     await ledger.configure(world.request(), free)
     await ledger.reserve(world.request(), task, STAGE, (quantity(1000, "bytes"),), expiry(world))

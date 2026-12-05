@@ -95,14 +95,14 @@ class BudgetWriter:
         if (budget.stage is not None) != (budget.level == "stage"):
             raise InvalidValue("Only a stage budget takes a stage name.")
         if budget.dimension == "cost":
-            if budget.exact_limit is None or int(Decimal(budget.exact_limit)) != budget.limit:
+            if budget.exact_limit is not None and int(limit(budget)) != budget.limit:
                 raise InvalidValue("Supply the exact cost and its whole currency units.")
         elif budget.exact_limit is not None:
             raise InvalidValue("An integer counter cannot take a decimal limit.")
         BudgetQuantity(
             dimension=cast(Dimension, budget.dimension),
             unit=budget.unit,
-            value=budget.exact_limit if budget.exact_limit is not None else budget.limit,
+            value=format(limit(budget), "f") if budget.dimension == "cost" else budget.limit,
         )
         if await self.data.started(task, budget.stage or "", budget.dimension):
             raise StorageConflict(
