@@ -1,0 +1,261 @@
+"""Policy-bound public operations on a tenant's durable budget ledger."""
+
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
+from datetime import datetime
+from typing import TypeVar
+
+from eaief.kernel.canonical import canonical_json, digest
+from eaief.kernel.clock import as_utc
+from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import (
+    BudgetRefused,
+    InvalidValue,
+    SnapshotConflict,
+    StorageConflict,
+    StorageIntegrity,
+)
+from eaief.kernel.ids import parse_id
+from eaief.kernel.refs import Ref
+from eaief.model import (
+    Budget,
+    BudgetObservation,
+    BudgetQuantity,
+    JsonObject,
+    PolicyDecision,
+    Reservation,
+)
+from eaief.ports import SecurityUnit, transaction
+from eaief.ports.budget_storage import Account, budget_data
+from eaief.services.policy import Enforcement
+from eaief.services.policy.enforcement import authority
+
+from .accounting import BudgetWriter
+
+Result = TypeVar("Result")
+Effect = Callable[[BudgetWriter], Awaitable[tuple[Reservation, ...]]]
+
+
+class BudgetLedger:
+    """Authorize operations, bind request results, and commit before an external call starts."""
+
+    def __init__(self, policy: Enforcement) -> None:
+        self.policy = policy
+
+    @staticmethod
+    def _task(ctx: RequestContext, task: Ref) -> None:
+        if task.kind != "task" or task.tenant != ctx.tenant:
+            raise InvalidValue("Supply the caller's task reference.")
+
+    async def _verify(
+        self, unit: SecurityUnit, ctx: RequestContext, decision: PolicyDecision
+    ) -> None:
+        snapshot = await authority(unit, ctx)
+        binding = await (await unit.security()).get("identity-decision", decision.id)
+        if (
+            snapshot.address != decision.policy_epoch
+            or snapshot.caller is None
+            or binding is None
+            or binding.unpack().get("binding") != snapshot.binding
+        ):
+            raise SnapshotConflict("Budget authority changed before the ledger operation.")
+
+    async def _change(
+        self, ctx: RequestContext, action: str, target: Ref, arguments: JsonObject, effect: Effect
+    ) -> tuple[tuple[Reservation, ...], bool]:
+        decision = await self.policy.enforce(ctx, action, target, attributes=arguments)
+        fingerprint = digest(
+            {
+                "action": action,
+                "target": target.id,
+                "revision": target.revision,
+                "arguments": arguments.unpack(),
+            }
+        )
+        key = digest({"actor": ctx.principal, "request": ctx.request_id})
+        async with transaction(self.policy.store, ctx) as unit:
+            state = await unit.security()
+            await self._verify(unit, ctx, decision)
+            prior = await state.get("budget-request", key)
+            if prior is not None:
+                value = prior.unpack()
+                if value.get("fingerprint") != fingerprint:
+                    raise StorageConflict("This request is bound to different budget arguments.")
+            else:
+                writer = BudgetWriter(unit, await budget_data(unit), self.policy, ctx)
+                try:
+                    records = await effect(writer)
+                except BudgetRefused as refusal:
+                    # Expiries discovered in this writer still take effect. Admission checks
+                    # every dimension before staging a new hold.
+                    value = {
+                        "fingerprint": fingerprint,
+                        "level": refusal.level,
+                        "dimension": refusal.dimension,
+                    }
+                else:
+                    value = {
+                        "fingerprint": fingerprint,
+                        "records": [r.model_dump(mode="json") for r in records],
+                    }
+                await state.put("budget-request", key, JsonObject(value))
+                await self.policy.change_record(
+                    unit,
+                    ctx,
+                    decision,
+                    JsonObject(
+                        {
+                            "operation": action,
+                            "outcome": "refused" if "level" in value else "applied",
+                            "request_fingerprint": fingerprint,
+                        }
+                    ),
+                )
+        if isinstance(value.get("level"), str):
+            raise BudgetRefused(str(value["level"]), str(value["dimension"]))
+        raw = value.get("records")
+        if not isinstance(raw, list):
+            raise StorageIntegrity("The budget receipt is invalid.")
+        return tuple(Reservation.model_validate_json(canonical_json(r)) for r in raw), prior is None
+
+    async def configure(self, ctx: RequestContext, budget: Budget) -> None:
+        """Install a limit or explicit unlimited scope before the first charge."""
+
+        async def create(writer: BudgetWriter) -> tuple[Reservation, ...]:
+            await writer.configure(budget)
+            return ()
+
+        await self._change(
+            ctx,
+            "budget.configure",
+            budget.owner,
+            JsonObject(budget.model_dump(mode="json")),
+            create,
+        )
+
+    async def _reserve(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        bounds: tuple[BudgetQuantity, ...],
+        expires_at: datetime,
+    ) -> tuple[tuple[Reservation, ...], bool]:
+        self._task(ctx, task)
+        end = as_utc(expires_at)
+        arguments = JsonObject(
+            {
+                "stage": stage,
+                "bounds": [q.model_dump(mode="json") for q in bounds],
+                "expires_at": end.isoformat(),
+            }
+        )
+        return await self._change(
+            ctx,
+            "budget.reserve",
+            task,
+            arguments,
+            lambda writer: writer.reserve(task, stage, bounds, end),
+        )
+
+    async def reserve(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        bounds: tuple[BudgetQuantity, ...],
+        expires_at: datetime,
+    ) -> tuple[Reservation, ...]:
+        """Atomically reserve all upper bounds or raise a typed, figure-free refusal."""
+        records, _ = await self._reserve(ctx, task, stage, bounds, expires_at)
+        return records
+
+    async def settle(
+        self, ctx: RequestContext, task: Ref, reservation: str, observation: BudgetObservation
+    ) -> Reservation:
+        """Book the observed usage of one logical reservation and return its terminal receipt."""
+        self._task(ctx, task)
+
+        async def apply(writer: BudgetWriter) -> tuple[Reservation, ...]:
+            return (await writer.settle(await writer.owned(task, reservation), observation),)
+
+        result, _ = await self._change(
+            ctx,
+            "budget.settle",
+            task,
+            JsonObject(
+                {"reservation": reservation, "observation": observation.model_dump(mode="json")}
+            ),
+            apply,
+        )
+        return result[0]
+
+    async def expire(self, ctx: RequestContext, task: Ref, reservation: str) -> Reservation:
+        """Release an open reservation if it has reached its expiry on the injected clock."""
+        self._task(ctx, task)
+
+        async def apply(writer: BudgetWriter) -> tuple[Reservation, ...]:
+            return (await writer.expire(await writer.owned(task, reservation)),)
+
+        result, _ = await self._change(
+            ctx, "budget.expire", task, JsonObject({"reservation": reservation}), apply
+        )
+        return result[0]
+
+    async def balance(self, ctx: RequestContext, budget: Ref) -> Account:
+        """Read figures only after a permit on the exact budget."""
+        if budget.kind != "other_registered" or budget.revision != 1:
+            raise InvalidValue("Supply the configured budget reference.")
+        parse_id(budget.id, expected_prefix=Budget.prefix)
+        decision = await self.policy.enforce(ctx, "budget.read", budget)
+        async with transaction(self.policy.store, ctx, write=False) as unit:
+            await self._verify(unit, ctx, decision)
+            return await (await budget_data(unit)).account(budget.id)
+
+    async def call(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        bounds: tuple[BudgetQuantity, ...],
+        expires_at: datetime,
+        operation: Callable[[], Awaitable[Result]],
+        observed: Callable[[Result, BudgetQuantity], BudgetObservation],
+    ) -> Result:
+        """Commit the bounds before invoking an adapter. Incomplete calls retain expiring holds."""
+        holds, fresh = await self._reserve(ctx, task, stage, bounds, expires_at)
+        if not fresh:
+            raise StorageConflict(
+                "This call already has a durable reservation; reconcile its receipt."
+            )
+        result = await operation()
+        observations = [
+            (hold.id, observed(result, upper)) for hold, upper in zip(holds, bounds, strict=True)
+        ]
+
+        async def settle_call(writer: BudgetWriter) -> tuple[Reservation, ...]:
+            return tuple(
+                [
+                    await writer.settle(await writer.owned(task, identifier), usage)
+                    for identifier, usage in observations
+                ]
+            )
+
+        settlement_id = digest(
+            {"call_request": ctx.request_id, "reservations": [h.id for h in holds]}
+        )
+        await self._change(
+            replace(ctx, request_id=settlement_id),
+            "budget.settle",
+            task,
+            JsonObject(
+                {
+                    "observations": [
+                        {"reservation": i, "usage": u.model_dump(mode="json")}
+                        for i, u in observations
+                    ]
+                }
+            ),
+            settle_call,
+        )
+        return result

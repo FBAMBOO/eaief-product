@@ -599,7 +599,7 @@ class Enforcement:
                         if current.address is None:
                             await state.save_bundle(INACTIVE)
                         decision = result.decision
-                        if action.startswith("admin.") and decision.effect != "deny":
+                        if action.startswith(("admin.", "budget.")) and decision.effect != "deny":
                             await state.put(
                                 "identity-decision",
                                 identifier,

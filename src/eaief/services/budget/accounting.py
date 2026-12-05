@@ -1,0 +1,244 @@
+"""Transaction-local admission, settlement and expiry over exact account counters."""
+
+from datetime import datetime
+from decimal import Decimal, localcontext
+from typing import cast
+
+from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import BudgetRefused, InvalidValue, MissingRecord, StorageConflict
+from eaief.kernel.refs import Ref
+from eaief.model import (
+    Budget,
+    BudgetObservation,
+    BudgetQuantity,
+    Event,
+    Reservation,
+    Revision,
+    RevisionNotice,
+)
+from eaief.model.budget import Dimension
+from eaief.ports import SecurityUnit
+from eaief.ports.budget_storage import Account, BudgetData
+from eaief.services.policy import Enforcement
+
+
+def total(*amounts: Decimal) -> Decimal:
+    """Sum finite decimals exactly, including when the ambient context has low precision."""
+    whole = max(a.adjusted() for a in amounts)
+    scale = min(int(a.as_tuple().exponent) for a in amounts)
+    with localcontext() as context:
+        context.prec = max(1, whole - scale + 1) + len(str(len(amounts)))
+        return sum(amounts, Decimal(0))
+
+
+def ref(record: Revision) -> Ref:
+    return Ref("other_registered", record.id, record.revision, record.tenant)
+
+
+def limit(budget: Budget) -> Decimal:
+    return Decimal(budget.exact_limit if budget.exact_limit is not None else budget.limit)
+
+
+def bound(hold: Reservation) -> Decimal:
+    return Decimal(hold.exact_amount if hold.exact_amount is not None else hold.amount)
+
+
+class BudgetWriter:
+    """Apply all ledger effects within the caller's tenant writer. Never finish its transaction."""
+
+    def __init__(
+        self, unit: SecurityUnit, data: BudgetData, policy: Enforcement, ctx: RequestContext
+    ) -> None:
+        self.unit = unit
+        self.data = data
+        self.policy = policy
+        self.ctx = ctx
+
+    async def notice(
+        self, budget: Ref, reason: str, reservation: Reservation | None = None
+    ) -> None:
+        now = self.policy.clock.now()
+        event = Event(
+            id=self.policy.ids.new("evt"),
+            revision=1,
+            tenant=self.ctx.tenant,
+            createdat=now,
+            createdby=self.ctx.principal,
+            source="urn:eaief:budget",
+            subject=budget.id,
+            time=now,
+            type="eaief.budget.changed.v1",
+            data=RevisionNotice(
+                kind="revision",
+                record=budget,
+                evidence=(ref(reservation),) if reservation else (),
+                reason=reason,
+            ),
+        )
+        await (await self.unit.outbox()).append(event)
+
+    async def configure(self, budget: Budget) -> None:
+        """Register an immutable limit before its first covered call."""
+        if (
+            budget.tenant != self.ctx.tenant
+            or budget.created_by != self.ctx.principal
+            or budget.owner.tenant != self.ctx.tenant
+            or budget.revision != 1
+        ):
+            raise InvalidValue("A budget needs a local owner and an author-bound first revision.")
+        task = "" if budget.level == "tenant" else budget.owner.id
+        if budget.level == "tenant":
+            if budget.owner.id != self.ctx.tenant or budget.owner.kind != "other_registered":
+                raise InvalidValue("A tenant budget must name its own tenant.")
+        elif budget.owner.kind != "task":
+            raise InvalidValue("A task or stage budget must name its task.")
+        if (budget.stage is not None) != (budget.level == "stage"):
+            raise InvalidValue("Only a stage budget takes a stage name.")
+        if budget.dimension == "cost":
+            if budget.exact_limit is None or int(Decimal(budget.exact_limit)) != budget.limit:
+                raise InvalidValue("Supply the exact cost and its whole currency units.")
+        elif budget.exact_limit is not None:
+            raise InvalidValue("An integer counter cannot take a decimal limit.")
+        BudgetQuantity(
+            dimension=cast(Dimension, budget.dimension),
+            unit=budget.unit,
+            value=budget.exact_limit if budget.exact_limit is not None else budget.limit,
+        )
+        if await self.data.started(task, budget.stage or "", budget.dimension):
+            raise StorageConflict(
+                "Configure the limit before its scope starts consuming this dimension."
+            )
+        await self.data.create(budget, task, budget.stage or "")
+        await self.notice(ref(budget), "configured")
+
+    async def reserve(
+        self, task: Ref, stage: str, bounds: tuple[BudgetQuantity, ...], expires_at: datetime
+    ) -> tuple[Reservation, ...]:
+        """Admit every dimension and configured level together, or refuse the whole call."""
+        if not stage.strip() or not bounds or len({q.dimension for q in bounds}) != len(bounds):
+            raise InvalidValue("Supply a stage and one upper bound per consumed dimension.")
+        now = self.policy.clock.now()
+        if expires_at <= now:
+            raise InvalidValue("A new reservation must expire in the future.")
+        for identifier in await self.data.due(now):
+            await self.expire(await self.data.current(identifier))
+        checked: list[tuple[BudgetQuantity, tuple[Account, ...]]] = []
+        for quantity in bounds:
+            if quantity.decimal() == 0:
+                raise InvalidValue("A consumed dimension requires a positive pre-call upper bound.")
+            accounts = await self.data.accounts(task.id, stage, quantity.dimension)
+            if not accounts:
+                raise BudgetRefused("unconfigured", quantity.dimension)
+            for account in accounts:
+                budget = account.budget
+                requested = total(account.spent, account.held, quantity.decimal())
+                if (
+                    budget.unit != quantity.unit
+                    or account.overrun
+                    or (not budget.unlimited and requested > limit(budget))
+                ):
+                    raise BudgetRefused(budget.level, quantity.dimension)
+            checked.append((quantity, accounts))
+
+        results = []
+        for quantity, accounts in checked:
+            refs = tuple(ref(a.budget) for a in accounts)
+            reservation = Reservation(
+                id=self.policy.ids.new("rsv"),
+                tenant=self.ctx.tenant,
+                revision=1,
+                created_at=now,
+                created_by=self.ctx.principal,
+                budget=refs[0],
+                budgets=refs,
+                task=task,
+                stage=stage,
+                dimension=quantity.dimension,
+                unit=quantity.unit,
+                amount=int(quantity.decimal()),
+                exact_amount=quantity.value if isinstance(quantity.value, str) else None,
+                expires_at=expires_at,
+                state="reserved",
+            )
+            await self.data.save(reservation)
+            for account in accounts:
+                await self.data.update(
+                    account, total(account.held, quantity.decimal()), account.spent, account.overrun
+                )
+                await self.notice(ref(account.budget), "reserved", reservation)
+            results.append(reservation)
+        return tuple(results)
+
+    def revise(self, item: Reservation, **changes: object) -> Reservation:
+        return Reservation.model_validate(
+            {name: getattr(item, name) for name in Reservation.model_fields if name != "digest"}
+            | changes
+            | {
+                "revision": item.revision + 1,
+                "created_at": self.policy.clock.now(),
+                "created_by": self.ctx.principal,
+            }
+        )
+
+    async def expire(self, hold: Reservation) -> Reservation:
+        """Release an open, due reservation once; preserve its identity for late spend."""
+        if hold.state != "reserved" or self.policy.clock.now() < hold.expires_at:
+            return hold
+        expired = self.revise(hold, state="expired")
+        await self.data.save(expired)
+        for budget in hold.budgets:
+            account = await self.data.account(budget.id)
+            await self.data.update(
+                account,
+                total(account.held, bound(hold).copy_negate()),
+                account.spent,
+                account.overrun,
+            )
+            await self.notice(budget, "expired", expired)
+        return expired
+
+    async def owned(self, task: Ref, identifier: str) -> Reservation:
+        hold = await self.data.current(identifier)
+        if hold.task is None or hold.task.id != task.id or hold.task.tenant != task.tenant:
+            raise MissingRecord("The reservation is unavailable.")
+        return hold
+
+    async def settle(self, hold: Reservation, usage: BudgetObservation) -> Reservation:
+        """Book observed usage, including unknown or late usage, without releasing twice."""
+        quantity = usage.quantity
+        if quantity and (quantity.dimension != hold.dimension or quantity.unit != hold.unit):
+            raise InvalidValue("The observation must use the reserved dimension and unit.")
+        observed = quantity.value if quantity else None
+        charge = quantity.decimal() if quantity else bound(hold)
+        if hold.state == "settled":
+            if hold.basis != usage.basis or (
+                hold.observed is not None and Decimal(hold.observed) != charge
+            ):
+                raise StorageConflict("A different observation is already settled.")
+            return hold
+        hold = await self.expire(hold)
+        late = hold.state == "expired"
+        release = Decimal(0) if late else bound(hold)
+        updates = []
+        for budget in hold.budgets:
+            account = await self.data.account(budget.id)
+            held = total(account.held, release.copy_negate())
+            spent = total(account.spent, charge)
+            over = charge > bound(hold) or (
+                not account.budget.unlimited and total(held, spent) > limit(account.budget)
+            )
+            updates.append((account, held, spent, over))
+        settled = self.revise(
+            hold,
+            state="settled",
+            observed=observed,
+            basis=usage.basis,
+            late=late,
+            overrun=any(row[3] for row in updates),
+        )
+        await self.data.save(settled)
+        for account, held, spent, over in updates:
+            await self.data.update(account, held, spent, account.overrun or over)
+            reason = ("late " if late else "") + ("overrun" if over else "settled")
+            await self.notice(ref(account.budget), reason, settled)
+        return settled
