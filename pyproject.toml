@@ -141,6 +141,7 @@ markers = [
 [tool.coverage.run]
 concurrency = ["thread", "greenlet"]
 source = ["eaief"]
+relative_files = true
 
 [tool.coverage.report]
 precision = 2
