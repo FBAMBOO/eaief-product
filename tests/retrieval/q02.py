@@ -8,8 +8,7 @@ from pathlib import Path
 from eaief.adapters.index.embedding import DeterministicEmbedder
 from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, SearchQuery
-from eaief.ports import transaction
-from eaief.ports.index_storage import index_data
+from eaief.ports.index_storage import index_data, retrieval_snapshot
 from eaief.services.catalog.witnesses import audience
 from eaief.services.registry.catalog import tenant_ref
 from eaief.services.retrieval import GovernedIndex
@@ -83,7 +82,7 @@ async def measure_queries(
     permit = await policy.enforce(reader, "retrieval.query", tenant_ref(reader.tenant))
     at = world.database.clock.now()
     measurements = []
-    async with transaction(policy.store, reader, False) as unit:
+    async with retrieval_snapshot(policy.store, reader) as unit:
         view = await audience(unit, reader, permit.policy_epoch)
         assert view.caller.roles == frozenset() and view.caller.attributes["clearance"] == "public"
         data = await index_data(unit)
