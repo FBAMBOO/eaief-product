@@ -138,7 +138,8 @@ async def test_converter_startup_refusal_and_owned_resources(tmp_path, monkeypat
             raise OSError("Synthetic process failure.")
         script = (
             "import sys\n"
-            "print('ready',flush=True)\n"
+            "sys.stdout.buffer.write(b'ready\\n')\n"
+            "sys.stdout.buffer.flush()\n"
             "for line in sys.stdin.buffer:\n"
             "    sys.stdout.buffer.write(line); sys.stdout.buffer.flush()\n"
         )
