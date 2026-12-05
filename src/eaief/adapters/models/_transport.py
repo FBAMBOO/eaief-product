@@ -37,6 +37,8 @@ from .retries import RetryPolicy, messages_retryable_status, retry_after, retrya
 from .validation import InvalidModelOutput, reject_json_constant
 
 _JSON_ESCAPE = re.compile(r'\\(?:u[0-9a-fA-F]{4}|["\\/bfnrt])')
+_STREAM_ESCAPE = re.compile(_JSON_ESCAPE.pattern + r"|(?P<partial>\\(?:u[0-9a-fA-F]{0,3})?\Z)")
+_ESCAPE_DEPTH = 8
 _SHORT_ESCAPES = {
     '"': '"',
     "\\": "\\",
@@ -57,7 +59,7 @@ def _unescape(match: re.Match[str]) -> str:
 
 def _unsafe_text(text: str, needle: str) -> bool:
     """Inspect successive JSON string representations, including text embedded in tool arguments."""
-    for _ in range(8):
+    for _ in range(_ESCAPE_DEPTH):
         if needle in text:
             return True
         if "\\" not in text:
@@ -67,6 +69,60 @@ def _unsafe_text(text: str, needle: str) -> bool:
             return False
     # Do not retain a value whose remaining representations have not all been inspected.
     return needle in text or _JSON_ESCAPE.search(text) is not None
+
+
+def _stream_prefix(text: str, needle: str, depth: int) -> int:
+    """Find the earliest original character that some continuation could still complete."""
+    cut = len(text)
+    for size in range(min(cut, len(needle)), 0, -1):
+        if text.endswith(needle[:size]):
+            cut -= size
+            break
+    if "\\" not in text:
+        return cut
+
+    partial = ""
+
+    def decode(match: re.Match[str]) -> str:
+        nonlocal partial
+        if match.lastgroup == "partial":
+            partial = match[0]
+            return ""
+        return _unescape(match)
+
+    # Tokenize once from the left so an already consumed backslash cannot start a second token.
+    stable, count = _STREAM_ESCAPE.subn(decode, text)
+    if partial:
+        cut = min(cut, len(text) - len(partial))
+    if not depth or not count:
+        return cut
+
+    if partial in ("\\", r"\u", r"\u0", r"\u00"):
+        # Any ASCII character, including another escape introducer, can follow.
+        boundary = _stream_prefix(stable, needle, depth - 1)
+    elif partial:
+        # An invalid continuation leaves the partial token literal. A valid one can
+        # affect a match only through a credential character or JSON escape syntax.
+        boundary = len(stable)
+        if count > 1:
+            boundary = min(boundary, _stream_prefix(stable + partial, needle, depth - 1))
+        alphabet = set(needle + r"\"/bfnrtu0123456789abcdefABCDEF")
+        digits = partial[2:].lower()
+        for char in alphabet:
+            if f"{ord(char):04x}".startswith(digits):
+                boundary = min(boundary, _stream_prefix(stable + char, needle, depth - 1))
+    else:
+        boundary = _stream_prefix(stable, needle, depth - 1)
+
+    if boundary >= len(stable):
+        return cut
+    # Each substitution consumed its source span and produced one character. Translate
+    # the deeper boundary back to the caller's spelling before releasing any of it.
+    for match in _JSON_ESCAPE.finditer(text):
+        if match.start() >= boundary:
+            break
+        boundary += len(match[0]) - 1
+    return min(cut, boundary)
 
 
 def _contains_credential(body: bytes | str, secret: bytes) -> bool:
@@ -143,14 +199,7 @@ class StreamAttempt:
         if not self.credential:
             return len(text)
         self.checked_text(text)
-        secret = self.credential.decode("ascii")
-        # A split escape may become any character. Hold it and a preceding credential prefix
-        # until the assembled field is checked at the terminal frame.
-        text = text.partition("\\")[0]
-        for size in range(min(len(text), len(secret) - 1), 0, -1):
-            if text.endswith(secret[:size]):
-                return len(text) - size
-        return len(text)
+        return _stream_prefix(text, self.credential.decode("ascii"), _ESCAPE_DEPTH)
 
 
 class ProviderPost(JournalAccess):

@@ -137,9 +137,12 @@ def test_credential_inspection_withholds_uncertain_input_and_releases_harmless_e
 
     chunks = ChatStream()
     assert chunks.receive(json.dumps(item({"content": "A private"})), attempt) == "A "
-    assert chunks.receive(json.dumps(item({"content": r"\u006eote"}, "stop")), attempt) == ""
+    assert (
+        chunks.receive(json.dumps(item({"content": r"\u006eote"}, "stop")), attempt)
+        == r"private\u006eote"
+    )
     chunks.receive("[DONE]", attempt)
     final = chunks.result(request(stream=True), "case")
     attempt.checked_text(final.chunk.text)
     assert final.chunk.text == r"A private\u006eote"
-    assert final.chunk.text[chunks.emitted :] == r"private\u006eote"
+    assert final.chunk.text[chunks.emitted :] == ""
