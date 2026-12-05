@@ -49,6 +49,68 @@ async def check_completion_confirmation(
         ):
             raise InvalidValue("A final completion requires its confirmed observation.")
         identity = result.observation.id
+    await _check_readback(readback, context, identity, landed, expected_text)
+
+
+async def check_stream_confirmation(
+    provider: ModelProvider,
+    context: RequestContext,
+    request: ModelRequest,
+    readback: Readback,
+    *,
+    expected_text: str,
+    acknowledged: bool,
+    landed: bool,
+) -> None:
+    """A stream without its confirmed final chunk is incomplete, even after visible fragments."""
+    if not request.stream or (acknowledged and not landed):
+        raise InvalidValue("Supply a streaming request and a consistent terminal write outcome.")
+    identity = None
+    final = False
+    fragments: list[str] = []
+    try:
+        stream = await provider.complete(context, request)
+        if isinstance(stream, ModelChunk):
+            raise InvalidValue("The streaming call requires a sequence of chunks.")
+        async for chunk in stream:
+            ref = chunk.observation
+            if (
+                final
+                or ref is None
+                or ref.tenant != context.tenant
+                or identity not in (None, ref.id)
+                or chunk.sequence != len(fragments)
+                or chunk.request_id != context.request_id
+                or chunk.trust != "untrusted"
+                or chunk.validation != ("validated" if chunk.final else "unvalidated")
+                or (not chunk.final and chunk.tool_calls)
+            ):
+                raise InvalidValue(
+                    "The stream has an inconsistent sequence, observation or verdict."
+                )
+            identity = ref.id
+            fragments.append(chunk.text)
+            final = chunk.final
+    except ObservationUnconfirmed as problem:
+        if (
+            acknowledged
+            or final
+            or problem.retryable
+            or identity not in (None, problem.observation)
+        ):
+            raise InvalidValue(
+                "An uncertain observation must end the stream without a final chunk."
+            ) from None
+        identity = problem.observation
+    else:
+        if not acknowledged or not final or identity is None or "".join(fragments) != expected_text:
+            raise InvalidValue("A stream requires a confirmed, final result.")
+    await _check_readback(readback, context, identity, landed, expected_text)
+
+
+async def _check_readback(
+    readback: Readback, context: RequestContext, identity: str, landed: bool, expected_text: str
+) -> None:
     seen = await readback(context, identity)
     if (
         seen.id != identity

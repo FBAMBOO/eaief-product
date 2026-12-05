@@ -261,6 +261,10 @@ def object_value(draw, schema, definitions):
                 "reason": draw(WORDS),
             },
         )
+    if name == "ModelChunk" and data.get("validation") is not None:
+        data["validation"] = "validated" if data["final"] else "unvalidated"
+    if name == "ModelCallDetails" and data.get("output_complete") is not None:
+        data["output_complete"] = data["state"] == "completed"
     if name == "ModelCallDetails" and data["state"] == "incomplete":
         data.update(
             prompt_tokens={"basis": "unknown", "count": None},

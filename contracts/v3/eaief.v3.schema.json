@@ -7895,6 +7895,18 @@
           ],
           "title": "Finish Reason"
         },
+        "output_complete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Complete"
+        },
         "prompt_tokens": {
           "$ref": "#/$defs/TokenUsage"
         },
@@ -8022,6 +8034,22 @@
           ],
           "default": null,
           "title": "Trust"
+        },
+        "validation": {
+          "anyOf": [
+            {
+              "enum": [
+                "unvalidated",
+                "validated"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validation"
         }
       },
       "required": [

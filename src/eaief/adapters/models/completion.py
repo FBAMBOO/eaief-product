@@ -1,8 +1,9 @@
-"""Journalled non-streaming OpenAI-compatible completions through the bounded HTTP adapter."""
+"""Journalled OpenAI-compatible completions through the bounded HTTP adapter."""
 
+from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass
 from importlib.metadata import version
-from typing import TypedDict
+from typing import Protocol, TypedDict
 
 import anyio
 
@@ -32,10 +33,12 @@ from eaief.ports.adapters import Tokenizer
 from eaief.ports.source_manifest import byte_address
 from eaief.ports.storage import transaction
 
+from ._stream_handle import StreamHandle
 from ._transport import ProviderPost
 from .accounting import PriceTable
 from .observations import UNKNOWN, CompletionReservation
 from .openai import chat_request, decode_chat
+from .streaming import ChatStream, event_data
 from .validation import InvalidModelOutput
 
 
@@ -44,11 +47,21 @@ class _InputForm(TypedDict, total=False):
     context: ContextRef
 
 
+class _Cancellable(Protocol):
+    async def cancel(self) -> None: ...
+
+
 @dataclass
 class _Active:
     scope: anyio.CancelScope
     done: anyio.Event
     completed: bool = False
+
+    async def cancel(self) -> None:
+        self.scope.cancel()
+        await self.done.wait()
+        if self.completed:
+            raise InvalidValue("The model call had already completed.")
 
 
 class OpenAIProvider:
@@ -74,7 +87,7 @@ class OpenAIProvider:
         self.tokenizer = tokenizer
         self.version = version("eaief")
         self.ids = IdGenerator(clock)
-        self._active: dict[tuple[str, str, str], _Active] = {}
+        self._active: dict[tuple[str, str, str], _Cancellable] = {}
 
     async def capabilities(self, context: RequestContext) -> AdapterManifest:
         return AdapterManifest(
@@ -88,6 +101,7 @@ class OpenAIProvider:
             port="ModelProvider",
             capabilities=(
                 "completion",
+                "streaming",
                 "structured_output",
                 "tools",
                 "local_token_count" if self.tokenizer else "unknown_token_count",
@@ -104,12 +118,12 @@ class OpenAIProvider:
         return await self.tokenizer.count(context, chat_request(request).decode())
 
     def _supported(self, request: ModelRequest) -> None:
-        if request.model != self.model or request.stream:
-            raise InvalidValue(
-                "This adapter requires its configured model and a non-streaming request."
-            )
+        if request.model != self.model:
+            raise InvalidValue("This adapter requires its configured model.")
 
-    async def complete(self, context: RequestContext, request: ModelRequest) -> ModelChunk:
+    async def complete(
+        self, context: RequestContext, request: ModelRequest
+    ) -> ModelChunk | AsyncIterator[ModelChunk]:
         self._supported(request)
         wire = chat_request(request)
         classification = request.classification
@@ -150,6 +164,20 @@ class OpenAIProvider:
             record,
         )
         key = (context.tenant, context.principal, context.request_id)
+        if request.stream:
+
+            def start() -> None:
+                if key in self._active:
+                    raise InvalidValue(
+                        "The caller already has an active call with this request identity."
+                    )
+                self._active[key] = handle
+
+            def release() -> None:
+                del self._active[key]
+
+            handle = StreamHandle(self._stream(context, request, wire, call), start, release)
+            return handle
         if key in self._active:
             raise InvalidValue("The caller already has an active call with this request identity.")
         active = _Active(anyio.CancelScope(), anyio.Event())
@@ -226,6 +254,109 @@ class OpenAIProvider:
             observation=Ref("model_observation", call.identity, 2, context.tenant),
         )
 
+    async def _stream(
+        self,
+        context: RequestContext,
+        request: ModelRequest,
+        wire: bytes,
+        call: CompletionReservation,
+    ) -> AsyncGenerator[ModelChunk, None]:
+        parsed = ChatStream()
+        sequence = 0
+        status = None
+        failure: EAIEFError | None = None
+        initial = Ref("model_observation", call.identity, 1, context.tenant)
+        try:
+            async with self.transport.stream(
+                context, call.classification, wire, reservation=call
+            ) as attempt:
+                status = attempt.response.status
+                if not 200 <= status < 300:
+                    raise DeliveryFailed("The model provider refused the request.")
+                media = (
+                    attempt.response.headers.get("content-type", "")
+                    .partition(";")[0]
+                    .strip()
+                    .lower()
+                )
+                if media != "text/event-stream":
+                    raise DeliveryFailed("Expected an event stream from the provider.")
+                async for raw in event_data(attempt.response.body):
+                    part = parsed.receive(raw, attempt)
+                    if part:
+                        yield ModelChunk(
+                            request_id=context.request_id,
+                            sequence=sequence,
+                            text=part,
+                            final=False,
+                            trust="untrusted",
+                            validation="unvalidated",
+                            observation=initial,
+                        )
+                        sequence += 1
+                result = parsed.result(request, context.request_id)
+                attempt.checked(result.chunk.model_dump_json())
+        except (GeneratorExit, anyio.get_cancelled_exc_class()):
+            if call.ready and not call.finishing:
+                with anyio.CancelScope(shield=True):
+                    await call.finish(
+                        "cancelled",
+                        reason="cancelled",
+                        status=status,
+                        output=parsed.text[: parsed.emitted] or None,
+                        output_complete=False,
+                    )
+            raise
+        except (ObservationUnconfirmed, PolicyDenied):
+            raise
+        except TimeoutError:
+            if call.ready:
+                await call.finish(
+                    "timed_out",
+                    reason="transport_timeout",
+                    status=status,
+                    output=parsed.text[: parsed.emitted] or None,
+                    output_complete=False,
+                )
+            failure = DeliveryFailed("The model stream timed out.")
+        except EAIEFError as problem:
+            failure = problem
+        except Exception:
+            failure = DeliveryFailed("The provider event stream was interrupted.")
+        if failure is not None:
+            if call.ready and not call.finishing:
+                await call.finish(
+                    "failed",
+                    reason=failure.code,
+                    status=status,
+                    output=failure.raw_output
+                    if isinstance(failure, InvalidModelOutput)
+                    else parsed.text[: parsed.emitted] or None,
+                    output_complete=False,
+                )
+            raise failure
+        await call.finish(
+            "completed",
+            output=result.chunk.text,
+            reason=result.finish_reason,
+            reported_model=result.reported_model,
+            prompt=result.prompt_tokens,
+            completion=result.completion_tokens,
+            tools=result.chunk.tool_calls,
+            status=status,
+            output_complete=True,
+        )
+        yield ModelChunk(
+            request_id=context.request_id,
+            sequence=sequence,
+            text=parsed.text[parsed.emitted :],
+            tool_calls=result.chunk.tool_calls,
+            final=True,
+            trust="untrusted",
+            validation="validated",
+            observation=Ref("model_observation", call.identity, 2, context.tenant),
+        )
+
     async def readback(self, context: RequestContext, observation_id: str) -> ModelObservation:
         return await self.transport.read_observation(context, observation_id)
 
@@ -233,7 +364,4 @@ class OpenAIProvider:
         active = self._active.get((context.tenant, context.principal, request_id))
         if active is None:
             raise InvalidValue("No active call is available to cancel.")
-        active.scope.cancel()
-        await active.done.wait()
-        if active.completed:
-            raise InvalidValue("The model call had already completed.")
+        await active.cancel()

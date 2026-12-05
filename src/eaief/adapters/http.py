@@ -5,7 +5,8 @@ import re
 import socket
 import ssl
 import zlib
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Protocol
@@ -207,6 +208,31 @@ class HTTPClient:
         private_addresses: frozenset[Address] = frozenset(),
         tls_context: ssl.SSLContext | None = None,
     ) -> Response:
+        async with self._request(
+            url,
+            target,
+            method,
+            body,
+            headers,
+            private_server=private_server,
+            private_addresses=private_addresses,
+            tls_context=tls_context,
+        ) as (stream, protocol):
+            return await self._response(stream, protocol, url)
+
+    @asynccontextmanager
+    async def _request(
+        self,
+        url: str,
+        target: _Destination,
+        method: bytes,
+        body: bytes,
+        headers: Mapping[str, str],
+        *,
+        private_server: bool = False,
+        private_addresses: frozenset[Address] = frozenset(),
+        tls_context: ssl.SSLContext | None = None,
+    ) -> AsyncIterator[tuple[anyio.abc.ByteStream, h11.Connection]]:
         with anyio.fail_after(self.limits.connect):
             addresses = tuple(
                 ipaddress.ip_address(a) for a in await self.resolve(target.host, target.port)
@@ -258,7 +284,7 @@ class HTTPClient:
                 data = protocol.send(outgoing)
                 if data:
                     await stream.send(data)
-            return await self._response(stream, protocol, url)
+            yield stream, protocol
 
     async def _receive(self, stream: anyio.abc.ByteStream, size: int) -> bytes:
         with anyio.fail_after(self.limits.read):
@@ -270,6 +296,16 @@ class HTTPClient:
     async def _response(
         self, stream: anyio.abc.ByteStream, protocol: h11.Connection, url: str
     ) -> Response:
+        status, fields = await self._headers(stream, protocol)
+        raw, decoded = bytearray(), bytearray()
+        async for wire, piece in self._body(stream, protocol, status, fields):
+            raw.extend(wire)
+            decoded.extend(piece)
+        return Response(status, fields, bytes(raw), bytes(decoded), url)
+
+    async def _headers(
+        self, stream: anyio.abc.ByteStream, protocol: h11.Connection
+    ) -> tuple[int, dict[str, str]]:
         # h11's incomplete-event limit alone does not bound complete headers sent in one read.
         head = bytearray()
         while (end := head.find(b"\r\n\r\n")) < 0:
@@ -291,44 +327,58 @@ class HTTPClient:
             if key in fields and key in {"location", "content-encoding", "etag", "last-modified"}:
                 raise DeliveryFailed("Ambiguous response header.")
             fields[key] = value.decode("latin1")
+        return first.status_code, fields
+
+    async def _body(
+        self,
+        stream: anyio.abc.ByteStream,
+        protocol: h11.Connection,
+        status: int,
+        fields: Mapping[str, str],
+    ) -> AsyncIterator[tuple[bytes, bytes]]:
         # A conditional response may describe the stored representation's encoding
         # even though HTTP framing supplies no message body to decode.
         encoding = (
             "identity"
-            if first.status_code in {204, 304}
+            if status in {204, 304}
             else fields.get("content-encoding", "identity").lower()
         )
         if encoding not in {"gzip", "identity"}:
             raise DeliveryFailed("Unsupported HTTP content encoding.")
         decoder = zlib.decompressobj(16 + zlib.MAX_WBITS) if encoding == "gzip" else None
-        raw, decoded = bytearray(), bytearray()
+        wire_size = expanded_size = 0
         while True:
             event = protocol.next_event()
             if event is h11.NEED_DATA:
                 protocol.receive_data(await self._receive(stream, 8192))
             elif isinstance(event, h11.Data):
-                if len(raw) + len(event.data) > self.limits.response_bytes:
+                data = bytes(event.data)
+                wire_size += len(data)
+                if wire_size > self.limits.response_bytes:
                     raise ResponseBudgetExceeded(SourceRule.MAX_SNAPSHOT_BYTES)
-                raw.extend(event.data)
-                if decoder:
-                    left = self.limits.expanded_bytes - len(decoded)
-                    piece = decoder.decompress(bytes(event.data), left + 1)
-                    if len(piece) > left or decoder.unconsumed_tail:
-                        raise ResponseBudgetExceeded(SourceRule.MAX_SNAPSHOT_BYTES)
-                    if decoder.unused_data:
-                        raise DeliveryFailed("Invalid or excessive compressed response.")
-                    decoded.extend(piece)
-                elif len(raw) > self.limits.expanded_bytes:
+                remaining = self.limits.expanded_bytes - expanded_size
+                piece = decoder.decompress(data, remaining + 1) if decoder else data
+                if len(piece) > remaining or (decoder and decoder.unconsumed_tail):
                     raise ResponseBudgetExceeded(SourceRule.MAX_SNAPSHOT_BYTES)
+                if decoder and decoder.unused_data:
+                    raise DeliveryFailed("Invalid or excessive compressed response.")
+                expanded_size += len(piece)
+                yield data, piece
             elif isinstance(event, h11.EndOfMessage):
                 if event.headers or (decoder and not decoder.eof):
                     raise DeliveryFailed("Incomplete encoding or unsupported response trailers.")
-                wire = bytes(raw)
-                return Response(
-                    first.status_code, fields, wire, bytes(decoded) if decoder else wire, url
-                )
+                return
             else:
                 raise DeliveryFailed("Incomplete response.")
+
+
+@dataclass
+class StreamingResponse:
+    """An HTTP body scoped to the single open connection and original response bounds."""
+
+    status: int
+    headers: Mapping[str, str] = field(repr=False)
+    body: AsyncIterator[tuple[bytes, bytes]] = field(repr=False)
 
 
 class HTTPPost:
@@ -374,3 +424,39 @@ class HTTPPost:
                 return result.status, result.body
         except Exception:
             raise DeliveryFailed("HTTP exchange failed.") from None
+
+    @asynccontextmanager
+    async def stream(
+        self, body: bytes, headers: Mapping[str, str]
+    ) -> AsyncIterator[StreamingResponse]:
+        """Open one fixed-destination POST. The caller owns reads and the response lifetime."""
+        deadline = anyio.current_time() + self.limits.total
+        async with AsyncExitStack() as stack:
+            with anyio.fail_after(self.limits.total):
+                stream, protocol = await stack.enter_async_context(
+                    self.client._request(
+                        self.url,
+                        self.target,
+                        b"POST",
+                        body,
+                        headers,
+                        private_server=self.private_server,
+                        private_addresses=self.private_addresses,
+                        tls_context=self.tls_context,
+                    )
+                )
+                status, fields = await self.client._headers(stream, protocol)
+            pieces = self.client._body(stream, protocol, status, fields)
+
+            async def bounded() -> AsyncIterator[tuple[bytes, bytes]]:
+                while True:
+                    remaining = deadline - anyio.current_time()
+                    if remaining <= 0:
+                        raise TimeoutError
+                    with anyio.fail_after(remaining):
+                        piece = await anext(pieces, None)
+                    if piece is None:
+                        return
+                    yield piece
+
+            yield StreamingResponse(status, fields, bounded())

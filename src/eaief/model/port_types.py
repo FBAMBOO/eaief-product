@@ -3,7 +3,7 @@
 import base64
 from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
@@ -200,6 +200,15 @@ class ModelChunk(Value):
     final: bool
     observation: ObservationRef | None = Field(default=None, exclude_if=lambda value: value is None)
     trust: Literal["untrusted"] | None = Field(default=None, exclude_if=lambda value: value is None)
+    validation: Literal["unvalidated", "validated"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode="after")
+    def _verdict(self) -> Self:
+        if self.validation is not None and (self.validation == "validated") != self.final:
+            raise InvalidValue("Only a final model chunk can carry the validated verdict.")
+        return self
 
 
 class PolicyRequest(Value):

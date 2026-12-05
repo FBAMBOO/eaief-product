@@ -3,13 +3,14 @@
 import ipaddress
 import json
 import ssl
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
 
-from eaief.adapters.http import HTTPPost, Limits
+from eaief.adapters.http import HTTPPost, Limits, StreamingResponse
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
     ConfigurationError,
@@ -70,6 +71,29 @@ class AttemptResponse:
     body: bytes = field(repr=False)
 
 
+@dataclass(frozen=True)
+class StreamAttempt:
+    decision: Ref
+    response: StreamingResponse = field(repr=False)
+    credential: bytes | None = field(repr=False)
+
+    def checked(self, raw: str) -> None:
+        if self.credential and _contains_credential(raw.encode("utf-8"), self.credential):
+            raise DeliveryFailed("The provider response contained credential material.")
+
+    def safe_prefix(self, text: str) -> int:
+        """Withhold a trailing credential prefix until a later fragment resolves it."""
+        if not self.credential:
+            return len(text)
+        secret = self.credential.decode("ascii")
+        if secret in text:
+            raise DeliveryFailed("The provider response contained credential material.")
+        for size in range(min(len(text), len(secret) - 1), 0, -1):
+            if text.endswith(secret[:size]):
+                return len(text) - size
+        return len(text)
+
+
 class ProviderPost:
     """Transport for one authorized attempt. The caller owns the logical call and its observation."""
 
@@ -119,14 +143,13 @@ class ProviderPost:
         self._credential = credential
         self._secrets = dict(secrets)
 
-    async def post(
+    async def _authorize(
         self,
         ctx: RequestContext,
         classification: str | None,
-        body: bytes,
         *,
         reservation: CompletionReservation | None = None,
-    ) -> AttemptResponse:
+    ) -> tuple[Ref, dict[str, str], bytes | None]:
         if self._egress is None:
             raise PolicyDenied()
         # Enforcement receives the exact bound destination even for a foreign tenant or unknown class.
@@ -192,6 +215,17 @@ class ProviderPost:
             headers["authorization"] = "Bearer " + secret.decode("ascii")
         if reservation is not None:
             reservation.attempted = True
+        return ref, headers, secret
+
+    async def post(
+        self,
+        ctx: RequestContext,
+        classification: str | None,
+        body: bytes,
+        *,
+        reservation: CompletionReservation | None = None,
+    ) -> AttemptResponse:
+        ref, headers, secret = await self._authorize(ctx, classification, reservation=reservation)
         status, raw = await self._http.post(body, headers)
         # Error bodies are unnecessary for status classification. Never forward their content.
         if not 200 <= status < 300:
@@ -199,6 +233,19 @@ class ProviderPost:
         if secret is not None and _contains_credential(raw, secret):
             raise DeliveryFailed("The provider response contained credential material.")
         return AttemptResponse(ref, status, raw)
+
+    @asynccontextmanager
+    async def stream(
+        self,
+        ctx: RequestContext,
+        classification: str | None,
+        body: bytes,
+        *,
+        reservation: CompletionReservation,
+    ) -> AsyncIterator[StreamAttempt]:
+        ref, headers, secret = await self._authorize(ctx, classification, reservation=reservation)
+        async with self._http.stream(body, headers) as response:
+            yield StreamAttempt(ref, response, secret)
 
     async def read_observation(self, ctx: RequestContext, identifier: str) -> ModelObservation:
         """Return the latest locally stored revision after the ordinary classification-aware read check."""

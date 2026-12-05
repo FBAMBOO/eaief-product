@@ -108,6 +108,7 @@ class CompletionReservation:
         completion: TokenUsage = UNKNOWN,
         tools: tuple[JsonObject, ...] = (),
         status: int | None = None,
+        output_complete: bool | None = None,
     ) -> None:
         initial = self.initial
         if initial is None:
@@ -144,6 +145,7 @@ class CompletionReservation:
                 attempts=attempts,
                 elapsed_seconds=(now - initial.created_at).total_seconds(),
                 tool_calls=tools,
+                output_complete=output_complete,
             )
             missing = tuple(
                 name

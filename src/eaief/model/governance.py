@@ -353,8 +353,12 @@ class ModelCallDetails(Value):
     tool_calls: tuple[JsonObject, ...]
     trust: Literal["untrusted"] = "untrusted"
 
+    output_complete: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+
     @model_validator(mode="after")
     def _incomplete(self) -> Self:
+        if self.output_complete is not None and self.output_complete != (self.state == "completed"):
+            raise InvalidValue("The completeness of the output must agree with the call state.")
         if self.state == "incomplete" and (
             self.tool_calls
             or self.attempts

@@ -213,7 +213,9 @@ async def test_confirmed_observation_gates_completion_and_readback(world, monkey
         with pytest.raises(PolicyDenied):
             await model.readback(w.ctx, identifier)
         with pytest.raises(InvalidValue):
-            await model.complete(w.request(), request(stream=True))
+            await model.complete(
+                w.request(), request(model="unsupported-configured-model", stream=True)
+            )
         assert len(received) == 5
 
 
