@@ -238,6 +238,22 @@ class SQLCatalogueData:
             ).one_or_none()
             return (row.binding, row.object_id) if row else None
 
+    async def witness_binding(self, identifier: str) -> JsonObject | None:
+        """Read the immutable declaration for this witness, including closed historical rows."""
+        with self.scope.operation():
+            raw = await self.scope.db.scalar(
+                select(bindings.c.document)
+                .join(
+                    history,
+                    and_(
+                        bindings.c.tenant == history.c.tenant,
+                        bindings.c.binding == history.c.binding,
+                    ),
+                )
+                .where(history.c.tenant == self.scope.tenant, history.c.identifier == identifier)
+            )
+            return JsonObject(json.loads(raw)) if raw is not None else None
+
     async def witness_hit(self, identifier: str) -> EvidenceHit:
         with self.scope.operation():
             row = (

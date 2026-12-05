@@ -122,17 +122,10 @@ class Derivation:
             raise StorageIntegrity("The catalogue witness bytes failed verification.")
         return raw
 
-    def _observations(
-        self,
-        ctx: RequestContext,
-        raw: bytes,
-        spec: Binding,
-        definition: RegisteredType,
-        obj: InformationObject,
-        ref: Ref,
-        source: Source,
-        now: Instant,
-    ) -> tuple[Evidence, ...] | None:
+    @staticmethod
+    def _members(
+        raw: bytes, spec: Binding, definition: RegisteredType, obj: InformationObject
+    ) -> list[tuple[str, dict[str, JsonValue]]] | None:
         group = ""
         if spec.input == "semantic_model":
             if obj.provenance.locator != spec.locator:
@@ -177,20 +170,62 @@ class Derivation:
                 locator += f"#/{index}"
             if spec.input == "semantic_model":
                 locator += f"#/{group}/{index}"
-            result.append(
-                make_evidence(
-                    spec,
-                    fields,
-                    obj,
-                    ref,
-                    source.authority,
-                    self.policy.ids.new("evd"),
-                    ctx.principal,
-                    now,
-                    locator,
-                )
+            result.append((locator, fields))
+        return result
+
+    def _observations(
+        self,
+        ctx: RequestContext,
+        raw: bytes,
+        spec: Binding,
+        definition: RegisteredType,
+        obj: InformationObject,
+        ref: Ref,
+        source: Source,
+        now: Instant,
+    ) -> tuple[Evidence, ...] | None:
+        members = self._members(raw, spec, definition, obj)
+        if members is None:
+            return None
+        return tuple(
+            make_evidence(
+                spec,
+                fields,
+                obj,
+                ref,
+                source.authority,
+                self.policy.ids.new("evd"),
+                ctx.principal,
+                now,
+                locator,
             )
-        return tuple(result)
+            for locator, fields in members
+        )
+
+    async def registered_subjects(
+        self,
+        ctx: RequestContext,
+        unit: SecurityUnit,
+        evidence: Evidence,
+        obj: InformationObject,
+        declaration: JsonObject,
+        type_id: str,
+        type_revision: int,
+    ) -> tuple[str, ...] | None:
+        """Recover subject roles from the exact registered member and its pinned original bytes."""
+        spec = Binding.model_validate_json(canonical_json(declaration.unpack()))
+        if spec.type_key.name != type_id:
+            return None
+        definition = await resolve_type(unit, spec.type_key)
+        if definition.revision != type_revision:
+            return None
+        members = self._members(await self._raw(ctx, unit, obj), spec, definition, obj)
+        for locator, fields in members or ():
+            if locator == evidence.locator:
+                subjects = fields.get(spec.subjects)
+                if isinstance(subjects, list) and all(isinstance(x, str) for x in subjects):
+                    return tuple(x for x in subjects if isinstance(x, str))
+        raise StorageIntegrity("A registered catalogue witness lost its bound source member.")
 
     async def _close(
         self,

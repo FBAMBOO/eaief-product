@@ -198,6 +198,7 @@ async def postgres_database(addresses, clock):
                 f"eaief_bind_tenant_snapshot(text), eaief_current_tenant() TO {role}"
             )
             from eaief.adapters.storage.schema import (
+                budget_indexes,
                 catalogue_indexes,
                 retrieval_indexes,
                 source_indexes,
@@ -214,7 +215,14 @@ async def postgres_database(addresses, clock):
             projections = [
                 name for name in (*source_indexes, *catalogue_indexes) if name not in append_only
             ]
-            mutable = ["leases", "outbox", "audit_heads", "security_state", *projections]
+            mutable = [
+                "leases",
+                "outbox",
+                "audit_heads",
+                "security_state",
+                *projections,
+                *budget_indexes,
+            ]
             for privileges, tables in (
                 ("SELECT, INSERT", append_only),
                 ("SELECT, INSERT, UPDATE", mutable),

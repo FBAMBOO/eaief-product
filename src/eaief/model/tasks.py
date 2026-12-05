@@ -9,6 +9,7 @@ from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Revision, Score, Text, Value
+from .budget import BudgetSpend
 from .information import AuthorityScope, Classification, LifecycleStatus
 from .references import (
     BudgetRef,
@@ -48,6 +49,26 @@ class RequestEnvelope(Revision):
     trace_id: Text
 
 
+class Ambiguity(Value):
+    """Identify an unresolved field and the clarification it needs."""
+
+    field: Text
+    question: Text
+
+
+class EvidenceSelector(Value):
+    """Match a registered payload revision and exact claim or passage metadata."""
+
+    channel: Literal["catalogue", "retrieval"]
+    type_id: Text
+    type_revision: Positive
+    subject_fields: tuple[Text, ...] = Field(min_length=1)
+    predicate: Text
+    entity_mapping: bool = Field(default=False, exclude_if=lambda v: not v)
+    conclusion_field: Text | None = None
+    record_status: Literal["draft", "final"] | None = None
+
+
 class TaskSpecification(Revision):
     """Define the task objective, subjects, constraints and acceptance criteria."""
 
@@ -57,6 +78,8 @@ class TaskSpecification(Revision):
     subjects: tuple[Text, ...]
     constraints: tuple[Text, ...]
     criteria: tuple[Text, ...]
+    ambiguities: tuple[Ambiguity, ...] = Field(default=(), exclude_if=lambda v: not v)
+    fields: JsonObject | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Task(Revision):
@@ -103,6 +126,7 @@ class Requirement(Revision):
     priority: Literal["required", "conditional", "optional"]
     predicate: Predicate | None = None
     evidence_rule: EvidenceRule
+    selector: EvidenceSelector | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _conditional(self) -> Self:
@@ -130,18 +154,99 @@ class Gap(Revision):
     detail: Text
 
 
+class RequirementAssessment(Value):
+    """Bind the requirement revision and its applicability to its witnesses or gap."""
+
+    requirement: RequirementRef
+    state: Literal["satisfied", "gap", "inapplicable"]
+    hard: bool
+    gap: GapRef | None = None
+    evidence: tuple[EvidenceRef, ...] = ()
+
+    conclusions: tuple[Text, ...] = Field(default=(), exclude_if=lambda v: not v)
+
+
+UnevaluatedReason = Literal[
+    "derivation_off", "derivation_denied", "derivation_unavailable", "empty_profile"
+]
+
+
 class SufficiencyReport(Revision):
     """Record a sufficiency assessment, evidence, gaps and disclosure conditions."""
 
     prefix = "suf"
     task: TaskRef
-    profile: ProfileRef
+    profile: ProfileRef | None = Field(default=None, exclude_if=lambda v: v is None)
     decision: Literal[
         "ready", "conditional", "blocked", "awaiting_input", "not_applicable", "not_evaluated"
     ]
     gaps: tuple[GapRef, ...]
     evidence: tuple[EvidenceRef, ...]
     conditions: tuple[Text, ...]
+    stage: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    assessments: tuple[RequirementAssessment, ...] = Field(default=(), exclude_if=lambda v: not v)
+    awaited_input: tuple[Text, ...] = Field(default=(), exclude_if=lambda v: not v)
+
+    unevaluated_reason: UnevaluatedReason | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def _decision(self) -> Self:
+        if self.profile is None:
+            if (
+                "profile" in self.model_fields_set
+                or self.decision != "not_evaluated"
+                or self.unevaluated_reason
+                not in {"derivation_off", "derivation_denied", "derivation_unavailable"}
+                or self.gaps
+                or self.evidence
+                or self.assessments
+                or self.conditions
+                or self.awaited_input
+            ):
+                raise InvalidValue(
+                    "An absent profile requires an empty unevaluated report and its reason."
+                )
+        elif self.unevaluated_reason is not None and (
+            self.unevaluated_reason != "empty_profile" or self.decision != "not_evaluated"
+        ):
+            raise InvalidValue("The unevaluated reason must agree with the profile and decision.")
+        if self.decision == "ready" and (self.gaps or self.conditions):
+            raise InvalidValue("A ready report cannot carry gaps or conditions.")
+        if self.decision == "conditional" and not self.conditions:
+            raise InvalidValue("A conditional report needs a disclosed condition.")
+        if self.decision in {"ready", "conditional"} and any(
+            a.hard and (a.state == "gap" or a.gap is not None) for a in self.assessments
+        ):
+            raise InvalidValue("A hard gap precludes this decision.")
+        return self
+
+
+class EnrichmentRound(Value):
+    """Record executed retrieval keys and their immutable plans."""
+
+    keys: tuple[Digest, ...]
+    plans: tuple[RetrievalPlanRef, ...]
+
+
+class EnrichmentRun(Revision):
+    """One terminal enrichment run with its ordered rounds and labelled spend."""
+
+    prefix = "enr"
+    task: TaskRef
+    rounds: tuple[EnrichmentRound, ...]
+    stop_reason: Literal[
+        "sufficient",
+        "awaiting_input",
+        "deadline",
+        "round_limit",
+        "repeated_key",
+        "budget_exhausted",
+        "no_progress",
+    ]
+    elapsed_microseconds: Count
+    spend: tuple[BudgetSpend, ...]
 
 
 class RetrievalPlan(Revision):
