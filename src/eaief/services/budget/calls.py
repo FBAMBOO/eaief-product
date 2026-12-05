@@ -1,12 +1,12 @@
 """Budgeted adapter entry points used by task specification and enrichment."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, PolicyDenied
+from eaief.kernel.errors import ConfigurationError, InvalidValue, PolicyDenied
 from eaief.kernel.refs import Ref
 from eaief.model import (
     BudgetObservation,
@@ -19,7 +19,7 @@ from eaief.model import (
     RetrievalResult,
     TokenUsage,
 )
-from eaief.model.budget import Basis
+from eaief.model.budget import Basis, Dimension
 from eaief.ports import Embedder, ModelProvider
 
 from .ledger import BudgetLedger
@@ -86,11 +86,23 @@ class CallBudget:
     expires_at: datetime
 
 
+CallKind = Literal["completion", "embedding", "retrieval"]
+
+
 class BudgetedCalls:
     """Enter the model, embedding or retrieval port only after durable admission."""
 
-    def __init__(self, ledger: BudgetLedger):
+    def __init__(
+        self, ledger: BudgetLedger, dimensions: Mapping[CallKind, frozenset[Dimension]]
+    ) -> None:
         self.ledger = ledger
+        self._dimensions = {kind: frozenset(values) for kind, values in dimensions.items()}
+
+    def _consumes(self, kind: CallKind) -> frozenset[Dimension]:
+        required = self._dimensions.get(kind)
+        if not required:
+            raise ConfigurationError("Declare the consumed budget dimensions for this operation.")
+        return required
 
     async def complete(
         self,
@@ -137,6 +149,7 @@ class BudgetedCalls:
             budget.expires_at,
             run,
             observed or (lambda _, upper: measured_usage(details, upper)),
+            consumes=self._consumes("completion"),
         )
 
     async def embed(
@@ -156,6 +169,7 @@ class BudgetedCalls:
             budget.expires_at,
             lambda: provider.embed(ctx, texts),
             observed,
+            consumes=self._consumes("embedding"),
         )
 
     async def retrieve(
@@ -177,4 +191,5 @@ class BudgetedCalls:
             budget.expires_at,
             lambda: executor.execute(ctx, plan),
             observed,
+            consumes=self._consumes("retrieval"),
         )

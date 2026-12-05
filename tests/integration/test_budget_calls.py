@@ -35,9 +35,11 @@ async def test_refused_call_never_enters_adapter_and_admitted_call_sees_committe
     await world.install(permit("budget.*"))
     task = world.target("task", "tsk")
     ledger = BudgetLedger(world.service)
-    calls = BudgetedCalls(ledger)
+    dimensions = {kind: frozenset({"calls"}) for kind in ("completion", "embedding", "retrieval")}
+    calls = BudgetedCalls(ledger, dimensions)
     budget = definition(world, task, "task", 2)
     await ledger.configure(world.request(), budget)
+    await ledger.configure(world.request(), definition(world, task, "task", 4, "bytes"))
     coverage = CallBudget(task, STAGE, (quantity(3),), expiry(world))
     raw = []
     expected = False
@@ -79,6 +81,10 @@ async def test_refused_call_never_enters_adapter_and_admitted_call_sees_committe
 
     with pytest.raises(BudgetRefused):
         await invoke(world.request(), coverage)
+    assert raw == []
+    # A call cannot omit the dimension independently declared by the deployment.
+    with pytest.raises(BudgetRefused, match=r"unbounded.*calls"):
+        await invoke(world.request(), replace(coverage, bounds=(quantity(1, "bytes"),)))
     assert raw == []
     expected = True
     coverage = replace(coverage, bounds=(quantity(2),))
@@ -125,7 +131,9 @@ async def test_scripted_stream_settles_wp08_observed_and_unknown_usage(world):
     cover = CallBudget(
         task, STAGE, (quantity(8, "tokens"), quantity("0.25", "cost", "EUR")), expiry(world)
     )
-    chunks = await BudgetedCalls(ledger).complete(world.request(), cover, model, req)
+    chunks = await BudgetedCalls(ledger, {"completion": frozenset({"tokens", "cost"})}).complete(
+        world.request(), cover, model, req
+    )
     assert chunks[-1].final
     assert await figures(ledger, world, token_budget) == (0, 5, False)
     async with transaction(world.database.store, world.ctx, write=False) as unit:
@@ -147,7 +155,9 @@ async def test_actual_retrieval_and_embedding_ports_after_admission(world):
 
     await world.install(permit("*"))
     ledger = BudgetLedger(world.service)
-    calls = BudgetedCalls(ledger)
+    calls = BudgetedCalls(
+        ledger, {"embedding": frozenset({"calls"}), "retrieval": frozenset({"calls"})}
+    )
     task = world.target("task", "tsk")
     budget = definition(world, task, "task", 2)
     await ledger.configure(world.request(), budget)

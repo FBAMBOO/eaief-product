@@ -25,6 +25,7 @@ from eaief.model import (
     PolicyDecision,
     Reservation,
 )
+from eaief.model.budget import Dimension
 from eaief.ports import SecurityUnit, transaction
 from eaief.ports.budget_storage import Account, budget_data
 from eaief.services.policy import Enforcement
@@ -140,6 +141,7 @@ class BudgetLedger:
         stage: str,
         bounds: tuple[BudgetQuantity, ...],
         expires_at: datetime,
+        consumes: frozenset[Dimension] = frozenset(),
     ) -> tuple[tuple[Reservation, ...], bool]:
         self._task(ctx, task)
         end = as_utc(expires_at)
@@ -148,15 +150,17 @@ class BudgetLedger:
                 "stage": stage,
                 "bounds": [q.model_dump(mode="json") for q in bounds],
                 "expires_at": end.isoformat(),
+                "consumes": [dimension for dimension in sorted(consumes)],
             }
         )
-        return await self._change(
-            ctx,
-            "budget.reserve",
-            task,
-            arguments,
-            lambda writer: writer.reserve(task, stage, bounds, end),
-        )
+
+        async def admit(writer: BudgetWriter) -> tuple[Reservation, ...]:
+            missing = consumes.difference(q.dimension for q in bounds)
+            if missing:
+                raise BudgetRefused("unbounded", min(missing))
+            return await writer.reserve(task, stage, bounds, end)
+
+        return await self._change(ctx, "budget.reserve", task, arguments, admit)
 
     async def reserve(
         self,
@@ -165,9 +169,11 @@ class BudgetLedger:
         stage: str,
         bounds: tuple[BudgetQuantity, ...],
         expires_at: datetime,
+        *,
+        consumes: frozenset[Dimension] = frozenset(),
     ) -> tuple[Reservation, ...]:
         """Atomically reserve all upper bounds or raise a typed, figure-free refusal."""
-        records, _ = await self._reserve(ctx, task, stage, bounds, expires_at)
+        records, _ = await self._reserve(ctx, task, stage, bounds, expires_at, consumes)
         return records
 
     async def settle(
@@ -221,9 +227,11 @@ class BudgetLedger:
         expires_at: datetime,
         operation: Callable[[], Awaitable[Result]],
         observed: Callable[[Result, BudgetQuantity], BudgetObservation],
+        *,
+        consumes: frozenset[Dimension],
     ) -> Result:
         """Commit the bounds before invoking an adapter. Incomplete calls retain expiring holds."""
-        holds, fresh = await self._reserve(ctx, task, stage, bounds, expires_at)
+        holds, fresh = await self._reserve(ctx, task, stage, bounds, expires_at, consumes)
         if not fresh:
             raise StorageConflict(
                 "This call already has a durable reservation; reconcile its receipt."
