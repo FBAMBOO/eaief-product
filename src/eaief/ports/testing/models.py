@@ -1,8 +1,7 @@
 """Public conformance rows for journalled completion, using a plug-in author's controlled exchange."""
 
 from collections.abc import Awaitable, Callable
-
-import anyio
+from contextlib import AbstractAsyncContextManager
 
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import EAIEFError, InvalidValue, ObservationUnconfirmed, PolicyDenied
@@ -225,8 +224,10 @@ async def check_cancellation(
     suspended: Callable[[], Awaitable[None]],
     resources: Callable[[], tuple[int, int, int]],
     observation: Callable[[], Awaitable[ModelObservation]],
+    *,
+    running: Callable[[Callable[[], Awaitable[None]]], AbstractAsyncContextManager[None]],
 ) -> None:
-    """Count open tasks, streams and connections before and after a controlled cancellation."""
+    """The fixture runs the consumer as a child and joins it on leaving its context."""
     before = resources()
     delivered = []
 
@@ -241,8 +242,7 @@ async def check_cancellation(
         except EAIEFError:
             pass
 
-    async with anyio.create_task_group() as group:
-        group.start_soon(consume)
+    async with running(consume):
         await suspended()
         await provider.cancel(context, context.request_id)
     seen = await observation()

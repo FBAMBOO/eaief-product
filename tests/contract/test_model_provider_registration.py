@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -186,8 +187,20 @@ async def test_installed_model_cancellation_kit(world, monkeypatch, name):
             peer_open = int(entered.is_set() and not closed.is_set() and name != "scripted")
             return (active, peer_open, peer_open)
 
+        @asynccontextmanager
+        async def running(consume):
+            async with asyncio.TaskGroup() as tasks:
+                tasks.create_task(consume())
+                yield
+
         await model_provider_kit.check_cancellation(
-            adapter, world.request(), model_request(), entered.wait, resources, observed
+            adapter,
+            world.request(),
+            model_request(),
+            entered.wait,
+            resources,
+            observed,
+            running=running,
         )
 
     before = set(asyncio.all_tasks())
