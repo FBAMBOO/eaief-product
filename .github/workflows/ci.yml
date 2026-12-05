@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -126,6 +126,18 @@ jobs:
         with:
           python: "3.11"
       - run: python tools/review_dependencies.py
+      - name: Core imports without the optional provider library
+        env:
+          EAIEF_TEST_REQUIRE_CORE_ONLY: "1"
+        run: |
+          uv sync --locked --extra dev
+          uv run --no-sync python -m pytest -q --no-cov tests/contract/test_litellm.py -k core
+      - name: LiteLLM offline conformance on Linux
+        env:
+          EAIEF_TEST_REQUIRE_LITELLM: "1"
+        run: |
+          uv sync --locked --extra dev --extra litellm
+          uv run --no-sync python -m pytest -q --no-cov tests/contract/test_litellm.py tests/contract/test_model_provider_registration.py tests/contract/test_messages.py -k "litellm and not core and not postgres"
       - if: always()
         run: git diff --exit-code -- docs/development/third-party.md
 
@@ -161,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

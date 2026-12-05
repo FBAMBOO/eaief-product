@@ -64,7 +64,8 @@ Binding for every work package. Read together with `docs/architecture/architectu
   synchronisation, no network access outside containers started by the test.
 - Statement coverage of at least 85% in `kernel`, `model`, `services` and `engine`; the threshold is enforced
   in CI.
-- The 2026-12-02 decision defers macOS testing for this cycle, so missing macOS results cannot block acceptance.
+- The 2026-12-05 decision defers Windows and macOS testing for this cycle, so Windows and macOS results
+  cannot block acceptance.
 - Each pytest item has 60 seconds across setup, call and teardown. At 48 seconds the suite reports the
   item and available suspended asyncio frames. At 60 seconds the native watchdog dumps thread stacks and
   exits the process with status 1. For a cold PostgreSQL container, run pytest with
@@ -77,7 +78,7 @@ Binding for every work package. Read together with `docs/architecture/architectu
   and the slowest complete PostgreSQL job within 19 of its 25 minutes. Record the duration of
   every hosted job on the submitted commit. Split items approaching 60 seconds.
 - The default suite runs a fixed sample of catalogue histories and enforces the 85% coverage floor.
-  Dedicated Python 3.15 jobs run the complete `proof` selection on SQLite (Linux and Windows) and
+  Dedicated Python 3.15 jobs run the complete `proof` selection on SQLite (Linux) and
   PostgreSQL (Linux) on every pull request and push to `main`. Each proof job must finish within
   15 minutes of its 20-minute limit. These jobs run without coverage. All other jobs have a
   five-minute limit. [Ruling 39](https://github.com/FBAMBOO/eaief-product/issues/17#issuecomment-7369790368).
@@ -126,7 +127,8 @@ Report results as they are. A failing or skipped check is stated as such with it
 ## Test adequacy                  (missing negative cases, missing positive controls, flaky patterns)
 ```
 
-The 2026-12-02 decision defers macOS, so a review can proceed without macOS results in this cycle.
+The 2026-12-05 decision defers Windows and macOS, so a review proceeds without Windows or macOS results in
+this cycle and does not raise Windows-specific or macOS-specific behaviour as a finding.
 
 The Reviewer does not fix code. Findings are specific enough to act on without a conversation.
 

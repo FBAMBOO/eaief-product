@@ -2,7 +2,7 @@
 
 from typing import Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from eaief.kernel.context import ControlMode
 from eaief.kernel.errors import InvalidValue
@@ -211,11 +211,14 @@ class TokenUsage(Value):
 
     basis: Literal["actual", "estimated", "unknown"]
     count: Count | None
+    estimator: Text | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def _measurement(self) -> Self:
         if (self.count is None) != (self.basis == "unknown"):
             raise InvalidValue("The token count must agree with its measurement basis.")
+        if self.estimator is not None and self.basis != "estimated":
+            raise InvalidValue("Only a token estimate can name an estimator.")
         return self
 
 
@@ -243,12 +246,82 @@ class ContextDiff(Revision):
     invalidations: tuple[Ref, ...]
 
 
+class EmbeddingSegment(Value):
+    """Identify a submitted stored segment without copying its text."""
+
+    object_ref: InformationRef
+    locator: Text
+
+
+class DirectModelInput(Value):
+    """Describe the source of a direct request. Stored embedding inputs travel by reference."""
+
+    operation: Literal["completion", "token_count", "embedding"]
+    segments: tuple[EmbeddingSegment, ...] = ()
+    retrieval_plan: RetrievalPlanRef | None = None
+
+    @model_validator(mode="after")
+    def _references(self) -> Self:
+        if (self.segments or self.retrieval_plan) and self.operation != "embedding":
+            raise InvalidValue("Only a direct embedding input can describe retrieval references.")
+        if self.segments and self.retrieval_plan:
+            raise InvalidValue("An embedding input identifies either stored segments or a query.")
+        return self
+
+
 class ModelInputRecord(Revision):
     """Record the actual input when observable and name unobservable components."""
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "oneOf": [
+                {
+                    "required": ["context"],
+                    "properties": {"context": {"type": "object"}},
+                    "not": {"required": ["direct"]},
+                },
+                {
+                    "required": ["direct", "input_digest"],
+                    "properties": {
+                        "direct": {"type": "object"},
+                        "input_digest": {"type": "string"},
+                    },
+                    "not": {"required": ["context"]},
+                    "if": {
+                        "properties": {
+                            "direct": {"properties": {"operation": {"const": "embedding"}}}
+                        }
+                    },
+                    "then": {"properties": {"observed_input": {"type": "null"}}},
+                    "else": {"properties": {"observed_input": {"type": "string"}}},
+                },
+            ]
+        }
+    )
+
     prefix = "inp"
-    context: ContextRef
+    context: ContextRef | None = Field(default=None, exclude_if=lambda value: value is None)
     observed_at: Instant
     observed_input: str | None
     input_digest: Digest | None
     unobservable: tuple[Text, ...]
+    direct: DirectModelInput | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _input_form(self) -> Self:
+        if (self.context is None) == (self.direct is None) or (
+            {"context", "direct"} <= self.model_fields_set
+        ):
+            raise InvalidValue("Supply exactly one context reference or direct input description.")
+        if self.direct is None:
+            return self
+        if self.input_digest is None:
+            raise InvalidValue("A direct input requires a digest of the submitted content.")
+        if (self.direct.operation == "embedding") != (self.observed_input is None):
+            raise InvalidValue("Embedding inputs use references and completion inputs use text.")
+        references = [segment.object_ref for segment in self.direct.segments]
+        if self.direct.retrieval_plan is not None:
+            references.append(self.direct.retrieval_plan)
+        if any(ref.tenant != self.tenant for ref in references):
+            raise InvalidValue("A direct input cannot reference another tenant.")
+        return self

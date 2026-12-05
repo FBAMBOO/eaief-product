@@ -6,7 +6,7 @@ from pathlib import Path
 from time import perf_counter
 
 import pytest
-from sqlalchemy import event, insert
+from sqlalchemy import event, func, insert, select
 
 from eaief.adapters.parsers.core import DocumentParser, json_depth
 from eaief.adapters.parsers.plugins import json as json_factory
@@ -262,27 +262,78 @@ async def test_governed_resolve_on_five_thousand_records(world, tmp_path, reques
             "superseded_at",
         )
     )
-    statement, parameters = statements[0]
-    postgres = world.database.name == "postgres"
-    explain = "EXPLAIN (FORMAT JSON)" if postgres else "EXPLAIN QUERY PLAN"
-    async with transaction(world.database.store, world.ctx, False) as unit:
-        rows = (await unit.scope.db.exec_driver_sql(explain + " " + statement, parameters)).all()
-    if postgres:
-
-        def nodes(node):
-            yield node
-            for child in node.get("Plans", []):
-                yield from nodes(child)
-
-        plan = rows[0][0][0]["Plan"]
-        assert any(
-            n.get("Index Name") == "ix_catalogue_claim" and "claim" in n.get("Index Cond", "")
-            for n in nodes(plan)
-        ), plan
-    else:
-        plan = [row[3] for row in rows]
+    plan = await native_plan(world, statements[0])
+    request.node.user_properties.append(("catalogue_native_plan", json.dumps(plan)))
+    if world.database.name == "sqlite":
+        # The product refreshes only retrieval-index statistics. The catalogue stays at its
+        # default statistics on SQLite (issue #46).
         assert any(
             "SEARCH catalogue_evidence USING INDEX ix_catalogue_claim" in step and "claim=?" in step
             for step in plan
         ), plan
-    request.node.user_properties.append(("catalogue_native_plan", json.dumps(plan)))
+        return
+
+    await analyze_postgres_catalogue(world)
+    dense_plan = await native_plan(world, statements[0])
+    request.node.user_properties.append(
+        ("catalogue_native_plan_after_analyze", json.dumps(dense_plan))
+    )
+
+    rare = await w.source({"sample": finding(("press",), "inspected")}, ["press"], "inspection")
+    await w.ingest(rare)
+    await w.derive(rare)
+    rare_claim = claim_key(("press",), "inspection")
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        tenant_rows = history.c.tenant == world.ctx.tenant
+        counts = await unit.scope.db.execute(
+            select(history.c.claim, func.count()).where(tenant_rows).group_by(history.c.claim)
+        )
+        assert dict(counts.all()) == {claim: 5000, rare_claim: 1}
+        recorded_at, valid_from = (
+            await unit.scope.db.execute(
+                select(history.c.recorded_at, history.c.valid_from).where(
+                    tenant_rows, history.c.claim == rare_claim
+                )
+            )
+        ).one()
+    # A second derivation at the same physical clock tick can commit at a later logical time.
+    as_of = now + timedelta(microseconds=max(recorded_at, valid_from) - micros(now))
+    world.database.clock.set(as_of)
+    await analyze_postgres_catalogue(world)
+    statements.clear()
+    event.listen(engine, "before_cursor_execute", observe)
+    try:
+        selected = await w.resolve("press", "inspection", as_of, as_of)
+    finally:
+        event.remove(engine, "before_cursor_execute", observe)
+    assert selected.kind == "fact" and selected.value == "inspected"
+    assert len(statements) == 1
+    selective_plan = await native_plan(world, statements[0])
+    request.node.user_properties.append(
+        ("catalogue_selective_native_plan", json.dumps(selective_plan))
+    )
+    assert any(
+        node.get("Index Name") == "ix_catalogue_claim" and "claim" in node.get("Index Cond", "")
+        for node in plan_nodes(selective_plan)
+    ), selective_plan
+
+
+def plan_nodes(node):
+    yield node
+    for child in node.get("Plans", []):
+        yield from plan_nodes(child)
+
+
+async def analyze_postgres_catalogue(world):
+    async with world.database.admin.begin() as connection:
+        await connection.exec_driver_sql("ANALYZE catalogue_evidence")
+        await connection.exec_driver_sql("ANALYZE catalogue_positions")
+
+
+async def native_plan(world, governed_query):
+    statement, parameters = governed_query
+    postgres = world.database.name == "postgres"
+    explain = "EXPLAIN (FORMAT JSON)" if postgres else "EXPLAIN QUERY PLAN"
+    async with transaction(world.database.store, world.ctx, False) as unit:
+        rows = (await unit.scope.db.exec_driver_sql(explain + " " + statement, parameters)).all()
+    return rows[0][0][0]["Plan"] if postgres else [row[3] for row in rows]

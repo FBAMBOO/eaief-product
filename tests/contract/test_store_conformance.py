@@ -4,9 +4,17 @@ from datetime import timedelta
 import pytest
 
 from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict, StorageError
-from eaief.model import CONTRACT_MODELS, OriginalPrompt, Revision, Value
+from eaief.model import (
+    CONTRACT_MODELS,
+    JsonObject,
+    ModelObservation,
+    OriginalPrompt,
+    Revision,
+    Value,
+)
 from eaief.ports import transaction
 from eaief.ports.testing import StorageExample, store_kit
+from tests.policy.examples import permit
 from tests.storage.examples import Examples, context, reference
 
 pytestmark = [
@@ -47,12 +55,20 @@ def retag(value, old, new):
     return value
 
 
-async def test_every_registered_aggregate_round_trips(database):
+async def test_every_registered_aggregate_round_trips(database, world):
     from eaief.adapters.storage.records import KINDS
     from eaief.kernel.refs import Ref
     from tests.unit.test_revision_digest import example_json
 
-    ctx = context()
+    ctx = world.ctx
+    destination = world.target(prefix="dst")
+    await world.install(permit("egress.*"), destinations={destination.id: "public"})
+    decision = await world.service.enforce(
+        world.request(),
+        "egress.model",
+        destination,
+        attributes=JsonObject({"classification": "public"}),
+    )
     records = []
     async with transaction(database.store, ctx) as unit:
         for model in CONTRACT_MODELS:
@@ -60,6 +76,13 @@ async def test_every_registered_aggregate_round_trips(database):
                 continue
             # The existing independent v3 wire generator supplies a valid full record per type.
             data = json.loads(example_json(model))
+            if model is ModelObservation:
+                data["egress_decision"] = {
+                    "kind": "policy_decision",
+                    "tenant": decision.tenant,
+                    "id": decision.id,
+                    "revision": decision.revision,
+                }
             record = model.model_validate_json(
                 json.dumps(retag(data, data["tenant"], ctx.tenant) | {"revision": 1})
             )

@@ -59,6 +59,16 @@ open = "eaief.adapters.storage.operations:operator_store"
 [project.entry-points."eaief.telemetry"]
 logging = "eaief.adapters.telemetry:LoggingTelemetry"
 
+[project.entry-points."eaief.models"]
+litellm = "eaief.adapters.providers:litellm_model"
+anthropic = "eaief.adapters.providers:anthropic_model"
+openai-compatible = "eaief.adapters.providers:openai_model"
+scripted = "eaief.adapters.providers:scripted_model"
+
+[project.entry-points."eaief.embedders"]
+openai-compatible = "eaief.adapters.providers:openai_embedder"
+deterministic = "eaief.adapters.embedders.plugins:deterministic"
+
 # Integration dependencies arrive with the packages that implement each adapter.
 [project.optional-dependencies]
 server = []
@@ -71,7 +81,7 @@ crypto = []
 cedar = ["cedarpy>=4.12.2,<5"]
 opa = []
 temporal = []
-litellm = []
+litellm = ["litellm==1.112.1"]
 docs = ["defusedxml>=0.7.1,<1", "pypdf>=7.2,<8"]
 dev = [
   "build>=1.2",

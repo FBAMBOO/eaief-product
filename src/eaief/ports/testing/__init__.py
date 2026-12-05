@@ -26,6 +26,7 @@ from eaief.ports import (
     WorkflowEngine,
 )
 
+from . import models as model_rows
 from .index import IndexCase as IndexCase
 from .index import check_noninterference, check_scope_and_rebuild
 from .parsers import ParserExample as ParserExample
@@ -36,6 +37,8 @@ from .sources import check_source
 from .storage import StorageExample as StorageExample
 from .storage import check_blobs as check_blobs
 from .storage import check_storage
+from .tokenizers import TokenizerExample as TokenizerExample
+from .tokenizers import check_tokenizer
 
 Adapter = TypeVar("Adapter")
 
@@ -149,6 +152,28 @@ class RerankerKit(ConformanceKit[Reranker]):
         await checked_rerank(adapter, context, query, ())
 
 
+class ModelProviderKit(ConformanceKit[ModelProvider]):
+    """Portable rows take their independent evidence from the plug-in author's fixture."""
+
+    check_completion_confirmation = staticmethod(model_rows.check_completion_confirmation)
+    check_stream_confirmation = staticmethod(model_rows.check_stream_confirmation)
+    check_accounting = staticmethod(model_rows.check_accounting)
+    check_egress = staticmethod(model_rows.check_egress)
+    check_invalid_output = staticmethod(model_rows.check_invalid_output)
+    check_cancellation = staticmethod(model_rows.check_cancellation)
+
+
+class TokenizerKit(ConformanceKit[Tokenizer]):
+    """Check a local estimator or an explicitly unavailable counting method."""
+
+    async def check_behaviour(
+        self, adapter: Tokenizer, context: RequestContext, example: TokenizerExample
+    ) -> None:
+        """Verify the async surface and run the author's independent text and budget control."""
+        self.check_surface(adapter)
+        await check_tokenizer(adapter, context, example)
+
+
 class StoreKit(ConformanceKit[Store]):
     """Check the asynchronous surface and the built-in durable storage behavior cases."""
 
@@ -187,7 +212,7 @@ source_connector_kit = SourceKit(SourceConnector)
 parser_kit = ParserKit(Parser)
 index_kit = IndexKit(Index)
 embedder_kit = EmbedderKit(Embedder)
-model_provider_kit = ConformanceKit[ModelProvider](ModelProvider)
+model_provider_kit = ModelProviderKit(ModelProvider)
 reranker_kit = RerankerKit(Reranker)
 policy_engine_kit = PolicyKit(PolicyEngine)
 tool_kit = ConformanceKit[Tool](Tool)
@@ -196,4 +221,4 @@ claim_verifier_kit = ConformanceKit[ClaimVerifier](ClaimVerifier)
 secret_provider_kit = ConformanceKit[SecretProvider](SecretProvider)
 event_sink_kit = EventKit(EventSink)
 telemetry_kit = ConformanceKit[Telemetry](Telemetry)
-tokenizer_kit = ConformanceKit[Tokenizer](Tokenizer)
+tokenizer_kit = TokenizerKit(Tokenizer)

@@ -15,7 +15,15 @@ from eaief.kernel.errors import (
     StorageIntegrity,
 )
 from eaief.kernel.refs import Ref
-from eaief.model import InformationObject, PayloadRegistry, Revision, TypeDefinition
+from eaief.model import (
+    InformationObject,
+    ModelInputRecord,
+    ModelObservation,
+    PayloadRegistry,
+    PolicyDecision,
+    Revision,
+    TypeDefinition,
+)
 from eaief.ports.source_manifest import byte_address
 from eaief.ports.source_storage import payload_registry
 from eaief.ports.storage import Repository
@@ -159,6 +167,18 @@ class RevisionRepository(Repository[R]):
         with self.scope.operation(write=True):
             if type(record) is not self.model or record.tenant != self.scope.tenant:
                 raise InvalidValue("The revision must belong to this tenant and repository.")
+            if isinstance(record, ModelObservation):
+                source = await RevisionRepository(self.scope, ModelInputRecord).get(
+                    record.input_record
+                )
+                if record.egress_decision is None and source.direct is not None:
+                    raise InvalidValue("A direct observation requires its egress decision.")
+                if record.egress_decision is not None:
+                    decision = await RevisionRepository(self.scope, PolicyDecision).get(
+                        record.egress_decision
+                    )
+                    if decision.action != "egress" and not decision.action.startswith("egress."):
+                        raise InvalidValue("An observation must identify an egress decision.")
             raw = wire(record)
             await self._decode(raw)
             latest = await self.scope.db.scalar(

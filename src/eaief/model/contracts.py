@@ -19,7 +19,7 @@ from .base import UUID7, JSONSchema, Revision, Value
 from .events import _SUBJECT_PREFIX, EVENTS
 from .payloads import DIALECT, builtin_types
 
-VERSION = 3
+VERSION = 4
 BUNDLE = "eaief.v3.schema.json"
 CATALOGUE = "event_catalog.json"
 Compatibility = Literal["compatible", "breaking"]

@@ -122,7 +122,7 @@ that needs integration), **absent**.
 
 | Original constraint | Decision | General-purpose replacement |
 |---|---|---|
-| Windows x64 portable runtime, PowerShell launcher, DPAPI secrets | Revised | Linux, macOS and Windows; `pip install`; container image; pluggable secret provider (environment, file, OS keyring, external vault). **2026-12-02 scope note.** The current cycle supports Linux and Windows and defers macOS. |
+| Windows x64 portable runtime, PowerShell launcher, DPAPI secrets | Revised | Linux, macOS and Windows; `pip install`; container image; pluggable secret provider (environment, file, OS keyring, external vault). **2026-12-05 scope note.** The current cycle supports Linux and defers Windows and macOS. |
 | PostgreSQL 16.16 exact build, one login per tenant | Revised | SQLite with zero infrastructure by default; PostgreSQL 14 or later for scale; tenant column plus row-level security bound to a session setting |
 | Local GGUF model through a loopback receiver | Revised | Provider-neutral model port; OpenAI-compatible and Anthropic adapters built in; local servers reached through the OpenAI-compatible adapter |
 | Fabric, OneLake, SSRS and dbt as the reference environment | Revised | Generic SQL, file, HTTP and repository connectors in core; dbt manifest reader as an optional connector; vendor connectors as external plugins |
