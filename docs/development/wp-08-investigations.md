@@ -341,3 +341,21 @@ Foundation 81 failed both worker-fault parameters on all five Windows Python ver
 At the point of failure, the fixture used text `print` for its ready line. CPython 3.13.9 configures its default text writer to translate a newline to CRLF on Windows. Its newline-output test exercises this explicitly. In a local child with that newline policy the fixture wrote hex `72656164790d0a`. Both original fault cases then reproduced the hosted refusal before injection. The actual EAIEF worker writes to the binary stream and produced `72656164790a` in the separate byte control. The fixture now writes the same ready bytes. [CPython text writer](https://github.com/python/cpython/blob/v3.13.9/Modules/_io/textio.c) · [CPython newline controls](https://github.com/python/cpython/blob/v3.13.9/Lib/test/test_io.py)
 
 At containment, AnyIO 4.16.0 returns the exact bytes preceding the delimiter. Its buffered-stream tests check both delimiter removal and retention of the remaining data. With LF as delimiter the original text frame retained a trailing CR. EAIEF expects the exact ready word. The startup test supplies the malformed CRLF frame and checks refusal and process cleanup. With an explicit binary LF the hang and exit controls reach their intended faults and a replacement returns its own frame under the same simulated text-stream policy. These local results establish the byte-level cause. The Windows result on the correction must be read from a later hosted run. [AnyIO buffered stream](https://github.com/agronholm/anyio/blob/4.16.0/src/anyio/streams/buffered.py) · [AnyIO delimiter controls](https://github.com/agronholm/anyio/blob/4.16.0/tests/streams/test_buffered.py) · [Original Windows job](https://github.com/FBAMBOO/eaief-product/actions/runs/47490660410/job/145582397544)
+
+## Q02 with the local English embedding model
+
+The nine runs on `6acf4dbfdf178bcd6e5d7f65de7c56735e6385b6` used the 384-dimensional F16 GGUF of sentence-transformers/all-MiniLM-L6-v2, licensed under Apache-2.0. The server was llama.cpp build 12977 with mean pooling. The figure in each column is the number of relevant hits at k = 1 / 5 / 10. Each edition has 122 frozen questions.
+
+| Set | Store | Lexical | Vector | Hybrid |
+|---|---|---:|---:|---:|
+| s1 | SQLite | 96 / 96 / 96 | 89 / 149 / 172 | 96 / 144 / 154 |
+| s1 | PostgreSQL 14 | 96 / 96 / 96 | 89 / 149 / 172 | 96 / 144 / 154 |
+| s1 | PostgreSQL 19 | 96 / 96 / 96 | 89 / 149 / 172 | 96 / 144 / 154 |
+| development | SQLite | 96 / 96 / 96 | 87 / 102 / 113 | 96 / 97 / 102 |
+| development | PostgreSQL 14 | 96 / 96 / 96 | 87 / 102 / 113 | 96 / 97 / 102 |
+| development | PostgreSQL 19 | 96 / 96 / 96 | 87 / 102 / 113 | 96 / 97 / 102 |
+| holdout | SQLite | 96 / 96 / 96 | 96 / 110 / 122 | 96 / 103 / 113 |
+| holdout | PostgreSQL 14 | 96 / 96 / 96 | 96 / 110 / 122 | 96 / 103 / 113 |
+| holdout | PostgreSQL 19 | 96 / 96 / 96 | 96 / 110 / 122 | 96 / 103 / 113 |
+
+The artifact SHA-256 is `45013d2d36e25fb4f81be9fd7216f41e4c5afb936397c07a0e593b8b5fcac181`. The request and vector-response manifest has SHA-256 `4c19a326f6d0a9cf745e3e92172be20259c7b55fd70cf7bd7fee7bddd9697861`. Each raw vector response is retained separately from the delivered rankings. The comparisons used the existing fusion settings, methods, cutoffs, judgements and floors. The Architect owns the decisions on issue #32. [Measurements, commands and revisions](https://github.com/FBAMBOO/eaief-product/issues/32#issuecomment-7434369553)
