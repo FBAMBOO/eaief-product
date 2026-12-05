@@ -1,4 +1,6 @@
+import sqlite3
 import tomllib
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -9,12 +11,37 @@ from eaief.adapters.storage.operations import migrate
 from eaief.cli import main
 from eaief.kernel.errors import ConfigurationError, StorageError
 from tests.storage.examples import context
+from tests.storage.fixtures import copy_empty_sqlite
 
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.ac("WP03-A6"),
     pytest.mark.case("installed-migrations"),
 ]
+
+
+@pytest.mark.anyio
+async def test_migrated_sqlite_copies_keep_the_schema_and_isolate_writes(migrated_sqlite, tmp_path):
+    template = await migrated_sqlite()
+    first, second = tmp_path / "first.sqlite", tmp_path / "second.sqlite"
+    copy_empty_sqlite(template, first)
+    schema = "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name"
+    with closing(sqlite3.connect(first)) as con:
+        original = con.execute(schema).fetchall()
+        revision = con.execute("SELECT version_num FROM alembic_version").fetchone()
+        assert revision and con.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        con.execute("CREATE TABLE workshop_marker (name TEXT)")
+        con.execute("INSERT INTO workshop_marker VALUES ('First copy')")
+        con.commit()
+        assert con.execute("SELECT name FROM workshop_marker").fetchone() == ("First copy",)
+
+    copy_empty_sqlite(template, second)
+    for path in (template, second):
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as con:
+            assert con.execute(schema).fetchall() == original
+            assert con.execute("SELECT version_num FROM alembic_version").fetchone() == revision
+            assert con.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+            assert con.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 
 
 @pytest.mark.anyio

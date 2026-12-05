@@ -5,7 +5,9 @@ import json
 import os
 import secrets
 import shutil
+import sqlite3
 import subprocess
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -17,7 +19,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from eaief.adapters.storage import SQLStore
 from eaief.adapters.storage.connection import database_engine
-from eaief.adapters.storage.operations import migrate
+from eaief.adapters.storage.operations import migrate, operate
 from eaief.kernel.clock import ControllableClock
 
 
@@ -123,14 +125,40 @@ class Database:
     path: object = None
 
 
+@pytest.fixture(scope="session")
+def migrated_sqlite(tmp_path_factory):
+    """Prepare the empty source on the first SQLite case in this worker."""
+    template = None
+
+    async def prepare():
+        nonlocal template
+        if template is None:
+            path = tmp_path_factory.mktemp("sqlite-template") / "empty.sqlite"
+            await operate("upgrade", str(path), None)
+            template = path
+        return template
+
+    return prepare
+
+
+def copy_empty_sqlite(template, path):
+    with (
+        closing(sqlite3.connect(template.as_uri() + "?mode=ro", uri=True)) as source,
+        closing(sqlite3.connect(path)) as target,
+    ):
+        source.backup(target)
+
+
 @pytest.fixture(params=["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)])
-async def database(request, tmp_path, anyio_backend):
+async def database(request, tmp_path, anyio_backend, migrated_sqlite):
     clock = ControllableClock(datetime(2025, 1, 1, tzinfo=UTC))
     if request.param == "sqlite":
         path = tmp_path / "store.sqlite"
+        copy_empty_sqlite(await migrated_sqlite(), path)
         engine = database_engine(URL.create("sqlite", database=str(path)))
         try:
-            await migrate(engine, "upgrade")
+            async with engine.connect() as con:
+                assert (await con.exec_driver_sql("PRAGMA journal_mode")).scalar_one() == "wal"
             yield Database("sqlite", SQLStore(engine, clock), engine, clock, path)
         finally:
             await engine.dispose()
@@ -169,29 +197,30 @@ async def postgres_database(addresses, clock):
                 "GRANT EXECUTE ON FUNCTION eaief_bind_tenant(text), "
                 f"eaief_bind_tenant_snapshot(text), eaief_current_tenant() TO {role}"
             )
-            await con.exec_driver_sql(
-                f"GRANT SELECT, INSERT ON revisions, audit_entries, request_bindings, policy_bundles TO {role}"
-            )
-            await con.exec_driver_sql(
-                f"GRANT SELECT, INSERT, UPDATE ON leases, outbox, audit_heads, security_state TO {role}"
-            )
             from eaief.adapters.storage.schema import (
                 catalogue_indexes,
                 retrieval_indexes,
                 source_indexes,
             )
 
-            for name in (*source_indexes, *catalogue_indexes):
-                grants = (
-                    "SELECT, INSERT"
-                    if name in {"catalogue_bindings", "catalogue_records"}
-                    else "SELECT, INSERT, UPDATE"
-                )
-                await con.exec_driver_sql(f"GRANT {grants} ON {name} TO {role}")
-            for name in retrieval_indexes:
-                await con.exec_driver_sql(
-                    f"GRANT SELECT, INSERT, UPDATE, DELETE ON {name} TO {role}"
-                )
+            append_only = (
+                "revisions",
+                "audit_entries",
+                "request_bindings",
+                "policy_bundles",
+                "catalogue_bindings",
+                "catalogue_records",
+            )
+            projections = [
+                name for name in (*source_indexes, *catalogue_indexes) if name not in append_only
+            ]
+            mutable = ["leases", "outbox", "audit_heads", "security_state", *projections]
+            for privileges, tables in (
+                ("SELECT, INSERT", append_only),
+                ("SELECT, INSERT, UPDATE", mutable),
+                ("SELECT, INSERT, UPDATE, DELETE", retrieval_indexes),
+            ):
+                await con.exec_driver_sql(f"GRANT {privileges} ON {', '.join(tables)} TO {role}")
             await con.exec_driver_sql(f"GRANT DELETE ON leases TO {role}")
         yield Database("postgres", SQLStore(app, clock), admin, clock)
     finally:
