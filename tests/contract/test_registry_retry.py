@@ -23,12 +23,13 @@ def registry(tmp_path, monkeypatch):
     main = runpy.run_path(str(GATE))["main"]
     docs = tmp_path / "docs/development"
     docs.mkdir(parents=True)
-    (docs / "licence-exceptions.toml").write_text("exception = []")
+    (docs / "licence-exceptions.toml").write_text("exception = []", encoding="utf-8")
     (tmp_path / "uv.lock").write_text(
         '[[package]]\nname="project"\nversion="1"\nsource={editable="."}\n'
         'dependencies=[{name="sample"}]\n[[package]]\nname="sample"\nversion="1"\n'
         'source={registry="https://pypi.org/simple"}\n'
-        f'wheels=[{{url="https://files.pythonhosted.org/sample.whl", hash="sha256:{SHA}"}}]\n'
+        f'wheels=[{{url="https://files.pythonhosted.org/sample.whl", hash="sha256:{SHA}"}}]\n',
+        encoding="utf-8",
     )
     inventory = docs / "third-party.md"
 
