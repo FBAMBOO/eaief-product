@@ -64,6 +64,7 @@ class EvidenceSelector(Value):
     type_revision: Positive
     subject_fields: tuple[Text, ...] = Field(min_length=1)
     predicate: Text
+    entity_mapping: bool = Field(default=False, exclude_if=lambda v: not v)
     conclusion_field: Text | None = None
     record_status: Literal["draft", "final"] | None = None
 
@@ -162,13 +163,20 @@ class RequirementAssessment(Value):
     gap: GapRef | None = None
     evidence: tuple[EvidenceRef, ...] = ()
 
+    conclusions: tuple[Text, ...] = Field(default=(), exclude_if=lambda v: not v)
+
+
+UnevaluatedReason = Literal[
+    "derivation_off", "derivation_denied", "derivation_unavailable", "empty_profile"
+]
+
 
 class SufficiencyReport(Revision):
     """Record a sufficiency assessment, evidence, gaps and disclosure conditions."""
 
     prefix = "suf"
     task: TaskRef
-    profile: ProfileRef
+    profile: ProfileRef | None = Field(default=None, exclude_if=lambda v: v is None)
     decision: Literal[
         "ready", "conditional", "blocked", "awaiting_input", "not_applicable", "not_evaluated"
     ]
@@ -178,6 +186,41 @@ class SufficiencyReport(Revision):
     stage: Text | None = Field(default=None, exclude_if=lambda v: v is None)
     assessments: tuple[RequirementAssessment, ...] = Field(default=(), exclude_if=lambda v: not v)
     awaited_input: tuple[Text, ...] = Field(default=(), exclude_if=lambda v: not v)
+
+    unevaluated_reason: UnevaluatedReason | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+
+    @model_validator(mode="after")
+    def _decision(self) -> Self:
+        if self.profile is None:
+            if (
+                "profile" in self.model_fields_set
+                or self.decision != "not_evaluated"
+                or self.unevaluated_reason
+                not in {"derivation_off", "derivation_denied", "derivation_unavailable"}
+                or self.gaps
+                or self.evidence
+                or self.assessments
+                or self.conditions
+                or self.awaited_input
+            ):
+                raise InvalidValue(
+                    "An absent profile requires an empty unevaluated report and its reason."
+                )
+        elif self.unevaluated_reason is not None and (
+            self.unevaluated_reason != "empty_profile" or self.decision != "not_evaluated"
+        ):
+            raise InvalidValue("The unevaluated reason must agree with the profile and decision.")
+        if self.decision == "ready" and (self.gaps or self.conditions):
+            raise InvalidValue("A ready report cannot carry gaps or conditions.")
+        if self.decision == "conditional" and not self.conditions:
+            raise InvalidValue("A conditional report needs a disclosed condition.")
+        if self.decision in {"ready", "conditional"} and any(
+            a.hard and (a.state == "gap" or a.gap is not None) for a in self.assessments
+        ):
+            raise InvalidValue("A hard gap precludes this decision.")
+        return self
 
 
 class EnrichmentRound(Value):

@@ -23,6 +23,7 @@ from eaief.model import (
     ModelObservation,
     Requirement,
     Revision,
+    SufficiencyReport,
     Tombstone,
     TypeDefinition,
     Value,
@@ -64,6 +65,11 @@ def wire_content(record):
     fields = {wire_name(model, name) for name in model.model_fields if name not in ENVELOPE}
     if model is ModelInputRecord:
         fields.remove("direct" if record.context is not None else "context")
+    if model is SufficiencyReport:
+        if record.profile is None:
+            fields.difference_update({"profile", "assessments", "awaited_input"})
+        if record.unevaluated_reason is None:
+            fields.remove("unevaluated_reason")
     assert content.keys() == fields
     return content
 
@@ -133,7 +139,24 @@ def field_witnesses(model, field):
     key = wire_name(model, field)
     values = field_values(model, key)
 
-    if model is ClaimAssessment:
+    if model is SufficiencyReport and field == "unevaluated_reason":
+        for absent in ("profile", "assessments", "awaited_input"):
+            wire.pop(absent, None)
+        wire.update(
+            decision="not_evaluated",
+            gaps=[],
+            evidence=[],
+            conditions=[],
+            unevaluated_reason="derivation_off",
+        )
+        values = st.sampled_from(("derivation_denied", "derivation_unavailable"))
+    elif model is SufficiencyReport and field in {"gaps", "conditions", "assessments"}:
+        wire["decision"] = "blocked"
+        if field == "assessments":
+            values = present_budget_field(model, field)
+    elif model is SufficiencyReport and field == "profile":
+        values = present_budget_field(model, field)
+    elif model is ClaimAssessment:
         wire["outcome"] = "unsupported"
     elif model is ModelInputRecord and field == "direct":
         del wire["context"]

@@ -361,11 +361,24 @@ def wire_instance(draw, model):
             wire[name] = draw(present_retrieval_field(model, name))
         if wire["call"]["state"] == "incomplete":
             wire["output"] = None
+    if model.__name__ == "SufficiencyReport":
+        wire["profile"] = draw(present_budget_field(model, "profile"))
+        wire.pop("unevaluated_reason", None)
+        if wire["decision"] == "ready":
+            wire.update(gaps=[], conditions=[])
+        if wire["decision"] == "conditional" and not wire["conditions"]:
+            wire["conditions"] = [draw(WORDS)]
     if model is Tombstone:
         # The complete current shape carries a position. Legacy absence has a separate wire oracle.
         wire["position"] = draw(WORDS)
     for field in BUDGET_EXTENSIONS.get(model.__name__, ()):
         wire[field] = draw(present_budget_field(model, field))
+    if model.__name__ == "SufficiencyReport" and wire["decision"] in {"conditional", "ready"}:
+        for assessment in wire["assessments"]:
+            if assessment["hard"]:
+                assessment["gap"] = None
+                if assessment["state"] == "gap":
+                    assessment["state"] = "satisfied"
     for field in CATALOGUE_EXTENSIONS.get(model, ()):
         wire[field] = draw(present_catalogue_field(model, field))
     for field in RETRIEVAL_EXTENSIONS.get(model, ()):

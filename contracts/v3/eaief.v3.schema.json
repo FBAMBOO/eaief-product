@@ -2620,6 +2620,267 @@
       "title": "EvaluateGate",
       "type": "object"
     },
+    "EvaluateGateResult": {
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/SufficiencyReport"
+            },
+            {
+              "if": {
+                "properties": {
+                  "decision": {
+                    "const": "ready"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "conditions": {
+                    "maxItems": 0
+                  },
+                  "gaps": {
+                    "maxItems": 0
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "decision": {
+                    "const": "conditional"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "conditions": {
+                    "minItems": 1
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "decision": {
+                    "enum": [
+                      "conditional",
+                      "ready"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "assessments": {
+                    "not": {
+                      "contains": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "state": {
+                                "const": "gap"
+                              }
+                            }
+                          },
+                          {
+                            "properties": {
+                              "gap": {
+                                "type": "object"
+                              }
+                            },
+                            "required": [
+                              "gap"
+                            ]
+                          }
+                        ],
+                        "properties": {
+                          "hard": {
+                            "const": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "required": [
+                  "unevaluated_reason"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "decision": {
+                    "const": "not_evaluated"
+                  },
+                  "unevaluated_reason": {
+                    "const": "empty_profile"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "additionalProperties": false,
+          "description": "Record a sufficiency assessment, evidence, gaps and disclosure conditions.",
+          "properties": {
+            "assessments": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/RequirementAssessment"
+              },
+              "maxItems": 0,
+              "title": "Assessments",
+              "type": "array"
+            },
+            "awaited_input": {
+              "default": [],
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "maxItems": 0,
+              "title": "Awaited Input",
+              "type": "array"
+            },
+            "conditions": {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "maxItems": 0,
+              "title": "Conditions",
+              "type": "array"
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "created_by": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "title": "Created By",
+              "type": "string"
+            },
+            "decision": {
+              "const": "not_evaluated"
+            },
+            "digest": {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "title": "Digest",
+              "type": "string"
+            },
+            "evidence": {
+              "items": {
+                "$ref": "#/$defs/Ref",
+                "properties": {
+                  "id": {
+                    "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
+                  "kind": {
+                    "const": "evidence"
+                  }
+                }
+              },
+              "maxItems": 0,
+              "title": "Evidence",
+              "type": "array"
+            },
+            "gaps": {
+              "items": {
+                "$ref": "#/$defs/Ref",
+                "properties": {
+                  "id": {
+                    "pattern": "^gap_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
+                  "kind": {
+                    "const": "gap"
+                  }
+                }
+              },
+              "maxItems": 0,
+              "title": "Gaps",
+              "type": "array"
+            },
+            "id": {
+              "minLength": 1,
+              "pattern": "^suf_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "title": "Id",
+              "type": "string"
+            },
+            "revision": {
+              "minimum": 1,
+              "title": "Revision",
+              "type": "integer"
+            },
+            "stage": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Stage"
+            },
+            "task": {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "task"
+                }
+              }
+            },
+            "tenant": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "title": "Tenant",
+              "type": "string"
+            },
+            "unevaluated_reason": {
+              "enum": [
+                "derivation_off",
+                "derivation_denied",
+                "derivation_unavailable"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "tenant",
+            "revision",
+            "created_at",
+            "created_by",
+            "task",
+            "decision",
+            "gaps",
+            "evidence",
+            "conditions",
+            "digest",
+            "unevaluated_reason"
+          ],
+          "title": "SufficiencyReport",
+          "type": "object"
+        }
+      ]
+    },
     "Event": {
       "oneOf": [
         {
@@ -6943,6 +7204,11 @@
           ],
           "default": null,
           "title": "Conclusion Field"
+        },
+        "entity_mapping": {
+          "default": false,
+          "title": "Entity Mapping",
+          "type": "boolean"
         },
         "predicate": {
           "minLength": 1,
@@ -13943,6 +14209,16 @@
       "additionalProperties": false,
       "description": "Bind the requirement revision and its applicability to its witnesses or gap.",
       "properties": {
+        "conclusions": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Conclusions",
+          "type": "array"
+        },
         "evidence": {
           "default": [],
           "items": {
@@ -16065,6 +16341,24 @@
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "unevaluated_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "derivation_off",
+                "derivation_denied",
+                "derivation_unavailable",
+                "empty_profile"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unevaluated Reason"
         }
       },
       "required": [
@@ -16074,12 +16368,12 @@
         "created_at",
         "created_by",
         "task",
-        "profile",
         "decision",
         "gaps",
         "evidence",
         "conditions",
-        "digest"
+        "digest",
+        "profile"
       ],
       "title": "SufficiencyReport",
       "type": "object"
