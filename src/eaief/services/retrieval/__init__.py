@@ -6,9 +6,10 @@ from contextlib import asynccontextmanager
 import anyio
 
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ConfigurationError, InvalidValue, PolicyDenied
+from eaief.kernel.errors import ConfigurationError, InvalidValue, PolicyDenied, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import (
+    EmbeddingSegment,
     IndexEntry,
     IndexHit,
     InformationObject,
@@ -19,11 +20,13 @@ from eaief.model import (
 from eaief.model.object_access import Audience
 from eaief.ports import Embedder, Reranker, SecurityUnit, transaction
 from eaief.ports.catalogue_storage import catalogue_data
-from eaief.ports.index_storage import IndexData, index_data, validate_query
+from eaief.ports.embedding import ReferencedEmbedder
+from eaief.ports.index_storage import IndexData, index_data, retrieval_snapshot, validate_query
 from eaief.ports.ranking import (
     checked_rerank,
     embed_batch,
     embedding_space,
+    segment_locator,
     vector_bytes,
     with_fields,
 )
@@ -74,6 +77,10 @@ class GovernedIndex:
     async def prepare(
         self, context: RequestContext, data: IndexData, entries: tuple[IndexEntry, ...]
     ) -> tuple[IndexEntry, ...]:
+        if isinstance(self.embedder, ReferencedEmbedder):
+            prepared = await self._referenced_entries(context, entries)
+            assert prepared is not None
+            return prepared
         supplied = any(
             e.vector or e.embedder is not None or e.dimension is not None for e in entries
         )
@@ -98,8 +105,57 @@ class GovernedIndex:
             for entry in entries
         )
 
+    async def _referenced_entries(
+        self, context: RequestContext, entries: tuple[IndexEntry, ...]
+    ) -> tuple[IndexEntry, ...] | None:
+        """Resolve locators before asking the provider. Its egress writer needs its own transaction."""
+        adapter = self.embedder
+        if adapter is None or not isinstance(adapter, ReferencedEmbedder):
+            return None
+        if any(entry.revision_ref.tenant != context.tenant for entry in entries):
+            raise InvalidValue("Every index input must belong to the requesting tenant.")
+        space, dimension = embedding_space(await adapter.describe(context))
+        segments = []
+        positions = []
+        async with retrieval_snapshot(self.policy.store, context) as unit:
+            available = await (await index_data(unit)).vector_available()
+            objects = await unit.repository(InformationObject)
+            for idx, entry in enumerate(entries):
+                if entry.vector or entry.embedder is not None or entry.dimension is not None:
+                    if not available:
+                        raise ConfigurationError("The vector method is unavailable.")
+                    if (entry.embedder, entry.dimension) != (space, dimension):
+                        raise InvalidValue("The entry belongs to another embedding space.")
+                    vector_bytes(entry.vector, dimension)
+                elif available:
+                    obj = await objects.get(entry.revision_ref)
+                    segments.append(
+                        EmbeddingSegment(
+                            object_ref=entry.revision_ref, locator=segment_locator(obj, entry)
+                        )
+                    )
+                    positions.append(idx)
+        prepared = list(entries)
+        if segments:
+            outcomes = await adapter.embed_segments(context, tuple(segments))
+            if len(outcomes) != len(segments):
+                raise InvalidValue("The embedder changed the batch length.")
+            for idx, outcome in zip(positions, outcomes, strict=True):
+                if outcome.vector is not None:
+                    vector_bytes(outcome.vector, dimension)
+                    prepared[idx] = with_fields(
+                        entries[idx], vector=outcome.vector, dimension=dimension, embedder=space
+                    )
+        return tuple(prepared)
+
     async def method_hits(
-        self, context: RequestContext, data: IndexData, view: Audience, query: SearchQuery
+        self,
+        context: RequestContext,
+        data: IndexData,
+        view: Audience,
+        query: SearchQuery,
+        *,
+        plan: Ref | None = None,
     ) -> tuple[IndexHit, ...]:
         validate_query(query)
         method = query.method or ("vector" if query.vector else "lexical")
@@ -116,7 +172,14 @@ class GovernedIndex:
             vector_bytes(query.vector, dimension)
             needle = query
         else:
-            (coords,) = await embed_batch(self.embedder, context, (query.text,), dimension)
+            if isinstance(self.embedder, ReferencedEmbedder):
+                outcome = await self.embedder.embed_query(context, query.text, plan=plan)
+                if outcome.vector is None:
+                    raise ConfigurationError("The vector method is unavailable.")
+                coords = outcome.vector
+                vector_bytes(coords, dimension)
+            else:
+                (coords,) = await embed_batch(self.embedder, context, (query.text,), dimension)
             needle = with_fields(query, vector=coords, embedder=identity, dimension=dimension)
         vectors = await data.vector(view, needle)
         if method == "vector":
@@ -158,10 +221,13 @@ class GovernedIndex:
         decision = await self.policy.enforce(
             context, "admin.index.upsert", tenant_ref(context.tenant)
         )
+        prepared = await self._referenced_entries(context, entries)
         async with self._writer(context, decision) as data:
             state = await data.state()
             changed = False
-            for entry in await self.prepare(context, data, entries):
+            if prepared is None:
+                prepared = await self.prepare(context, data, entries)
+            for entry in prepared:
                 changed |= await data.put(state.generation, entry)
             if changed:
                 await data.publish(state, state.generation)
@@ -186,7 +252,12 @@ class GovernedIndex:
     async def query(self, context: RequestContext, query: SearchQuery) -> tuple[IndexHit, ...]:
         """Return eligible segments from the same guarded snapshot as the reader's authority."""
         decision = await self.policy.enforce(context, "retrieval.query", tenant_ref(context.tenant))
-        async with transaction(self.policy.store, context, write=False) as unit:
+        reading = (
+            retrieval_snapshot(self.policy.store, context)
+            if isinstance(self.embedder, ReferencedEmbedder) and query.method in ("vector", "fused")
+            else transaction(self.policy.store, context, write=False)
+        )
+        async with reading as unit:
             view = await audience(unit, context, decision.policy_epoch)
             data = await index_data(unit)
             hits = await self.method_hits(context, data, view, query)
@@ -206,8 +277,11 @@ class GovernedIndex:
         try:
             # Never hold the tenant writer while asking an input producer for its next entry.
             async for batch in _batches(entries):
+                prepared = await self._referenced_entries(context, tuple(batch))
                 async with self._writer(context, decision) as data:
-                    for entry in await self.prepare(context, data, tuple(batch)):
+                    if prepared is None:
+                        prepared = await self.prepare(context, data, tuple(batch))
+                    for entry in prepared:
                         await data.put(generation, entry)
                 staged = True
             async with self._writer(context, decision) as data:
@@ -232,11 +306,27 @@ class GovernedIndex:
         decision = await self.policy.enforce(
             context, "admin.index.maintain", tenant_ref(context.tenant)
         )
+        key = "eaief.retrieval.index"
+        prepared_by_event = None
+        if isinstance(self.embedder, ReferencedEmbedder):
+            async with retrieval_snapshot(self.policy.store, context) as preview:
+                upcoming = await (await catalogue_data(preview)).pending(key, limit)
+                originals = {}
+                for notice in upcoming:
+                    event = notice.event
+                    if isinstance(event.data, RevisionNotice):
+                        originals[event.id] = await object_entries(
+                            preview, event.subject, event.data.record.revision
+                        )
+            prepared_by_event = {}
+            for event_id, original in originals.items():
+                prepared = await self._referenced_entries(context, original)
+                assert prepared is not None
+                prepared_by_event[event_id] = (original, prepared)
         async with self._authorized_unit(context, decision) as unit:
             data = await index_data(unit)
             streams = await catalogue_data(unit)
             # Catalogue bindings are content addresses. This named subscriber has its own cursors.
-            key = "eaief.retrieval.index"
             pending = await streams.pending(key, limit)
             state = await data.state()
             segments_written = 0
@@ -250,11 +340,14 @@ class GovernedIndex:
                 ):
                     raise InvalidValue("Unexpected event in the information-object notice stream.")
                 await data.remove_object(state.generation, event.subject)
-                entries = await self.prepare(
-                    context,
-                    data,
-                    await object_entries(unit, event.subject, event.data.record.revision),
-                )
+                original = await object_entries(unit, event.subject, event.data.record.revision)
+                if prepared_by_event is None:
+                    entries = await self.prepare(context, data, original)
+                else:
+                    snapshot = prepared_by_event.get(event.id)
+                    if snapshot is None or original != snapshot[0]:
+                        raise StorageConflict("Index inputs changed during embedding.")
+                    entries = snapshot[1]
                 segments_written += len(entries)
                 for entry in entries:
                     await data.put(state.generation, entry)

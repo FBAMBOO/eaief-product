@@ -1,11 +1,14 @@
 """Reasoning, actions, knowledge governance, collaboration and audit records."""
 
+from datetime import date
+from decimal import Decimal
 from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
 from eaief.kernel.context import ControlMode
 from eaief.kernel.errors import InvalidValue
+from eaief.kernel.ids import parse_id
 from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Revision, Text, Value
@@ -28,6 +31,7 @@ from .references import (
     TaskRef,
 )
 from .state_machines import ApprovalState, ExecutionState, KnowledgeState, transition
+from .tasks import TokenUsage
 
 
 class Claim(Revision):
@@ -315,6 +319,80 @@ class AdapterManifest(Revision):
     dimension: Positive | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
+class ObservationCost(Value):
+    """Exact configured charge and its token basis for one model call."""
+
+    basis: Literal["actual", "estimated", "unknown"]
+    amount: Decimal | None
+    currency: Text | None
+    effective: date | None
+
+    @model_validator(mode="after")
+    def _known_cost(self) -> Self:
+        if (self.basis == "unknown") != (self.amount is None) or (
+            (self.currency is None) != (self.effective is None)
+            or (self.amount is not None and (self.amount < 0 or self.currency is None))
+        ):
+            raise InvalidValue("The observed charge must agree with its basis and tariff.")
+        return self
+
+
+def _prior_provider_refusal(attempt: JsonObject) -> bool:
+    values = attempt.unpack()
+    decision, status = values.get("decision"), values.get("status")
+    if not isinstance(decision, str):
+        return False
+    parse_id(decision, expected_prefix=PolicyDecision.prefix)
+    return (
+        set(values) == {"status", "outcome", "retry_reason", "decision", "usage_basis"}
+        and type(status) is int
+        and 400 <= status < 600
+        and values["outcome"] == "retryable_status"
+        and values["retry_reason"] == "transient_provider_status"
+        and values["usage_basis"] == "unknown"
+    )
+
+
+class ModelCallDetails(Value):
+    """Describe the lifecycle and measured outcome of one logical provider call."""
+
+    state: Literal["incomplete", "completed", "failed", "denied", "cancelled", "timed_out"]
+    adapter: Text
+    adapter_version: Text
+    classification: Text | None
+    reported_model: Text | None
+    prompt_tokens: TokenUsage
+    completion_tokens: TokenUsage
+    cost: ObservationCost
+    finish_reason: Text | None
+    attempts: tuple[JsonObject, ...]
+    elapsed_seconds: float = Field(ge=0, allow_inf_nan=False)
+    tool_calls: tuple[JsonObject, ...]
+    trust: Literal["untrusted"] = "untrusted"
+
+    total_tokens: TokenUsage | None = Field(default=None, exclude_if=lambda value: value is None)
+    output_complete: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _incomplete(self) -> Self:
+        if self.output_complete is not None and self.output_complete != (self.state == "completed"):
+            raise InvalidValue("The completeness of the output must agree with the call state.")
+        if self.state == "incomplete" and (
+            self.tool_calls
+            or (self.total_tokens is not None and self.total_tokens.basis != "unknown")
+            or any(not _prior_provider_refusal(attempt) for attempt in self.attempts)
+            or self.finish_reason is not None
+            or self.reported_model is not None
+            or self.prompt_tokens.basis != "unknown"
+            or self.completion_tokens.basis != "unknown"
+            or self.cost.basis != "unknown"
+        ):
+            raise InvalidValue(
+                "An incomplete reservation has no confirmed provider result or usage."
+            )
+        return self
+
+
 class ModelObservation(Revision):
     """Identify the model input and output and explain limits on observation."""
 
@@ -323,6 +401,17 @@ class ModelObservation(Revision):
     input_record: InputRecordRef
     output: str | None
     unobservable: tuple[Text, ...]
+    egress_decision: PolicyRef | None = Field(default=None, exclude_if=lambda value: value is None)
+    call: ModelCallDetails | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _reservation(self) -> Self:
+        if self.call is not None:
+            if self.egress_decision is None:
+                raise InvalidValue("A provider observation requires its egress decision.")
+            if self.call.state == "incomplete" and self.output is not None:
+                raise InvalidValue("An incomplete reservation cannot contain delivered output.")
+        return self
 
 
 class AuditRecord(Revision):

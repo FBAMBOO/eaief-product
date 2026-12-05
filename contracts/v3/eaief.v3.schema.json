@@ -2154,6 +2154,82 @@
       "title": "Delivery",
       "type": "object"
     },
+    "DirectModelInput": {
+      "additionalProperties": false,
+      "description": "Describe the source of a direct request. Stored embedding inputs travel by reference.",
+      "properties": {
+        "operation": {
+          "enum": [
+            "completion",
+            "token_count",
+            "embedding"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "retrieval_plan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^rtp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "retrieval_plan"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EmbeddingSegment"
+          },
+          "title": "Segments",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operation"
+      ],
+      "title": "DirectModelInput",
+      "type": "object"
+    },
+    "EmbeddingSegment": {
+      "additionalProperties": false,
+      "description": "Identify a submitted stored segment without copying its text.",
+      "properties": {
+        "locator": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Locator",
+          "type": "string"
+        },
+        "object_ref": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^obj_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "information"
+            }
+          }
+        }
+      },
+      "required": [
+        "object_ref",
+        "locator"
+      ],
+      "title": "EmbeddingSegment",
+      "type": "object"
+    },
     "EpistemicStatus": {
       "description": "How a statement is known.",
       "enum": [
@@ -7756,6 +7832,154 @@
       "title": "LifecycleStatus",
       "type": "string"
     },
+    "ModelCallDetails": {
+      "additionalProperties": false,
+      "description": "Describe the lifecycle and measured outcome of one logical provider call.",
+      "properties": {
+        "adapter": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Adapter",
+          "type": "string"
+        },
+        "adapter_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Adapter Version",
+          "type": "string"
+        },
+        "attempts": {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "title": "Attempts",
+          "type": "array"
+        },
+        "classification": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Classification"
+        },
+        "completion_tokens": {
+          "$ref": "#/$defs/TokenUsage"
+        },
+        "cost": {
+          "$ref": "#/$defs/ObservationCost"
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "finish_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finish Reason"
+        },
+        "output_complete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Complete"
+        },
+        "prompt_tokens": {
+          "$ref": "#/$defs/TokenUsage"
+        },
+        "reported_model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reported Model"
+        },
+        "state": {
+          "enum": [
+            "incomplete",
+            "completed",
+            "failed",
+            "denied",
+            "cancelled",
+            "timed_out"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "tool_calls": {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "title": "Tool Calls",
+          "type": "array"
+        },
+        "total_tokens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trust": {
+          "const": "untrusted",
+          "default": "untrusted",
+          "title": "Trust",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "adapter",
+        "adapter_version",
+        "classification",
+        "reported_model",
+        "prompt_tokens",
+        "completion_tokens",
+        "cost",
+        "finish_reason",
+        "attempts",
+        "elapsed_seconds",
+        "tool_calls"
+      ],
+      "title": "ModelCallDetails",
+      "type": "object"
+    },
     "ModelChunk": {
       "additionalProperties": false,
       "description": "A completion fragment or the final completion, with ordered sequence and tool calls.",
@@ -7763,6 +7987,25 @@
         "final": {
           "title": "Final",
           "type": "boolean"
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^obs_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "model_observation"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "request_id": {
           "minLength": 1,
@@ -7789,6 +8032,35 @@
           },
           "title": "Tool Calls",
           "type": "array"
+        },
+        "trust": {
+          "anyOf": [
+            {
+              "const": "untrusted",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trust"
+        },
+        "validation": {
+          "anyOf": [
+            {
+              "enum": [
+                "unvalidated",
+                "validated"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validation"
         }
       },
       "required": [
@@ -7803,17 +8075,86 @@
     "ModelInputRecord": {
       "additionalProperties": false,
       "description": "Record the actual input when observable and name unobservable components.",
-      "properties": {
-        "context": {
-          "$ref": "#/$defs/Ref",
+      "oneOf": [
+        {
+          "not": {
+            "required": [
+              "direct"
+            ]
+          },
           "properties": {
-            "id": {
-              "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            "context": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "context"
+          ]
+        },
+        {
+          "else": {
+            "properties": {
+              "observed_input": {
+                "type": "string"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "direct": {
+                "properties": {
+                  "operation": {
+                    "const": "embedding"
+                  }
+                }
+              }
+            }
+          },
+          "not": {
+            "required": [
+              "context"
+            ]
+          },
+          "properties": {
+            "direct": {
+              "type": "object"
             },
-            "kind": {
-              "const": "context"
+            "input_digest": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "direct",
+            "input_digest"
+          ],
+          "then": {
+            "properties": {
+              "observed_input": {
+                "type": "null"
+              }
             }
           }
+        }
+      ],
+      "properties": {
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "context"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "created_at": {
           "format": "date-time",
@@ -7830,6 +8171,17 @@
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
           "type": "string"
+        },
+        "direct": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DirectModelInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "minLength": 1,
@@ -7892,7 +8244,6 @@
         "revision",
         "created_at",
         "created_by",
-        "context",
         "observed_at",
         "observed_input",
         "input_digest",
@@ -7932,6 +8283,17 @@
       "additionalProperties": false,
       "description": "Identify the model input and output and explain limits on observation.",
       "properties": {
+        "call": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelCallDetails"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "created_at": {
           "format": "date-time",
           "title": "Created At",
@@ -7947,6 +8309,25 @@
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
           "type": "string"
+        },
+        "egress_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^pol_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "policy_decision"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "minLength": 1,
@@ -8022,6 +8403,39 @@
       "additionalProperties": false,
       "description": "Input to completion, including optional tools, output schema and streaming mode.",
       "properties": {
+        "classification": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classification"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "context"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "messages": {
           "items": {
             "$ref": "#/$defs/ModelMessage"
@@ -8069,6 +8483,68 @@
         "messages"
       ],
       "title": "ModelRequest",
+      "type": "object"
+    },
+    "ObservationCost": {
+      "additionalProperties": false,
+      "description": "Exact configured charge and its token basis for one model call.",
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Amount"
+        },
+        "basis": {
+          "enum": [
+            "actual",
+            "estimated",
+            "unknown"
+          ],
+          "title": "Basis",
+          "type": "string"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currency"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective"
+        }
+      },
+      "required": [
+        "basis",
+        "amount",
+        "currency",
+        "effective"
+      ],
+      "title": "ObservationCost",
       "type": "object"
     },
     "Operation": {
@@ -15323,6 +15799,20 @@
             }
           ],
           "title": "Count"
+        },
+        "estimator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Estimator"
         }
       },
       "required": [
@@ -16440,7 +16930,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:eaief:contracts:3",
+  "$id": "urn:eaief:contracts:4",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "x-contract-version": 3
+  "x-contract-version": 4
 }

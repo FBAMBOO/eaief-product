@@ -16,6 +16,8 @@ from eaief.model import (
     Event,
     Evidence,
     KnowledgeTransition,
+    ModelInputRecord,
+    ModelObservation,
     Relation,
     Requirement,
     RetrievalPlan,
@@ -164,6 +166,24 @@ def object_value(draw, schema, definitions):
     if name == "TokenUsage":
         basis = draw(st.sampled_from(("actual", "estimated", "unknown")))
         return dict(basis=basis, count=None if basis == "unknown" else draw(st.integers(0, 8)))
+    if name == "ObservationCost":
+        basis = draw(st.sampled_from(("actual", "estimated", "unknown")))
+        quoted = basis != "unknown" or draw(st.booleans())
+        return dict(
+            basis=basis,
+            amount=None
+            if basis == "unknown"
+            else str(draw(st.decimals(min_value=0, max_value=10, places=8))),
+            currency="EUR" if quoted else None,
+            effective="2025-01-01" if quoted else None,
+        )
+    if name == "DirectModelInput":
+        operation = draw(st.sampled_from(("embedding", "completion", "token_count")))
+        data = {"operation": operation}
+        if operation == "embedding":
+            field = draw(st.sampled_from(("segments", "retrieval_plan")))
+            data[field] = field_value(draw, schema["properties"][field], definitions)
+        return data
     if name == "Validity":
         start = instant(draw)
         end = (datetime.fromisoformat(start) + timedelta(hours=1)).isoformat()
@@ -241,6 +261,22 @@ def object_value(draw, schema, definitions):
                 "reason": draw(WORDS),
             },
         )
+    if name == "ModelChunk" and data.get("validation") is not None:
+        data["validation"] = "validated" if data["final"] else "unvalidated"
+    if name == "ModelCallDetails" and data.get("output_complete") is not None:
+        data["output_complete"] = data["state"] == "completed"
+    if name == "ModelCallDetails" and data["state"] == "incomplete":
+        if data.get("total_tokens") is not None:
+            data["total_tokens"] = {"basis": "unknown", "count": None}
+        data.update(
+            prompt_tokens={"basis": "unknown", "count": None},
+            completion_tokens={"basis": "unknown", "count": None},
+            tool_calls=[],
+            attempts=[],
+            finish_reason=None,
+            reported_model=None,
+            cost={"basis": "unknown", "amount": None, "currency": None, "effective": None},
+        )
     return data
 
 
@@ -256,6 +292,15 @@ def present_catalogue_field(draw, model, field):
 def wire_instance(draw, model):
     schema = shape(model)
     wire = object_value(draw, schema, schema.get("$defs", {}))
+    if model is ModelInputRecord:
+        wire.pop("direct", None)
+        wire["context"] = draw(present_retrieval_field(model, "context"))
+    if model is ModelObservation:
+        # Generate the complete current wire shape. Stored pre-journal examples cover absence.
+        for name in ("egress_decision", "call"):
+            wire[name] = draw(present_retrieval_field(model, name))
+        if wire["call"]["state"] == "incomplete":
+            wire["output"] = None
     if model is Tombstone:
         # The complete current shape carries a position. Legacy absence has a separate wire oracle.
         wire["position"] = draw(WORDS)

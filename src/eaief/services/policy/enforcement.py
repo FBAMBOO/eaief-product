@@ -41,6 +41,7 @@ from eaief.model import (
 from eaief.model.policy import INACTIVE, Bundle, compiled_bundle, epoch, policy_decision, reference
 from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, Telemetry, transaction
 from eaief.ports.security import SecurityState
+from eaief.ports.storage import ModelReservationWrite
 
 MAX_RETRIEVAL_PREPARATIONS = 2
 
@@ -495,12 +496,15 @@ class Enforcement:
         prepare_retrieval: Callable[[PolicyDecision], Awaitable[None]] | None = None,
         retrieval_deadline: float | None = None,
         _change: _ChangePhases | None = None,
+        reserve_model: ModelReservationWrite | None = None,
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
         if (store_retrieval is not None and action != "retrieval.query") or (
             prepare_retrieval is not None and store_retrieval is None
         ):
             raise InvalidValue("Only retrieval.query can record a retrieval plan.")
+        if reserve_model is not None and action != "egress.model":
+            raise InvalidValue("Only model egress can reserve a model observation.")
         identifier = self.ids.new("pol")
         preparations = 0
         times = _PhaseTimes("reader")
@@ -626,6 +630,8 @@ class Enforcement:
                                 details=details,
                                 publish_notices=False,
                             )
+                        if reserve_model is not None:
+                            await reserve_model(writer, decision)
                         times.enter("commit")
                         await checkpoint(budget.deadline)
                     # A commit may finish after the caller has already cancelled.

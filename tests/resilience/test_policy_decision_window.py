@@ -1,6 +1,7 @@
 """Decision linearization, concurrent compilation and stable administrative deadlines."""
 
 import asyncio
+import json
 from dataclasses import replace
 
 import anyio
@@ -13,6 +14,7 @@ from eaief.ports import transaction
 from eaief.services.admin import generate_key
 from eaief.services.policy import Enforcement
 from tests.policy.examples import permit
+from tests.resilience.test_admin_deadline_diagnostics import ScriptedLoopClock
 
 pytestmark = [
     pytest.mark.anyio,
@@ -154,6 +156,8 @@ async def test_administrative_deadline_is_a_stable_problem_and_rolls_back(
     old_issue = world.identity._issue
 
     async def block(*_):
+        # Expire the real outer scope only after the native transaction has staged its write.
+        loop_clock.now += service.timeout
         await anyio.sleep_forever()
 
     async def stage(unit):
@@ -163,13 +167,15 @@ async def test_administrative_deadline_is_a_stable_problem_and_rolls_back(
     service.timeout = 0.3
     if operation == "bootstrap":
         monkeypatch.setattr(world.identity, "_issue", block)
-    with pytest.raises(EAIEFError) as found:
-        if operation == "bootstrap":
-            await world.identity.bootstrap(
-                ctx, "Annex", "Steward", registration=candidate.registration
-            )
-        else:
-            await service.change(ctx, "admin.role.set", world.tenant, JsonObject({}), stage)
+    with monkeypatch.context() as timing:
+        loop_clock = ScriptedLoopClock(timing)
+        with pytest.raises(EAIEFError) as found:
+            if operation == "bootstrap":
+                await world.identity.bootstrap(
+                    ctx, "Annex", "Steward", registration=candidate.registration
+                )
+            else:
+                await service.change(ctx, "admin.role.set", world.tenant, JsonObject({}), stage)
     assert found.value.problem_details()["type"] == "urn:eaief:problem:operation-timeout"
     service.timeout = 5
     async with transaction(world.database.store, ctx, False) as unit:
@@ -186,6 +192,38 @@ async def test_administrative_deadline_is_a_stable_problem_and_rolls_back(
         ).principal == ctx.principal
     else:
         await world.identity.set_role(world.request(), world.tenant, "operator", True)
+
+
+async def test_evaluation_share_expiry_commits_a_denial(world, monkeypatch, caplog):
+    raw = []
+
+    class Paused(BuiltinEngine):
+        async def decide(self, ctx, request):
+            raw.append((await super().decide(ctx, request)).effect)
+            # Cross the evaluation share, leaving the outer budget available for the denial.
+            clock.now += service.timeout / 2
+            await anyio.sleep_forever()
+
+    service = Enforcement(
+        world.database.store, world.database.clock, lambda: Paused(world.database.clock)
+    )
+    before = await world.chain()
+    with monkeypatch.context() as timing:
+        clock = ScriptedLoopClock(timing)
+        with pytest.raises(PolicyDenied) as refused:
+            await service.enforce(world.request(), "admin.inspect", world.tenant)
+    stored, audit, _ = await world.evidence(refused.value.decision)
+    assert raw == ["permit"] and stored.effect == audit.outcome == "deny"
+    assert await world.chain() == before + 1
+    (failure,) = [
+        json.loads(row.getMessage())["attributes"]
+        for row in caplog.records
+        if row.name == "eaief.telemetry" and "eaief.policy.enforcement.failure" in row.getMessage()
+    ]
+    assert (failure["phase"], failure["exception_type"]) == ("evaluation", "TimeoutError")
+    assert failure["elapsed_seconds"]["evaluation"] == service.timeout / 2
+    healthy = await world.service.enforce(world.request(), "admin.inspect", world.tenant)
+    assert healthy.effect == (await world.evidence(healthy.id))[1].outcome == "permit"
 
 
 async def test_engine_load_decide_and_explain_have_no_open_database_unit(world, monkeypatch):

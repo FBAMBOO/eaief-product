@@ -3,14 +3,14 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
-from typing import Protocol, TypeVar
+from typing import Protocol, TypeVar, runtime_checkable
 
 from eaief.kernel.context import RequestContext
 from eaief.kernel.refs import Ref
 from eaief.model.base import Revision
 from eaief.model.commands import Command
 from eaief.model.events import Event
-from eaief.model.governance import AuditRecord
+from eaief.model.governance import AuditRecord, PolicyDecision
 from eaief.model.port_types import IdempotencyEntry, Lease
 
 from .security import SecurityState
@@ -159,6 +159,10 @@ class UnitOfWork(Protocol):
         ...
 
 
+ModelReservationWrite = Callable[[UnitOfWork, PolicyDecision], Awaitable[None]]
+
+
+@runtime_checkable
 class SecurityUnit(UnitOfWork, Protocol):
     """Extend a storage transaction with tenant policy content and security bindings."""
 

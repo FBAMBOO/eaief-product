@@ -1,0 +1,36 @@
+{
+  "provenance": "constructed",
+  "api_version": "OpenAI Chat Completions v1",
+  "reference": "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+  "reference_read": "2026-12-04",
+  "request": {
+    "model": "workshop/configured-name",
+    "messages": [
+      {
+        "role": "user",
+        "content": "How many blue cases were catalogued?"
+      }
+    ]
+  },
+  "response": {
+    "id": "workshop-answer",
+    "created": 1,
+    "object": "chat.completion",
+    "model": "workshop/reported-name",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Four cases."
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 3,
+      "total_tokens": 13
+    }
+  }
+}

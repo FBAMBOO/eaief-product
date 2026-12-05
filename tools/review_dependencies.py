@@ -1,21 +1,35 @@
 """Review the complete uv lock against public release metadata and write its licence inventory."""
 
+import errno
 import json
 import re
+import socket
 import sys
 import tomllib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
+from time import sleep
+from urllib.error import HTTPError, URLError
+from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE_LABELS = {"shipped": "Shipped", "build-development": "Build / development"}
 ExceptionKey = tuple[str, str, str]
 
-# These wheels predate SPDX metadata. The exact releases' bundled licence texts were read.
+# Exact releases with legacy metadata were classified from their shipped notices.
+# The tokenizers wheel omits its notice. Its sdist and matching source tag supply the licence.
 REVIEWED = {
+    ("aiosignal", "1.4.0"): "Apache-2.0",
+    ("fastuuid", "0.14.0"): "BSD-3-Clause",
+    ("hyperframe", "6.1.0"): "MIT",
+    ("jinja2", "3.1.6"): "BSD-3-Clause",
+    ("python-dateutil", "2.9.0.post0"): "Apache-2.0 AND BSD-3-Clause",
+    ("s3transfer", "0.19.3"): "Apache-2.0",
+    ("tiktoken", "0.14.0"): "MIT",
+    ("tokenizers", "0.23.3"): "Apache-2.0",
     ("sqlite-vec", "0.1.6"): "MIT OR Apache-2.0",
     ("aiosqlite", "0.22.1"): "MIT",
     ("cedarpy", "4.12.2"): "Apache-2.0",
@@ -116,13 +130,46 @@ def is_public_release(package: dict) -> bool:
     return package["source"].get("registry", "").rstrip("/") == "https://pypi.org/simple"
 
 
+def registry_document(url: str) -> dict:
+    """Retry only a lost connection or timeout. Registry and review findings are terminal."""
+    for attempt in range(3):
+        try:
+            with urlopen(url, timeout=30) as response:
+                return json.load(response)
+        except HTTPError:
+            raise
+        except OSError as error:
+            cause = error.reason if isinstance(error, URLError) else error
+            transient = isinstance(cause, (ConnectionError, TimeoutError, socket.gaierror)) or (
+                isinstance(cause, OSError)
+                and cause.errno in (errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH)
+            )
+            if not transient or attempt == 2:
+                raise
+            sleep(0.25 * (attempt + 1))
+    raise AssertionError("Unreachable registry retry state")
+
+
+def check_release_hashes(package: dict, document: dict) -> None:
+    artifacts = list(package.get("wheels", []))
+    if "sdist" in package:
+        artifacts.append(package["sdist"])
+    if not artifacts:
+        return
+    hashes = {item["filename"]: item["digests"]["sha256"] for item in document["urls"]}
+    for artifact in artifacts:
+        filename = unquote(urlsplit(artifact["url"]).path.rsplit("/", 1)[-1])
+        if artifact["hash"] != f"sha256:{hashes.get(filename)}":
+            raise ValueError(f"The registry digest does not match the lock for {filename}.")
+
+
 def release(package: dict) -> tuple[str, str, str, list[str]]:
     name, version = package["name"], package["version"]
     # Only public dependency coordinates leave the checkout.
     if not is_public_release(package):
         return name, version, "Unreviewed source", []
-    with urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=30) as response:
-        document = json.load(response)
+    document = registry_document(f"https://pypi.org/pypi/{name}/{version}/json")
+    check_release_hashes(package, document)
     info = document["info"]
     expression = (
         info.get("license_expression") or REVIEWED.get((name, version)) or info.get("license")
