@@ -138,12 +138,8 @@ async def test_observed_spend_replay_and_overrun(world, ledger, value, basis):
     for ctx in (request, world.request()):
         with pytest.raises(StorageConflict):
             await ledger.settle(ctx, task, hold.id, observation(0))
-    assert await figures(ledger, world, budget) == (0, 3 if value is None else value, value == 5)
-    if receipt.overrun:
-        with pytest.raises(BudgetRefused):
-            await ledger.reserve(world.request(), task, STAGE, (quantity(1),), expiry(world))
-    else:
-        assert await ledger.reserve(world.request(), task, STAGE, (quantity(1),), expiry(world))
+    assert await figures(ledger, world, budget) == (0, 3 if value is None else value, False)
+    assert await ledger.reserve(world.request(), task, STAGE, (quantity(1),), expiry(world))
 
 
 async def test_expiry_reallocation_and_late_receipt(world, ledger):
@@ -160,10 +156,15 @@ async def test_expiry_reallocation_and_late_receipt(world, ledger):
     assert expired.state == "expired" and expired.revision == 2
     assert await ledger.expire(world.request(), task, hold.id) == expired
     receipt = await ledger.settle(world.request(), task, hold.id, observation(2))
-    assert (receipt.late, receipt.overrun, receipt.revision, receipt.observed) == (True, True, 3, 2)
+    assert (receipt.late, receipt.overrun, receipt.revision, receipt.observed) == (
+        True,
+        False,
+        3,
+        2,
+    )
     assert await figures(ledger, world, budget) == (3, 2, True)
     await ledger.settle(world.request(), task, replacement.id, observation(1))
-    assert await figures(ledger, world, budget) == (0, 3, True)
+    assert await figures(ledger, world, budget) == (0, 3, False)
 
 
 async def test_exact_currency_and_explicit_unlimited(world, ledger):
@@ -360,7 +361,12 @@ async def test_budget_event_reports_exceeded_bound_and_late_spend(world, ledger)
         events = [Event.model_validate_json(raw) for raw in rows]
         stored = await (await unit.repository(Reservation)).get(ref(receipt))
         await (await unit.audit()).verify()
-    assert [e.data.reason for e in events] == ["configured", "reserved", "expired", "late overrun"]
+    assert [e.data.reason for e in events] == [
+        "configured",
+        "reserved",
+        "expired",
+        "late settled, reservation exceeded 2 calls, budget over limit",
+    ]
     assert events[-1].data.evidence == (ref(receipt),)
     assert (stored.amount, stored.observed, stored.basis, stored.late, stored.overrun) == (
         2,

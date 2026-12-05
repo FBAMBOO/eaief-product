@@ -43,6 +43,10 @@ def bound(hold: Reservation) -> Decimal:
     return Decimal(hold.exact_amount if hold.exact_amount is not None else hold.amount)
 
 
+def over_limit(budget: Budget, held: Decimal, spent: Decimal) -> bool:
+    return not budget.unlimited and total(held, spent) > limit(budget)
+
+
 class BudgetWriter:
     """Apply all ledger effects within the caller's tenant writer. Never finish its transaction."""
 
@@ -77,15 +81,14 @@ class BudgetWriter:
         )
         await (await self.unit.outbox()).append(event)
 
-    async def configure(self, budget: Budget) -> None:
-        """Register an immutable limit before its first covered call."""
+    def validate_budget(self, budget: Budget) -> str:
+        """Validate the fixed scope and the exact units of its proposed limit."""
         if (
             budget.tenant != self.ctx.tenant
             or budget.created_by != self.ctx.principal
             or budget.owner.tenant != self.ctx.tenant
-            or budget.revision != 1
         ):
-            raise InvalidValue("A budget needs a local owner and an author-bound first revision.")
+            raise InvalidValue("A budget needs a local owner and an author-bound revision.")
         task = "" if budget.level == "tenant" else budget.owner.id
         if budget.level == "tenant":
             if budget.owner.id != self.ctx.tenant or budget.owner.kind != "other_registered":
@@ -104,6 +107,32 @@ class BudgetWriter:
             unit=budget.unit,
             value=format(limit(budget), "f") if budget.dimension == "cost" else budget.limit,
         )
+        return task
+
+    async def change(self, budget: Budget) -> None:
+        self.validate_budget(budget)
+        account = await self.data.account(budget.id)
+        before = account.budget
+        if (before.owner, before.level, before.stage, before.dimension, before.unit) != (
+            budget.owner,
+            budget.level,
+            budget.stage,
+            budget.dimension,
+            budget.unit,
+        ):
+            raise InvalidValue("The owner, level, stage, dimension and unit are fixed.")
+        if budget.revision != before.revision + 1:
+            raise StorageConflict("Supply the next budget revision.")
+        await self.data.revise(budget)
+        over = over_limit(budget, account.held, account.spent)
+        await self.data.update(account, account.held, account.spent, over)
+        await self.notice(ref(budget), "limit revised" + (" above limit" if over else ""))
+
+    async def configure(self, budget: Budget) -> None:
+        """Create a new scope before its first covered call."""
+        task = self.validate_budget(budget)
+        if budget.revision != 1:
+            raise InvalidValue("A new budget needs its first revision.")
         if await self.data.started(task, budget.stage or "", budget.dimension):
             raise StorageConflict(
                 "Configure the limit before its scope starts consuming this dimension."
@@ -132,10 +161,8 @@ class BudgetWriter:
             for account in accounts:
                 budget = account.budget
                 requested = total(account.spent, account.held, quantity.decimal())
-                if (
-                    budget.unit != quantity.unit
-                    or account.overrun
-                    or (not budget.unlimited and requested > limit(budget))
+                if budget.unit != quantity.unit or (
+                    not budget.unlimited and requested > limit(budget)
                 ):
                     raise BudgetRefused(budget.level, quantity.dimension)
             checked.append((quantity, accounts))
@@ -163,7 +190,7 @@ class BudgetWriter:
             await self.data.save(reservation)
             for account in accounts:
                 await self.data.update(
-                    account, total(account.held, quantity.decimal()), account.spent, account.overrun
+                    account, total(account.held, quantity.decimal()), account.spent, False
                 )
                 await self.notice(ref(account.budget), "reserved", reservation)
             results.append(reservation)
@@ -188,13 +215,11 @@ class BudgetWriter:
         await self.data.save(expired)
         for budget in hold.budgets:
             account = await self.data.account(budget.id)
+            held = total(account.held, bound(hold).copy_negate())
             await self.data.update(
-                account,
-                total(account.held, bound(hold).copy_negate()),
-                account.spent,
-                account.overrun,
+                account, held, account.spent, over_limit(account.budget, held, account.spent)
             )
-            await self.notice(budget, "expired", expired)
+            await self.notice(ref(account.budget), "expired", expired)
         return expired
 
     async def owned(self, task: Ref, identifier: str) -> Reservation:
@@ -224,9 +249,7 @@ class BudgetWriter:
             account = await self.data.account(budget.id)
             held = total(account.held, release.copy_negate())
             spent = total(account.spent, charge)
-            over = charge > bound(hold) or (
-                not account.budget.unlimited and total(held, spent) > limit(account.budget)
-            )
+            over = over_limit(account.budget, held, spent)
             updates.append((account, held, spent, over))
         settled = self.revise(
             hold,
@@ -234,11 +257,15 @@ class BudgetWriter:
             observed=observed,
             basis=usage.basis,
             late=late,
-            overrun=any(row[3] for row in updates),
+            overrun=charge > bound(hold),
         )
         await self.data.save(settled)
         for account, held, spent, over in updates:
-            await self.data.update(account, held, spent, account.overrun or over)
-            reason = ("late " if late else "") + ("overrun" if over else "settled")
+            await self.data.update(account, held, spent, over)
+            reason = "late settled" if late else "settled"
+            if settled.overrun:
+                reason += f", reservation exceeded {bound(hold):f} {hold.unit}"
+            if over:
+                reason += ", budget over limit"
             await self.notice(ref(account.budget), reason, settled)
         return settled

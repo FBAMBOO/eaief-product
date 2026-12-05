@@ -31,7 +31,7 @@ from eaief.ports.budget_storage import Account, budget_data
 from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import authority
 
-from .accounting import BudgetWriter
+from .accounting import BudgetWriter, over_limit, ref
 
 Result = TypeVar("Result")
 Effect = Callable[[BudgetWriter], Awaitable[tuple[Reservation, ...]]]
@@ -134,6 +134,23 @@ class BudgetLedger:
             create,
         )
 
+    async def change(self, ctx: RequestContext, budget: Budget) -> None:
+        """Append an authorised limit revision without replacing its balance or prior grants."""
+        if budget.revision < 2:
+            raise InvalidValue("Supply a revision of an existing budget.")
+
+        async def revise(writer: BudgetWriter) -> tuple[Reservation, ...]:
+            await writer.change(budget)
+            return ()
+
+        await self._change(
+            ctx,
+            "admin.budget.change",
+            replace(ref(budget), revision=budget.revision - 1),
+            JsonObject(budget.model_dump(mode="json")),
+            revise,
+        )
+
     async def _reserve(
         self,
         ctx: RequestContext,
@@ -210,13 +227,14 @@ class BudgetLedger:
 
     async def balance(self, ctx: RequestContext, budget: Ref) -> Account:
         """Read figures only after a permit on the exact budget."""
-        if budget.kind != "other_registered" or budget.revision != 1:
+        if budget.kind != "other_registered" or budget.tenant != ctx.tenant:
             raise InvalidValue("Supply the configured budget reference.")
         parse_id(budget.id, expected_prefix=Budget.prefix)
         decision = await self.policy.enforce(ctx, "budget.read", budget)
         async with transaction(self.policy.store, ctx, write=False) as unit:
             await self._verify(unit, ctx, decision)
-            return await (await budget_data(unit)).account(budget.id)
+            current = await (await budget_data(unit)).account(budget.id)
+            return replace(current, overrun=over_limit(current.budget, current.held, current.spent))
 
     async def call(
         self,

@@ -14,16 +14,30 @@ class Entry:
     late: bool = False
 
 
+def check_revision_admissions(events, initial_limit, revised_limit):
+    """Replay the committed event order, checking each grant under its own revision."""
+    revision, limit, grants = 1, initial_limit, 0
+    for reason, event_revision, grant_revision in events:
+        if reason.startswith("limit revised"):
+            assert event_revision == revision + 1
+            revision, limit = event_revision, revised_limit
+        elif reason == "reserved":
+            grants += 1
+            assert event_revision == grant_revision == revision
+            assert grants <= limit
+    assert revision == 2
+    return grants
+
+
 class Wallet:
     def __init__(self, maximum):
         self.limit = Fraction(maximum)
         self.entries = []
-        self.overrun = False
 
     def balance(self):
         held = sum(e.bound for e in self.entries if e.state == "reserved")
         spent = sum(e.booked for e in self.entries if e.booked is not None)
-        return held, spent, self.overrun
+        return held, spent, held + spent > self.limit
 
     def expire(self, index, now):
         entry = self.entries[index]
@@ -33,8 +47,8 @@ class Wallet:
     def reserve(self, amount, now, ttl):
         for index in range(len(self.entries)):
             self.expire(index, now)
-        held, spent, over = self.balance()
-        if over or held + spent + amount > self.limit:
+        held, spent, _ = self.balance()
+        if held + spent + amount > self.limit:
             return False
         self.entries.append(Entry(Fraction(amount), now + ttl))
         return True
@@ -48,6 +62,4 @@ class Wallet:
         entry.state = "settled"
         entry.basis = label
         entry.booked = entry.bound if amount is None else Fraction(amount)
-        held, spent, _ = self.balance()
-        self.overrun |= entry.booked > entry.bound or held + spent > self.limit
         return True

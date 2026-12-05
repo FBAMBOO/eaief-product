@@ -149,3 +149,54 @@ async def test_concurrent_terminal_operations_release_exactly_once(world, settle
     print(
         f"race backend={world.database.name} settle={settle} connections=6 release_revisions=1 spend={3 if settle else 0}"
     )
+
+
+async def test_limit_change_races_fifty_reservations(world):
+    from sqlalchemy import select
+
+    from eaief.adapters.storage.schema import outbox
+    from eaief.model import Event
+    from tests.integration.test_budget_revisions import revised
+    from tests.oracles.budget import check_revision_admissions
+
+    await world.install(permit("budget.*"), permit("admin.budget.change", id="revise-budget"))
+    ledger = BudgetLedger(world.service)
+    task = world.target("task", "tsk")
+    b = definition(world, task, "tenant", 7)
+    await ledger.configure(world.request(), b)
+    gate = asyncio.Barrier(51)
+    order = list(range(51))
+    Random(9903).shuffle(order)
+    async with independent_ledgers(world, 51) as clients:
+
+        async def contender(i):
+            await gate.wait()
+            if i == 50:
+                await clients[i].change(world.request(), revised(b, limit=19))
+                return None
+            try:
+                return (
+                    await clients[i].reserve(
+                        world.request(), task, STAGE, (quantity(1),), expiry(world)
+                    )
+                )[0]
+            except BudgetRefused:
+                return None
+
+        results = await asyncio.gather(*(contender(i) for i in order))
+    grants = {h.id: h.budget.revision for h in results if h is not None}
+    async with transaction(world.database.store, world.ctx, write=False) as unit:
+        raw = await unit.scope.db.scalars(
+            select(outbox.c.wire).where(outbox.c.subject == b.id).order_by(outbox.c.sequence)
+        )
+        events = [Event.model_validate_json(x).data for x in raw]
+    entries = [
+        (e.reason, e.record.revision, grants[e.evidence[0].id] if e.reason == "reserved" else None)
+        for e in events
+    ]
+    assert check_revision_admissions(entries, 7, 19) == len(grants)
+    assert 7 <= len(grants) <= 19
+    assert await figures(ledger, world, b) == (len(grants), 0, False)
+    print(
+        f"revision race backend={world.database.name} seed=9903 connections=51 applicants=50 grants={len(grants)} refusals={50 - len(grants)} revision1={sum(v == 1 for v in grants.values())} revision2={sum(v == 2 for v in grants.values())}"
+    )

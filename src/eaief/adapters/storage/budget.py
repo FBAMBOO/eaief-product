@@ -13,7 +13,7 @@ from eaief.ports.catalogue_storage import micros
 
 from .connection import Scope
 from .records import RevisionRepository
-from .schema import budget_indexes
+from .schema import budget_indexes, revisions
 
 accounts = budget_indexes["budget_accounts"]
 reservations = budget_indexes["budget_reservations"]
@@ -42,9 +42,20 @@ class SQLBudgetData(BudgetData):
                 )
             )
 
+    async def revise(self, budget: Budget) -> None:
+        await self.budgets.append(budget, budget.revision - 1)
+
     async def _account(self, row: RowMapping) -> Account:
+        head = await self.scope.db.scalar(
+            select(revisions.c.revision)
+            .where(self.budgets.filter, revisions.c.identifier == row["identifier"])
+            .order_by(revisions.c.revision.desc())
+            .limit(1)
+        )
+        if head is None:
+            raise MissingRecord("The budget is unavailable.")
         budget = await self.budgets.get(
-            Ref("other_registered", row["identifier"], 1, self.scope.tenant)
+            Ref("other_registered", row["identifier"], head, self.scope.tenant)
         )
         return Account(
             budget, Decimal(row["held"]), Decimal(row["spent"]), row["overrun"], row["version"]
