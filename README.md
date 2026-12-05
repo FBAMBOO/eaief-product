@@ -16,7 +16,7 @@ eaief contracts export
 pytest
 ```
 
-The foundation supports Linux and Windows in this cycle. The 2026-12-02 decision defers macOS. Start with the
+The foundation supports Linux in this cycle. The 2026-12-05 decision defers Windows and macOS. Start with the
 [foundation guide](docs/user/foundation.md) for configuration, secret references, identifiers and plugins.
 Use the [domain contracts guide](docs/user/domain-contracts.md) for revision digests, payload validation,
 state changes, contract export and adapter conformance kits.
