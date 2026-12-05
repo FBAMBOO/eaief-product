@@ -457,3 +457,89 @@ async def test_cancelled_embedding_closes_socket_and_records_no_result(world, ca
         (obs,) = await (await unit.repository(ModelObservation)).list()
     assert obs.call.state == "cancelled" and obs.output is None and obs.call.cost.amount is None
     assert keys.value.get_secret_value() not in obs.model_dump_json() + caplog.text
+
+
+@pytest.mark.anyio
+async def test_two_real_tenants_and_quarantined_source_keep_separate_inputs(world, monkeypatch):
+    from eaief.kernel.errors import DeliveryFailed
+    from eaief.model import SourceRecord
+    from eaief.services.sources.documents import Observation
+    from tests.retrieval.examples import workshop
+
+    other = await workshop(world.database, 7)
+    main_dest, other_dest = world.target(prefix="dst"), other.target(prefix="dst")
+    for owner, dest in ((world, main_dest), (other, other_dest)):
+        await owner.install(permit("*"), destinations={dest.id: "public"})
+    first, sibling = await store_documents(
+        world, [{"id": 1, "text": TEXTS[0]}, {"id": 2, "text": TEXTS[1]}], publish=True
+    )
+    foreign_text = "The other workshop received a separate parcel."
+    (foreign,) = await store_documents(other, [{"id": 1, "text": foreign_text}], publish=True)
+
+    def segment(entry):
+        return EmbeddingSegment(object_ref=entry.revision_ref, locator=entry.locator)
+
+    async with peer() as (url, received, replies, connections):
+        primary = embedder(world, main_dest, url, Keys())
+        secondary = embedder(other, other_dest, url, Keys())
+        dns = lookups(primary, monkeypatch)
+        assert first.revision_ref.id == foreign.revision_ref.id
+        assert first.revision_ref.tenant != foreign.revision_ref.tenant
+        with pytest.raises(InvalidValue):
+            await primary.embed_segments(world.ctx, (segment(first), segment(foreign)))
+        assert not connections and not dns
+        replies.append((200, response(0)))
+        (separate,) = await secondary.embed_segments(other.ctx, (segment(foreign),))
+        assert separate.vector == VECTORS[0] and separate.observation.tenant == other.ctx.tenant
+        echo = json.loads(response(0))
+        echo["model"] = "Untrusted provider metadata: " + TEXTS[0]
+        replies.append((200, canonical_json(echo)))
+        with pytest.raises(DeliveryFailed):
+            await primary.embed_segments(world.ctx, (segment(first),))
+        replies.append((200, response(0, 1)))
+        both = await primary.embed_segments(world.ctx, (segment(first), segment(sibling)))
+        assert tuple(item.vector for item in both) == VECTORS
+        async with transaction(world.database.store, world.ctx, False) as unit:
+            obj = await (await unit.repository(InformationObject)).get(first.revision_ref)
+        src = obj.provenance.source
+        ruling = await world.service.enforce(world.request(), "source.ingest", src)
+        writer = ObjectWriter(
+            world.ctx,
+            world.service.ids,
+            src,
+            Ref("policy_decision", ruling.id, 1, world.ctx.tenant),
+            world.database.clock.now(),
+        )
+        record = SourceRecord(
+            locator=obj.provenance.locator,
+            snapshot=obj.provenance.snapshot,
+            media_type="text/plain",
+            content=TEXTS[0],
+            acl=(),
+        )
+        async with transaction(world.database.store, world.ctx) as unit:
+            await writer.observe(
+                unit, Observation(record, None, "public", reason="Synthetic quarantine"), None
+            )
+        replies.append((200, response(1)))
+        withdrawn, surviving = await primary.embed_segments(
+            world.ctx, (segment(first), segment(sibling))
+        )
+        assert withdrawn.status == "unavailable" and surviving.vector == both[1].vector
+        assert [json.loads(raw)["input"] for raw, _ in received] == [
+            [foreign_text],
+            [TEXTS[0]],
+            list(TEXTS),
+            [TEXTS[1]],
+        ]
+        assert len(dns) == 3 and len(connections) == 4
+        for owner in (world, other):
+            async with transaction(owner.database.store, owner.ctx, False) as unit:
+                for cls in (ModelInputRecord, ModelObservation):
+                    repo = await unit.repository(cls)
+                    for row in await repo.list():
+                        for revision in await repo.history(row.id):
+                            assert all(
+                                text not in revision.model_dump_json()
+                                for text in (*TEXTS, foreign_text)
+                            )
