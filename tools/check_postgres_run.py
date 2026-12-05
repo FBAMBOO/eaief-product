@@ -1,4 +1,4 @@
-"""Check that the required PostgreSQL acceptance cases actually ran in a hosted job."""
+"""Check that the required PostgreSQL cases ran across a hosted matrix cell."""
 
 import sys
 from pathlib import Path
@@ -54,11 +54,20 @@ REQUIRED = {
 }
 
 
-def check(path: Path) -> int:
+def check(path: Path, *other_reports: Path, show_durations: bool = False) -> int:
     """Count executed PostgreSQL tests and refuse missing, skipped or unsuccessful evidence."""
+    all_cases = [
+        case
+        for report in (path, *other_reports)
+        for case in ElementTree.parse(report).iter("testcase")
+    ]
+    if show_durations:
+        print("25 longest complete-suite test items (setup, call and teardown together)")
+        for item in sorted(all_cases, key=lambda c: float(c.get("time", "0")), reverse=True)[:25]:
+            print(f"{item.get('time', '0')}s  {item.get('classname')}::{item.get('name')}")
     cases = [
         case
-        for case in ElementTree.parse(path).iter("testcase")
+        for case in all_cases
         if case.find("properties/property[@name='storage_backend'][@value='postgres']") is not None
     ]
     bad = [
@@ -73,9 +82,7 @@ def check(path: Path) -> int:
 
 
 if __name__ == "__main__":
-    report = Path(sys.argv[1])
-    cases = ElementTree.parse(report).findall(".//testcase")
-    print("25 longest complete-suite test items (setup, call and teardown together)")
-    for item in sorted(cases, key=lambda c: float(c.attrib.get("time", "0")), reverse=True)[:25]:
-        print(f"{item.attrib.get('time', '0')}s  {item.get('classname')}::{item.get('name')}")
-    print(f"{check(report)} PostgreSQL tests executed successfully; 0 skipped.")
+    first, *rest = map(Path, sys.argv[1:])
+    print(
+        f"{check(first, *rest, show_durations=True)} PostgreSQL tests executed successfully; 0 skipped."
+    )

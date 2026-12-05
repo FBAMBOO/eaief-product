@@ -127,12 +127,14 @@ jobs:
           python: "3.11"
       - run: python tools/review_dependencies.py
       - name: Core imports without the optional provider library
+        if: always()
         env:
           EAIEF_TEST_REQUIRE_CORE_ONLY: "1"
         run: |
           uv sync --locked --extra dev
           uv run --no-sync python -m pytest -q --no-cov tests/contract/test_litellm.py -k core
       - name: LiteLLM offline conformance on Linux
+        if: always()
         env:
           EAIEF_TEST_REQUIRE_LITELLM: "1"
         run: |
@@ -143,13 +145,18 @@ jobs:
 
   postgres:
     timeout-minutes: 25
-    name: PostgreSQL ${{ matrix.database }} (Python ${{ matrix.python }})
+    name: PostgreSQL ${{ matrix.database }} (Python ${{ matrix.python }}) / ${{ matrix.part.name }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         database: ["14", "19"]
         python: ["3.11", "3.15"]
+        part:
+          - name: acceptance-contract
+            selection: tests/acceptance tests/contract
+          - name: remaining
+            selection: --ignore=tests/acceptance --ignore=tests/contract
     env:
       EAIEF_TEST_VECTOR: ${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}
       EAIEF_TEST_PG_MAJOR: ${{ matrix.database }}
@@ -162,8 +169,50 @@ jobs:
         with:
           python: ${{ matrix.python }}
       - run: uv sync --locked --extra dev --extra postgres ${{ matrix.database == '19' && matrix.python == '3.15' && '--extra vector' || '' }}
-      - run: uv run --no-sync pytest -n 2 --dist=worksteal --max-worker-restart=0 -o faulthandler_timeout=300 --durations=25 --durations-min=0 --junitxml=postgres-results.xml
-      - run: uv run --no-sync python tools/check_postgres_run.py postgres-results.xml
+      - name: Record available processors
+        run: nproc
+      # Collect coverage here. The evidence job applies all three floors to the combined cell.
+      - env:
+          COVERAGE_FILE: coverage.${{ matrix.part.name }}
+        run: >-
+          uv run --no-sync pytest -n 2 --dist=worksteal --max-worker-restart=0
+          -o faulthandler_timeout=300 --durations=25 --durations-min=0
+          --cov-fail-under=0 --junitxml=postgres-${{ matrix.part.name }}.xml ${{ matrix.part.selection }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres-${{ matrix.database }}-${{ matrix.python }}-${{ matrix.part.name }}
+          path: |
+            coverage.${{ matrix.part.name }}
+            postgres-${{ matrix.part.name }}.xml
+          if-no-files-found: error
+
+  postgres-evidence:
+    name: PostgreSQL ${{ matrix.database }} (Python ${{ matrix.python }}) / evidence
+    needs: postgres
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ["14", "19"]
+        python: ["3.11", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/python
+        with:
+          python: ${{ matrix.python }}
+      - run: uv sync --locked --extra dev
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: postgres-${{ matrix.database }}-${{ matrix.python }}-*
+          merge-multiple: true
+      - run: uv run --no-sync python tools/check_postgres_run.py postgres-acceptance-contract.xml postgres-remaining.xml
+      - run: uv run --no-sync python -W error -m coverage combine coverage.acceptance-contract coverage.remaining
+      - run: uv run --no-sync coverage report --show-missing --fail-under=85
+      - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
 
   sqlite-proof:
