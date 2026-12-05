@@ -117,3 +117,29 @@ def test_fragment_verdict_and_observation_state_agree_with_completion():
         ModelCallDetails(**call, output_complete=True)
     assert ModelCallDetails(**call, output_complete=False).state == "incomplete"
     assert "output_complete" not in ModelCallDetails(**call).model_dump()
+
+
+def test_credential_inspection_withholds_uncertain_input_and_releases_harmless_escaped_text():
+    from eaief.adapters.models._transport import _contains_credential
+
+    attempt = StreamAttempt(None, None, b"private-label")
+    # Uncertainty itself withholds the entire document. This control contains only public text.
+    public = {"note": 'Workshop "sample"'}
+    complete = json.dumps(public).encode()
+    assert not _contains_credential(complete, attempt.credential)
+    assert _contains_credential(complete[:-1], attempt.credential)
+    for encoding in ("utf-16", "utf-16-le", "utf-16-be", "utf-32"):
+        assert _contains_credential(json.dumps(public).encode(encoding), attempt.credential)
+    nested = "sample"
+    for _ in range(11):
+        nested = json.dumps(nested)
+    assert _contains_credential(json.dumps(nested), attempt.credential)
+
+    chunks = ChatStream()
+    assert chunks.receive(json.dumps(item({"content": "A private"})), attempt) == "A "
+    assert chunks.receive(json.dumps(item({"content": r"\u006eote"}, "stop")), attempt) == ""
+    chunks.receive("[DONE]", attempt)
+    final = chunks.result(request(stream=True), "case")
+    attempt.checked_text(final.chunk.text)
+    assert final.chunk.text == r"A private\u006eote"
+    assert final.chunk.text[chunks.emitted :] == r"private\u006eote"

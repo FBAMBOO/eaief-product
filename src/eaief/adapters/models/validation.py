@@ -32,7 +32,7 @@ def _object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
     return value
 
 
-def _invalid_constant(_: str) -> Never:
+def reject_json_constant(_: str) -> Never:
     raise ValueError("Non-JSON number.")
 
 
@@ -40,7 +40,8 @@ def decode_json(raw: str) -> JsonValue:
     """Decode a provider's exact I-JSON value without losing repeated keys or non-finite numbers."""
     try:
         value = cast(
-            JsonValue, json.loads(raw, object_pairs_hook=_object, parse_constant=_invalid_constant)
+            JsonValue,
+            json.loads(raw, object_pairs_hook=_object, parse_constant=reject_json_constant),
         )
         # The revision store holds I-JSON. Reject overflow, unpaired surrogates and unsafe
         # integers before a successful validation can escape the observation boundary.

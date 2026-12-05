@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from contextlib import asynccontextmanager
 from functools import partial
 from uuid import uuid4
 
@@ -686,3 +687,258 @@ async def test_messages_streamed_tools_and_malformed_events(world, revisions):
         with pytest.raises(InvalidModelOutput):
             for frame in frames:
                 decoder.receive(canonical_json(frame).decode(), attempt)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [(name, kind) for name in [*NAMES, "openai-compatible"] for kind in ("completion", "stream")]
+    + [("openai-compatible", "embedding")],
+)
+async def test_response_inspection_before_retention(
+    world, name, kind, prepared_litellm, monkeypatch, caplog, request
+):
+    from tests.providers.inspection import (
+        documents,
+        framed,
+        split_label,
+        text_fragments,
+        tool_reply,
+    )
+
+    dest, keys, writes = world.target(prefix="dst"), Keys(), Writes(monkeypatch)
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    # The input is always a constructed label. The same containment policy also applies when
+    # a broken document contains only public text.
+    label = 'Exhibit"' + uuid4().hex
+    literal = "Exhibit-" + uuid4().hex
+    cases = {case: framed(raw, name, kind) for case, raw in documents(label, literal).items()}
+    if kind == "stream":
+        cases["split-literal"] = text_fragments(name, (literal[:5], literal[5:]))
+        cases["split-quoted"] = text_fragments(name, split_label(label))
+    if kind != "embedding":
+        for field in ("name", "arguments"):
+            cases["tool-" + field] = tool_reply(name, kind, field, label)
+    cases["healthy"] = exchange(kind, name)
+    replay_rows = []
+    async with peer() as (url, received, connections, replies):
+        adapter = (
+            embedder(world, dest, url, keys, classify=lambda _ctx, _text: "public")
+            if kind == "embedding"
+            else messages.provider(world, dest, url, keys, name, prepared_litellm)
+        )
+        for case, response in cases.items():
+            keys.value = SecretStr(literal if case in ("literal", "split-literal") else label)
+            ctx = world.request()
+            writes.changes.clear()
+            caplog.clear()
+            caplog.set_level(logging.DEBUG)
+            before = len(received)
+            replies.append(response)
+            delivered = []
+            error = None
+            try:
+                await call(adapter, ctx, kind, delivered)
+            except (InvalidModelOutput, DeliveryFailed) as problem:
+                error = problem
+            row = await adapter.readback(ctx, writes.changes[-1][0].id)
+            attempts = len(row.call.attempts)
+            wire = {
+                "case": case,
+                "http": response.status,
+                "bytes": sum(map(len, response.parts)),
+                "requests": len(received) - before,
+                "connections": len(connections) - before,
+                "attempts": attempts,
+            }
+            diagnostic = getattr(error, "raw_output", None)
+            result = {
+                "case": case,
+                "state": row.call.state,
+                "observations": len({record.id for record, _ in writes.changes}),
+                "problem": error.code if error else None,
+                "diagnostic_present": diagnostic is not None,
+                "stored_output_present": row.output is not None,
+                "delivered_items": len(delivered),
+            }
+            request.node.user_properties.extend(
+                [("raw", json.dumps(wire)), ("delivered", json.dumps(result))]
+            )
+            assert wire["requests"] == wire["connections"] == attempts == 1, case
+            assert result["observations"] == 1, case
+            if case == "healthy":
+                assert row.call.state == "completed" and error is None
+                if kind == "embedding":
+                    assert tuple(delivered) == VECTORS
+                else:
+                    assert delivered[-1][1] and "".join(text for text, _ in delivered) == TEXT
+            else:
+                keep = case == "harmless-invalid" and kind != "embedding"
+                assert isinstance(error, InvalidModelOutput if keep else DeliveryFailed), case
+                assert row.call.state == "failed" and not delivered and not row.call.tool_calls, (
+                    case
+                )
+                expected = '{"note":"Workshop sample"}' if keep else None
+                assert diagnostic == row.output == expected, case
+                assert error.__context__ is error.__cause__ is None, case
+                quoted = json.dumps(keys.value.get_secret_value())[1:-1]
+                await assert_redacted(
+                    keys,
+                    world,
+                    ctx,
+                    [r for r, _ in writes.changes],
+                    caplog,
+                    error,
+                    spellings=(quoted,),
+                )
+            if kind == "completion" and case in ("truncated", "healthy"):
+                async with transaction(world.database.store, ctx, False) as unit:
+                    source = await (await unit.repository(ModelInputRecord)).get(row.input_record)
+                replay_rows.append((model_request(), source, row))
+
+        if name == "litellm":
+            _, directories, _ = request.getfixturevalue("native_litellm_application")
+            spellings = (literal.encode(), label.encode(), json.dumps(label)[1:-1].encode())
+            for directory in directories:
+                for path in directory.rglob("*"):
+                    if path.is_file():
+                        data = path.read_bytes()
+                        if any(value in data for value in spellings):
+                            raise AssertionError("The worker retained the test label.")
+        if replay_rows:
+            from tests.contract.test_scripted_provider import provider as player
+
+            replay = player(world, dest, ScriptedExchanges.replay(2, replay_rows))
+            before = len(received)
+            writes.changes.clear()
+            ctx = world.request()
+            with pytest.raises(DeliveryFailed) as failed:
+                await replay.complete(ctx, model_request())
+            observed = await replay.readback(ctx, writes.changes[-1][0].id)
+            assert observed.call.state == "failed" and observed.output is None
+            assert getattr(failed.value, "raw_output", None) is None
+            assert (await replay.complete(world.request(), model_request())).text == TEXT
+            assert len(received) == before
+            request.node.user_properties.extend(
+                [
+                    ("raw", json.dumps({"case": "scripted-replay", "requests": 0})),
+                    (
+                        "delivered",
+                        json.dumps(
+                            {
+                                "case": "scripted-replay",
+                                "first": "failed",
+                                "output": None,
+                                "next": TEXT,
+                            }
+                        ),
+                    ),
+                ]
+            )
+
+
+@pytest.mark.anyio
+async def test_joined_messages_blocks_are_checked_before_delivery_or_diagnostic(
+    world, monkeypatch, request
+):
+    dest, keys, writes = world.target(prefix="dst"), Keys(), Writes(monkeypatch)
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    keys.value = SecretStr("Workshop-" + uuid4().hex)
+    label = keys.value.get_secret_value()
+    async with peer() as (url, received, _, replies):
+        model = messages.provider(world, dest, url, keys)
+        send, decode = model.transport.stream, model._reply
+        closed, local_checks = set(), []
+
+        @asynccontextmanager
+        async def track_close(ctx, *args, **kwargs):
+            try:
+                async with send(ctx, *args, **kwargs) as attempt:
+                    yield attempt
+            finally:
+                closed.add(ctx.request_id)
+
+        async def verify_close(req, request_id, raw, budget):
+            local_checks.append(request_id in closed)
+            return await decode(req, request_id, raw, budget)
+
+        monkeypatch.setattr(model.transport, "stream", track_close)
+        monkeypatch.setattr(model, "_reply", verify_close)
+        for schema in (None, {"type": "integer"}):
+            ctx = world.request()
+            blocks = [{"type": "text", "text": piece} for piece in (label[:8], label[8:])]
+            body = canonical_json(messages.MESSAGE["response"] | {"content": blocks})
+            replies.append(Exchange(parts=(body,), media="application/json"))
+            with pytest.raises(DeliveryFailed) as caught:
+                await model.complete(ctx, model_request(output_schema=schema))
+            stored = await model.readback(ctx, writes.changes[-1][0].id)
+            assert caught.value.__context__ is None and not hasattr(caught.value, "raw_output")
+            assert stored.call.state == "failed" and stored.output is None
+            case = "joined-schema-error" if schema else "joined-completion"
+            request.node.user_properties.extend(
+                [
+                    (
+                        "raw",
+                        json.dumps(
+                            {
+                                "case": case,
+                                "status": 200,
+                                "blocks": len(blocks),
+                                "bytes": len(body),
+                                "requests": len(stored.call.attempts),
+                            }
+                        ),
+                    ),
+                    (
+                        "delivered",
+                        json.dumps(
+                            {
+                                "case": case,
+                                "state": stored.call.state,
+                                "diagnostic": None,
+                                "output": stored.output,
+                            }
+                        ),
+                    ),
+                ]
+            )
+        replies.append(exchange("completion"))
+        assert (await model.complete(world.request(), model_request())).text == TEXT
+        assert local_checks == [True, True, True]
+        assert len(received) == 3
+
+
+@pytest.mark.anyio
+async def test_uninspectable_public_sample_has_no_retained_failure_evidence(
+    world, monkeypatch, request
+):
+    """Even a public label cannot be retained solely because the JSON inspection failed."""
+    dest, keys, writes = world.target(prefix="dst"), Keys(), Writes(monkeypatch)
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    raw = json.dumps({"note": 'Public "sample"'}).encode()
+    async with peer() as (url, received, _, replies):
+        adapter = messages.provider(world, dest, url, keys, "openai-compatible")
+        for body, error, expected in [
+            (raw, InvalidModelOutput, raw.decode()),
+            (raw[:-1], DeliveryFailed, None),
+        ]:
+            replies.append(Exchange(parts=(body,), media="application/json"))
+            ctx = world.request()
+            before = len(received)
+            with pytest.raises(error) as refused:
+                await adapter.complete(ctx, model_request())
+            observed = await adapter.readback(ctx, writes.changes[-1][0].id)
+            assert observed.call.state == "failed" and observed.output == expected
+            assert getattr(refused.value, "raw_output", None) == expected
+            assert len(received) - before == 1
+            request.node.user_properties.extend(
+                [
+                    ("raw", json.dumps({"bytes": len(body), "requests": 1})),
+                    (
+                        "delivered",
+                        json.dumps({"problem": refused.value.code, "evidence": expected}),
+                    ),
+                ]
+            )
+        replies.append(exchange("completion", "openai-compatible"))
+        assert (await adapter.complete(world.request(), model_request())).text == TEXT

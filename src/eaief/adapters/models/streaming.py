@@ -32,7 +32,9 @@ async def event_data(body: AsyncIterator[tuple[bytes, bytes]]) -> AsyncIterator[
             try:
                 value = line.decode("utf-8-sig" if first else "utf-8")
             except UnicodeDecodeError:
-                raise DeliveryFailed("The provider event stream is not UTF-8.") from None
+                value = None
+            if value is None:
+                raise DeliveryFailed("The provider event stream is not UTF-8.")
             first = False
             line.clear()
             if not value:
@@ -68,8 +70,8 @@ class _Tool:
             raise InvalidModelOutput("Invalid streamed tool fields.", raw)
         self.name += name
         self.arguments += arguments
-        attempt.checked(self.name)
-        attempt.checked(self.arguments)
+        attempt.checked_text(self.name)
+        attempt.checked_text(self.arguments)
 
     def wire(self) -> dict[str, JsonValue]:
         return {

@@ -2,6 +2,7 @@
 
 import ipaddress
 import json
+import re
 import ssl
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
@@ -33,22 +34,65 @@ from ._access import Egress as Egress
 from ._access import JournalAccess
 from .observations import CompletionReservation
 from .retries import RetryPolicy, messages_retryable_status, retry_after, retryable_status
+from .validation import InvalidModelOutput, reject_json_constant
+
+_JSON_ESCAPE = re.compile(r'\\(?:u[0-9a-fA-F]{4}|["\\/bfnrt])')
+_SHORT_ESCAPES = {
+    '"': '"',
+    "\\": "\\",
+    "/": "/",
+    "b": "\b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+}
+_WITHHELD = "The provider response could not be cleared for credential disclosure."
 
 
-def _contains_credential(body: bytes, secret: bytes) -> bool:
-    if secret in body:
-        return True
-    # JSON escaping can change the wire bytes without changing a string delivered to the caller.
+def _unescape(match: re.Match[str]) -> str:
+    token = match[0][1:]
+    return chr(int(token[1:], 16)) if token.startswith("u") else _SHORT_ESCAPES[token]
+
+
+def _unsafe_text(text: str, needle: str) -> bool:
+    """Inspect successive JSON string representations, including text embedded in tool arguments."""
+    for _ in range(8):
+        if needle in text:
+            return True
+        if "\\" not in text:
+            return False
+        text, substitutions = _JSON_ESCAPE.subn(_unescape, text)
+        if not substitutions:
+            return False
+    # Do not retain a value whose remaining representations have not all been inspected.
+    return needle in text or _JSON_ESCAPE.search(text) is not None
+
+
+def _contains_credential(body: bytes | str, secret: bytes) -> bool:
+    """Withhold a match or a document whose strings cannot all be inspected."""
     try:
-        # Failed output may retain the original JSON. Inspect every name and value.
-        value = json.loads(body, object_pairs_hook=list)
-    except (ValueError, RecursionError):
-        return False
+        raw = body.decode("utf-8") if isinstance(body, bytes) else body
+    except UnicodeDecodeError:
+        return True
     needle = secret.decode("ascii")
+    if "\x00" in raw:
+        return True
+    if "\\" not in raw:
+        # Plain UTF-8 (including a non-JSON transport response) has exactly one spelling
+        # of every string. No JSON string escape can change this literal membership test.
+        return needle in raw
+    try:
+        # Inspect every name and value even if the protocol subsequently rejects a duplicate.
+        value = json.loads(raw, object_pairs_hook=list, parse_constant=reject_json_constant)
+    except (ValueError, RecursionError):
+        return True
+    if _unsafe_text(raw, needle):
+        return True
     parts = [value]
     while parts:
         part = parts.pop()
-        if isinstance(part, str) and needle in part:
+        if isinstance(part, str) and _unsafe_text(part, needle):
             return True
         if isinstance(part, (list, tuple)):
             parts.extend(part)
@@ -68,17 +112,41 @@ class StreamAttempt:
     response: StreamingResponse = field(repr=False)
     credential: bytes | None = field(repr=False)
 
-    def checked(self, raw: str) -> None:
-        if self.credential and _contains_credential(raw.encode("utf-8"), self.credential):
-            raise DeliveryFailed("The provider response contained credential material.")
+    def checked(self, raw: bytes | str) -> None:
+        if self.credential and _contains_credential(raw, self.credential):
+            raise DeliveryFailed(_WITHHELD)
+
+    def checked_text(self, text: str) -> None:
+        if self.credential and _unsafe_text(text, self.credential.decode("ascii")):
+            raise DeliveryFailed(_WITHHELD)
+
+    def checked_failure(self, error: EAIEFError) -> EAIEFError:
+        """Validators can retain derived text, including concatenated Messages blocks."""
+        if (
+            isinstance(error, InvalidModelOutput)
+            and self.credential
+            and _unsafe_text(error.raw_output, self.credential.decode("ascii"))
+        ):
+            return DeliveryFailed(_WITHHELD)
+        return error
+
+    async def read_body(self) -> bytes:
+        raw = bytearray()
+        async for _, piece in self.response.body:
+            raw.extend(piece)
+        body = bytes(raw)
+        self.checked(body)
+        return body
 
     def safe_prefix(self, text: str) -> int:
-        """Withhold a trailing credential prefix until a later fragment resolves it."""
+        """Release only text that a subsequent fragment cannot turn into a credential."""
         if not self.credential:
             return len(text)
+        self.checked_text(text)
         secret = self.credential.decode("ascii")
-        if secret in text:
-            raise DeliveryFailed("The provider response contained credential material.")
+        # A split escape may become any character. Hold it and a preceding credential prefix
+        # until the assembled field is checked at the terminal frame.
+        text = text.partition("\\")[0]
         for size in range(min(len(text), len(secret) - 1), 0, -1):
             if text.endswith(secret[:size]):
                 return len(text) - size
@@ -187,14 +255,7 @@ class ProviderPost(JournalAccess):
                 status = attempt.response.status
                 if not 200 <= status < 300:
                     return AttemptResponse(attempt.decision, status, b"")
-                raw = bytearray()
-                async for _, piece in attempt.response.body:
-                    raw.extend(piece)
-                if attempt.credential is not None and _contains_credential(
-                    bytes(raw), attempt.credential
-                ):
-                    raise DeliveryFailed("The provider response contained credential material.")
-                return AttemptResponse(attempt.decision, status, bytes(raw))
+                return AttemptResponse(attempt.decision, status, await attempt.read_body())
         except (EAIEFError, TimeoutError):
             raise
         except Exception:

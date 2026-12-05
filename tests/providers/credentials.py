@@ -4,7 +4,7 @@ from eaief.model import ModelInputRecord, PolicyAuditRecord, PolicyDecision
 from eaief.ports import transaction
 
 
-async def assert_redacted(keys, world, ctx, observations, caplog, error=None):
+async def assert_redacted(keys, world, ctx, observations, caplog, error=None, *, spellings=()):
     canary = keys.value.get_secret_value()
     surfaces = [caplog.text]
     seen = set()
@@ -14,7 +14,7 @@ async def assert_redacted(keys, world, ctx, observations, caplog, error=None):
         if id(problem) in seen:
             continue
         seen.add(id(problem))
-        surfaces.extend([str(problem), repr(problem), repr(problem.args)])
+        surfaces.extend([str(problem), repr(problem), repr(problem.args), repr(vars(problem))])
         if hasattr(problem, "problem_details"):
             surfaces.append(repr(problem.problem_details()))
         faults.extend(x for x in (problem.__cause__, problem.__context__) if x is not None)
@@ -34,5 +34,5 @@ async def assert_redacted(keys, world, ctx, observations, caplog, error=None):
         security = await unit.security()
         for epoch in epochs:
             surfaces.append(repr((await security.bundle(epoch)).unpack()))
-    if any(canary in surface for surface in surfaces):
+    if any(value in surface for value in {canary, *spellings} for surface in surfaces):
         raise AssertionError("The credential appeared on a captured public or persistence surface.")

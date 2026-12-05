@@ -9,6 +9,7 @@ from typing import Generic, Protocol, TypedDict, TypeVar
 import anyio
 
 from eaief.adapters.http import HTTPBudget, HTTPTimeout
+from eaief.kernel.canonical import canonical_json
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import ControlMode, RequestContext
 from eaief.kernel.errors import (
@@ -270,6 +271,14 @@ class ModelStream(Protocol):
     def result(self, request: ModelRequest, request_id: str) -> ChatReply: ...
 
 
+def _check_reply(attempt: StreamAttempt, result: ChatReply) -> None:
+    attempt.checked_text(result.chunk.text)
+    for tool in result.chunk.tool_calls:
+        attempt.checked(canonical_json(tool.unpack()))
+    if result.reported_model is not None:
+        attempt.checked_text(result.reported_model)
+
+
 class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
     """Call the configured endpoint and release final output after its journal commit."""
 
@@ -305,28 +314,31 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
         call: CompletionReservation,
     ) -> ModelChunk:
         budget = self.transport.budget()
+        attempt: StreamAttempt | None = None
         status = None
         failure: EAIEFError | None = None
         try:
             wire = await self._request_wire(wire, call, budget)
-            response = await self.transport.post(
+            async with self.transport.stream(
                 context,
                 call.classification,
                 wire,
                 reservation=call,
                 messages_version=self.messages_version,
                 budget=budget,
-            )
-            status = response.status
-            if not 200 <= status < 300:
-                raise DeliveryFailed("The model provider refused the request.")
+            ) as attempt:
+                status = attempt.response.status
+                if not 200 <= status < 300:
+                    raise DeliveryFailed("The model provider refused the request.")
+                data = await attempt.read_body()
             try:
-                raw = response.body.decode("utf-8")
+                raw = data.decode("utf-8")
             except UnicodeDecodeError:
                 raw = None
             if raw is None:
                 raise DeliveryFailed("The model provider returned invalid text.")
             result = await self._reply(request, context.request_id, raw, budget)
+            _check_reply(attempt, result)
         except (ObservationUnconfirmed, PolicyDenied):
             raise
         except HTTPTimeout as timeout:
@@ -334,7 +346,9 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
                 await call.finish("timed_out", reason=timeout.phase, status=status)
             failure = DeliveryFailed("The model request timed out.")
         except EAIEFError as problem:
-            failure = problem
+            failure = attempt.checked_failure(problem) if attempt is not None else problem
+        except Exception:
+            failure = DeliveryFailed("HTTP exchange failed.")
         if failure is not None:
             if call.ready and not call.finishing:
                 await call.finish(
@@ -375,6 +389,7 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
         parsed = self._new_stream()
         sequence = 0
         budget = self.transport.budget()
+        attempt: StreamAttempt | None = None
         status = None
         failure: EAIEFError | None = None
         try:
@@ -404,7 +419,7 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
                         )
                         sequence += 1
                 result = parsed.result(request, context.request_id)
-                attempt.checked(result.chunk.model_dump_json())
+                _check_reply(attempt, result)
         except (GeneratorExit, anyio.get_cancelled_exc_class()):
             if call.ready and not call.finishing:
                 with anyio.CancelScope(shield=True):
@@ -429,7 +444,7 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
                 )
             failure = DeliveryFailed("The model stream timed out.")
         except EAIEFError as problem:
-            failure = problem
+            failure = attempt.checked_failure(problem) if attempt is not None else problem
         except Exception:
             failure = DeliveryFailed("The provider event stream was interrupted.")
         if failure is not None:

@@ -231,7 +231,7 @@ class MessageStream:
                 and isinstance(piece, str)
             ):
                 self.arguments += piece
-                attempt.checked(self.arguments)
+                attempt.checked_text(self.arguments)
                 return ""
         raise InvalidModelOutput("Unexpected Messages content update.", raw)
 
