@@ -7,6 +7,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from importlib import import_module
 from typing import Any
 
+from eaief.kernel.canonical import canonical_json
+
 
 def _network_event(event: str) -> bool:
     return event.startswith(
@@ -39,6 +41,17 @@ def _translate(config: Any, command: dict[str, Any]) -> dict[str, Any]:
             parser.seen_tool_calls,
             parser._next_tool_call_index,
         ) = previous
+    message = data["message"]
+    # The SDK mutates native tool dictionaries, including explicit provider call IDs.
+    reported_tools = [
+        (tool.get("id"), tool["function"]["name"], canonical_json(tool["function"]["arguments"]))
+        for tool in message.get("tool_calls", [])
+    ]
+    if message.get("tool_calls") == []:
+        # The upstream parser treats the presence of an empty array as a tool finish reason.
+        data = data | {
+            "message": {key: value for key, value in message.items() if key != "tool_calls"}
+        }
     chunk = parser.chunk_parser(data).model_dump(mode="json", exclude_none=True)
     # Ollama supplies no completion ID or creation epoch in the SDK's representation.
     chunk.pop("id", None)
@@ -49,9 +62,15 @@ def _translate(config: Any, command: dict[str, Any]) -> dict[str, Any]:
     delta = choice["delta"]
     if (delta.get("content") or "") != data["message"].get("content", ""):
         raise ValueError("The translator rewrote visible content.")
-    for tool in delta.get("tool_calls", []):
-        # Native tool positions are the caller's stable correlation keys across fragments.
-        tool["id"] = f"call-{tool['index']}"
+    for reported, tool in zip(reported_tools, delta.get("tool_calls", []), strict=True):
+        identifier, name, arguments = reported
+        translated = tool["function"]
+        if (
+            translated["name"] != name
+            or canonical_json(json.loads(translated["arguments"])) != arguments
+        ):
+            raise ValueError("The translator changed a native tool proposal.")
+        tool["id"] = identifier if identifier is not None else f"call-{tool['index']}"
     state = [
         parser.started_reasoning_content,
         parser.finished_reasoning_content,

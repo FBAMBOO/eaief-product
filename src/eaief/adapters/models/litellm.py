@@ -245,7 +245,9 @@ class LiteLLMProvider(HTTPModelProvider):
         for tool in tools:
             function = tool.get("function") if isinstance(tool, dict) else None
             if (
-                not isinstance(function, dict)
+                not isinstance(tool, dict)
+                or ("id" in tool and (not isinstance(tool["id"], str) or not tool["id"].strip()))
+                or not isinstance(function, dict)
                 or not isinstance(function.get("name"), str)
                 or not isinstance(function.get("arguments"), dict)
             ):

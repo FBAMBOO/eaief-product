@@ -114,7 +114,7 @@ async with prepare_litellm(settings.sdk_startup_seconds) as converter:
     result = await provider.complete(context, request)
 ```
 
-A missing extra or an unbound worker yields an unavailable capability and a configuration error on use. Each native request and reply translation runs within the remaining call deadline. Interruption during an active conversion closes the worker to prevent its pending reply from reaching the next caller. Exit the context and prepare another worker to resume. An application may reuse one worker across calls. [Native Ollama chat](https://docs.ollama.com/api/chat) · [Native streaming](https://docs.ollama.com/api/streaming)
+A missing extra or an unbound worker yields an unavailable capability and a configuration error on use. Each native request and reply translation runs within the remaining call deadline. Interruption during an active conversion closes the worker to prevent its pending reply from reaching the next caller. Exit the context and prepare another worker to resume. An application may reuse one worker across calls. Native terminal messages require an explicit stop reason. A proposed tool retains its provider-supplied call ID. When the provider omits it, the adapter supplies a local positional ID for the caller. [Native Ollama chat](https://docs.ollama.com/api/chat) · [Native streaming](https://docs.ollama.com/api/streaming)
 
 ## Delivery, observation and readback
 

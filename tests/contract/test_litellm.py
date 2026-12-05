@@ -248,31 +248,43 @@ if os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1":
         template = ollama.CHAT["response"]
         async with peer() as (url, raw, connections, replies):
             model = messages.provider(world, dest, url, Keys(), name, prepared_litellm)
-            for count in (4, "4", 4):
+            for count, key in (
+                (4, None),
+                (4, "native-workshop-key"),
+                ("4", None),
+                (4, False),
+                (4, None),
+            ):
                 native = dict(template)
                 del native["eval_count"]
-                native["message"] = {
-                    "role": "assistant",
-                    "content": "",
-                    "tool_calls": [
-                        {"function": {"name": "count_cases", "arguments": {"count": count}}}
-                    ],
-                }
+                call = {"function": {"name": "count_cases", "arguments": {"count": count}}}
+                if key is not None:
+                    call["id"] = key
+                native["message"] = {"role": "assistant", "content": "", "tool_calls": [call]}
                 replies.append(Exchange(parts=(canonical_json(native),), media="application/json"))
                 ctx = world.request()
-                if isinstance(count, str):
+                if isinstance(count, str) or key is False:
                     with pytest.raises(InvalidModelOutput):
                         await model.complete(ctx, req)
                 else:
                     result = await model.complete(ctx, req)
-                    assert result.tool_calls[0].unpack()["arguments"] == {"count": 4}
+                    delivered = result.tool_calls[0].unpack()
+                    assert delivered == {
+                        "name": "count_cases",
+                        "id": key or "call-0",
+                        "arguments": {"count": 4},
+                    }
                     row = await model.readback(ctx, result.observation.id)
                     assert (
                         row.call.prompt_tokens.count == 10
                         and row.call.prompt_tokens.basis == "actual"
                     )
                     assert row.call.completion_tokens.count is None and row.call.cost.amount is None
-            assert len(raw) == len(connections) == 3
+            reply = template | {"message": template["message"] | {"tool_calls": []}}
+            replies.append(Exchange(parts=(canonical_json(reply),), media="application/json"))
+            empty = await model.complete(world.request(), model_request())
+            assert empty.final and empty.text == "Four cases." and empty.tool_calls == ()
+            assert len(raw) == len(connections) == 6
 
 
 def test_litellm_conversion_retains_only_strictly_matching_fields():
