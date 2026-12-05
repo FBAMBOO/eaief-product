@@ -10,6 +10,7 @@ from sqlalchemy.exc import DBAPIError
 from eaief.adapters.storage import SQLStore
 from eaief.adapters.storage.records import wire
 from eaief.adapters.storage.schema import (
+    budget_indexes,
     catalogue_indexes,
     leases,
     metadata,
@@ -305,6 +306,33 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
             security = await unit.security()
             await security.save_bundle(JsonObject({"rules": []}))
             await security.put("role", "reader", JsonObject({"enabled": True}))
+
+            if table in budget_indexes:
+                sample = (
+                    dict(
+                        task="",
+                        stage="",
+                        dimension="calls",
+                        held="1",
+                        spent="0",
+                        overrun=False,
+                        version=1,
+                    )
+                    if table == "budget_accounts"
+                    else dict(
+                        task=prompt.id,
+                        stage="Read",
+                        dimension="calls",
+                        revision=1,
+                        state="reserved",
+                        expires_at=1,
+                    )
+                )
+                await unit.scope.db.execute(
+                    insert(budget_indexes[table]).values(
+                        tenant=ctx.tenant, identifier=prompt.id, **sample
+                    )
+                )
 
             if table in source_indexes:
                 await (await unit.source_data()).put(

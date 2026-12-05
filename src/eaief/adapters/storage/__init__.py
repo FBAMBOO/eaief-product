@@ -25,6 +25,7 @@ from eaief.ports.storage import (
 
 from . import sqlite
 from .audit import AuditChain
+from .budget import SQLBudgetData
 from .catalogue import SQLCatalogueData, reserve_sqlite_snapshot
 from .connection import Scope, connection_errors
 from .coordination import FencedLeases, RequestBindings
@@ -83,6 +84,9 @@ class SQLUnit(SecurityUnit):
         from ..index import LexicalProjection
 
         return LexicalProjection(self.scope)
+
+    async def budget_data(self) -> SQLBudgetData:
+        return SQLBudgetData(self.scope)
 
     async def catalogue_data(self) -> SQLCatalogueData:
         return SQLCatalogueData(self.scope)
