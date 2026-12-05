@@ -34,6 +34,18 @@ def pytest_collection_modifyitems(items):
 
 
 @pytest.fixture
+async def prepared_litellm(request):
+    """The optional hosted cell prepares its offline SDK at application startup."""
+    if request.node.callspec.params.get("name") != "litellm":
+        yield None
+        return
+    from eaief.adapters.models.litellm import prepare_litellm
+
+    async with prepare_litellm(35) as converter:
+        yield converter
+
+
+@pytest.fixture
 def revisions():
     clock = ControllableClock(datetime(2025, 1, 1, tzinfo=UTC))
     ids = IdGenerator(clock)

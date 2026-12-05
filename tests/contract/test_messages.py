@@ -52,11 +52,13 @@ def exchange(kind, name="anthropic"):
 @pytest.mark.anyio
 @pytest.mark.parametrize("name", NAMES)
 @pytest.mark.parametrize("kind", ["completion", "stream"])
-async def test_confirmed_delivery_and_local_reconciliation(world, monkeypatch, name, kind, request):
+async def test_confirmed_delivery_and_local_reconciliation(
+    world, monkeypatch, name, kind, request, prepared_litellm
+):
     keys, dest, writes = Keys(), world.target(prefix="dst"), Writes(monkeypatch)
     await world.install(permit("*"), destinations={dest.id: "public"})
     async with peer() as (url, received, connections, replies):
-        model = messages.provider(world, dest, url, keys, name)
+        model = messages.provider(world, dest, url, keys, name, prepared_litellm)
         dns = lookups(model, monkeypatch)
         req = model_request(stream=kind == "stream")
         row = (

@@ -14,7 +14,7 @@ from eaief.adapters.models._transport import ProviderPost as ProviderPost
 from eaief.adapters.models.accounting import PriceTable
 from eaief.adapters.models.anthropic import AnthropicProvider, MessagesOptions
 from eaief.adapters.models.completion import ModelFeatures, OpenAIProvider
-from eaief.adapters.models.litellm import LiteLLMProvider
+from eaief.adapters.models.litellm import LiteLLMConverter, LiteLLMProvider
 from eaief.adapters.models.scripted import ScriptedExchanges, ScriptedProvider, ScriptRevision
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.clock import Clock
@@ -35,6 +35,8 @@ class ProviderBinding:
     query_classification: QueryClassification | None = None
     segments: SegmentReader | None = None
     sleep: Callable[[float], Awaitable[None]] = anyio.sleep
+
+    litellm_converter: LiteLLMConverter | None = None
 
     def http(self) -> ProviderPost:
         if not isinstance(self.access, ProviderPost):
@@ -114,6 +116,7 @@ def _litellm(options: _Chat, binding: ProviderBinding) -> LiteLLMProvider:
         binding.http(),
         binding.clock,
         binding.prices,
+        converter=binding.litellm_converter,
         tokenizer=binding.tokenizer,
         features=options.features,
     )

@@ -18,12 +18,12 @@ FIRST = b"\n\n".join(EVENTS[:3]) + b"\n\n"
 REST = STREAM["response"].encode()[len(FIRST) :]
 
 
-def provider(world, destination, url, keys, name="anthropic"):
+def provider(world, destination, url, keys, name="anthropic", converter=None):
     from tests.contract.test_model_observation_recovery import MODEL
     from tests.contract.test_model_observation_recovery import provider as reference
 
     source = reference(world, destination, url, keys)
     config = {"model": MODEL, **(OPTIONS if name == "anthropic" else {})}
     return discover_plugins("eaief.models")[name].factory(config)(
-        ProviderBinding(source.transport, source.clock, source.prices)
+        ProviderBinding(source.transport, source.clock, source.prices, litellm_converter=converter)
     )

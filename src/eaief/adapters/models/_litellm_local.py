@@ -1,12 +1,10 @@
-"""Isolated local LiteLLM response conversion. Only the verified wire fields are returned."""
+"""Isolated local LiteLLM conversion. Return only checked fields that were supplied."""
 
 import json
 import os
 import sys
-import tempfile
 from contextlib import redirect_stderr, redirect_stdout
 from importlib import import_module
-from pathlib import Path
 from typing import Any
 
 
@@ -43,32 +41,32 @@ def main() -> int:
             raise PermissionError("The local model converter cannot use the network.")
 
     sys.addaudithook(offline)
-    supplied = json.load(sys.stdin.buffer)
-    with tempfile.TemporaryDirectory() as work:
-        previous = Path.cwd()
-        os.chdir(work)
-        try:
-            os.environ.update(
-                HOME=work, USERPROFILE=work, XDG_CACHE_HOME=work, TIKTOKEN_CACHE_DIR=work
-            )
-            with (
-                Path(os.devnull).open("w", encoding="utf-8") as discard,
-                redirect_stdout(discard),
-                redirect_stderr(discard),
-            ):
-                model_response = import_module("litellm.types.utils").ModelResponse
+    serving = sys.argv[1:] == ["--serve"]
+    with open(os.devnull, "w", encoding="utf-8") as discard:
+        with redirect_stdout(discard), redirect_stderr(discard):
+            model_response = import_module("litellm.types.utils").ModelResponse
+        if attempts:
+            return 1
+        if serving:
+            sys.stdout.buffer.write(b"ready\n")
+            sys.stdout.buffer.flush()
+        for line in sys.stdin.buffer:
+            supplied = json.loads(line)
+            with redirect_stdout(discard), redirect_stderr(discard):
                 converted = model_response(**supplied).model_dump()
-        finally:
-            os.chdir(previous)
-    if attempts:
-        return 1
-    try:
-        projected = _projection(supplied, converted)
-    except (KeyError, ValueError):
-        return 1
-    sys.stdout.buffer.write(
-        json.dumps(projected, ensure_ascii=False, allow_nan=False).encode("utf-8")
-    )
+            if attempts:
+                return 1
+            try:
+                projected = _projection(supplied, converted)
+            except (KeyError, ValueError):
+                return 1
+            encoded = json.dumps(
+                projected, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+            sys.stdout.buffer.write(encoded + b"\n")
+            sys.stdout.buffer.flush()
+            if not serving:
+                break
     return 0
 
 

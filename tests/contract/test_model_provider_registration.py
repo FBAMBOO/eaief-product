@@ -55,7 +55,7 @@ def options(name, entries):
 @pytest.mark.anyio
 @pytest.mark.parametrize("name", MODEL_NAMES)
 async def test_installed_model_egress_validation_and_capabilities(
-    world, monkeypatch, name, request
+    world, monkeypatch, name, request, prepared_litellm
 ):
     plugin = discover_plugins("eaief.models")[name]
     assert plugin.manifest.port == "ModelProvider"
@@ -79,6 +79,7 @@ async def test_installed_model_egress_validation_and_capabilities(
             http if remote else JournalAccess(world.database.store, world.service, dest),
             world.database.clock,
             PriceTable([]),
+            litellm_converter=prepared_litellm,
         )
         adapter = plugin.factory(config)(binding)
         model_provider_kit.check_surface(adapter)
@@ -157,7 +158,7 @@ async def test_installed_model_egress_validation_and_capabilities(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("name", MODEL_NAMES)
-async def test_installed_model_cancellation_kit(world, monkeypatch, name, caplog):
+async def test_installed_model_cancellation_kit(world, monkeypatch, name, caplog, prepared_litellm):
     from tests.providers.credentials import assert_redacted
 
     keys = Keys()
@@ -189,7 +190,15 @@ async def test_installed_model_cancellation_kit(world, monkeypatch, name, caplog
     async def exercise(access):
         adapter = discover_plugins("eaief.models")[name].factory(
             options(name, [(model_request(), [{"delay": 1, "text": TEXT}])])
-        )(ProviderBinding(access, world.database.clock, PriceTable([]), sleep=pause))
+        )(
+            ProviderBinding(
+                access,
+                world.database.clock,
+                PriceTable([]),
+                sleep=pause,
+                litellm_converter=prepared_litellm,
+            )
+        )
 
         async def observed():
             await closed.wait()

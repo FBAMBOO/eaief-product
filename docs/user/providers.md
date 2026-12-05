@@ -101,6 +101,21 @@ The CA bundle, private addresses and eligibility for plain HTTP must be explicit
 | `eaief.embedders / openai-compatible` | Set `model` and expected integer `dimension`. Bind the embeddings URL, a trusted query-classification function and, for stored segments, a governed segment reader on `ProviderBinding`. The adapter validates vector indices, count, dimension and finite components. |
 | `eaief.embedders / deterministic` | Supply `name` and `dimension` as in the reference example above. This local embedder is the default for deterministic retrieval tests. |
 
+For a long-running application, prepare the optional LiteLLM converter during startup. Pass the application’s finite startup budget separately from the four call limits. The context owns a local process, its pipes and disposable directory. It receives no endpoint, source credential or provider request during startup.
+
+```python
+from dataclasses import replace
+
+from eaief.adapters.models.litellm import prepare_litellm
+
+async with prepare_litellm(settings.sdk_startup_seconds) as converter:
+    ready = replace(binding, litellm_converter=converter)
+    provider = discover_plugins("eaief.models")["litellm"].factory(settings.provider_options)(ready)
+    result = await provider.complete(context, request)
+```
+
+Each conversion runs inside the call’s remaining total deadline. An interrupted conversion closes its worker so its outstanding frame cannot reach another caller. Exit the application context and prepare a new worker to resume. Without a prepared converter the adapter starts and closes one for the call, and cold SDK initialization consumes that call’s budget.
+
 ## Delivery, observation and readback
 
 For completion, supply the classification on a direct `ModelRequest`, or its tenant-scoped context package reference. A conflicting classification is refused. The input record preserves the exact observable completion input. Embedding records retain the operation, input digests and available object or retrieval-plan references. They contain no copy of segment or query text. Classified segment batches retain input order. A withheld or missing item has an unavailable vector, while permitted items can still be embedded. The ordinary all-vectors port refuses a partial result. Retrieval reports vector availability explicitly.
