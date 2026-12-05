@@ -21,6 +21,7 @@ from eaief.model import ModelInputRecord, ModelObservation
 from eaief.ports import transaction
 from tests.contract.test_model_observation_recovery import FILES, TEXT, Writes, provider, request
 from tests.policy.examples import permit
+from tests.providers.peer import single_connection
 from tests.security.test_provider_transport import Keys
 
 pytestmark = [
@@ -49,7 +50,7 @@ class Exchange:
 
 
 @asynccontextmanager
-async def peer():
+async def peer(*, single=False):
     received, connections, replies = [], [], []
 
     async def serve(reader, writer):
@@ -87,6 +88,10 @@ async def peer():
             if reply is not None:
                 reply.finished.set()
 
+    if single:
+        async with single_connection(serve) as port:
+            yield f"http://127.0.0.1:{port}/configured", received, connections, replies
+        return
     async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
         port = server.sockets[0].getsockname()[1]
         yield f"http://127.0.0.1:{port}/configured", received, connections, replies
@@ -246,9 +251,9 @@ async def test_incremental_delivery_and_egress_refusal(world, monkeypatch):
 async def test_stream_cancellation_accounts_for_the_connection_and_tasks(world, how):
     dest, ctx = world.target(prefix="dst"), world.request()
     await world.install(permit("*"), destinations={dest.id: "public"})
-    async with peer() as (url, received, connections, replies):
+    before = set(asyncio.all_tasks())
+    async with peer(single=True) as (url, received, connections, replies):
         model = provider(world, dest, url, Keys())
-        before = set(asyncio.all_tasks())
         reply = Exchange(parts=(FIRST,), watch_close=True)
         replies.append(reply)
         stream = await model.complete(ctx, request(stream=True))
@@ -276,14 +281,14 @@ async def test_stream_cancellation_accounts_for_the_connection_and_tasks(world, 
                         await pending
             await reply.eof.wait()
             await reply.finished.wait()
-        assert asyncio.all_tasks() == before and not model._active
-        assert len(received) == len(connections) == 1
-        assert await anext(stream, None) is None
-        with pytest.raises(InvalidValue):
-            await model.cancel(ctx, ctx.request_id)
-        observed = await model.readback(ctx, first.observation.id)
-        assert observed.call.state == "cancelled" and observed.output == "Four "
-        assert observed.call.output_complete is False and observed.call.cost.amount is None
+    assert asyncio.all_tasks() == before and not model._active
+    assert len(received) == len(connections) == 1
+    assert await anext(stream, None) is None
+    with pytest.raises(InvalidValue):
+        await model.cancel(ctx, ctx.request_id)
+    observed = await model.readback(ctx, first.observation.id)
+    assert observed.call.state == "cancelled" and observed.output == "Four "
+    assert observed.call.output_complete is False and observed.call.cost.amount is None
 
 
 @pytest.mark.anyio

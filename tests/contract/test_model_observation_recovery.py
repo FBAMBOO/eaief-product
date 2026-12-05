@@ -25,6 +25,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, ModelInputRecord, ModelObservation, ModelRequest, PolicyDecision
 from eaief.ports import transaction
 from tests.policy.examples import permit
+from tests.providers.peer import single_connection
 from tests.security.test_provider_transport import Keys, endpoint, peer
 
 pytestmark = [
@@ -373,11 +374,9 @@ async def test_cancel_closes_the_completion_and_records_one_non_success(world, c
             handler_done.set()
 
     ctx = w.request()
-    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
-        model = provider(
-            w, dest, f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/synthetic", Keys()
-        )
-        active_before = set(asyncio.all_tasks())
+    active_before = set(asyncio.all_tasks())
+    async with single_connection(serve) as port:
+        model = provider(w, dest, f"http://127.0.0.1:{port}/synthetic", Keys())
         task = asyncio.create_task(model.complete(ctx, request()))
         with anyio.fail_after(5):
             await accepted.wait()
@@ -395,15 +394,13 @@ async def test_cancel_closes_the_completion_and_records_one_non_success(world, c
                     await task
             await closed.wait()
             await handler_done.wait()
-        assert asyncio.all_tasks() == active_before and not model._active and len(body_seen) == 1
-        async with transaction(w.database.store, ctx, False) as u:
-            (only,) = await (await u.repository(ModelObservation)).list()
-        assert (
-            only.call.state == "cancelled"
-            and only.output is None
-            and only.call.cost.basis == "unknown"
-        )
-        assert only.call.prompt_tokens.count is None and only.call.completion_tokens.count is None
+    assert asyncio.all_tasks() == active_before and not model._active and len(body_seen) == 1
+    async with transaction(w.database.store, ctx, False) as u:
+        (only,) = await (await u.repository(ModelObservation)).list()
+    assert (
+        only.call.state == "cancelled" and only.output is None and only.call.cost.basis == "unknown"
+    )
+    assert only.call.prompt_tokens.count is None and only.call.completion_tokens.count is None
 
 
 @pytest.mark.anyio
