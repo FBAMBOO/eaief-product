@@ -409,7 +409,11 @@ class HTTPClient:
                 or (budget is not None and key == "retry-after")
             ):
                 raise DeliveryFailed("Ambiguous response header.")
-            fields[key] = value.decode("latin1")
+            if budget is not None and key == "x-should-retry" and key in fields:
+                # A repeated directive is ambiguous, even if its last value permits a retry.
+                fields[key] = ""
+            else:
+                fields[key] = value.decode("latin1")
         return first.status_code, fields
 
     async def _body(

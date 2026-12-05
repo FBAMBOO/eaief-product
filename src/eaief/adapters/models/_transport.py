@@ -234,6 +234,9 @@ class ProviderPost(JournalAccess):
                 reservation.attempted = True
             async with self._http.stream(body, headers, budget=budget) as response:
                 status = response.status
+                if response.headers.get("x-should-retry", "true").strip(" \t").lower() != "true":
+                    yield StreamAttempt(ref, response, secret)
+                    return
                 error_body = bytearray()
                 if policy and remaining_retries and status == 429:
                     async for _, piece in response.body:

@@ -33,10 +33,13 @@ def messages_retryable_status(status: int, error_body: bytes) -> bool:
     except (ValueError, RecursionError):
         return False
     error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict) or error.get("type") != "rate_limit_error":
+        return False
+    details = error.get("details", {})
     return (
-        isinstance(error, dict)
-        and error.get("type") == "rate_limit_error"
-        and error.get("code") in (None, "rate_limit_exceeded")
+        isinstance(details, dict)
+        and "error_code" not in details
+        and ("code" not in error or error["code"] == "rate_limit_exceeded")
     )
 
 

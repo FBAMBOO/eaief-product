@@ -45,6 +45,7 @@ class Exchange:
     status: int = 200
     media: str = "text/event-stream; charset=utf-8"
     retry_after: str | None = None
+    retry_directives: tuple[str, ...] = ()
     first_sent: asyncio.Event = field(default_factory=asyncio.Event)
     eof: asyncio.Event = field(default_factory=asyncio.Event)
     finished: asyncio.Event = field(default_factory=asyncio.Event)
@@ -69,8 +70,12 @@ async def peer(*, single=False):
                 return
             reply = replies.pop(0)
             retry = f"Retry-After: {reply.retry_after}\r\n" if reply.retry_after else ""
+            directives = "".join(f"X-Should-Retry: {value}\r\n" for value in reply.retry_directives)
             writer.write(
-                f"HTTP/1.1 {reply.status} Test\r\nContent-Type: {reply.media}\r\n{retry}Transfer-Encoding: chunked\r\n\r\n".encode()
+                (
+                    f"HTTP/1.1 {reply.status} Test\r\nContent-Type: {reply.media}\r\n"
+                    f"{retry}{directives}Transfer-Encoding: chunked\r\n\r\n"
+                ).encode()
             )
             for idx, part in enumerate(reply.parts):
                 if idx == 1 and reply.pause is not None:

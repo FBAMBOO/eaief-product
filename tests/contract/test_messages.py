@@ -21,6 +21,7 @@ from eaief.kernel.errors import (
 from eaief.model import ModelInputRecord, TokenUsage
 from eaief.ports import transaction
 from eaief.ports.testing import model_provider_kit
+from tests.contract.test_embedding_observation_recovery import VECTORS, embedder
 from tests.contract.test_model_observation_recovery import TEXT, Writes
 from tests.contract.test_model_observation_recovery import request as model_request
 from tests.contract.test_model_streaming import Exchange, cancel_stream, lookups, peer
@@ -220,17 +221,149 @@ async def test_messages_retry_and_no_replay_after_a_fragment(
             assert len(raw) == start + 1 and delivered == [("Four ", False)]
 
 
+RATE_LIMIT = {"type": "rate_limit_error", "message": "Constructed rate limit."}
+SPEND_LIMIT = RATE_LIMIT | {"details": {"error_code": "enforced_spend_limit_reached"}}
+
+
 def test_explicit_messages_retry_classes():
     for code in (500, 502, 503, 504, 529):
         assert messages_retryable_status(code, b"")
-    assert messages_retryable_status(429, b'{"error":{"type":"rate_limit_error"}}')
-    for code, data in (
-        (401, b""),
-        (400, b""),
-        (429, b"invalid"),
-        (429, b'{"error":{"type":"rate_limit_error","code":"enforced_spend_limit_reached"}}'),
-    ):
+    for code, data in ((401, b""), (400, b""), (429, b"invalid")):
         assert not messages_retryable_status(code, data)
+
+
+@pytest.mark.parametrize(
+    ("error", "retry"),
+    [
+        pytest.param(SPEND_LIMIT, False, id="documented-spend-limit"),
+        pytest.param(
+            RATE_LIMIT | {"details": {"error_code": "unknown"}}, False, id="unknown-detail"
+        ),
+        pytest.param(RATE_LIMIT | {"details": {"error_code": None}}, False, id="null-detail-code"),
+        pytest.param(RATE_LIMIT | {"details": None}, False, id="null-details"),
+        pytest.param(RATE_LIMIT | {"details": []}, False, id="array-details"),
+        pytest.param(
+            RATE_LIMIT | {"code": "enforced_spend_limit_reached"},
+            False,
+            id="unrecognised-top-level-code",
+        ),
+        pytest.param(RATE_LIMIT | {"code": None}, False, id="null-top-level-code"),
+        pytest.param({"type": "unknown"}, False, id="unknown-type"),
+        pytest.param(RATE_LIMIT, True, id="ordinary-rate-limit"),
+        pytest.param(RATE_LIMIT | {"details": {"other": "field"}}, True, id="no-detail-code"),
+        pytest.param(
+            RATE_LIMIT | {"code": "rate_limit_exceeded"}, True, id="recognised-top-level-code"
+        ),
+    ],
+)
+def test_messages_429_body(error, retry):
+    assert (
+        messages_retryable_status(429, canonical_json({"type": "error", "error": error})) is retry
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [(name, kind) for name in [*NAMES, "openai-compatible"] for kind in ("completion", "stream")]
+    + [("openai-compatible", "embedding")],
+)
+async def test_provider_retry_directive_at_wire(
+    world, monkeypatch, request, name, kind, prepared_litellm
+):
+    dest, keys, writes = world.target(prefix="dst"), Keys(), Writes(monkeypatch)
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    rate = RATE_LIMIT if name == "anthropic" else {"code": "rate_limit_exceeded"}
+    # Each constructed error has a valid second reply ready, including the permanent refusals.
+    cases = [
+        ("rate-limit", 429, rate, (), True),
+        ("explicit-veto", 500, {}, ("false",), False),
+        ("absent", 500, {}, (), True),
+        ("true", 500, {}, (" \tTrUe\t ",), True),
+        ("mixed-case-veto", 500, {}, (" \tFaLsE\t ",), False),
+        ("unknown", 500, {}, ("yes",), False),
+        ("empty", 500, {}, ("",), False),
+        ("repeated", 500, {}, ("false", "true"), False),
+        ("permanent-with-true", 400, {}, ("true",), False),
+        ("rate-limit-with-veto", 429, rate, ("false",), False),
+    ]
+    if name == "anthropic":
+        cases.append(("spend-limit", 429, SPEND_LIMIT, (), False))
+
+    outcomes = []
+    async with peer() as (url, received, connections, replies):
+        adapter = (
+            embedder(world, dest, url, keys, classify=lambda _ctx, _text: "public")
+            if kind == "embedding"
+            else messages.provider(world, dest, url, keys, name, prepared_litellm)
+        )
+        dns = lookups(adapter, monkeypatch)
+        backoff = Backoff()
+        adapter.transport.retries = backoff.policy()
+        for case, status, error, directives, retry in cases:
+            body = canonical_json({"type": "error", "error": error})
+            replies.extend(
+                (
+                    Exchange(
+                        parts=(body,),
+                        media="application/json",
+                        status=status,
+                        retry_directives=directives,
+                    ),
+                    exchange(kind, name),
+                )
+            )
+            before, ctx = len(received), world.request()
+            writes.changes.clear()
+            delivered, failure = [], None
+            try:
+                await call(adapter, ctx, kind, delivered)
+            except DeliveryFailed as exc:
+                failure = exc.problem_details()["type"]
+            observed = await adapter.readback(ctx, writes.changes[-1][0].id)
+            attempts = [attempt.unpack() for attempt in observed.call.attempts]
+            raw = {
+                "case": case,
+                "first_status": status,
+                "error_body": json.loads(body),
+                "retry_directives": directives,
+                "requests": len(received) - before,
+                "connections": len(connections) - before,
+                "resolutions": len(dns) - before,
+                "statuses": [attempt["status"] for attempt in attempts],
+                "decisions": [attempt["decision"] for attempt in attempts],
+                "observation_ids": sorted({row.id for row, _ in writes.changes}),
+            }
+            result = {
+                "case": case,
+                "error": failure,
+                "state": observed.call.state,
+                "output": delivered,
+            }
+            request.node.user_properties.extend(
+                [("raw", json.dumps(raw)), ("delivered", json.dumps(result))]
+            )
+            outcomes.append((case, retry, status, raw, result))
+            replies.clear()
+
+    for case, retry, status, raw, result in outcomes:
+        count = 2 if retry else 1
+        assert raw["requests"] == raw["connections"] == raw["resolutions"] == count, case
+        assert raw["statuses"] == ([status, 200] if retry else [status]), case
+        assert len(set(raw["decisions"])) == count and len(raw["observation_ids"]) == 1, case
+        assert result["state"] == ("completed" if retry else "failed"), case
+        if retry:
+            assert result["error"] is None
+            if kind == "embedding":
+                assert tuple(result["output"]) == VECTORS
+            else:
+                assert (
+                    result["output"][-1][1]
+                    and "".join(text for text, _ in result["output"]) == TEXT
+                )
+        else:
+            assert result["error"] == "urn:eaief:problem:delivery-failed"
+            assert result["output"] == []
 
 
 def test_messages_options_roles_and_schemas(revisions):
