@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from contextlib import asynccontextmanager
 
 import pytest
@@ -21,6 +22,7 @@ from tests.contract.test_model_observation_recovery import EXCHANGE, MODEL, TEXT
 from tests.contract.test_model_observation_recovery import request as model_request
 from tests.contract.test_model_streaming import lookups
 from tests.policy.examples import permit
+from tests.providers.messages import MESSAGE, OPTIONS
 from tests.providers.peer import single_connection
 from tests.security.test_provider_transport import Keys, endpoint, peer
 
@@ -31,8 +33,15 @@ pytestmark = [
 ]
 
 
+MODEL_NAMES = ["scripted", "openai-compatible", "anthropic"]
+if os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1":
+    MODEL_NAMES.append("litellm")
+
+
 def options(name, entries):
     value = {"model": MODEL}
+    if name == "anthropic":
+        value.update(OPTIONS)
     if name == "scripted":
         value["script"] = {
             "revision": 4,
@@ -44,7 +53,7 @@ def options(name, entries):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("name", ["scripted", "openai-compatible"])
+@pytest.mark.parametrize("name", MODEL_NAMES)
 async def test_installed_model_egress_validation_and_capabilities(
     world, monkeypatch, name, request
 ):
@@ -62,7 +71,8 @@ async def test_installed_model_egress_validation_and_capabilities(
     Draft202012Validator(plugin.manifest.configuration_schema).validate(config)
     with pytest.raises(ConfigurationError):
         plugin.factory(config | {"credential": "outside the public options"})
-    remote = name == "openai-compatible"
+    remote = name != "scripted"
+    exchange = MESSAGE if name == "anthropic" else EXCHANGE
     async with peer() as (url, raw, replies, connections):
         http = endpoint(world, dest, url, Keys())
         binding = ProviderBinding(
@@ -86,7 +96,7 @@ async def test_installed_model_egress_validation_and_capabilities(
                 permit("*" if allowed else "observation.read"), destinations={dest.id: "public"}
             )
             if remote and allowed:
-                replies.append((200, canonical_json(EXCHANGE["response"])))
+                replies.append((200, canonical_json(exchange["response"])))
             ctx = world.request()
             await model_provider_kit.check_egress(
                 adapter,
@@ -111,7 +121,7 @@ async def test_installed_model_egress_validation_and_capabilities(
         with pytest.raises(InvalidValue, match="accounting"):
             model_provider_kit.check_accounting(stored, **(expected | {"prompt": wrong_basis}))
         model_provider_kit.check_accounting(stored, **expected)
-        raw_usage = EXCHANGE["response"]["usage"] if remote else {"prompt_tokens": scripted_usage}
+        raw_usage = exchange["response"]["usage"] if remote else {"prompt_tokens": scripted_usage}
         request.node.user_properties.extend(
             [
                 ("raw", json.dumps({"backend": name, "usage": raw_usage})),
@@ -129,7 +139,7 @@ async def test_installed_model_egress_validation_and_capabilities(
             ]
         )
         if remote:
-            replies.append((200, canonical_json(EXCHANGE["response"])))
+            replies.append((200, canonical_json(exchange["response"])))
         await model_provider_kit.check_invalid_output(
             adapter, world.request(), schema, seen, expected_raw=TEXT
         )
@@ -146,8 +156,11 @@ async def test_installed_model_egress_validation_and_capabilities(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("name", ["scripted", "openai-compatible"])
-async def test_installed_model_cancellation_kit(world, monkeypatch, name):
+@pytest.mark.parametrize("name", MODEL_NAMES)
+async def test_installed_model_cancellation_kit(world, monkeypatch, name, caplog):
+    from tests.providers.credentials import assert_redacted
+
+    keys = Keys()
     dest = world.target(prefix="dst")
     await world.install(permit("*"), destinations={dest.id: "public"})
     writes = Writes(monkeypatch)
@@ -208,8 +221,9 @@ async def test_installed_model_cancellation_kit(world, monkeypatch, name):
         await exercise(JournalAccess(world.database.store, world.service, dest))
     else:
         async with single_connection(serve) as port:
-            await exercise(endpoint(world, dest, f"http://127.0.0.1:{port}/model", Keys()))
+            await exercise(endpoint(world, dest, f"http://127.0.0.1:{port}/model", keys))
     assert set(asyncio.all_tasks()) == before and len(requests) == int(name != "scripted")
+    await assert_redacted(keys, world, world.ctx, [row for row, _ in writes.changes], caplog)
 
 
 @pytest.mark.anyio

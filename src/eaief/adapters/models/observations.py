@@ -143,6 +143,7 @@ class CompletionReservation:
         tools: tuple[JsonObject, ...] = (),
         status: int | None = None,
         output_complete: bool | None = None,
+        unpriced_usage: bool = False,
         total: TokenUsage | None = None,
     ) -> None:
         initial = self.initial
@@ -158,7 +159,7 @@ class CompletionReservation:
                 self.model,
                 initial.created_at.date(),
                 counts,
-                unreported_attempt=bool(self.previous_attempts),
+                unreported_attempt=bool(self.previous_attempts) or unpriced_usage,
             )
             attempts = self.previous_attempts + (
                 (

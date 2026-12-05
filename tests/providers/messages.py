@@ -1,0 +1,29 @@
+"""Constructed Messages exchanges and test-owned settings for the installed provider."""
+
+import json
+from pathlib import Path
+
+from eaief.adapters.providers import ProviderBinding
+from eaief.kernel.plugins import discover_plugins
+
+EXCHANGES = Path(__file__).with_name("exchanges")
+MESSAGE = json.loads((EXCHANGES / "anthropic-message.json").read_bytes())
+STREAM = json.loads((EXCHANGES / "anthropic-stream.json").read_bytes())
+OPTIONS = {
+    "protocol_version": MESSAGE["api_version"].split()[-1],
+    "max_tokens": MESSAGE["request"]["max_tokens"],
+}
+EVENTS = STREAM["response"].encode().split(b"\n\n")
+FIRST = b"\n\n".join(EVENTS[:3]) + b"\n\n"
+REST = STREAM["response"].encode()[len(FIRST) :]
+
+
+def provider(world, destination, url, keys, name="anthropic"):
+    from tests.contract.test_model_observation_recovery import MODEL
+    from tests.contract.test_model_observation_recovery import provider as reference
+
+    source = reference(world, destination, url, keys)
+    config = {"model": MODEL, **(OPTIONS if name == "anthropic" else {})}
+    return discover_plugins("eaief.models")[name].factory(config)(
+        ProviderBinding(source.transport, source.clock, source.prices)
+    )

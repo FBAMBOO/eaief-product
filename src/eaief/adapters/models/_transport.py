@@ -32,7 +32,7 @@ from eaief.ports.storage import Store
 from ._access import Egress as Egress
 from ._access import JournalAccess
 from .observations import CompletionReservation
-from .retries import RetryPolicy, retry_after, retryable_status
+from .retries import RetryPolicy, messages_retryable_status, retry_after, retryable_status
 
 
 def _contains_credential(body: bytes, secret: bytes) -> bool:
@@ -170,9 +170,16 @@ class ProviderPost(JournalAccess):
         body: bytes,
         *,
         reservation: CompletionReservation | None = None,
+        messages_version: str | None = None,
     ) -> AttemptResponse:
         try:
-            async with self.stream(ctx, classification, body, reservation=reservation) as attempt:
+            async with self.stream(
+                ctx,
+                classification,
+                body,
+                reservation=reservation,
+                messages_version=messages_version,
+            ) as attempt:
                 status = attempt.response.status
                 if not 200 <= status < 300:
                     return AttemptResponse(attempt.decision, status, b"")
@@ -198,8 +205,10 @@ class ProviderPost(JournalAccess):
         body: bytes,
         *,
         reservation: CompletionReservation | None,
+        messages_version: str | None = None,
     ) -> AsyncIterator[StreamAttempt]:
         """Retry only explicit transient statuses before handing a response to the consumer."""
+        classify = messages_retryable_status if messages_version is not None else retryable_status
         policy = self.retries
         budget = HTTPBudget(self._http.limits.total, self.clock)
         remaining_retries = policy.max_retries if policy else 0
@@ -209,6 +218,11 @@ class ProviderPost(JournalAccess):
                 ref, headers, secret = await self._authorize(
                     ctx, classification, reservation=reservation
                 )
+            if messages_version is not None:
+                headers["anthropic-version"] = messages_version
+                if secret is not None:
+                    del headers["authorization"]
+                    headers["x-api-key"] = secret.decode("ascii")
             if reservation is not None:
                 reservation.attempted = True
             async with self._http.stream(body, headers, budget=budget) as response:
@@ -217,11 +231,7 @@ class ProviderPost(JournalAccess):
                 if policy and remaining_retries and status == 429:
                     async for _, piece in response.body:
                         error_body.extend(piece)
-                if (
-                    not policy
-                    or not remaining_retries
-                    or not retryable_status(status, bytes(error_body))
-                ):
+                if not policy or not remaining_retries or not classify(status, bytes(error_body)):
                     yield StreamAttempt(ref, response, secret)
                     return
                 now = reservation.clock.now() if reservation else datetime.now(UTC)

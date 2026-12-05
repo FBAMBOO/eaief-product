@@ -9,10 +9,12 @@ import anyio
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from eaief.adapters.embedders.provider import OpenAIEmbedder
-from eaief.adapters.models._access import JournalAccess
-from eaief.adapters.models._transport import ProviderPost
+from eaief.adapters.models._access import JournalAccess as JournalAccess
+from eaief.adapters.models._transport import ProviderPost as ProviderPost
 from eaief.adapters.models.accounting import PriceTable
+from eaief.adapters.models.anthropic import AnthropicProvider, MessagesOptions
 from eaief.adapters.models.completion import ModelFeatures, OpenAIProvider
+from eaief.adapters.models.litellm import LiteLLMProvider
 from eaief.adapters.models.scripted import ScriptedExchanges, ScriptedProvider, ScriptRevision
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.clock import Clock
@@ -47,6 +49,11 @@ class _Options(BaseModel):
 
 class _Chat(_Options):
     features: ModelFeatures = Field(default_factory=ModelFeatures)
+
+
+class _Messages(_Chat):
+    protocol_version: str
+    max_tokens: int = Field(ge=1)
 
 
 class _Script(_Chat):
@@ -101,6 +108,29 @@ def _model(options: _Chat, binding: ProviderBinding) -> OpenAIProvider:
     )
 
 
+def _litellm(options: _Chat, binding: ProviderBinding) -> LiteLLMProvider:
+    return LiteLLMProvider(
+        options.model,
+        binding.http(),
+        binding.clock,
+        binding.prices,
+        tokenizer=binding.tokenizer,
+        features=options.features,
+    )
+
+
+def _messages(options: _Messages, binding: ProviderBinding) -> AnthropicProvider:
+    return AnthropicProvider(
+        options.model,
+        binding.http(),
+        binding.clock,
+        binding.prices,
+        MessagesOptions(options.protocol_version, options.max_tokens),
+        tokenizer=binding.tokenizer,
+        features=options.features,
+    )
+
+
 def _script(options: _Script, binding: ProviderBinding) -> ScriptedProvider:
     return ScriptedProvider(
         options.model,
@@ -128,6 +158,8 @@ def _embed(options: _Vectors, binding: ProviderBinding) -> OpenAIEmbedder:
 
 _CHAT_FEATURES = ("completion", "streaming", "structured_output", "tools")
 openai_model = _Factory("openai-compatible", "ModelProvider", _CHAT_FEATURES, _Chat, _model)
+litellm_model = _Factory("litellm", "ModelProvider", _CHAT_FEATURES, _Chat, _litellm)
+anthropic_model = _Factory("anthropic", "ModelProvider", _CHAT_FEATURES, _Messages, _messages)
 scripted_model = _Factory("scripted", "ModelProvider", _CHAT_FEATURES, _Script, _script)
 openai_embedder = _Factory(
     "openai-compatible", "Embedder", ("embed", "classified_inputs"), _Vectors, _embed

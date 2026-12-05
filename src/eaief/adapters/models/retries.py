@@ -25,6 +25,21 @@ def retryable_status(status: int, error_body: bytes) -> bool:
     return status in (500, 502, 503, 504)
 
 
+def messages_retryable_status(status: int, error_body: bytes) -> bool:
+    if status != 429:
+        return status in (500, 502, 503, 504, 529)
+    try:
+        body = json.loads(error_body)
+    except (ValueError, RecursionError):
+        return False
+    error = body.get("error") if isinstance(body, dict) else None
+    return (
+        isinstance(error, dict)
+        and error.get("type") == "rate_limit_error"
+        and error.get("code") in (None, "rate_limit_exceeded")
+    )
+
+
 def retry_after(value: str | None, now: datetime) -> float:
     """A valid delay or HTTP date sets a minimum. An enormous value cannot trigger a wait."""
     if value is None:

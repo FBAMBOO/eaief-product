@@ -1,0 +1,408 @@
+"""Run the Messages wire protocol, rejection controls and public kit at the installed boundary."""
+
+import json
+import os
+from functools import partial
+
+import pytest
+
+from eaief.adapters.models.anthropic import MessagesOptions, decode_message, messages_request
+from eaief.adapters.models.retries import messages_retryable_status
+from eaief.adapters.models.scripted import ScriptedExchanges
+from eaief.adapters.models.validation import InvalidModelOutput
+from eaief.kernel.canonical import canonical_json
+from eaief.kernel.errors import (
+    ConfigurationError,
+    DeliveryFailed,
+    InvalidValue,
+    ObservationUnconfirmed,
+    PolicyDenied,
+)
+from eaief.model import ModelInputRecord, TokenUsage
+from eaief.ports import transaction
+from eaief.ports.testing import model_provider_kit
+from tests.contract.test_model_observation_recovery import TEXT, Writes
+from tests.contract.test_model_observation_recovery import request as model_request
+from tests.contract.test_model_streaming import Exchange, cancel_stream, lookups, peer
+from tests.contract.test_provider_deadlines import exercise_deadline
+from tests.contract.test_provider_retries import Backoff, call, success
+from tests.policy.examples import permit
+from tests.providers import messages
+from tests.providers.credentials import assert_redacted
+from tests.security.test_provider_transport import Keys
+
+pytestmark = [
+    pytest.mark.contract,
+    pytest.mark.ac("WP08-A1", "WP08-A2", "WP08-A3", "WP08-A4", "WP08-A5", "WP08-A6"),
+    pytest.mark.case("messages-protocol"),
+]
+NAMES = ["anthropic"]
+if os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1":
+    NAMES.append("litellm")
+
+
+def exchange(kind, name="anthropic"):
+    if name != "anthropic":
+        return success(kind)
+    if kind == "stream":
+        return Exchange(parts=(messages.FIRST, messages.REST))
+    return Exchange(parts=(canonical_json(messages.MESSAGE["response"]),), media="application/json")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("kind", ["completion", "stream"])
+async def test_confirmed_delivery_and_local_reconciliation(world, monkeypatch, name, kind, request):
+    keys, dest, writes = Keys(), world.target(prefix="dst"), Writes(monkeypatch)
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    async with peer() as (url, received, connections, replies):
+        model = messages.provider(world, dest, url, keys, name)
+        dns = lookups(model, monkeypatch)
+        req = model_request(stream=kind == "stream")
+        row = (
+            model_provider_kit.check_stream_confirmation
+            if req.stream
+            else model_provider_kit.check_completion_confirmation
+        )
+        for fault in (None, (2, "rollback"), (2, "unknown"), (2, "landed"), (1, "unknown"), None):
+            writes.fault = fault
+            ctx = world.request()
+            before = len(received)
+            sends = fault is None or fault[0] == 2
+            if sends:
+                replies.append(exchange(kind, name))
+                await row(
+                    model,
+                    ctx,
+                    req,
+                    model.readback,
+                    expected_text=TEXT,
+                    acknowledged=fault is None,
+                    landed=fault in (None, (2, "landed")),
+                )
+            else:
+                with pytest.raises(ObservationUnconfirmed):
+                    await call(model, ctx, kind, [])
+            assert len(received) == len(connections) == len(dns) == before + int(sends)
+            if sends:
+                observed = await model.readback(ctx, writes.changes[-1][0].id)
+                async with transaction(world.database.store, ctx, write=False) as unit:
+                    inp = await (await unit.repository(ModelInputRecord)).get(observed.input_record)
+                assert (
+                    inp.observed_input == received[-1].decode()
+                    and inp.direct.operation == "completion"
+                )
+                if observed.call.state == "completed":
+                    assert observed.call.prompt_tokens == TokenUsage(count=10, basis="actual")
+                    assert observed.call.completion_tokens == TokenUsage(count=3, basis="actual")
+                    assert str(observed.call.cost.amount) == "0.00600000000000000130"
+                    replay = ScriptedExchanges.replay(1, [(req, inp, observed)])
+                    steps = await replay.steps_for(req, ctx, model.transport)
+                    assert steps[0].unpack()["text"] == TEXT
+            request.node.user_properties.extend(
+                [
+                    (
+                        "raw",
+                        json.dumps(
+                            {"kind": kind, "fault": fault, "requests": len(received) - before}
+                        ),
+                    ),
+                    (
+                        "delivered",
+                        json.dumps(
+                            {
+                                "final": fault is None,
+                                "state": observed.call.state if sends else "no reservation",
+                            }
+                        ),
+                    ),
+                ]
+            )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["completion", "stream"])
+async def test_messages_each_timeout_and_healthy_control(world, monkeypatch, caplog, kind, request):
+    dest, keys, writes = world.target(prefix="dst"), Keys(), Writes(monkeypatch)
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    for target in ("connect", "first_byte", "between_fragments", "total", None):
+        raw, result = await exercise_deadline(
+            world,
+            monkeypatch,
+            caplog,
+            kind,
+            target,
+            dest,
+            keys,
+            writes,
+            make_model=messages.provider,
+            exchange=exchange(kind),
+            first=messages.FIRST,
+        )
+        request.node.user_properties.extend(
+            [("raw", json.dumps(raw)), ("delivered", json.dumps(result))]
+        )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("how", ["paused", "explicit", "caller"])
+async def test_messages_stream_cancellation(world, how, caplog):
+    await cancel_stream(
+        world, how, make_model=messages.provider, first_fragment=messages.FIRST, caplog=caplog
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["completion", "stream"])
+async def test_messages_retry_and_no_replay_after_a_fragment(world, monkeypatch, caplog, kind):
+    keys, dest, backoff, writes = Keys(), world.target(prefix="dst"), Backoff(), Writes(monkeypatch)
+
+    async def policy(allow):
+        await world.install(
+            permit("*" if allow else "observation.read"), destinations={dest.id: "public"}
+        )
+
+    async with peer() as (url, raw, connections, replies):
+        model = messages.provider(world, dest, url, keys)
+        model.transport.retries = backoff.policy()
+        dns = lookups(model, monkeypatch)
+        for allowed in (False, True):
+            await policy(True)
+            start = len(raw)
+            backoff.during = None if allowed else partial(policy, False)
+            body = canonical_json(
+                {"error": {"type": "rate_limit_error", "message": keys.value.get_secret_value()}}
+            )
+            replies.append(Exchange(parts=(body,), status=429, retry_after="1"))
+            ctx = world.request()
+            delivered = []
+            if allowed:
+                replies.append(exchange(kind))
+                await call(model, ctx, kind, delivered)
+                assert delivered[-1][1]
+            else:
+                with pytest.raises(PolicyDenied):
+                    await call(model, ctx, kind, delivered)
+                assert not delivered
+            assert len(raw) == len(dns) == len(connections) == start + 1 + int(allowed)
+            await assert_redacted(keys, world, ctx, [r for r, _ in writes.changes], caplog, None)
+        if kind == "stream":
+            start = len(raw)
+            replies.append(Exchange(parts=(messages.FIRST,)))
+            delivered = []
+            with pytest.raises(DeliveryFailed):
+                await call(model, world.request(), kind, delivered)
+            assert len(raw) == start + 1 and delivered == [("Four ", False)]
+
+
+def test_explicit_messages_retry_classes():
+    for code in (500, 502, 503, 504, 529):
+        assert messages_retryable_status(code, b"")
+    assert messages_retryable_status(429, b'{"error":{"type":"rate_limit_error"}}')
+    for code, data in (
+        (401, b""),
+        (400, b""),
+        (429, b"invalid"),
+        (429, b'{"error":{"type":"rate_limit_error","code":"enforced_spend_limit_reached"}}'),
+    ):
+        assert not messages_retryable_status(code, data)
+
+
+def test_messages_options_roles_and_schemas(revisions):
+    with pytest.raises(ConfigurationError):
+        MessagesOptions("invalid", 1)
+    with pytest.raises(ConfigurationError):
+        MessagesOptions(messages.OPTIONS["protocol_version"], 0)
+    offered = revisions("cap") | dict(
+        name="read_count",
+        input_schema={
+            "type": "object",
+            "properties": {"count": {"type": "integer"}},
+            "required": ["count"],
+        },
+        output_schema={},
+        effect="read",
+        permissions=[],
+        cost_unit="call",
+        supports_idempotency=True,
+    )
+    req = model_request(
+        messages=[
+            {"role": "system", "content": "Answer with a count."},
+            {"role": "user", "content": "How many?"},
+        ],
+        tools=[offered],
+        output_schema={"type": "integer"},
+    )
+    wire = json.loads(messages_request(req, 40))
+    assert wire["system"] == [{"type": "text", "text": "Answer with a count."}]
+    assert wire["messages"] == [{"role": "user", "content": "How many?"}]
+    assert wire["output_config"]["format"]["schema"] == {"type": "integer"}
+    assert wire["tools"] == [{"name": offered["name"], "input_schema": offered["input_schema"]}]
+    for roles in (["tool"], ["user", "system"], ["system"]):
+        with pytest.raises(InvalidValue):
+            messages_request(
+                model_request(
+                    messages=[{"role": role, "content": "English text."} for role in roles]
+                ),
+                40,
+            )
+    with pytest.raises(InvalidValue):
+        messages_request(model_request(tools=[offered, offered]), 40)
+    req = model_request(tools=[offered])
+    original = messages.MESSAGE["response"]
+    for value, valid in ((4, True), ("4", False), (4, True)):
+        response = original | {
+            "stop_reason": "tool_use",
+            "content": [
+                {
+                    "type": "tool_use",
+                    "name": "read_count",
+                    "id": "proposal",
+                    "input": {"count": value},
+                }
+            ],
+        }
+        raw = canonical_json(response).decode()
+        if valid:
+            reply = decode_message(req, "request", raw)
+            assert reply.chunk.tool_calls[0].unpack()["arguments"] == {"count": 4}
+        else:
+            with pytest.raises(InvalidModelOutput):
+                decode_message(req, "request", raw)
+    for bad in (
+        {"type": "error"},
+        {"stop_reason": "refusal"},
+        {"content": [{"type": "unknown"}]},
+        {"usage": {"input_tokens": True}},
+    ):
+        with pytest.raises(InvalidModelOutput):
+            decode_message(req, "request", canonical_json(original | bad).decode())
+    missing = decode_message(req, "request", canonical_json(original | {"usage": {}}).decode())
+    assert missing.prompt_tokens.count is None and missing.completion_tokens.basis == "unknown"
+
+
+@pytest.mark.anyio
+async def test_messages_cache_usage_and_authentication_fields(world, monkeypatch):
+    dest, keys = world.target(prefix="dst"), Keys()
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    captured = []
+    from contextlib import asynccontextmanager
+
+    from eaief.adapters.http import HTTPPost
+
+    original = HTTPPost.stream
+
+    @asynccontextmanager
+    async def checked(self, body, headers, **kwargs):
+        captured.append(
+            (
+                headers.get("x-api-key") == keys.value.get_secret_value(),
+                "authorization" in headers,
+                headers.get("anthropic-version"),
+            )
+        )
+        async with original(self, body, headers, **kwargs) as response:
+            yield response
+
+    monkeypatch.setattr(HTTPPost, "stream", checked)
+    async with peer() as (url, _received, _connections, replies):
+        model = messages.provider(world, dest, url, keys)
+        for cache in (0, 6, 0):
+            response = messages.MESSAGE["response"] | {
+                "usage": {"input_tokens": 10, "output_tokens": 3, "cache_read_input_tokens": cache}
+            }
+            replies.append(Exchange(parts=(canonical_json(response),), media="application/json"))
+            ctx = world.request()
+            result = await model.complete(ctx, model_request())
+            obs = await model.readback(ctx, result.observation.id)
+            assert obs.call.prompt_tokens.count == 10 + cache
+            assert (obs.call.cost.amount is None) == bool(cache)
+        assert captured == [(True, False, messages.OPTIONS["protocol_version"])] * 3
+
+
+@pytest.mark.anyio
+async def test_messages_streamed_tools_and_malformed_events(world, revisions):
+    from eaief.adapters.models._transport import StreamAttempt
+    from eaief.adapters.models.anthropic import MessageStream
+
+    dest = world.target(prefix="dst")
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    shape = {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]}
+    offered = revisions("cap") | dict(
+        name="count_files",
+        input_schema=shape,
+        output_schema={},
+        effect="read",
+        permissions=[],
+        cost_unit="call",
+        supports_idempotency=True,
+    )
+    events = [
+        json.loads(line[6:])
+        for line in messages.STREAM["response"].splitlines()
+        if line.startswith("data: ")
+    ]
+
+    def block(kind, **fields):
+        return {"type": kind, "index": 0, **fields}
+
+    stop = {
+        "type": "message_delta",
+        "delta": {"stop_reason": "tool_use"},
+        "usage": {"output_tokens": 3},
+    }
+    tool_start = block(
+        "content_block_start",
+        content_block={"type": "tool_use", "id": "proposal", "name": "count_files", "input": {}},
+    )
+    async with peer() as (url, _raw, _connections, replies):
+        provider = messages.provider(world, dest, url, Keys())
+        for value, valid in (("4}", True), ('"4"}', False), ("4}", True)):
+            frames = [
+                events[0],
+                {"type": "ping"},
+                tool_start,
+                *(
+                    block(
+                        "content_block_delta",
+                        delta={"type": "input_json_delta", "partial_json": piece},
+                    )
+                    for piece in ('{"count":', value)
+                ),
+                block("content_block_stop"),
+                stop,
+                events[-1],
+            ]
+            body = b"".join(b"data: " + canonical_json(frame) + b"\n\n" for frame in frames)
+            replies.append(Exchange(parts=(body,)))
+            stream = await provider.complete(
+                world.request(), model_request(stream=True, tools=[offered])
+            )
+            if valid:
+                chunks = [chunk async for chunk in stream]
+                assert (
+                    len(chunks) == 1
+                    and chunks[0].final
+                    and chunks[0].tool_calls[0].unpack()["arguments"] == {"count": 4}
+                )
+            else:
+                with pytest.raises(InvalidModelOutput):
+                    await anext(stream)
+    # Feed malformed envelopes into the same decoder independently of the journal.
+    attempt = StreamAttempt(None, None, None)
+    for frames in (
+        [events[-1]],
+        [events[0] | {"message": {}}],
+        [events[0], events[2]],
+        [events[0], events[1] | {"index": False}],
+        [events[0], events[1] | {"content_block": {}}],
+        [events[0], events[1], events[2] | {"delta": {"type": "unknown"}}],
+        [events[0], events[1], events[4], events[5], events[2]],
+        [*events, events[-1]],
+        [events[0], events[5] | {"usage": 5}],
+    ):
+        decoder = MessageStream()
+        with pytest.raises(InvalidModelOutput):
+            for frame in frames:
+                decoder.receive(canonical_json(frame).decode(), attempt)

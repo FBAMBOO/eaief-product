@@ -60,6 +60,8 @@ open = "eaief.adapters.storage.operations:operator_store"
 logging = "eaief.adapters.telemetry:LoggingTelemetry"
 
 [project.entry-points."eaief.models"]
+litellm = "eaief.adapters.providers:litellm_model"
+anthropic = "eaief.adapters.providers:anthropic_model"
 openai-compatible = "eaief.adapters.providers:openai_model"
 scripted = "eaief.adapters.providers:scripted_model"
 

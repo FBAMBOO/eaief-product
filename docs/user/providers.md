@@ -56,12 +56,103 @@ registration = discover_plugins("eaief.embedders")["deterministic"]
 embedder = registration.factory({"name": "Workshop reference space", "dimension": 128})
 ```
 
-## Reading back a completion
+## Configure a provider
 
-The Python adapter `eaief.adapters.models.completion.OpenAIProvider` accepts a configured model identifier, the guarded provider transport, a clock and a price table. Its non-streaming `complete(context, request)` uses the exact configured identifier. For a direct call, supply the classification on `ModelRequest`. For a context-backed call, pass the exact tenant-scoped context reference. The adapter reads the stored package classification and rejects a conflicting request label. Token prices use the units `input` and `output`. The usage counts come from the provider's response. A missing count or applicable price leaves the charge unknown.
+The composition root binds a provider to a tenant destination, a clock, an effective price table, a policy enforcement service and durable storage. Supply the full operation URL in deployment configuration. Create a separate binding for each operation URL, including the embeddings endpoint. The secret reference names a credential held by a secrets provider. The adapter resolves it after permission has been durably confirmed on each attempt.
 
-A successful final chunk carries the caller's request ID, its observation reference and the `untrusted` label. Tool proposals are data. Local validation runs before the final result is stored. The same principal can use the request ID to cancel a running completion. The request's context and the observation carry separate references to their respective egress decisions.
+```python
+from eaief.adapters.http import Limits
+from eaief.adapters.models.retries import RetryPolicy
+from eaief.adapters.providers import ProviderBinding, ProviderPost
+from eaief.kernel.plugins import discover_plugins
 
-When the final write cannot be confirmed, the caller receives the public problem `observation-unconfirmed`, its `observation` identity and `retryable=false`. Read the current revision with `await provider.readback(context, observation_id)`. The tenant's `observation.read` policy is evaluated using the stored classification. A completed revision exposes the confirmed output. An incomplete reservation exposes its state, empty output, unknown token usage and unknown cost. Readback is local. The adapter does not submit another model request after a storage error. A later explicit completion is a new call with a fresh decision and observation. [Ruling 72](https://github.com/FBAMBOO/eaief-product/issues/44#issuecomment-7426802372)
+transport = ProviderPost(
+    settings.operation_url,
+    destination_ref,
+    Limits(
+        connect=settings.connect,
+        first_byte=settings.first_byte,
+        read=settings.between_fragments,
+        total=settings.total,
+    ),
+    store=store,
+    egress=enforcement,
+    private_addresses=frozenset(settings.allowed_private_addresses),
+    allow_http=settings.allow_plain_http,
+    ca_file=settings.ca_bundle,
+    credential=settings.secret_reference,
+    secrets=secret_providers,
+    retries=RetryPolicy(settings.retry_count, settings.initial_delay, settings.max_delay),
+)
+binding = ProviderBinding(transport, clock, prices, tokenizer=tokenizer)
+factory = discover_plugins("eaief.models")[settings.provider].factory
+provider = factory(settings.provider_options)(binding)
+manifest = await provider.capabilities(context)
+```
 
-Plug-in authors can run `eaief.ports.testing.models.check_completion_confirmation` against a controlled provider and its local readback method. Supply the expected response text and the fixture's independently known terminal acknowledgement and commit outcomes. Run the healthy case on both sides of a failed or uncertain write. The same row checks that an unknown-but-landed call becomes available on readback. Only a final, confirmed chunk is a completed result.
+The CA bundle, private addresses and eligibility for plain HTTP must be explicitly configured. Each request uses one fixed destination. Redirects stop there. Proxy variables, environment CA paths and credentials embedded in URLs are unsupported. Missing policy, unknown classification or an unconfirmed reservation prevents DNS resolution and connection. The adapter checks the configured model and requested features before asking for permission.
+
+| Registration | Public options and operation |
+| --- | --- |
+| `eaief.models / openai-compatible` | Set `model` and optionally `features` with booleans for `streaming`, `structured_output` and `tools`. Use a Chat Completions endpoint. The transport applies bearer authentication when a credential is bound. |
+| `eaief.models / anthropic` | Supply `model`, the explicit ISO date in `protocol_version`, and positive `max_tokens` in addition to any feature limits. Use a Messages endpoint. The adapter sends the configured date in `anthropic-version` and resolves the secret for `x-api-key`. Initial system messages become system text blocks. A tool-result turn requires an identifier outside the current text-only input contract. |
+| `eaief.models / litellm` | Install with `uv sync --locked --extra litellm`. Use the OpenAI-compatible model options and operation URL. When the extra is absent, discovery still succeeds and the manifest has an empty capability list. The wrapper uses the pinned public library's response model in an isolated offline process. EAIEF owns HTTP, validation, retries and price calculation. SDK routing, provider discovery, hosted gateways and SDK price estimates are outside this wrapper's scope. |
+| `eaief.models / scripted` | Supply `model` and a versioned `script`. Bind local `JournalAccess(store, enforcement, destination_ref)` from `eaief.adapters.providers`. The same policy and journal apply to local execution. |
+| `eaief.embedders / openai-compatible` | Set `model` and expected integer `dimension`. Bind the embeddings URL, a trusted query-classification function and, for stored segments, a governed segment reader on `ProviderBinding`. The adapter validates vector indices, count, dimension and finite components. |
+| `eaief.embedders / deterministic` | Supply `name` and `dimension` as in the reference example above. This local embedder is the default for deterministic retrieval tests. |
+
+## Delivery, observation and readback
+
+For completion, supply the classification on a direct `ModelRequest`, or its tenant-scoped context package reference. A conflicting classification is refused. The input record preserves the exact observable completion input. Embedding records retain the operation, input digests and available object or retrieval-plan references. They contain no copy of segment or query text. Classified segment batches retain input order. A withheld or missing item has an unavailable vector, while permitted items can still be embedded. The ordinary all-vectors port refuses a partial result. Retrieval reports vector availability explicitly.
+
+Before sending, the adapter fixes one observation identity and commits the egress decision, input record and incomplete reservation together. Each retry obtains its own decision under that identity. The terminal observation records the adapter, configured and reported model where available, decision and input references, result or refusal, attempts, timing, usage and cost. The completed embedding observation holds the confirmed vector output. Token counts retain their source labels. Anthropic reports cache reads and writes separately from ordinary input. If a response includes cached tokens, the adapter includes reported cache tokens in the input count and leaves the charge unknown because this tariff has no cache-duration categories.
+
+Streaming fragments are untrusted and unvalidated. The confirmed final chunk carries the validation verdict. Buffer fragments if your application needs a complete result. The adapter validates structured outputs and tool arguments locally. Successful tool proposals are data that the caller may inspect. A refusal or invalid response yields a typed problem. Error bodies and credential material are excluded from public diagnostics.
+
+If a terminal write fails or its outcome is unknown, the caller gets `observation-unconfirmed`, its observation identity and `retryable=false`. A completion releases no output, a stream releases no final chunk, and an embedding releases no vectors. The adapter never replays the provider request to resolve an uncertain write. Use `await provider.readback(context, observation_id)` or the embedder's equivalent. The tenant's `observation.read` policy governs this local read. A landed write returns its completed observation. Otherwise the visible reservation remains incomplete with unknown usage and cost. A later explicit request creates a new decision and observation. [Ruling 72](https://github.com/FBAMBOO/eaief-product/issues/44#issuecomment-7426802372)
+
+A caller that holds an ordinary tenant read transaction while requesting an embedding can receive a bounded refusal when the observation needs the writer. Open the outer retrieval read with `async with retrieval_snapshot(store, context) as unit` from `eaief.ports.index_storage`. This gives retrieval a consistent view while allowing the separately journalled embedding call. [Ruling 73](https://github.com/FBAMBOO/eaief-product/issues/32#issuecomment-7429140926)
+
+## Retries, timeouts and cancellation
+
+Configure a retry count, initial and maximum backoff, and separate limits for opening a connection, receiving the first byte, silence between response fragments and the entire call. Delays use exponential backoff with jitter. A valid `Retry-After` sets the minimum wait. A wait that cannot fit the remaining total budget ends the attempt. Each new attempt requires a fresh, committed decision. Once the caller has received a streaming fragment, interruption leaves the accepted prefix incomplete. The adapter never transparently repeats that stream.
+
+The OpenAI-compatible chat, embedding and LiteLLM transports retry HTTP 500, 502, 503 and 504, and 429 only with `rate_limit_exceeded`. The Messages transport also accepts 529. Its 429 body must identify `rate_limit_error` with an absent or recognized rate-limit code. A permanent quota or spend-limit response, a malformed or ambiguous 429, authentication failure, content refusal, invalid output and a policy deny all end the call. The implementation uses the documented transient status classes conservatively. References were read on 2026-12-05. [OpenAI error codes](https://platform.openai.com/docs/guides/error-codes) · [Anthropic API errors](https://platform.claude.com/docs/en/api/errors)
+
+The initiating principal can use `await provider.cancel(context, request_id)`. Cancelling the caller also closes an active exchange. The observation identifies cancellation or the timeout phase and preserves the incomplete status of a streamed prefix. A potentially billed attempt with unreported usage leaves aggregate usage and cost unknown.
+
+## Scripted execution and replay
+
+A script lists exact requests and ordered steps under a positive `revision`. Put the same classification, messages, tools, structured schema and streaming mode in the scripted request that the caller will use. The adapter matches the canonical request digest. A missing match raises an error. Steps can emit text and proposed tools, supply labelled usage, inject a delay or record a failure.
+
+```python
+script = {
+    "revision": 1,
+    "exchanges": [
+        {
+            "request": request.model_dump(mode="json"),
+            "steps": [
+                {
+                    "text": "Four cases.",
+                    "completion_tokens": {
+                        "basis": "estimated",
+                        "count": 3,
+                        "estimator": "workshop rule",
+                    },
+                }
+            ],
+        }
+    ],
+}
+local = discover_plugins("eaief.models")["scripted"].factory(
+    {"model": request.model, "script": script}
+)(local_binding)
+```
+
+For ordered replay, pass `(ModelRequest, ModelInputRecord, ModelObservation)` triples to `ScriptedExchanges.replay(revision, calls)`, then pass the resulting script to `ScriptedProvider`. The adapter checks the matching input digest, tenant, call order and current authorization to read the observation. Replay can reproduce final content and recorded usage. Stored observations do not preserve original fragment boundaries or timing.
+
+## Conformance and limits
+
+A plug-in registers a factory and its manifest through the `eaief.models` entry-point group. Use `model_provider_kit` from `eaief.ports.testing` with a fixture the plug-in author controls. It checks the async surface, egress, accounting, rejected output, cancellation, confirmed completion and confirmed streaming. Supply independent DNS and connection counters, expected labels and amounts, terminal-write outcomes, and resource counts.
+
+The commercial protocol tests use constructed English exchanges based on the published Chat Completions and Messages references. Live commercial-provider conformance has not been measured. The optional LiteLLM Foundation cell covers one locked Linux install, an isolated cold import and first conversion, and the public kit against a loopback fixture. The suite-wide guard covers Python networking in its pytest processes. Arbitrary child programs and direct native code need their own guard. The LiteLLM cell adds a native connection guard for its converter. [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) · [Anthropic streaming](https://platform.claude.com/docs/en/build-with-claude/streaming) · [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create)

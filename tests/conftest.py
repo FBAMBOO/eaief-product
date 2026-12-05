@@ -11,6 +11,7 @@ from eaief.kernel.ids import IdGenerator
 
 pytest_plugins = [
     "pytester",
+    "tests.network_guard",
     "tests.stall_diagnostics",
     "tests.storage.fixtures",
     "tests.policy.examples",

@@ -48,10 +48,11 @@ class ChatReply:
     finish_reason: str
     prompt_tokens: TokenUsage
     completion_tokens: TokenUsage
+    unpriced_usage: bool = False
     trust: str = field(default="untrusted", init=False)
 
 
-def _reported(count: JsonValue, raw: str) -> TokenUsage:
+def reported_tokens(count: JsonValue, raw: str) -> TokenUsage:
     if count is None:
         return TokenUsage(basis="unknown", count=None)
     if type(count) is not int or count < 0:
@@ -118,6 +119,6 @@ def decode_chat(request: ModelRequest, request_id: str, raw: str) -> ChatReply:
         ModelChunk(request_id=request_id, sequence=0, text=text, tool_calls=calls, final=True),
         model,
         str(finish),
-        _reported(usage.get("prompt_tokens"), raw),
-        _reported(usage.get("completion_tokens"), raw),
+        reported_tokens(usage.get("prompt_tokens"), raw),
+        reported_tokens(usage.get("completion_tokens"), raw),
     )

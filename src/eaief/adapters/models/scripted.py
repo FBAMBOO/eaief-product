@@ -33,10 +33,11 @@ from eaief.ports.source_manifest import byte_address
 
 from ._access import JournalAccess
 from .accounting import PriceTable
+from .anthropic import messages_request
 from .completion import JournalledProvider, ModelFeatures
 from .observations import UNKNOWN, CompletionReservation
 from .openai import chat_request
-from .validation import InvalidModelOutput, tool_arguments, validate_output
+from .validation import InvalidModelOutput, decode_json, tool_arguments, validate_output
 
 
 class ScriptExchange(Value):
@@ -124,7 +125,17 @@ class ScriptedExchanges:
                 )
             full = canonical_json(request.model_dump(mode="json"))
             raw = source.observed_input.encode()
-            if raw not in (full, chat_request(request)) or source.input_digest != byte_address(raw):
+            if detail.adapter == "anthropic":
+                recorded = decode_json(source.observed_input)
+                maximum = recorded.get("max_tokens") if isinstance(recorded, dict) else None
+                matches = (
+                    type(maximum) is int
+                    and maximum > 0
+                    and raw == messages_request(request, maximum)
+                )
+            else:
+                matches = raw == full or raw == chat_request(request)
+            if not matches or source.input_digest != byte_address(raw):
                 raise InvalidValue("The recorded input does not match the supplied request.")
             if detail.state == "completed":
                 if seen.output is None:

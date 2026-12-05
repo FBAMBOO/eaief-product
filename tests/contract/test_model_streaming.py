@@ -251,12 +251,16 @@ async def test_incremental_delivery_and_egress_refusal(world, monkeypatch):
 @pytest.mark.anyio
 @pytest.mark.parametrize("how", ["paused", "explicit", "caller"])
 async def test_stream_cancellation_accounts_for_the_connection_and_tasks(world, how):
-    dest, ctx = world.target(prefix="dst"), world.request()
+    await cancel_stream(world, how)
+
+
+async def cancel_stream(world, how, *, make_model=provider, first_fragment=FIRST, caplog=None):
+    dest, ctx, keys = world.target(prefix="dst"), world.request(), Keys()
     await world.install(permit("*"), destinations={dest.id: "public"})
     before = set(asyncio.all_tasks())
     async with peer(single=True) as (url, received, connections, replies):
-        model = provider(world, dest, url, Keys())
-        reply = Exchange(parts=(FIRST,), watch_close=True)
+        model = make_model(world, dest, url, keys)
+        reply = Exchange(parts=(first_fragment,), watch_close=True)
         replies.append(reply)
         stream = await model.complete(ctx, request(stream=True))
         first = await anext(stream)
@@ -291,6 +295,11 @@ async def test_stream_cancellation_accounts_for_the_connection_and_tasks(world, 
     observed = await model.readback(ctx, first.observation.id)
     assert observed.call.state == "cancelled" and observed.output == "Four "
     assert observed.call.output_complete is False and observed.call.cost.amount is None
+
+    if caplog is not None:
+        from tests.providers.credentials import assert_redacted
+
+        await assert_redacted(keys, world, ctx, [observed], caplog)
 
 
 @pytest.mark.anyio

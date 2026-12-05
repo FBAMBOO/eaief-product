@@ -44,7 +44,20 @@ async def test_injected_timeouts_release_resources_and_withhold_success(
         )
 
 
-async def exercise_deadline(world, monkeypatch, caplog, operation, target, dest, keys, writes):
+async def exercise_deadline(
+    world,
+    monkeypatch,
+    caplog,
+    operation,
+    target,
+    dest,
+    keys,
+    writes,
+    *,
+    make_model=provider,
+    exchange=None,
+    first=FIRST,
+):
     config = Limits(connect=2, first_byte=3, read=12 if target == "total" else 4, total=10)
     original_limit = HTTPBudget.limit
     original_connect = anyio.connect_tcp
@@ -53,9 +66,9 @@ async def exercise_deadline(world, monkeypatch, caplog, operation, target, dest,
     closed = asyncio.Event()
     accepted = []
     raw = []
-    outgoing = success(operation)
+    outgoing = exchange or success(operation)
     raw_body = b"".join(outgoing.parts)
-    prefix = FIRST if operation == "stream" else raw_body[:2]
+    prefix = first if operation == "stream" else raw_body[:2]
     native = []
     ctx = world.request()
     problem = None
@@ -111,7 +124,7 @@ async def exercise_deadline(world, monkeypatch, caplog, operation, target, dest,
             adapter = (
                 embedder(world, dest, url, keys, classify=lambda _ctx, _text: "public")
                 if operation == "embedding"
-                else provider(world, dest, url, keys)
+                else make_model(world, dest, url, keys)
             )
             adapter.transport.clock = timer.clock
             client = adapter.transport._http

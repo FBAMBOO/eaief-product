@@ -1,4 +1,4 @@
-"""Journalled OpenAI-compatible completions through the bounded HTTP adapter."""
+"""Journalled model completions through the governed provider boundary."""
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, AsyncIterator
@@ -8,10 +8,11 @@ from typing import Generic, Protocol, TypedDict, TypeVar
 
 import anyio
 
-from eaief.adapters.http import HTTPTimeout
+from eaief.adapters.http import HTTPBudget, HTTPTimeout
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import ControlMode, RequestContext
 from eaief.kernel.errors import (
+    ConfigurationError,
     DeliveryFailed,
     EAIEFError,
     InvalidValue,
@@ -36,10 +37,10 @@ from eaief.ports.storage import transaction
 
 from ._access import JournalAccess
 from ._stream_handle import StreamHandle
-from ._transport import ProviderPost
+from ._transport import ProviderPost, StreamAttempt
 from .accounting import PriceTable
 from .observations import UNKNOWN, CompletionReservation
-from .openai import chat_request, decode_chat
+from .openai import ChatReply, chat_request, decode_chat
 from .streaming import ChatStream, event_data
 from .validation import InvalidModelOutput
 
@@ -124,7 +125,11 @@ class JournalledProvider(Generic[Access], ABC):
         self.ids = IdGenerator(clock)
         self._active: dict[tuple[str, str, str], _Cancellable] = {}
 
+    def _unavailable(self) -> str | None:
+        return None
+
     async def capabilities(self, context: RequestContext) -> AdapterManifest:
+        unavailable = self._unavailable()
         return AdapterManifest(
             id=self.ids.new("adp"),
             revision=1,
@@ -134,7 +139,9 @@ class JournalledProvider(Generic[Access], ABC):
             name=self.name,
             version=self.version,
             port="ModelProvider",
-            capabilities=(
+            capabilities=()
+            if unavailable
+            else (
                 "completion",
                 *(
                     field
@@ -145,7 +152,9 @@ class JournalledProvider(Generic[Access], ABC):
             ),
             control_modes=tuple(ControlMode),
             observable_fields=("input", "output", "reported_model", "reported_usage"),
-            limitations=("Provider internals are unobservable.", *self.transport.limitations),
+            limitations=(unavailable,)
+            if unavailable
+            else ("Provider internals are unobservable.", *self.transport.limitations),
         )
 
     async def count_tokens(self, context: RequestContext, request: ModelRequest) -> TokenUsage:
@@ -155,6 +164,8 @@ class JournalledProvider(Generic[Access], ABC):
         return await self.tokenizer.count(context, self._input(request).decode())
 
     def _supported(self, request: ModelRequest) -> None:
+        if unavailable := self._unavailable():
+            raise ConfigurationError(unavailable)
         if request.model != self.model:
             raise InvalidValue("This adapter requires its configured model.")
         if (
@@ -251,11 +262,29 @@ class JournalledProvider(Generic[Access], ABC):
         await active.cancel()
 
 
-class OpenAIProvider(JournalledProvider[ProviderPost]):
+class ModelStream(Protocol):
+    text: str
+    emitted: int
+
+    def receive(self, raw: str, attempt: StreamAttempt) -> str: ...
+    def result(self, request: ModelRequest, request_id: str) -> ChatReply: ...
+
+
+class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
     """Call the configured endpoint and release final output after its journal commit."""
 
-    name = "openai-compatible"
-    _input = staticmethod(chat_request)
+    messages_version: str | None = None
+
+    @abstractmethod
+    def _decode(self, request: ModelRequest, request_id: str, raw: str) -> ChatReply: ...
+
+    @abstractmethod
+    def _new_stream(self) -> ModelStream: ...
+
+    async def _convert(
+        self, request: ModelRequest, reply: ChatReply, budget: HTTPBudget
+    ) -> ChatReply:
+        return reply
 
     async def _exchange(
         self,
@@ -264,11 +293,16 @@ class OpenAIProvider(JournalledProvider[ProviderPost]):
         wire: bytes,
         call: CompletionReservation,
     ) -> ModelChunk:
+        budget = HTTPBudget(self.transport._http.limits.total, self.transport.clock)
         status = None
         failure: EAIEFError | None = None
         try:
             response = await self.transport.post(
-                context, call.classification, wire, reservation=call
+                context,
+                call.classification,
+                wire,
+                reservation=call,
+                messages_version=self.messages_version,
             )
             status = response.status
             if not 200 <= status < 300:
@@ -279,7 +313,9 @@ class OpenAIProvider(JournalledProvider[ProviderPost]):
                 raw = None
             if raw is None:
                 raise DeliveryFailed("The model provider returned invalid text.")
-            result = decode_chat(request, context.request_id, raw)
+            result = await self._convert(
+                request, self._decode(request, context.request_id, raw), budget
+            )
         except (ObservationUnconfirmed, PolicyDenied):
             raise
         except HTTPTimeout as timeout:
@@ -305,6 +341,7 @@ class OpenAIProvider(JournalledProvider[ProviderPost]):
             prompt=result.prompt_tokens,
             completion=result.completion_tokens,
             tools=result.chunk.tool_calls,
+            unpriced_usage=result.unpriced_usage,
             status=status,
         )
         return ModelChunk(
@@ -324,13 +361,18 @@ class OpenAIProvider(JournalledProvider[ProviderPost]):
         wire: bytes,
         call: CompletionReservation,
     ) -> AsyncGenerator[ModelChunk, None]:
-        parsed = ChatStream()
+        parsed = self._new_stream()
         sequence = 0
+        budget = HTTPBudget(self.transport._http.limits.total, self.transport.clock)
         status = None
         failure: EAIEFError | None = None
         try:
             async with self.transport.stream(
-                context, call.classification, wire, reservation=call
+                context,
+                call.classification,
+                wire,
+                reservation=call,
+                messages_version=self.messages_version,
             ) as attempt:
                 status = attempt.response.status
                 if not 200 <= status < 300:
@@ -356,7 +398,9 @@ class OpenAIProvider(JournalledProvider[ProviderPost]):
                             observation=call.reference(),
                         )
                         sequence += 1
-                result = parsed.result(request, context.request_id)
+                result = await self._convert(
+                    request, parsed.result(request, context.request_id), budget
+                )
                 attempt.checked(result.chunk.model_dump_json())
         except (GeneratorExit, anyio.get_cancelled_exc_class()):
             if call.ready and not call.finishing:
@@ -405,6 +449,7 @@ class OpenAIProvider(JournalledProvider[ProviderPost]):
             prompt=result.prompt_tokens,
             completion=result.completion_tokens,
             tools=result.chunk.tool_calls,
+            unpriced_usage=result.unpriced_usage,
             status=status,
             output_complete=True,
         )
@@ -418,3 +463,12 @@ class OpenAIProvider(JournalledProvider[ProviderPost]):
             validation="validated",
             observation=call.reference(completed=True),
         )
+
+
+class OpenAIProvider(HTTPModelProvider):
+    """Use the OpenAI-compatible Chat Completions protocol."""
+
+    name = "openai-compatible"
+    _input = staticmethod(chat_request)
+    _decode = staticmethod(decode_chat)
+    _new_stream = staticmethod(ChatStream)
