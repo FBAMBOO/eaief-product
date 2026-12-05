@@ -1,5 +1,6 @@
 """Reserve and complete one immutable observation identity around a provider exchange."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -32,6 +33,7 @@ class CompletionReservation:
     version: str
     classification: str | None
     input_record: ModelInputRecord
+    verify_input: Callable[[UnitOfWork], Awaitable[None]] | None = None
     initial: ModelObservation | None = None
     attempted: bool = False
     ready: bool = False
@@ -40,6 +42,8 @@ class CompletionReservation:
     async def stage(self, unit: UnitOfWork, decision: PolicyDecision) -> None:
         """Append the exact input and reservation in the same writer as the policy record."""
         ctx = self.context
+        if self.verify_input is not None and decision.effect == "permit":
+            await self.verify_input(unit)
         details = ModelCallDetails(
             state="incomplete" if decision.effect == "permit" else "denied",
             adapter=self.adapter,
@@ -109,6 +113,7 @@ class CompletionReservation:
         tools: tuple[JsonObject, ...] = (),
         status: int | None = None,
         output_complete: bool | None = None,
+        total: TokenUsage | None = None,
     ) -> None:
         initial = self.initial
         if initial is None:
@@ -116,10 +121,13 @@ class CompletionReservation:
         self.finishing = True
         try:
             now = self.clock.now()
+            counts = {"input": prompt, "output": completion}
+            if total is not None:
+                counts["total"] = total
             charge = self.prices.charge(
                 self.model,
                 initial.created_at.date(),
-                {"input": prompt, "output": completion},
+                counts,
                 unreported_attempt=False,
             )
             attempts = (
@@ -146,6 +154,7 @@ class CompletionReservation:
                 elapsed_seconds=(now - initial.created_at).total_seconds(),
                 tool_calls=tools,
                 output_complete=output_complete,
+                total_tokens=total,
             )
             missing = tuple(
                 name

@@ -162,7 +162,7 @@ class Execution:
             )
             with query_budget(self.deadline), data.verified(restriction):
                 check_time(self.deadline)
-                hits = await self.index.method_hits(self.ctx, data, view, query)
+                hits = await self.index.method_hits(self.ctx, data, view, query, plan=self.target)
                 if self.index.reranker is not None:
                     hits = await checked_rerank(self.index.reranker, self.ctx, query, hits)
                 check_time(self.deadline)

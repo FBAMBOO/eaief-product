@@ -353,6 +353,7 @@ class ModelCallDetails(Value):
     tool_calls: tuple[JsonObject, ...]
     trust: Literal["untrusted"] = "untrusted"
 
+    total_tokens: TokenUsage | None = Field(default=None, exclude_if=lambda value: value is None)
     output_complete: bool | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
@@ -361,6 +362,7 @@ class ModelCallDetails(Value):
             raise InvalidValue("The completeness of the output must agree with the call state.")
         if self.state == "incomplete" and (
             self.tool_calls
+            or (self.total_tokens is not None and self.total_tokens.basis != "unknown")
             or self.attempts
             or self.finish_reason is not None
             or self.reported_model is not None

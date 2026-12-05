@@ -18,9 +18,8 @@ from eaief.kernel.errors import ConfigurationError, InvalidValue, OperationTimeo
 from eaief.kernel.refs import Ref
 from eaief.model import IndexEntry, IndexHit, InformationObject, SearchQuery
 from eaief.model.object_access import Audience
-from eaief.model.payloads import SOURCE_DOCUMENT
 from eaief.ports.index_storage import IndexState, SegmentStamp
-from eaief.ports.ranking import vector_bytes
+from eaief.ports.ranking import segment_locator, vector_bytes
 
 from ..storage.connection import Scope
 from ..storage.records import RevisionRepository
@@ -38,24 +37,6 @@ from .vector import (
 
 segments = retrieval_indexes["index_segments"]
 positions = retrieval_indexes["index_positions"]
-
-
-def segment_locator(obj: InformationObject, entry: IndexEntry) -> str:
-    """Bind text to one actual parser segment in the referenced immutable source document."""
-    if obj.payload.type_id == SOURCE_DOCUMENT:
-        items = obj.payload.content.unpack().get("segments")
-        if isinstance(items, list):
-            matches = [
-                item["locator"]
-                for item in items
-                if isinstance(item, dict)
-                and isinstance(item.get("locator"), str)
-                and item.get("text") == entry.text
-                and (entry.locator is None or item["locator"] == entry.locator)
-            ]
-            if len(matches) == 1 and isinstance(matches[0], str):
-                return matches[0]
-    raise InvalidValue("The indexed text must identify one captured source segment.")
 
 
 class LexicalProjection:

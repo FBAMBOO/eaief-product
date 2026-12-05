@@ -7945,6 +7945,17 @@
           "title": "Tool Calls",
           "type": "array"
         },
+        "total_tokens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "trust": {
           "const": "untrusted",
           "default": "untrusted",

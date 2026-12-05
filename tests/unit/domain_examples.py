@@ -266,6 +266,8 @@ def object_value(draw, schema, definitions):
     if name == "ModelCallDetails" and data.get("output_complete") is not None:
         data["output_complete"] = data["state"] == "completed"
     if name == "ModelCallDetails" and data["state"] == "incomplete":
+        if data.get("total_tokens") is not None:
+            data["total_tokens"] = {"basis": "unknown", "count": None}
         data.update(
             prompt_tokens={"basis": "unknown", "count": None},
             completion_tokens={"basis": "unknown", "count": None},
