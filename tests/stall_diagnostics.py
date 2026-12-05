@@ -8,16 +8,45 @@ import sys
 from threading import Timer
 from time import monotonic
 
+import aiosqlite
 import pytest
 
 _deadline = pytest.StashKey()
+
+
+def _field(connection, read):
+    # Closing or partially initialized connections may change while the timer samples them.
+    try:
+        return read(connection)
+    except Exception:
+        return "unavailable"
+
+
+def _dump_connections(objects, stream):
+    found = False
+    for connection in objects:
+        if not issubclass(type(connection), aiosqlite.Connection):
+            continue
+        opened = _field(connection, lambda c: c._connection is not None)
+        alive = _field(connection, lambda c: c._thread.is_alive())
+        if opened is False and alive is False:
+            continue
+        depth = _field(connection, lambda c: c._tx.qsize())
+        print(
+            f"aiosqlite connection: work_queue={depth} thread_alive={alive} open={opened}",
+            file=stream,
+        )
+        found = True
+    if not found:
+        print("aiosqlite connection: none found", file=stream)
 
 
 def dump_tasks(nodeid, stream):
     print(f"Stalled pytest item: {nodeid}", file=stream, flush=True)
     # Inspect suspended coroutine frames without asking a potentially blocked loop
     # to run another callback or formatting the task's arguments and local data.
-    for obj in gc.get_objects():
+    objects = gc.get_objects()
+    for obj in objects:
         if not issubclass(type(obj), asyncio.Task) or obj.done():
             continue
         print(f"Pending asyncio task: {obj.get_name()}", file=stream)
@@ -26,6 +55,7 @@ def dump_tasks(nodeid, stream):
             code = frame.f_code
             print(f"  {code.co_filename}:{frame.f_lineno} in {code.co_qualname}", file=stream)
             coro = coro.cr_await
+    _dump_connections(objects, stream)
     stream.flush()
 
 

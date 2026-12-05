@@ -44,3 +44,40 @@ def test_stalled_item_exits_with_stacks_and_healthy_item_passes(node):
         "most recent call first",
     ):
         assert diagnostic in result.stderr, result.stderr
+
+
+@pytest.mark.anyio
+async def test_snapshot_lists_all_held_workers_then_reports_none(tmp_path):
+    import io
+
+    import aiosqlite
+
+    from tests.stall_diagnostics import dump_tasks
+
+    def lines():
+        stream = io.StringIO()
+        dump_tasks("synthetic diagnostic", stream)
+        return [s for s in stream.getvalue().splitlines() if s.startswith("aiosqlite connection:")]
+
+    assert lines() == ["aiosqlite connection: none found"]
+    async with (
+        aiosqlite.connect(tmp_path / "first.sqlite"),
+        aiosqlite.connect(tmp_path / "second.sqlite"),
+    ):
+        assert lines() == ["aiosqlite connection: work_queue=0 thread_alive=True open=True"] * 2
+    assert lines() == ["aiosqlite connection: none found"]
+
+
+def test_healthy_run_prints_no_stall_or_connection_snapshot():
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "--no-cov", "-q", f"{PROBE}::test_healthy"],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "1 passed" in result.stdout
+    assert "Stalled pytest item" not in result.stdout + result.stderr
+    assert "aiosqlite connection:" not in result.stdout + result.stderr
