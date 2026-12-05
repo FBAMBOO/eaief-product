@@ -1,9 +1,10 @@
 """Journalled OpenAI-compatible completions through the bounded HTTP adapter."""
 
+from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass
 from importlib.metadata import version
-from typing import Protocol, TypedDict
+from typing import Generic, Protocol, TypedDict, TypeVar
 
 import anyio
 
@@ -32,6 +33,7 @@ from eaief.ports.adapters import Tokenizer
 from eaief.ports.source_manifest import byte_address
 from eaief.ports.storage import transaction
 
+from ._access import JournalAccess
 from ._stream_handle import StreamHandle
 from ._transport import ProviderPost
 from .accounting import PriceTable
@@ -63,15 +65,39 @@ class _Active:
             raise InvalidValue("The model call had already completed.")
 
 
-class OpenAIProvider:
-    """Call the configured model. Final output is available only after its journal commit."""
+Access = TypeVar("Access", bound=JournalAccess)
 
-    name = "openai-compatible"
+
+class JournalledProvider(Generic[Access], ABC):
+    """Own the request identity, input form, reservation, cancellation and authorized readback."""
+
+    name: str
+
+    @abstractmethod
+    def _input(self, request: ModelRequest) -> bytes: ...
+
+    @abstractmethod
+    async def _exchange(
+        self,
+        context: RequestContext,
+        request: ModelRequest,
+        wire: bytes,
+        call: CompletionReservation,
+    ) -> ModelChunk: ...
+
+    @abstractmethod
+    def _stream(
+        self,
+        context: RequestContext,
+        request: ModelRequest,
+        wire: bytes,
+        call: CompletionReservation,
+    ) -> AsyncGenerator[ModelChunk, None]: ...
 
     def __init__(
         self,
         model: str,
-        transport: ProviderPost,
+        transport: Access,
         clock: Clock,
         prices: PriceTable,
         *,
@@ -114,7 +140,7 @@ class OpenAIProvider:
         self._supported(request)
         if self.tokenizer is None:
             return UNKNOWN
-        return await self.tokenizer.count(context, chat_request(request).decode())
+        return await self.tokenizer.count(context, self._input(request).decode())
 
     def _supported(self, request: ModelRequest) -> None:
         if request.model != self.model:
@@ -124,7 +150,7 @@ class OpenAIProvider:
         self, context: RequestContext, request: ModelRequest
     ) -> ModelChunk | AsyncIterator[ModelChunk]:
         self._supported(request)
-        wire = chat_request(request)
+        wire = self._input(request)
         classification = request.classification
         if request.context is not None:
             async with transaction(self.transport.store, context, write=False) as unit:
@@ -196,6 +222,22 @@ class OpenAIProvider:
         finally:
             del self._active[key]
             active.done.set()
+
+    async def readback(self, context: RequestContext, observation_id: str) -> ModelObservation:
+        return await self.transport.read_observation(context, observation_id)
+
+    async def cancel(self, context: RequestContext, request_id: str) -> None:
+        active = self._active.get((context.tenant, context.principal, request_id))
+        if active is None:
+            raise InvalidValue("No active call is available to cancel.")
+        await active.cancel()
+
+
+class OpenAIProvider(JournalledProvider[ProviderPost]):
+    """Call the configured endpoint and release final output after its journal commit."""
+
+    name = "openai-compatible"
+    _input = staticmethod(chat_request)
 
     async def _exchange(
         self,
@@ -358,12 +400,3 @@ class OpenAIProvider:
             validation="validated",
             observation=call.reference(completed=True),
         )
-
-    async def readback(self, context: RequestContext, observation_id: str) -> ModelObservation:
-        return await self.transport.read_observation(context, observation_id)
-
-    async def cancel(self, context: RequestContext, request_id: str) -> None:
-        active = self._active.get((context.tenant, context.principal, request_id))
-        if active is None:
-            raise InvalidValue("No active call is available to cancel.")
-        await active.cancel()
