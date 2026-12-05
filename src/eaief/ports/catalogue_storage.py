@@ -13,6 +13,8 @@ from eaief.model import Event, Evidence, JsonObject
 
 from .storage import SecurityStore, SecurityUnit, UnitOfWork, transaction
 
+ENTITY_CANDIDATES = "gate-entity-candidate"
+
 
 def micros(instant: datetime) -> int:
     """Represent an aware instant exactly, including timestamps before the Unix epoch."""
@@ -59,6 +61,11 @@ class CatalogueData(Protocol):
     async def open_for(self, identifier: str) -> tuple[str, str] | None: ...
     async def witness_binding(self, identifier: str) -> JsonObject | None: ...
     async def witness_hit(self, identifier: str) -> EvidenceHit: ...
+    async def claim_candidates(
+        self, subjects: tuple[str, ...], predicate: str, known: datetime
+    ) -> tuple[str, ...]: ...
+    async def witness_batch(self, after: str, limit: int) -> tuple[str, ...]: ...
+    async def entry_exists(self, kind: str, key: str, identifier: str) -> bool: ...
     async def overlapping(
         self,
         subjects: tuple[str, ...] | None,

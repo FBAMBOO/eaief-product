@@ -8,11 +8,16 @@ from typing import Literal, TypedDict
 from eaief.kernel.canonical import digest
 from eaief.kernel.clock import as_utc
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, MissingRecord, PolicyDenied, SnapshotConflict
+from eaief.kernel.errors import (
+    ConfigurationError,
+    InvalidValue,
+    MissingRecord,
+    PolicyDenied,
+    SnapshotConflict,
+)
 from eaief.kernel.refs import Ref
 from eaief.model import (
     EvaluateGate,
-    Evidence,
     Gap,
     JsonObject,
     ReportGap,
@@ -24,7 +29,7 @@ from eaief.model import (
 from eaief.model.information import LifecycleStatus
 from eaief.model.tasks import RequirementAssessment, UnevaluatedReason
 from eaief.ports import SecurityUnit
-from eaief.ports.catalogue_storage import catalogue_data
+from eaief.ports.catalogue_storage import ENTITY_CANDIDATES, catalogue_data
 from eaief.services.catalog import Catalogue
 from eaief.services.catalog.witnesses import audience, observation
 from eaief.services.policy import Enforcement
@@ -142,13 +147,8 @@ class Requirements:
         now = self.policy.clock.now()
         if known > now:
             raise InvalidValue("Knowledge time cannot be later than the injected clock.")
-        rows = (
-            await (await unit.repository(Evidence)).list()
-            if profile and profile.requirements
-            else ()
-        )
         search = EvidenceSearch(
-            unit, self.catalogue, ctx, await audience(unit, ctx), task, at, known, now, rows
+            unit, self.catalogue, ctx, await audience(unit, ctx), task, at, known, now
         )
         assessments = []
         gaps = []
@@ -172,6 +172,12 @@ class Requirements:
                 awaited.append(f"Review profile {profile.id} revision {profile.revision}.")
             for ref in profile.requirements:
                 r = await (await unit.repository(Requirement)).get(ref)
+                if r.selector and r.selector.entity_mapping:
+                    mark = await state.get("catalogue-index", ENTITY_CANDIDATES)
+                    if mark is None or mark.unpack().get("complete") is not True:
+                        raise ConfigurationError(
+                            "Complete the catalogue entity candidate catch-up before evaluation."
+                        )
                 applies = applicability(r, spec)
                 hard = r.priority != "optional" and applies is not False
                 if applies is False:
@@ -179,9 +185,9 @@ class Requirements:
                         RequirementAssessment(requirement=ref, state="inapplicable", hard=False)
                     )
                     continue
-                if applies is None and r.predicate:
+                if hard and applies is None and r.predicate:
                     awaited.append(f"Clarify field {r.predicate.field}.")
-                if r.selector and r.selector.entity_mapping:
+                if hard and r.selector and r.selector.entity_mapping:
                     awaited.extend(
                         f"Clarify field {a.field}."
                         for a in spec.ambiguities

@@ -43,3 +43,10 @@ def expected_decision(profile, hard, soft, unresolved=False):
     if False in hard:
         return "blocked"
     return "conditional" if False in soft else "ready"
+
+
+def unknown_applicability(priority, hard_met):
+    """Decision, gap, number of conditions and whether clarification is requested."""
+    if priority == "optional":
+        return ("conditional" if hard_met else "not_applicable", "unknown", 1, False)
+    return ("awaiting_input", "unknown", 0, True)

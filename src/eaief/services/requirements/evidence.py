@@ -23,7 +23,7 @@ from eaief.model import (
 )
 from eaief.model.information import LifecycleStatus
 from eaief.ports import SecurityUnit
-from eaief.ports.catalogue_storage import catalogue_data
+from eaief.ports.catalogue_storage import ENTITY_CANDIDATES, catalogue_data
 from eaief.services.catalog import Catalogue
 from eaief.services.catalog.conflicts import Comparison, Decision, agreement, cohort, comparator
 from eaief.services.catalog.governance import SubjectKey, entries
@@ -92,7 +92,6 @@ class EvidenceSearch:
     at: datetime
     known: datetime
     now: datetime
-    records: tuple[Evidence, ...]
 
     async def hits(
         self,
@@ -153,12 +152,17 @@ class EvidenceSearch:
         if sel.conclusion_field and target is None:
             return Match("unknown")
         data = await catalogue_data(self.unit)
-        mapped = {}
+        mapped: dict[str, str] = {}
         if sel.entity_mapping:
             if len(wanted) != 1:
                 return Match("unknown")
-            for item in await entries(data, SubjectKey, "entity", digest(wanted[0]), self.known):
+            for item in await entries(
+                data, SubjectKey, ENTITY_CANDIDATES, digest(wanted[0]), self.known
+            ):
                 mapped[item.witness.id] = item.name
+            identifiers = tuple(mapped)
+        else:
+            identifiers = await data.claim_candidates(wanted, sel.predicate, self.known)
         citations, unavailable = await self.hits(
             retrieved if sel.channel == "retrieval" else (), requirement, wanted, sel.predicate
         )
@@ -167,19 +171,18 @@ class EvidenceSearch:
             reasons.add("inaccessible")
         candidates: list[Candidate] = []
         rule = requirement.evidence_rule
-        for row in self.records:
-            if row.predicate != sel.predicate or row.validity.recorded_at > self.known:
-                continue
-            if sel.entity_mapping and row.id not in mapped:
-                continue
-            subjects = (mapped[row.id],) if sel.entity_mapping else wanted
-            if set(row.subjects) != set(subjects):
-                continue
-            declaration = await data.witness_binding(row.id)
-            if declaration is None:
-                continue
-            hit = await observation(self.unit, self.view, await data.witness_hit(row.id))
+        repo = await self.unit.repository(Evidence)
+        for identifier in identifiers:
+            hit = await observation(self.unit, self.view, await data.witness_hit(identifier))
             if not hit.readable or hit.withheld:
+                continue
+            # The original contains the registered claim; its closing revision records supersession.
+            row = (await repo.history(identifier))[-1]
+            subjects = (mapped[identifier],) if sel.entity_mapping else wanted
+            if row.predicate != sel.predicate or set(row.subjects) != set(subjects):
+                continue
+            declaration = await data.witness_binding(identifier)
+            if declaration is None:
                 continue
             obj = await (await self.unit.repository(InformationObject)).get(row.object_ref)
             stale_passage = False
@@ -235,6 +238,7 @@ class EvidenceSearch:
                 or row.authority.domain != rule.authority.domain
                 or not set(subjects) <= set(rule.authority.subjects)
                 or row.predicate not in rule.authority.predicates
+                or (sel.entity_mapping and row.record_status != "final")
                 or (sel.record_status and row.record_status != sel.record_status)
                 or rule.minimum_status not in STANDING
                 or STANDING.index(obj.lifecycle_status) < STANDING.index(rule.minimum_status)

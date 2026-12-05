@@ -393,3 +393,52 @@ async def test_terminal_enrichment_records_cannot_waive_missing_evidence(world):
     catalog.later()
     ready = await service.evaluate(w.request(), cmd)
     assert ready.decision == "ready" and ready.evidence
+
+
+@pytest.mark.parametrize("optional", (True, False), ids=("optional", "hard"))
+async def test_unknown_field_on_predicate_and_entity_key(world, optional):
+    from tests.oracles.sufficiency import unknown_applicability
+
+    w = world
+    catalog, service = await workshop(w)
+    pair = ("North", "South")
+    await source(catalog, {"record": finding(pair, True)}, pair)
+    catalog.later()
+    for field_state in ("absent", "ambiguous"):
+        for selector_kind in ("predicate", "entity"):
+            if field_state == "absent" and selector_kind == "entity":
+                continue  # A missing selector field is an ordinary unknown evidence gap.
+            priority = (
+                "optional"
+                if optional
+                else ("conditional" if selector_kind == "predicate" else "required")
+            )
+            hard = requirement(w)
+            unknown = (
+                requirement(
+                    w,
+                    priority=priority,
+                    condition=Predicate(field="register", operator="eq", operand="primary"),
+                )
+                if selector_kind == "predicate"
+                else revise(
+                    requirement(w, priority=priority),
+                    selector=hard.selector.model_dump(mode="json")
+                    | {"subject_fields": ["register"], "entity_mapping": True},
+                )
+            )
+            task = w.target("task", "tsk")
+            s = spec(w, f"{priority} {selector_kind} {field_state}")
+            if field_state == "ambiguous":
+                s = revise(s, ambiguities=[{"field": "register", "question": "Which register?"}])
+            await register(w, service, task, s, (hard, unknown))
+            report = await service.evaluate(w.request(), gate(w, task))
+            gaps = await reasons(w, report)
+            assert len(gaps) == 1
+            assert (
+                report.decision,
+                gaps[0],
+                len(report.conditions),
+                bool(report.awaited_input),
+            ) == unknown_applicability(priority, True)
+            assert all(unknown.id in condition for condition in report.conditions)

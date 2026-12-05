@@ -276,6 +276,39 @@ class SQLCatalogueData:
                 raise StorageIntegrity("The witness has no indexed standing.")
             return EvidenceHit(row.identifier, row.withheld)
 
+    async def claim_candidates(
+        self, subjects: tuple[str, ...], predicate: str, known: datetime
+    ) -> tuple[str, ...]:
+        """Keep historical and non-final candidates so the gate can explain an unmet rule."""
+        with self.scope.operation():
+            query = select(history.c.identifier).where(
+                history.c.tenant == self.scope.tenant,
+                history.c.claim == claim_key(subjects, predicate),
+                history.c.recorded_at <= micros(known),
+            )
+            return tuple(await self.scope.db.scalars(query.order_by(history.c.identifier)))
+
+    async def witness_batch(self, after: str, limit: int) -> tuple[str, ...]:
+        """Keyset pagination of this tenant's original witnesses during administrative catch-up."""
+        with self.scope.operation():
+            query = select(history.c.identifier).where(
+                history.c.tenant == self.scope.tenant, history.c.identifier > after
+            )
+            return tuple(
+                await self.scope.db.scalars(query.order_by(history.c.identifier).limit(limit))
+            )
+
+    async def entry_exists(self, kind: str, key: str, identifier: str) -> bool:
+        with self.scope.operation():
+            return (
+                await self.scope.db.scalar(
+                    select(records.c.identifier).filter_by(
+                        tenant=self.scope.tenant, kind=kind, key=key, identifier=identifier
+                    )
+                )
+                is not None
+            )
+
     async def overlapping(
         self,
         subjects: tuple[str, ...] | None,

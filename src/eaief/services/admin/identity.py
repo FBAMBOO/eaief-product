@@ -17,6 +17,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, PolicyRequest, Principal, Tenant
 from eaief.model.policy import policy_decision
 from eaief.ports import SecurityUnit, transaction
+from eaief.ports.catalogue_storage import ENTITY_CANDIDATES
 from eaief.services.policy import Enforcement, default_bundle
 from eaief.services.policy.bundles import DEFAULT_ADMIN_ROLE
 from eaief.services.policy.enforcement import identity
@@ -173,6 +174,10 @@ class Identity:
                             **binding,
                         }
                     ),
+                )
+                # A newly provisioned tenant has no prior catalogue witnesses to index.
+                await state.put(
+                    "catalogue-index", ENTITY_CANDIDATES, JsonObject({"complete": True})
                 )
                 address = await state.save_bundle(document)
                 await state.put("policy", "active", JsonObject({"epoch": address}))

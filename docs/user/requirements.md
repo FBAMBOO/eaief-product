@@ -32,3 +32,11 @@ A finding selector can be written as the following JSON value. The task supplies
 Set `channel` to `retrieval` for a passage requirement. Supply the stored retrieval result references for that requirement to `evaluate`. The gate checks the originating plan, task, author, current permission and cited object revision. A source ACL obligation must still pass. The age test uses the source capture time and the injected clock, including the boundary instant. An indeterminate age cannot satisfy a finite age limit. Provide `as_of` for effective time and `known_at` for recorded knowledge when evaluating a historical task.
 
 The specification and profile operations retain request identity. A repeated request with the same arguments returns its existing revision. The report includes the evaluated stage, every assessment, any unmet requirements and their reasons, and the conditions or clarifications the caller needs.
+
+## Updating an existing catalogue
+
+Finish the schema upgrade and replace the catalogue writers for this deployment. For each existing tenant, have an authorised administrator call `Catalogue.catch_up_entity_candidates(context, limit)` with `admin.catalogue.derive`. Give each new batch a fresh request identifier and repeat until it returns `True`. Replaying a request returns the original result. The batch limit counts original witnesses examined. A new tenant starts with a complete, empty index.
+
+While catch-up is incomplete, a gate evaluating an entity mapping raises `ConfigurationError` and stores no report. New derivations write candidate entries in their own transaction. Catch-up preserves the witness’s original knowledge time, including for closed records. An identity lookup uses final, authoritative mappings. A gate also needs to find readable drafts and records outside their source authority to explain an `unverified` gap. Only eligible evidence can produce an identity conflict or satisfy the requirement.
+
+An optional requirement can have an applicability predicate. If its field is absent or ambiguous, the report records an `unknown` gap and a condition naming the requirement. An ambiguous entity key on an optional requirement has the same effect. A hard conditional predicate with an unknown field, or an explicitly ambiguous hard entity key, requests clarification.

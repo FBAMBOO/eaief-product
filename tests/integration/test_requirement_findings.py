@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from eaief.model import Evidence, Gap, SufficiencyReport
+from eaief.model import Gap, SufficiencyReport
 from eaief.ports import transaction
 from eaief.services.catalog.witnesses import audience
 from eaief.services.requirements.evidence import EvidenceSearch
@@ -55,7 +55,6 @@ async def test_case_041_and_neighbours(world, indices):
                 now,
                 now,
                 now,
-                await (await u.repository(Evidence)).list(),
             )
             raw_match = await evaluator.match(s, r, ())
         report = await service.evaluate(w.request(), gate(w, task))

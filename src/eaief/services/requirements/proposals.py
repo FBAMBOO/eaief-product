@@ -11,7 +11,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import EvidenceRule, JsonObject, ModelMessage, ModelRequest, Predicate
 from eaief.model.base import Text, Value
 from eaief.model.output import InvalidModelOutput, validate_output
-from eaief.model.tasks import Ambiguity, EvidenceSelector
+from eaief.model.tasks import Ambiguity, EvidenceSelector, validate_requirement_predicate
 from eaief.ports import ModelProvider
 from eaief.services.budget import BudgetedCalls, CallBudget
 from eaief.services.policy import Enforcement
@@ -42,8 +42,7 @@ class RequirementDraft(Value):
 
     @model_validator(mode="after")
     def _predicate(self) -> Self:
-        if (self.priority == "conditional") != (self.predicate is not None):
-            raise InvalidValue("A conditional priority requires its predicate.")
+        validate_requirement_predicate(self.priority, self.predicate)
         return self
 
 

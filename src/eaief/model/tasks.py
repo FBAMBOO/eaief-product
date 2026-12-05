@@ -118,6 +118,15 @@ class Predicate(Value):
     operand: str | int | bool
 
 
+def validate_requirement_predicate(
+    priority: Literal["required", "conditional", "optional"], predicate: Predicate | None
+) -> None:
+    if priority == "conditional" and predicate is None:
+        raise InvalidValue("A conditional requirement needs an applicability predicate.")
+    if priority == "required" and predicate is not None:
+        raise InvalidValue("A required requirement applies unconditionally.")
+
+
 class Requirement(Revision):
     """Describe one evidence need. A conditional requirement needs a predicate."""
 
@@ -130,8 +139,7 @@ class Requirement(Revision):
 
     @model_validator(mode="after")
     def _conditional(self) -> Self:
-        if (self.priority == "conditional") != (self.predicate is not None):
-            raise InvalidValue("Only a conditional requirement takes a mandatory predicate.")
+        validate_requirement_predicate(self.priority, self.predicate)
         return self
 
 
