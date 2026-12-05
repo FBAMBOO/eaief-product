@@ -1,5 +1,6 @@
 import pytest
 
+from eaief.adapters.models.litellm import TranslatorUnavailable
 from eaief.adapters.models.validation import InvalidModelOutput, validate_output
 from eaief.kernel.errors import (
     AuthenticationFailed,
@@ -98,10 +99,20 @@ def test_every_error_class_has_a_problem_contract():
     def subclasses(cls):
         return {child for direct in cls.__subclasses__() for child in {direct, *subclasses(direct)}}
 
-    special = {DocumentLimit, InvalidModelOutput, ObservationUnconfirmed}
+    special = {DocumentLimit, InvalidModelOutput, ObservationUnconfirmed, TranslatorUnavailable}
     assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} | special == {
         EAIEFError,
         *subclasses(EAIEFError),
+    }
+
+
+def test_translator_unavailable_problem():
+    assert TranslatorUnavailable().problem_details(instance="urn:request:sample") == {
+        "type": "urn:eaief:problem:translator-unavailable",
+        "title": "Model translator unavailable",
+        "status": 503,
+        "detail": "The offline LiteLLM translator is unavailable. Prepare a replacement.",
+        "instance": "urn:request:sample",
     }
 
 
