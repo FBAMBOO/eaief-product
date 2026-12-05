@@ -106,7 +106,7 @@ Import rules, enforced by a lint contract test: `kernel` imports nothing from th
 services; `adapters` import `kernel`, `model`, `ports` only; interface packages import `engine`. Nothing imports
 `legacy`, `tests` or `datasets`.
 
-Python 3.11 or later on Linux and Windows for this cycle. The 2026-12-02 decision defers macOS. The core is asynchronous (`anyio`); the embedded SDK also
+Python 3.11 or later on Linux for this cycle. The 2026-12-05 decision defers Windows and macOS. The core is asynchronous (`anyio`); the embedded SDK also
 offers a synchronous facade. Extras: `server`, `postgres`, `vector`, `mcp`, `sql`, `otel`, `crypto`, `cedar`,
 `temporal`, `litellm`, `docs` (document parsers), `dev`.
 
@@ -448,7 +448,7 @@ digests; hash-chained audit; secrets by reference; dependency and licence scanni
 | Resource control | Hard budgets enforced; every token count labelled actual, estimated or unknown |
 | Performance (reported, with regression thresholds set from the first baseline) | Load points 1k, 10k and 100k objects; 1, 10 and 50 concurrent tasks; P50, P95, P99 per stage, excluding model latency |
 | Maintainability | Contract compatibility checks, migration upgrade tests, SBOM and licence inventory, statement coverage of at least 85% in `kernel`, `model`, `services` and `engine` |
-| Portability | The full non-container suite passes on Linux and Windows, Python 3.11 to the newest supported release. The 2026-12-02 decision defers macOS. |
+| Portability | The full non-container suite passes on Linux, Python 3.11 to the newest supported release. The 2026-12-05 decision defers Windows and macOS. |
 | Data governance | Encryption in transit; at-rest encryption delegated to the storage back end and documented; retention, hold and deletion verified by tests |
 
 ## 13. Decisions

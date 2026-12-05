@@ -18,7 +18,7 @@ Use English synthetic or appropriately licensed public inputs for development. K
 
 ## Platform scope
 
-For the current EAIEF 3 development cycle the supported platforms are Linux and Windows. macOS adaptation and compatibility are out of scope by the owner's decision of 2026-12-02. macOS is not tested in CI, and macOS compatibility, macOS test execution and macOS CI results are not acceptance criteria or review blockers. Do not spend effort reproducing, debugging or adding test coverage for macOS-specific behaviour. Keep core modules platform-agnostic where practical, as the architecture requires; do not write macOS-specific shims, workarounds or platform checks.
+For the current EAIEF 3 development cycle (WP-08 through WP-20) the only supported platform is Linux. Windows and macOS adaptation, compatibility and testing are out of scope by the owner's decision of 2026-12-05, which supersedes the Linux and Windows scope of 2026-12-02. CI covers Linux only, and Windows or macOS compatibility, test execution and CI results are not acceptance criteria or review blockers. Do not spend effort reproducing, diagnosing, debugging or adding test coverage for Windows-specific or macOS-specific behaviour. Windows-only issues and diagnostic work stay deferred unless the defect is independently reproduced on Linux and affects core Linux correctness. Keep core modules platform-agnostic where practical, as the architecture requires; do not write Windows-specific or macOS-specific shims, workarounds or platform checks.
 
 ## EAIEF 3 redesign
 

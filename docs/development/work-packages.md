@@ -65,8 +65,8 @@ pipeline, and freeze the legacy estate.
 5. `eaief` CLI with `--version` and `eaief config show` (secrets redacted).
 6. Tooling: `ruff` (lint and format), `mypy --strict`, `pytest` with the markers of the acceptance framework,
    `pytest-cov` with the 85% threshold on implemented packages, an import-layer contract test.
-7. GitHub Actions tests Linux and Windows on Python 3.11 through the newest release the locked
-   dependencies support. The 2026-12-02 decision defers macOS. Jobs cover lint, types, tests, wheel and
+7. GitHub Actions tests Linux on Python 3.11 through the newest release the locked
+   dependencies support. The 2026-12-05 decision defers Windows and macOS. Jobs cover lint, types, tests, wheel and
    sdist builds, and installation from the wheel. Dependency review writes `docs/development/third-party.md`.
 8. Rewrite `README.md` for the product (what it is, status, quick start, links to docs). Update `AGENTS.md`
    only by adding repository commands; keep the existing rules.
@@ -75,7 +75,7 @@ pipeline, and freeze the legacy estate.
 packages, CLI, tooling configuration, `.github/workflows/ci.yml`, README, third-party inventory, unit tests.
 
 **Acceptance criteria.**
-- `pip install -e ".[dev]"` and `pytest` succeed from a clean clone on Linux and Windows in CI.
+- `pip install -e ".[dev]"` and `pytest` succeed from a clean clone on Linux in CI.
 - A wheel builds, installs into a clean environment, and `eaief --version` runs; the wheel contains nothing
   from `legacy/`, `tests/` or `docs/`.
 - Kernel unit tests cover: identifier ordering and prefix validation; digest stability across key order and
