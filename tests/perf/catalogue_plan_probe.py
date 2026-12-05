@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import event, func, insert, select
 from sqlalchemy.exc import OperationalError
 
+from eaief.adapters.index.statistics import refresh_statistics
 from eaief.adapters.storage.records import wire
 from eaief.adapters.storage.schema import catalogue_indexes, revisions
 from eaief.model import Evidence, InformationObject
@@ -58,6 +59,12 @@ async def seed(w, shape, size, folder):
     now = world.database.clock.now()
     current = await w.resolve("kiln", "inspection", now, now)
     assert current.kind == "fact" and current.value == "sealed"
+    if shape == "two":
+        sparse = await w.source(
+            {"sample": finding(("press",), "inspected")}, ["press"], "inspection"
+        )
+        await w.ingest(sparse)
+        assert await w.derive(sparse) > 0
     folder.mkdir()
     for start in range(1, size, PER_FILE):
         rows = [background(shape, size, n, now) for n in range(start, min(start + PER_FILE, size))]
@@ -124,12 +131,6 @@ async def seed(w, shape, size, folder):
                     tenant=obj.tenant, binding=key, subject=obj.id, sequence=1, withheld=False
                 )
             )
-    if shape == "two":
-        sparse = await w.source(
-            {"sample": finding(("press",), "inspected")}, ["press"], "inspection"
-        )
-        await w.ingest(sparse)
-        await w.derive(sparse)
     return w.later()
 
 
@@ -243,9 +244,19 @@ async def test_governed_sqlite_catalogue_measurement(world, tmp_path, request, s
         "aiosqlite": version("aiosqlite"),
         "states": {},
     }
+    # Reopen independently after ordinary catalogue activity.
+    with sqlite3.connect(world.database.path) as reopened:
+        result["default_reopen_has_stat1"] = bool(
+            reopened.execute("SELECT 1 FROM sqlite_schema WHERE name='sqlite_stat1'").fetchone()
+        )
+    reopened.close()
     for state in ("default", "analyzed"):
         async with world.database.admin.begin() as connection:
             if state == "analyzed":
+                await refresh_statistics(connection, world.database.clock)
+                retrieval_only = await statistics(connection)
+                assert retrieval_only == {"table_exists": True, "catalogue_evidence": []}
+                result["retrieval_refresh_only"] = retrieval_only
                 await connection.exec_driver_sql("ANALYZE catalogue_evidence")
                 await connection.exec_driver_sql("ANALYZE catalogue_positions")
             stats = await statistics(connection)
