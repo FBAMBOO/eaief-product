@@ -1,0 +1,31 @@
+{
+  "provenance": "constructed",
+  "api_version": "Ollama v0.40.21 native chat",
+  "reference": "https://docs.ollama.com/api/chat",
+  "reference_read": "2026-12-05",
+  "tagged_reference": "https://github.com/ollama/ollama/blob/v0.40.21/api/types.go",
+  "request": {
+    "model": "workshop/configured-name",
+    "messages": [
+      {
+        "role": "user",
+        "content": "How many blue cases were catalogued?",
+        "images": []
+      }
+    ],
+    "options": {},
+    "stream": false
+  },
+  "response": {
+    "model": "workshop/reported-name",
+    "created_at": "2026-12-01T09:00:00Z",
+    "message": {
+      "role": "assistant",
+      "content": "Four cases."
+    },
+    "done": true,
+    "done_reason": "stop",
+    "prompt_eval_count": 10,
+    "eval_count": 3
+  }
+}

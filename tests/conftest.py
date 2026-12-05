@@ -1,5 +1,6 @@
 """Small synthetic wire fixtures shared by the domain and adapter suites."""
 
+import os
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -11,6 +12,7 @@ from eaief.kernel.ids import IdGenerator
 
 pytest_plugins = [
     "pytester",
+    "tests.network_guard",
     "tests.stall_diagnostics",
     "tests.storage.fixtures",
     "tests.policy.examples",
@@ -30,6 +32,51 @@ def pytest_collection_modifyitems(items):
             missing.append(f"{item.nodeid}: missing {'ac' if ac is None else 'case'} marker")
     if missing:
         raise pytest.UsageError("\n".join(missing))
+
+
+@pytest.fixture(scope="module")
+async def native_litellm_application(anyio_backend):
+    """Prepare one application worker for this optional module's calls."""
+    from contextlib import AsyncExitStack
+
+    import anyio
+
+    from eaief.adapters.models.litellm import prepare_litellm
+    from tests.security.test_provider_transport import Keys
+
+    canary = Keys().value.get_secret_value()
+    directories = []
+    launch = anyio.open_process
+
+    async def observed(command, **options):
+        directories.append(options["cwd"])
+        if any(canary in value for value in options["env"].values()):
+            raise AssertionError("A local SDK process inherited the credential.")
+        return await launch(command, **options)
+
+    async with AsyncExitStack() as stack:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("WORKSHOP_TEST_CREDENTIAL", canary)
+            patch.setattr(anyio, "open_process", observed)
+            converter = await stack.enter_async_context(prepare_litellm(35))
+        yield converter, directories, canary
+    assert converter.process.returncode is not None and all(
+        not path.exists() for path in directories
+    )
+
+
+@pytest.fixture
+def prepared_litellm(request):
+    if request.node.callspec.params.get("name") != "litellm":
+        yield None
+        return
+    assert os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1"
+    converter, directories, canary = request.getfixturevalue("native_litellm_application")
+    yield converter
+    for directory in directories:
+        for path in directory.rglob("*"):
+            if path.is_file() and canary.encode() in path.read_bytes():
+                raise AssertionError("A local SDK file contained the credential.")
 
 
 @pytest.fixture

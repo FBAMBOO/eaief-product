@@ -12,6 +12,8 @@ class ProblemDetails(TypedDict):
     detail: str
     instance: NotRequired[str]
     decision: NotRequired[str]
+    observation: NotRequired[str]
+    retryable: NotRequired[bool]
 
 
 class EAIEFError(Exception):
@@ -86,6 +88,25 @@ class StorageError(EAIEFError):
 
     code = "storage-error"
     title = "Storage failure"
+
+
+class ObservationUnconfirmed(StorageError):
+    """The call's journal write was refused or its acknowledgement was lost."""
+
+    code = "observation-unconfirmed"
+    title = "Model observation unconfirmed"
+    status = 503
+    retryable = False
+
+    def __init__(self, observation: str) -> None:
+        super().__init__("The observation could not be confirmed. Read back its identity.")
+        self.observation = observation
+
+    def problem_details(self, *, instance: str | None = None) -> ProblemDetails:
+        problem = super().problem_details(instance=instance)
+        problem["observation"] = self.observation
+        problem["retryable"] = self.retryable
+        return problem
 
 
 class MissingRecord(StorageError):
