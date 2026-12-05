@@ -218,3 +218,39 @@ async def test_scripted_failure_withholds_final_and_cancel_closes_handle(world, 
     with pytest.raises(DeliveryFailed):
         await task
     assert not model._active and writes.changes[-1][0].call.state == "cancelled"
+
+
+@pytest.mark.anyio
+async def test_scripted_tool_data_and_explicit_failure_steps(world, revisions, monkeypatch):
+    schema = {"type": "object", "properties": {"count": {"type": "integer"}}, "required": ["count"]}
+    offered = revisions("cap") | dict(
+        name="count_cards",
+        input_schema=schema,
+        output_schema={},
+        effect="read",
+        permissions=[],
+        cost_unit="call",
+        supports_idempotency=True,
+    )
+    req = request(tools=[offered])
+    dest = world.target(prefix="dst")
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    writes = Writes(monkeypatch)
+    for args, valid in [({"count": "two"}, False), ({"count": 2}, True)]:
+        step = {"tool_calls": [{"id": "card-count", "name": "count_cards", "arguments": args}]}
+        model = provider(world, dest, revision((req, [step])))
+        if valid:
+            result = await model.complete(world.request(), req)
+            assert result.tool_calls[0].unpack() == step["tool_calls"][0]
+        else:
+            with pytest.raises(InvalidModelOutput):
+                await model.complete(world.request(), req)
+        assert writes.changes[-1][0].call.state == ("completed" if valid else "failed")
+    for reason in ("failed", "refusal", "cancelled", "timed_out"):
+        model = provider(world, dest, revision((req, [{"error": reason}])))
+        with pytest.raises(DeliveryFailed):
+            await model.complete(world.request(), req)
+        row = writes.changes[-1][0]
+        assert (
+            row.call.state == ("failed" if reason == "refusal" else reason) and row.output is None
+        )

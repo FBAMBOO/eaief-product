@@ -7,6 +7,7 @@ from importlib.metadata import version
 
 import anyio
 
+from eaief.adapters.http import HTTPTimeout
 from eaief.adapters.models._transport import ProviderPost
 from eaief.adapters.models.accounting import PriceTable
 from eaief.adapters.models.observations import CompletionReservation
@@ -86,7 +87,7 @@ class OpenAIEmbedder:
             capabilities=("embed", "classified_inputs"),
             control_modes=tuple(ControlMode),
             observable_fields=("input_digest", "vectors", "reported_model", "reported_usage"),
-            limitations=("Provider internals are unobservable.",),
+            limitations=("Provider internals are unobservable.", *self.transport.limitations),
         )
 
     async def readback(self, context: RequestContext, observation_id: str) -> ModelObservation:
@@ -234,9 +235,9 @@ class OpenAIEmbedder:
                 with anyio.CancelScope(shield=True):
                     await call.finish("cancelled", reason="cancelled", status=status)
             raise
-        except TimeoutError:
+        except HTTPTimeout as timeout:
             if call.ready:
-                await call.finish("timed_out", reason="transport_timeout", status=status)
+                await call.finish("timed_out", reason=timeout.phase, status=status)
             failure = DeliveryFailed("The embedding request timed out.")
         except (EAIEFError, UnicodeError):
             failure = DeliveryFailed("The embedding provider did not supply a valid result.")

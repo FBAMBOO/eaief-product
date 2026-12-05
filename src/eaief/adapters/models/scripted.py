@@ -33,7 +33,7 @@ from eaief.ports.source_manifest import byte_address
 
 from ._access import JournalAccess
 from .accounting import PriceTable
-from .completion import JournalledProvider
+from .completion import JournalledProvider, ModelFeatures
 from .observations import UNKNOWN, CompletionReservation
 from .openai import chat_request
 from .validation import InvalidModelOutput, tool_arguments, validate_output
@@ -207,8 +207,9 @@ class ScriptedProvider(JournalledProvider[JournalAccess]):
         *,
         sleep: Callable[[float], Awaitable[None]] = anyio.sleep,
         tokenizer: Tokenizer | None = None,
+        features: ModelFeatures | None = None,
     ) -> None:
-        super().__init__(model, access, clock, prices, tokenizer=tokenizer)
+        super().__init__(model, access, clock, prices, tokenizer=tokenizer, features=features)
         self.script = script
         self.sleep = sleep
         self.version = f"{self.version}+script.{script.revision}"

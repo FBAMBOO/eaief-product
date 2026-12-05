@@ -5,8 +5,8 @@ import re
 import socket
 import ssl
 import zlib
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Protocol
@@ -42,10 +42,15 @@ class Limits:
     header_bytes: int = 16_384
     expanded_bytes: int = 1_048_576
     redirects: int = 3
+    first_byte: float | None = None
 
     def __post_init__(self) -> None:
         if (
             not all(isfinite(t) and t > 0 for t in (self.connect, self.read, self.total))
+            or (
+                self.first_byte is not None
+                and (not isfinite(self.first_byte) or self.first_byte <= 0)
+            )
             or self.connect > self.total
             or any(
                 type(v) is not int or v <= 0
@@ -57,6 +62,41 @@ class Limits:
             raise ConfigurationError(
                 "Choose positive, finite HTTP limits and a nonnegative redirect count."
             )
+
+
+class HTTPTimeout(TimeoutError):
+    def __init__(self, phase: str) -> None:
+        self.phase = phase
+        super().__init__(phase)
+
+
+class HTTPBudget:
+    """Bound each I/O wait by its own limit and the shared monotonic call deadline."""
+
+    def __init__(self, total: float, clock: Callable[[], float] = anyio.current_time) -> None:
+        self.clock = clock
+        self.deadline = clock() + total
+
+    @contextmanager
+    def limit(self, phase: str = "total", seconds: float | None = None) -> Iterator[None]:
+        start = self.clock()
+        end = self.deadline
+        if seconds is not None and start + seconds < end:
+            end = start + seconds
+        else:
+            phase = "total"
+        if end <= start:
+            raise HTTPTimeout(phase)
+        expired = False
+        try:
+            with anyio.fail_after(end - start):
+                yield
+        except HTTPTimeout:
+            raise
+        except TimeoutError:
+            expired = True
+        if expired or self.clock() >= end:
+            raise HTTPTimeout(phase)
 
 
 def _hostname(value: str) -> str:
@@ -232,34 +272,41 @@ class HTTPClient:
         private_server: bool = False,
         private_addresses: frozenset[Address] = frozenset(),
         tls_context: ssl.SSLContext | None = None,
+        budget: HTTPBudget | None = None,
     ) -> AsyncIterator[tuple[anyio.abc.ByteStream, h11.Connection]]:
-        with anyio.fail_after(self.limits.connect):
-            addresses = tuple(
-                ipaddress.ip_address(a) for a in await self.resolve(target.host, target.port)
-            )
-            if not addresses:
-                raise DeliveryFailed("Destination unavailable.")
-            if any(
-                "%" in str(a)
-                or (not private_server and a not in private_addresses and not _public(a))
-                for a in addresses
-            ):
-                raise DestinationRefused(SourceRule.ADDRESS)
-            stream: anyio.abc.ByteStream
-            if target.tls and tls_context is not None:
-                stream = await anyio.connect_tcp(
-                    str(addresses[0]),
-                    target.port,
-                    tls_hostname=target.host,
-                    ssl_context=tls_context,
+        connect_timeout = (
+            budget.limit("connect", self.limits.connect)
+            if budget
+            else anyio.fail_after(self.limits.connect)
+        )
+        async with AsyncExitStack() as closing:
+            with connect_timeout:
+                addresses = tuple(
+                    ipaddress.ip_address(a) for a in await self.resolve(target.host, target.port)
                 )
-            elif target.tls:
-                stream = await anyio.connect_tcp(
-                    str(addresses[0]), target.port, tls_hostname=target.host
-                )
-            else:
-                stream = await anyio.connect_tcp(str(addresses[0]), target.port)
-        async with stream:
+                if not addresses:
+                    raise DeliveryFailed("Destination unavailable.")
+                if any(
+                    "%" in str(a)
+                    or (not private_server and a not in private_addresses and not _public(a))
+                    for a in addresses
+                ):
+                    raise DestinationRefused(SourceRule.ADDRESS)
+                stream: anyio.abc.ByteStream
+                if target.tls and tls_context is not None:
+                    stream = await anyio.connect_tcp(
+                        str(addresses[0]),
+                        target.port,
+                        tls_hostname=target.host,
+                        ssl_context=tls_context,
+                    )
+                elif target.tls:
+                    stream = await anyio.connect_tcp(
+                        str(addresses[0]), target.port, tls_hostname=target.host
+                    )
+                else:
+                    stream = await anyio.connect_tcp(str(addresses[0]), target.port)
+                await closing.enter_async_context(stream)
             protocol = h11.Connection(
                 h11.CLIENT, max_incomplete_event_size=self.limits.header_bytes
             )
@@ -286,8 +333,25 @@ class HTTPClient:
                     await stream.send(data)
             yield stream, protocol
 
-    async def _receive(self, stream: anyio.abc.ByteStream, size: int) -> bytes:
-        with anyio.fail_after(self.limits.read):
+    async def _receive(
+        self,
+        stream: anyio.abc.ByteStream,
+        size: int,
+        budget: HTTPBudget | None = None,
+        *,
+        first: bool = False,
+    ) -> bytes:
+        limit = (
+            self.limits.first_byte
+            if first and self.limits.first_byte is not None
+            else self.limits.read
+        )
+        guard = (
+            budget.limit("first_byte" if first else "between_fragments", limit)
+            if budget
+            else anyio.fail_after(self.limits.read)
+        )
+        with guard:
             try:
                 return await stream.receive(size)
             except anyio.EndOfStream:
@@ -304,14 +368,19 @@ class HTTPClient:
         return Response(status, fields, bytes(raw), bytes(decoded), url)
 
     async def _headers(
-        self, stream: anyio.abc.ByteStream, protocol: h11.Connection
+        self,
+        stream: anyio.abc.ByteStream,
+        protocol: h11.Connection,
+        budget: HTTPBudget | None = None,
     ) -> tuple[int, dict[str, str]]:
         # h11's incomplete-event limit alone does not bound complete headers sent in one read.
         head = bytearray()
         while (end := head.find(b"\r\n\r\n")) < 0:
             if len(head) >= self.limits.header_bytes:
                 raise DeliveryFailed("HTTP headers exceed the configured limit.")
-            incoming = await self._receive(stream, min(8192, self.limits.header_bytes - len(head)))
+            incoming = await self._receive(
+                stream, min(8192, self.limits.header_bytes - len(head)), budget, first=not head
+            )
             if not incoming:
                 raise DeliveryFailed("Incomplete response headers.")
             head.extend(incoming)
@@ -324,7 +393,10 @@ class HTTPClient:
         fields = {}
         for name, value in first.headers:
             key = name.decode("ascii")
-            if key in fields and key in {"location", "content-encoding", "etag", "last-modified"}:
+            if key in fields and (
+                key in {"location", "content-encoding", "etag", "last-modified"}
+                or (budget is not None and key == "retry-after")
+            ):
                 raise DeliveryFailed("Ambiguous response header.")
             fields[key] = value.decode("latin1")
         return first.status_code, fields
@@ -335,6 +407,7 @@ class HTTPClient:
         protocol: h11.Connection,
         status: int,
         fields: Mapping[str, str],
+        budget: HTTPBudget | None = None,
     ) -> AsyncIterator[tuple[bytes, bytes]]:
         # A conditional response may describe the stored representation's encoding
         # even though HTTP framing supplies no message body to decode.
@@ -350,7 +423,7 @@ class HTTPClient:
         while True:
             event = protocol.next_event()
             if event is h11.NEED_DATA:
-                protocol.receive_data(await self._receive(stream, 8192))
+                protocol.receive_data(await self._receive(stream, 8192, budget))
             elif isinstance(event, h11.Data):
                 data = bytes(event.data)
                 wire_size += len(data)
@@ -427,13 +500,12 @@ class HTTPPost:
 
     @asynccontextmanager
     async def stream(
-        self, body: bytes, headers: Mapping[str, str], *, timeout: float | None = None
+        self, body: bytes, headers: Mapping[str, str], *, budget: HTTPBudget | None = None
     ) -> AsyncIterator[StreamingResponse]:
         """Open one fixed-destination POST. The caller owns reads and the response lifetime."""
-        budget = self.limits.total if timeout is None else min(timeout, self.limits.total)
-        deadline = anyio.current_time() + budget
+        budget = budget or HTTPBudget(self.limits.total)
         async with AsyncExitStack() as stack:
-            with anyio.fail_after(budget):
+            with budget.limit():
                 stream, protocol = await stack.enter_async_context(
                     self.client._request(
                         self.url,
@@ -444,17 +516,15 @@ class HTTPPost:
                         private_server=self.private_server,
                         private_addresses=self.private_addresses,
                         tls_context=self.tls_context,
+                        budget=budget,
                     )
                 )
-                status, fields = await self.client._headers(stream, protocol)
-            pieces = self.client._body(stream, protocol, status, fields)
+                status, fields = await self.client._headers(stream, protocol, budget)
+            pieces = self.client._body(stream, protocol, status, fields, budget)
 
             async def bounded() -> AsyncIterator[tuple[bytes, bytes]]:
                 while True:
-                    remaining = deadline - anyio.current_time()
-                    if remaining <= 0:
-                        raise TimeoutError
-                    with anyio.fail_after(remaining):
+                    with budget.limit():
                         piece = await anext(pieces, None)
                     if piece is None:
                         return

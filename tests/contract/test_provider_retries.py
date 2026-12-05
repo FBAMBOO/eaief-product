@@ -1,5 +1,6 @@
 """Constructed transient/provider refusals at the public OpenAI-compatible boundaries."""
 
+import json
 import math
 from datetime import UTC, datetime
 from email.utils import format_datetime
@@ -14,6 +15,7 @@ from tests.contract.test_embedding_observation_recovery import TEXTS, VECTORS, e
 from tests.contract.test_model_observation_recovery import EXCHANGE, TEXT, Writes, provider, request
 from tests.contract.test_model_streaming import FIRST, Exchange, lookups, peer
 from tests.policy.examples import permit
+from tests.providers.credentials import assert_redacted
 from tests.security.test_provider_transport import Keys
 
 pytestmark = [
@@ -61,7 +63,7 @@ async def call(adapter, ctx, operation, delivered):
 @pytest.mark.anyio
 @pytest.mark.parametrize("operation", ["completion", "stream", "embedding"])
 async def test_retry_rechecks_policy_and_records_one_identity(
-    world, monkeypatch, caplog, operation
+    world, monkeypatch, caplog, operation, request
 ):
     destination, keys, backoff = world.target(prefix="dst"), Keys(), Backoff()
     writes = Writes(monkeypatch)
@@ -90,6 +92,7 @@ async def test_retry_rechecks_policy_and_records_one_identity(
             if allowed:
                 replies.append(success(operation))
             delivered = []
+            problem = None
             ctx = world.request()
             if allowed:
                 await call(adapter, ctx, operation, delivered)
@@ -103,9 +106,38 @@ async def test_retry_rechecks_policy_and_records_one_identity(
                 error = ConfigurationError if operation == "embedding" else PolicyDenied
                 with pytest.raises(error) as refusal:
                     await call(adapter, ctx, operation, delivered)
+                problem = refusal.value
                 assert not delivered
                 assert keys.value.get_secret_value() not in str(refusal.value)
             rows = [row for row, _ in writes.changes[start:]]
+            await assert_redacted(keys, world, ctx, rows, caplog, problem)
+            request.node.user_properties.extend(
+                [
+                    (
+                        "raw",
+                        json.dumps(
+                            {
+                                "permit_after_wait": allowed,
+                                "connections": len(connections) - before,
+                                "dns": len(dns) - before,
+                                "requests": len(received) - before,
+                                "statuses": [503, 200] if allowed else [503],
+                            }
+                        ),
+                    ),
+                    (
+                        "delivered",
+                        json.dumps(
+                            {
+                                "permit_after_wait": allowed,
+                                "result": delivered,
+                                "state": rows[-1].call.state,
+                                "cost": rows[-1].call.cost.basis,
+                            }
+                        ),
+                    ),
+                ]
+            )
             assert len({row.id for row in rows}) == 1 and not replies
             assert (
                 len(received)

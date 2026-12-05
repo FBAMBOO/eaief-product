@@ -3,7 +3,7 @@
 import ipaddress
 import json
 import ssl
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import anyio
 
-from eaief.adapters.http import HTTPPost, Limits, StreamingResponse
+from eaief.adapters.http import HTTPBudget, HTTPPost, Limits, StreamingResponse
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
     ConfigurationError,
@@ -99,6 +99,7 @@ class ProviderPost(JournalAccess):
         credential: SecretReference | None,
         secrets: Mapping[str, SecretProvider],
         retries: RetryPolicy | None = None,
+        monotonic: Callable[[], float] = anyio.current_time,
     ) -> None:
         try:
             address = urlsplit(url)
@@ -127,6 +128,11 @@ class ProviderPost(JournalAccess):
             tls_context=trust,
         )
         self.retries = retries
+        self.monotonic = monotonic
+        self.limitations = (
+            f"Connect timeout {limits.connect:g} s, first byte {limits.first_byte or limits.read:g} s, "
+            f"between fragments {limits.read:g} s, total {limits.total:g} s.",
+        )
         super().__init__(store, egress, resource)
         self._credential = credential
         self._secrets = dict(secrets)
@@ -190,24 +196,18 @@ class ProviderPost(JournalAccess):
     ) -> AsyncIterator[StreamAttempt]:
         """Retry only explicit transient statuses before handing a response to the consumer."""
         policy = self.retries
-        clock = policy.monotonic if policy else anyio.current_time
-        deadline = clock() + self._http.limits.total
+        clock = policy.monotonic if policy else self.monotonic
+        budget = HTTPBudget(self._http.limits.total, clock)
         remaining_retries = policy.max_retries if policy else 0
         backoff = policy.initial_delay if policy else 0.0
         while True:
-            remaining = deadline - clock()
-            if remaining <= 0:
-                raise TimeoutError
-            with anyio.fail_after(remaining):
+            with budget.limit():
                 ref, headers, secret = await self._authorize(
                     ctx, classification, reservation=reservation
                 )
-            remaining = deadline - clock()
-            if remaining <= 0:
-                raise TimeoutError
             if reservation is not None:
                 reservation.attempted = True
-            async with self._http.stream(body, headers, timeout=remaining) as response:
+            async with self._http.stream(body, headers, budget=budget) as response:
                 status = response.status
                 error_body = bytearray()
                 if policy and remaining_retries and status == 429:
@@ -223,7 +223,7 @@ class ProviderPost(JournalAccess):
                 now = reservation.clock.now() if reservation else datetime.now(UTC)
                 minimum = retry_after(response.headers.get("retry-after"), now)
                 delay = policy.delay(backoff, minimum)
-                if delay >= deadline - clock():
+                if delay >= budget.deadline - clock():
                     # The peer's minimum cannot fit. Return its original refusal without another POST.
                     yield StreamAttempt(ref, response, secret)
                     return
@@ -231,5 +231,5 @@ class ProviderPost(JournalAccess):
                 reservation.retrying(status)
             remaining_retries -= 1
             backoff = min(policy.max_delay, backoff * 2)
-            with anyio.fail_after(max(0.0, deadline - clock())):
+            with budget.limit():
                 await policy.sleep(delay)

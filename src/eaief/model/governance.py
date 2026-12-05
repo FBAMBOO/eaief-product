@@ -8,6 +8,7 @@ from pydantic import Field, model_validator
 
 from eaief.kernel.context import ControlMode
 from eaief.kernel.errors import InvalidValue
+from eaief.kernel.ids import parse_id
 from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Revision, Text, Value
@@ -336,6 +337,22 @@ class ObservationCost(Value):
         return self
 
 
+def _prior_provider_refusal(attempt: JsonObject) -> bool:
+    values = attempt.unpack()
+    decision, status = values.get("decision"), values.get("status")
+    if not isinstance(decision, str):
+        return False
+    parse_id(decision, expected_prefix=PolicyDecision.prefix)
+    return (
+        set(values) == {"status", "outcome", "retry_reason", "decision", "usage_basis"}
+        and type(status) is int
+        and 400 <= status < 600
+        and values["outcome"] == "retryable_status"
+        and values["retry_reason"] == "transient_provider_status"
+        and values["usage_basis"] == "unknown"
+    )
+
+
 class ModelCallDetails(Value):
     """Describe the lifecycle and measured outcome of one logical provider call."""
 
@@ -363,9 +380,7 @@ class ModelCallDetails(Value):
         if self.state == "incomplete" and (
             self.tool_calls
             or (self.total_tokens is not None and self.total_tokens.basis != "unknown")
-            or any(
-                attempt.unpack().get("outcome") != "retryable_status" for attempt in self.attempts
-            )
+            or any(not _prior_provider_refusal(attempt) for attempt in self.attempts)
             or self.finish_reason is not None
             or self.reported_model is not None
             or self.prompt_tokens.basis != "unknown"

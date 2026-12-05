@@ -26,6 +26,8 @@ class Egress(Protocol):
 
 
 class JournalAccess:
+    limitations: tuple[str, ...] = ()
+
     def __init__(self, store: Store, egress: Egress | None, resource: Ref) -> None:
         self.store = store
         self._egress = egress

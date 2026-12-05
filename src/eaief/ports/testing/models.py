@@ -2,8 +2,10 @@
 
 from collections.abc import Awaitable, Callable
 
+import anyio
+
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, ObservationUnconfirmed
+from eaief.kernel.errors import EAIEFError, InvalidValue, ObservationUnconfirmed, PolicyDenied
 from eaief.model import ModelChunk, ModelObservation, ModelRequest
 from eaief.ports.adapters import ModelProvider
 
@@ -130,3 +132,106 @@ async def _check_readback(
         or seen.call.cost.amount is not None
     ):
         raise InvalidValue("An unresolved reservation cannot expose output, usage or a charge.")
+
+
+async def check_egress(
+    provider: ModelProvider,
+    context: RequestContext,
+    request: ModelRequest,
+    observed_network: Callable[[], tuple[int, int]],
+    *,
+    permitted: bool,
+    networked: bool,
+    expected_text: str,
+) -> None:
+    """Compare independent resolver and connection counters with the public delivery."""
+    before = observed_network()
+    parts = []
+    try:
+        result = await provider.complete(context, request)
+        if isinstance(result, ModelChunk):
+            parts.append(result)
+        else:
+            async for chunk in result:
+                parts.append(chunk)
+    except PolicyDenied:
+        if permitted or parts:
+            raise InvalidValue("A permitted call failed or a denied call leaked content.") from None
+    else:
+        if (
+            not permitted
+            or not parts
+            or not parts[-1].final
+            or any(p.final for p in parts[:-1])
+            or any(p.trust != "untrusted" for p in parts)
+            or "".join(p.text for p in parts) != expected_text
+        ):
+            raise InvalidValue("The provider did not deliver the expected governed result.")
+    after = observed_network()
+    attempts = int(permitted and networked)
+    if after != (before[0] + attempts, before[1] + attempts):
+        raise InvalidValue("The name-resolution and connection counts disagree with the decision.")
+
+
+async def check_invalid_output(
+    provider: ModelProvider,
+    context: RequestContext,
+    request: ModelRequest,
+    observation: Callable[[], Awaitable[ModelObservation]],
+    *,
+    expected_raw: str,
+) -> None:
+    """Exercise a fixture whose declared schema or tool arguments reject its unchanged output."""
+    try:
+        result = await provider.complete(context, request)
+        if isinstance(result, ModelChunk):
+            raise InvalidValue("The provider delivered invalid output.")
+        async for chunk in result:
+            if chunk.final or chunk.validation != "unvalidated" or chunk.tool_calls:
+                raise InvalidValue("The provider released an invalid result or tool call.")
+    except EAIEFError as error:
+        if error.code != "invalid-model-output":
+            raise InvalidValue("Expected an explicit local output validation error.") from None
+    else:
+        raise InvalidValue("The response ended without its expected validation refusal.")
+    seen = await observation()
+    if seen.call is None or seen.call.state != "failed" or seen.output != expected_raw:
+        raise InvalidValue("The failed observation must retain the exact rejected model output.")
+
+
+async def check_cancellation(
+    provider: ModelProvider,
+    context: RequestContext,
+    request: ModelRequest,
+    suspended: Callable[[], Awaitable[None]],
+    resources: Callable[[], tuple[int, int, int]],
+    observation: Callable[[], Awaitable[ModelObservation]],
+) -> None:
+    """Count open tasks, streams and connections before and after a controlled cancellation."""
+    before = resources()
+    delivered = []
+
+    async def consume() -> None:
+        try:
+            result = await provider.complete(context, request)
+            if isinstance(result, ModelChunk):
+                delivered.append(result)
+            else:
+                async for chunk in result:
+                    delivered.append(chunk)
+        except EAIEFError:
+            pass
+
+    async with anyio.create_task_group() as group:
+        group.start_soon(consume)
+        await suspended()
+        await provider.cancel(context, context.request_id)
+    seen = await observation()
+    if (
+        resources() != before
+        or any(chunk.final for chunk in delivered)
+        or seen.call is None
+        or seen.call.state != "cancelled"
+        or seen.call.output_complete is True
+    ):
+        raise InvalidValue("Cancellation left outstanding resources or a successful result.")

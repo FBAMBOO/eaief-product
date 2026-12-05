@@ -59,7 +59,12 @@ open = "eaief.adapters.storage.operations:operator_store"
 [project.entry-points."eaief.telemetry"]
 logging = "eaief.adapters.telemetry:LoggingTelemetry"
 
+[project.entry-points."eaief.models"]
+openai-compatible = "eaief.adapters.providers:openai_model"
+scripted = "eaief.adapters.providers:scripted_model"
+
 [project.entry-points."eaief.embedders"]
+openai-compatible = "eaief.adapters.providers:openai_embedder"
 deterministic = "eaief.adapters.embedders.plugins:deterministic"
 
 # Integration dependencies arrive with the packages that implement each adapter.

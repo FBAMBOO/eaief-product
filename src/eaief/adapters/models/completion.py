@@ -8,6 +8,7 @@ from typing import Generic, Protocol, TypedDict, TypeVar
 
 import anyio
 
+from eaief.adapters.http import HTTPTimeout
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import ControlMode, RequestContext
 from eaief.kernel.errors import (
@@ -65,6 +66,13 @@ class _Active:
             raise InvalidValue("The model call had already completed.")
 
 
+@dataclass(frozen=True)
+class ModelFeatures:
+    streaming: bool = True
+    structured_output: bool = True
+    tools: bool = True
+
+
 Access = TypeVar("Access", bound=JournalAccess)
 
 
@@ -102,6 +110,7 @@ class JournalledProvider(Generic[Access], ABC):
         prices: PriceTable,
         *,
         tokenizer: Tokenizer | None = None,
+        features: ModelFeatures | None = None,
     ) -> None:
         if not model.strip():
             raise InvalidValue("Configure a model identifier.")
@@ -110,6 +119,7 @@ class JournalledProvider(Generic[Access], ABC):
         self.clock = clock
         self.prices = prices
         self.tokenizer = tokenizer
+        self.features = features or ModelFeatures()
         self.version = version("eaief")
         self.ids = IdGenerator(clock)
         self._active: dict[tuple[str, str, str], _Cancellable] = {}
@@ -126,14 +136,16 @@ class JournalledProvider(Generic[Access], ABC):
             port="ModelProvider",
             capabilities=(
                 "completion",
-                "streaming",
-                "structured_output",
-                "tools",
+                *(
+                    field
+                    for field in ("streaming", "structured_output", "tools")
+                    if getattr(self.features, field)
+                ),
                 "local_token_count" if self.tokenizer else "unknown_token_count",
             ),
             control_modes=tuple(ControlMode),
             observable_fields=("input", "output", "reported_model", "reported_usage"),
-            limitations=("Provider internals are unobservable.",),
+            limitations=("Provider internals are unobservable.", *self.transport.limitations),
         )
 
     async def count_tokens(self, context: RequestContext, request: ModelRequest) -> TokenUsage:
@@ -145,6 +157,12 @@ class JournalledProvider(Generic[Access], ABC):
     def _supported(self, request: ModelRequest) -> None:
         if request.model != self.model:
             raise InvalidValue("This adapter requires its configured model.")
+        if (
+            (request.stream and not self.features.streaming)
+            or (request.output_schema is not None and not self.features.structured_output)
+            or (request.tools and not self.features.tools)
+        ):
+            raise InvalidValue("The configured model does not support the requested feature.")
 
     async def complete(
         self, context: RequestContext, request: ModelRequest
@@ -264,9 +282,9 @@ class OpenAIProvider(JournalledProvider[ProviderPost]):
             result = decode_chat(request, context.request_id, raw)
         except (ObservationUnconfirmed, PolicyDenied):
             raise
-        except TimeoutError:
+        except HTTPTimeout as timeout:
             if call.ready:
-                await call.finish("timed_out", reason="transport_timeout", status=status)
+                await call.finish("timed_out", reason=timeout.phase, status=status)
             failure = DeliveryFailed("The model request timed out.")
         except EAIEFError as problem:
             failure = problem
@@ -353,11 +371,11 @@ class OpenAIProvider(JournalledProvider[ProviderPost]):
             raise
         except (ObservationUnconfirmed, PolicyDenied):
             raise
-        except TimeoutError:
+        except HTTPTimeout as timeout:
             if call.ready:
                 await call.finish(
                     "timed_out",
-                    reason="transport_timeout",
+                    reason=timeout.phase,
                     status=status,
                     output=parsed.text[: parsed.emitted] or None,
                     output_complete=False,
