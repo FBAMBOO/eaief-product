@@ -125,10 +125,7 @@ jobs:
       - uses: ./.github/actions/python
         with:
           python: "3.11"
-      - run: |
-          python tools/review_dependencies.py
-          echo "Intentional dependency review failure for ruling 100.2"
-          exit 1
+      - run: python tools/review_dependencies.py
       - name: Core imports without the optional provider library
         if: always()
         env:
