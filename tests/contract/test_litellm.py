@@ -360,6 +360,8 @@ async def test_converter_startup_refusal_and_owned_resources(tmp_path, monkeypat
         )
         if mode == "bad":
             script = "print('unavailable',flush=True)"
+        if mode == "crlf":
+            script = "import sys\nsys.stdout.buffer.write(b'ready\\r\\n')"
         if mode == "eof":
             script = "pass"
         process = await open_process([sys.executable, "-I", "-c", script], **options)
@@ -372,7 +374,7 @@ async def test_converter_startup_refusal_and_owned_resources(tmp_path, monkeypat
     with pytest.raises(ConfigurationError):
         async with prepare_litellm(0):
             pytest.fail("Invalid startup limit was accepted.")
-    for mode in ("ok", "oserror", "bad", "eof", "timeout", "ok"):
+    for mode in ("ok", "oserror", "bad", "crlf", "eof", "timeout", "ok"):
         if mode == "ok":
             async with prepare_litellm(4, clock=timer.clock) as converter:
                 assert paths[-1].is_dir()
@@ -431,7 +433,12 @@ async def test_litellm_unavailable_translator_and_replacement(fault, world, monk
     dest = world.target(prefix="dst")
 
     async def launch(_command, **options):
-        script = "import sys\nprint('ready', flush=True)\nfor line in sys.stdin.buffer:\n"
+        script = (
+            "import sys\n"
+            "sys.stdout.buffer.write(b'ready\\n')\n"
+            "sys.stdout.buffer.flush()\n"
+            "for line in sys.stdin.buffer:\n"
+        )
         if mode == "hung":
             script += "    sys.stdin.buffer.read()\n"
         elif mode == "died":
