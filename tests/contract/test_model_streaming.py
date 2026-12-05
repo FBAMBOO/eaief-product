@@ -44,6 +44,7 @@ class Exchange:
     watch_close: bool = False
     status: int = 200
     media: str = "text/event-stream; charset=utf-8"
+    retry_after: str | None = None
     first_sent: asyncio.Event = field(default_factory=asyncio.Event)
     eof: asyncio.Event = field(default_factory=asyncio.Event)
     finished: asyncio.Event = field(default_factory=asyncio.Event)
@@ -67,8 +68,9 @@ async def peer(*, single=False):
             if not replies:
                 return
             reply = replies.pop(0)
+            retry = f"Retry-After: {reply.retry_after}\r\n" if reply.retry_after else ""
             writer.write(
-                f"HTTP/1.1 {reply.status} Test\r\nContent-Type: {reply.media}\r\nTransfer-Encoding: chunked\r\n\r\n".encode()
+                f"HTTP/1.1 {reply.status} Test\r\nContent-Type: {reply.media}\r\n{retry}Transfer-Encoding: chunked\r\n\r\n".encode()
             )
             for idx, part in enumerate(reply.parts):
                 if idx == 1 and reply.pause is not None:

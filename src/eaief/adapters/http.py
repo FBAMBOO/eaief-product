@@ -427,12 +427,13 @@ class HTTPPost:
 
     @asynccontextmanager
     async def stream(
-        self, body: bytes, headers: Mapping[str, str]
+        self, body: bytes, headers: Mapping[str, str], *, timeout: float | None = None
     ) -> AsyncIterator[StreamingResponse]:
         """Open one fixed-destination POST. The caller owns reads and the response lifetime."""
-        deadline = anyio.current_time() + self.limits.total
+        budget = self.limits.total if timeout is None else min(timeout, self.limits.total)
+        deadline = anyio.current_time() + budget
         async with AsyncExitStack() as stack:
-            with anyio.fail_after(self.limits.total):
+            with anyio.fail_after(budget):
                 stream, protocol = await stack.enter_async_context(
                     self.client._request(
                         self.url,

@@ -227,17 +227,21 @@ class OpenAIEmbedder:
                 or call.initial.call.state != "denied"
             ):
                 raise
-            denied = Ref("model_observation", call.identity, 1, ctx.tenant)
+            denied = call.reference()
             return tuple(EmbeddingResult(None, denied) for _ in items)
         except anyio.get_cancelled_exc_class():
             if call.ready and not call.finishing:
                 with anyio.CancelScope(shield=True):
                     await call.finish("cancelled", reason="cancelled", status=status)
             raise
+        except TimeoutError:
+            if call.ready:
+                await call.finish("timed_out", reason="transport_timeout", status=status)
+            failure = DeliveryFailed("The embedding request timed out.")
         except (EAIEFError, UnicodeError):
             failure = DeliveryFailed("The embedding provider did not supply a valid result.")
         if failure is not None:
-            if call.ready:
+            if call.ready and not call.finishing:
                 await call.finish("failed", reason=failure.code, status=status)
             raise failure
         output = canonical_json([list(v) for v in result.vectors]).decode()
@@ -251,5 +255,5 @@ class OpenAIEmbedder:
             status=status,
             output_complete=True,
         )
-        ref = Ref("model_observation", call.identity, 2, ctx.tenant)
+        ref = call.reference(completed=True)
         return tuple(EmbeddingResult(v, ref) for v in result.vectors)

@@ -39,6 +39,34 @@ class CompletionReservation:
     ready: bool = False
     finishing: bool = False
 
+    previous_attempts: tuple[JsonObject, ...] = ()
+
+    def reference(self, *, completed: bool = False) -> Ref:
+        if self.initial is None:
+            raise ObservationUnconfirmed(self.identity)
+        return Ref(
+            "model_observation",
+            self.identity,
+            self.initial.revision + int(completed),
+            self.context.tenant,
+        )
+
+    def retrying(self, status: int) -> None:
+        if self.initial is None or self.initial.egress_decision is None:
+            raise ObservationUnconfirmed(self.identity)
+        self.previous_attempts += (
+            JsonObject(
+                {
+                    "status": status,
+                    "outcome": "retryable_status",
+                    "retry_reason": "transient_provider_status",
+                    "decision": self.initial.egress_decision.id,
+                    "usage_basis": "unknown",
+                }
+            ),
+        )
+        self.attempted = False
+
     async def stage(self, unit: UnitOfWork, decision: PolicyDecision) -> None:
         """Append the exact input and reservation in the same writer as the policy record."""
         ctx = self.context
@@ -54,15 +82,16 @@ class CompletionReservation:
             completion_tokens=UNKNOWN,
             cost=ObservationCost(basis="unknown", amount=None, currency=None, effective=None),
             finish_reason=None,
-            attempts=(),
+            attempts=self.previous_attempts,
             elapsed_seconds=0.0,
             tool_calls=(),
         )
+        previous_revision = self.initial.revision if self.initial else 0
         initial = ModelObservation(
             id=self.identity,
             tenant=ctx.tenant,
             created_by=ctx.principal,
-            revision=1,
+            revision=previous_revision + 1,
             created_at=self.input_record.observed_at,
             model=self.model,
             input_record=Ref("other_registered", self.input_record.id, 1, ctx.tenant),
@@ -71,8 +100,9 @@ class CompletionReservation:
             egress_decision=reference(decision),
             call=details,
         )
-        await (await unit.repository(ModelInputRecord)).append(self.input_record, 0)
-        await (await unit.repository(ModelObservation)).append(initial, 0)
+        if previous_revision == 0:
+            await (await unit.repository(ModelInputRecord)).append(self.input_record, 0)
+        await (await unit.repository(ModelObservation)).append(initial, previous_revision)
         self.initial = initial
 
     async def confirmed(self, unit: UnitOfWork, decision: Ref) -> bool:
@@ -80,7 +110,7 @@ class CompletionReservation:
         initial = self.initial
         if initial is None or initial.egress_decision != decision:
             return False
-        ref = Ref("model_observation", self.identity, 1, self.context.tenant)
+        ref = self.reference()
         observed = await (await unit.repository(ModelObservation)).get(ref)
         source = await (await unit.repository(ModelInputRecord)).get(initial.input_record)
         return observed.digest == initial.digest and source.digest == self.input_record.digest
@@ -128,10 +158,26 @@ class CompletionReservation:
                 self.model,
                 initial.created_at.date(),
                 counts,
-                unreported_attempt=False,
+                unreported_attempt=bool(self.previous_attempts),
             )
-            attempts = (
-                (JsonObject({"status": status, "outcome": reason, "retry_reason": None}),)
+            attempts = self.previous_attempts + (
+                (
+                    JsonObject(
+                        {
+                            "status": status,
+                            "outcome": reason,
+                            "retry_reason": None,
+                            "decision": initial.egress_decision.id
+                            if initial.egress_decision
+                            else None,
+                            "prompt_tokens": prompt.count,
+                            "prompt_basis": prompt.basis,
+                            "completion_tokens": completion.count,
+                            "completion_basis": completion.basis,
+                            "total_tokens": total.count if total else None,
+                        }
+                    ),
+                )
                 if self.attempted
                 else ()
             )
@@ -141,8 +187,8 @@ class CompletionReservation:
                 adapter_version=self.version,
                 classification=self.classification,
                 reported_model=reported_model,
-                prompt_tokens=prompt,
-                completion_tokens=completion,
+                prompt_tokens=UNKNOWN if self.previous_attempts else prompt,
+                completion_tokens=UNKNOWN if self.previous_attempts else completion,
                 cost=ObservationCost(
                     basis=charge.basis,
                     amount=charge.amount,
@@ -154,20 +200,20 @@ class CompletionReservation:
                 elapsed_seconds=(now - initial.created_at).total_seconds(),
                 tool_calls=tools,
                 output_complete=output_complete,
-                total_tokens=total,
+                total_tokens=UNKNOWN if self.previous_attempts and total is not None else total,
             )
             missing = tuple(
                 name
                 for name, known in (
                     ("provider model", reported_model is not None),
-                    ("prompt tokens", prompt.count is not None),
-                    ("completion tokens", completion.count is not None),
+                    ("prompt tokens", details.prompt_tokens.count is not None),
+                    ("completion tokens", details.completion_tokens.count is not None),
                 )
                 if not known
             )
             terminal = ModelObservation(
                 id=initial.id,
-                revision=2,
+                revision=initial.revision + 1,
                 tenant=initial.tenant,
                 created_by=initial.created_by,
                 created_at=now,
@@ -179,7 +225,7 @@ class CompletionReservation:
                 call=details,
             )
             async with transaction(self.store, self.context) as unit:
-                await (await unit.repository(ModelObservation)).append(terminal, 1)
+                await (await unit.repository(ModelObservation)).append(terminal, initial.revision)
             return
         except Exception:
             pass

@@ -17,7 +17,6 @@ from eaief.kernel.errors import (
     PolicyDenied,
 )
 from eaief.kernel.ids import IdGenerator
-from eaief.kernel.refs import Ref
 from eaief.model import (
     AdapterManifest,
     ContextPackage,
@@ -206,7 +205,7 @@ class OpenAIProvider:
         call: CompletionReservation,
     ) -> ModelChunk:
         status = None
-        failure = None
+        failure: EAIEFError | None = None
         try:
             response = await self.transport.post(
                 context, call.classification, wire, reservation=call
@@ -223,10 +222,14 @@ class OpenAIProvider:
             result = decode_chat(request, context.request_id, raw)
         except (ObservationUnconfirmed, PolicyDenied):
             raise
+        except TimeoutError:
+            if call.ready:
+                await call.finish("timed_out", reason="transport_timeout", status=status)
+            failure = DeliveryFailed("The model request timed out.")
         except EAIEFError as problem:
             failure = problem
         if failure is not None:
-            if call.ready:
+            if call.ready and not call.finishing:
                 await call.finish(
                     "failed",
                     reason=failure.code,
@@ -251,7 +254,7 @@ class OpenAIProvider:
             tool_calls=result.chunk.tool_calls,
             final=True,
             trust="untrusted",
-            observation=Ref("model_observation", call.identity, 2, context.tenant),
+            observation=call.reference(completed=True),
         )
 
     async def _stream(
@@ -265,7 +268,6 @@ class OpenAIProvider:
         sequence = 0
         status = None
         failure: EAIEFError | None = None
-        initial = Ref("model_observation", call.identity, 1, context.tenant)
         try:
             async with self.transport.stream(
                 context, call.classification, wire, reservation=call
@@ -291,7 +293,7 @@ class OpenAIProvider:
                             final=False,
                             trust="untrusted",
                             validation="unvalidated",
-                            observation=initial,
+                            observation=call.reference(),
                         )
                         sequence += 1
                 result = parsed.result(request, context.request_id)
@@ -354,7 +356,7 @@ class OpenAIProvider:
             final=True,
             trust="untrusted",
             validation="validated",
-            observation=Ref("model_observation", call.identity, 2, context.tenant),
+            observation=call.reference(completed=True),
         )
 
     async def readback(self, context: RequestContext, observation_id: str) -> ModelObservation:

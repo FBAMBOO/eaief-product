@@ -6,15 +6,19 @@ import ssl
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
+
+import anyio
 
 from eaief.adapters.http import HTTPPost, Limits, StreamingResponse
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
     ConfigurationError,
     DeliveryFailed,
+    EAIEFError,
     MissingRecord,
     ObservationUnconfirmed,
     PolicyDenied,
@@ -26,6 +30,7 @@ from eaief.model import JsonObject, ModelObservation, PolicyDecision
 from eaief.ports.storage import ModelReservationWrite, Store, transaction
 
 from .observations import CompletionReservation
+from .retries import RetryPolicy, retry_after, retryable_status
 
 
 def _contains_credential(body: bytes, secret: bytes) -> bool:
@@ -110,6 +115,7 @@ class ProviderPost:
         ca_file: Path | None,
         credential: SecretReference | None,
         secrets: Mapping[str, SecretProvider],
+        retries: RetryPolicy | None = None,
     ) -> None:
         try:
             address = urlsplit(url)
@@ -137,6 +143,7 @@ class ProviderPost:
             private_addresses=allowed,
             tls_context=trust,
         )
+        self.retries = retries
         self.store = store
         self._egress = egress
         self._resource = resource
@@ -213,8 +220,6 @@ class ProviderPost:
             if not secret or any(c < 33 or c > 126 for c in secret):
                 raise SecretUnavailable("The provider credential is unavailable.")
             headers["authorization"] = "Bearer " + secret.decode("ascii")
-        if reservation is not None:
-            reservation.attempted = True
         return ref, headers, secret
 
     async def post(
@@ -225,14 +230,24 @@ class ProviderPost:
         *,
         reservation: CompletionReservation | None = None,
     ) -> AttemptResponse:
-        ref, headers, secret = await self._authorize(ctx, classification, reservation=reservation)
-        status, raw = await self._http.post(body, headers)
-        # Error bodies are unnecessary for status classification. Never forward their content.
-        if not 200 <= status < 300:
-            return AttemptResponse(ref, status, b"")
-        if secret is not None and _contains_credential(raw, secret):
-            raise DeliveryFailed("The provider response contained credential material.")
-        return AttemptResponse(ref, status, raw)
+        try:
+            async with self.stream(ctx, classification, body, reservation=reservation) as attempt:
+                status = attempt.response.status
+                if not 200 <= status < 300:
+                    return AttemptResponse(attempt.decision, status, b"")
+                raw = bytearray()
+                async for _, piece in attempt.response.body:
+                    raw.extend(piece)
+                if attempt.credential is not None and _contains_credential(
+                    bytes(raw), attempt.credential
+                ):
+                    raise DeliveryFailed("The provider response contained credential material.")
+                return AttemptResponse(attempt.decision, status, bytes(raw))
+        except (EAIEFError, TimeoutError):
+            raise
+        except Exception:
+            pass
+        raise DeliveryFailed("HTTP exchange failed.")
 
     @asynccontextmanager
     async def stream(
@@ -241,11 +256,53 @@ class ProviderPost:
         classification: str | None,
         body: bytes,
         *,
-        reservation: CompletionReservation,
+        reservation: CompletionReservation | None,
     ) -> AsyncIterator[StreamAttempt]:
-        ref, headers, secret = await self._authorize(ctx, classification, reservation=reservation)
-        async with self._http.stream(body, headers) as response:
-            yield StreamAttempt(ref, response, secret)
+        """Retry only explicit transient statuses before handing a response to the consumer."""
+        policy = self.retries
+        clock = policy.monotonic if policy else anyio.current_time
+        deadline = clock() + self._http.limits.total
+        remaining_retries = policy.max_retries if policy else 0
+        backoff = policy.initial_delay if policy else 0.0
+        while True:
+            remaining = deadline - clock()
+            if remaining <= 0:
+                raise TimeoutError
+            with anyio.fail_after(remaining):
+                ref, headers, secret = await self._authorize(
+                    ctx, classification, reservation=reservation
+                )
+            remaining = deadline - clock()
+            if remaining <= 0:
+                raise TimeoutError
+            if reservation is not None:
+                reservation.attempted = True
+            async with self._http.stream(body, headers, timeout=remaining) as response:
+                status = response.status
+                error_body = bytearray()
+                if policy and remaining_retries and status == 429:
+                    async for _, piece in response.body:
+                        error_body.extend(piece)
+                if (
+                    not policy
+                    or not remaining_retries
+                    or not retryable_status(status, bytes(error_body))
+                ):
+                    yield StreamAttempt(ref, response, secret)
+                    return
+                now = reservation.clock.now() if reservation else datetime.now(UTC)
+                minimum = retry_after(response.headers.get("retry-after"), now)
+                delay = policy.delay(backoff, minimum)
+                if delay >= deadline - clock():
+                    # The peer's minimum cannot fit. Return its original refusal without another POST.
+                    yield StreamAttempt(ref, response, secret)
+                    return
+            if reservation is not None:
+                reservation.retrying(status)
+            remaining_retries -= 1
+            backoff = min(policy.max_delay, backoff * 2)
+            with anyio.fail_after(max(0.0, deadline - clock())):
+                await policy.sleep(delay)
 
     async def read_observation(self, ctx: RequestContext, identifier: str) -> ModelObservation:
         """Return the latest locally stored revision after the ordinary classification-aware read check."""

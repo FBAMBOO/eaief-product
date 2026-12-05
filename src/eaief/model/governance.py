@@ -363,7 +363,9 @@ class ModelCallDetails(Value):
         if self.state == "incomplete" and (
             self.tool_calls
             or (self.total_tokens is not None and self.total_tokens.basis != "unknown")
-            or self.attempts
+            or any(
+                attempt.unpack().get("outcome") != "retryable_status" for attempt in self.attempts
+            )
             or self.finish_reason is not None
             or self.reported_model is not None
             or self.prompt_tokens.basis != "unknown"
