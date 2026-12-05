@@ -34,15 +34,34 @@ def pytest_collection_modifyitems(items):
 
 
 @pytest.fixture
-async def prepared_litellm(request):
+async def prepared_litellm(request, monkeypatch):
     """The optional hosted cell prepares its offline SDK at application startup."""
     if request.node.callspec.params.get("name") != "litellm":
         yield None
         return
-    from eaief.adapters.models.litellm import prepare_litellm
+    import anyio
 
+    from eaief.adapters.models.litellm import prepare_litellm
+    from tests.security.test_provider_transport import Keys
+
+    canary = Keys().value.get_secret_value()
+    monkeypatch.setenv("WORKSHOP_TEST_CREDENTIAL", canary)
+    directories = []
+    launch = anyio.open_process
+
+    async def observed(command, **options):
+        directories.append(options["cwd"])
+        assert all(canary not in value for value in options["env"].values())
+        return await launch(command, **options)
+
+    monkeypatch.setattr(anyio, "open_process", observed)
     async with prepare_litellm(35) as converter:
         yield converter
+        for directory in directories:
+            for path in directory.rglob("*"):
+                if path.is_file() and canary.encode() in path.read_bytes():
+                    raise AssertionError("A local SDK file contained the credential.")
+    assert all(not path.exists() for path in directories)
 
 
 @pytest.fixture

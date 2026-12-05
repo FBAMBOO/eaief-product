@@ -36,6 +36,7 @@ from .accounting import PriceTable
 from .anthropic import messages_request
 from .completion import JournalledProvider, ModelFeatures
 from .observations import UNKNOWN, CompletionReservation
+from .ollama import matches_request
 from .openai import chat_request
 from .validation import InvalidModelOutput, decode_json, tool_arguments, validate_output
 
@@ -134,7 +135,13 @@ class ScriptedExchanges:
                     and raw == messages_request(request, maximum)
                 )
             else:
-                matches = raw == full or raw == chat_request(request)
+                logical = chat_request(request)
+                matches = raw == full or raw == logical
+                if not matches and detail.adapter == "litellm":
+                    native = decode_json(source.observed_input)
+                    matches = raw == canonical_json(native) and matches_request(
+                        decode_json(logical.decode()), native
+                    )
             if not matches or source.input_digest != byte_address(raw):
                 raise InvalidValue("The recorded input does not match the supplied request.")
             if detail.state == "completed":

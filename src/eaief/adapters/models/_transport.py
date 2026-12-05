@@ -171,6 +171,7 @@ class ProviderPost(JournalAccess):
         *,
         reservation: CompletionReservation | None = None,
         messages_version: str | None = None,
+        budget: HTTPBudget | None = None,
     ) -> AttemptResponse:
         try:
             async with self.stream(
@@ -179,6 +180,7 @@ class ProviderPost(JournalAccess):
                 body,
                 reservation=reservation,
                 messages_version=messages_version,
+                budget=budget,
             ) as attempt:
                 status = attempt.response.status
                 if not 200 <= status < 300:
@@ -206,11 +208,12 @@ class ProviderPost(JournalAccess):
         *,
         reservation: CompletionReservation | None,
         messages_version: str | None = None,
+        budget: HTTPBudget | None = None,
     ) -> AsyncIterator[StreamAttempt]:
         """Retry only explicit transient statuses before handing a response to the consumer."""
         classify = messages_retryable_status if messages_version is not None else retryable_status
         policy = self.retries
-        budget = HTTPBudget(self._http.limits.total, self.clock)
+        budget = budget or HTTPBudget(self._http.limits.total, self.clock)
         remaining_retries = policy.max_retries if policy else 0
         backoff = policy.initial_delay if policy else 0.0
         while True:

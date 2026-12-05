@@ -27,7 +27,7 @@ from tests.contract.test_model_streaming import Exchange, cancel_stream, lookups
 from tests.contract.test_provider_deadlines import exercise_deadline
 from tests.contract.test_provider_retries import Backoff, call, success
 from tests.policy.examples import permit
-from tests.providers import messages
+from tests.providers import messages, ollama
 from tests.providers.credentials import assert_redacted
 from tests.security.test_provider_transport import Keys
 
@@ -41,7 +41,12 @@ if os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1":
     NAMES.append("litellm")
 
 
+EXTRA_NAMES = [pytest.param("anthropic", id=pytest.HIDDEN_PARAM), *NAMES[1:]]
+
+
 def exchange(kind, name="anthropic"):
+    if name == "litellm":
+        return ollama.exchange(kind)
     if name != "anthropic":
         return success(kind)
     if kind == "stream":
@@ -124,7 +129,10 @@ async def test_confirmed_delivery_and_local_reconciliation(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("kind", ["completion", "stream"])
-async def test_messages_each_timeout_and_healthy_control(world, monkeypatch, caplog, kind, request):
+@pytest.mark.parametrize("name", EXTRA_NAMES)
+async def test_messages_each_timeout_and_healthy_control(
+    world, monkeypatch, caplog, kind, request, name, prepared_litellm
+):
     dest, keys, writes = world.target(prefix="dst"), Keys(), Writes(monkeypatch)
     await world.install(permit("*"), destinations={dest.id: "public"})
     for target in ("connect", "first_byte", "between_fragments", "total", None):
@@ -137,9 +145,9 @@ async def test_messages_each_timeout_and_healthy_control(world, monkeypatch, cap
             dest,
             keys,
             writes,
-            make_model=messages.provider,
-            exchange=exchange(kind),
-            first=messages.FIRST,
+            make_model=partial(messages.provider, name=name, converter=prepared_litellm),
+            exchange=exchange(kind, name),
+            first=ollama.LINES[0] if name == "litellm" else messages.FIRST,
         )
         request.node.user_properties.extend(
             [("raw", json.dumps(raw)), ("delivered", json.dumps(result))]
@@ -148,15 +156,24 @@ async def test_messages_each_timeout_and_healthy_control(world, monkeypatch, cap
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("how", ["paused", "explicit", "caller"])
-async def test_messages_stream_cancellation(world, how, caplog):
+@pytest.mark.parametrize("name", EXTRA_NAMES)
+async def test_messages_stream_cancellation(world, how, caplog, name, prepared_litellm):
     await cancel_stream(
-        world, how, make_model=messages.provider, first_fragment=messages.FIRST, caplog=caplog
+        world,
+        how,
+        make_model=partial(messages.provider, name=name, converter=prepared_litellm),
+        first_fragment=ollama.LINES[0] if name == "litellm" else messages.FIRST,
+        media="application/x-ndjson" if name == "litellm" else "text/event-stream",
+        caplog=caplog,
     )
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("kind", ["completion", "stream"])
-async def test_messages_retry_and_no_replay_after_a_fragment(world, monkeypatch, caplog, kind):
+@pytest.mark.parametrize("name", EXTRA_NAMES)
+async def test_messages_retry_and_no_replay_after_a_fragment(
+    world, monkeypatch, caplog, kind, name, prepared_litellm
+):
     keys, dest, backoff, writes = Keys(), world.target(prefix="dst"), Backoff(), Writes(monkeypatch)
 
     async def policy(allow):
@@ -165,7 +182,7 @@ async def test_messages_retry_and_no_replay_after_a_fragment(world, monkeypatch,
         )
 
     async with peer() as (url, raw, connections, replies):
-        model = messages.provider(world, dest, url, keys)
+        model = messages.provider(world, dest, url, keys, name, prepared_litellm)
         model.transport.retries = backoff.policy()
         dns = lookups(model, monkeypatch)
         for allowed in (False, True):
@@ -175,11 +192,13 @@ async def test_messages_retry_and_no_replay_after_a_fragment(world, monkeypatch,
             body = canonical_json(
                 {"error": {"type": "rate_limit_error", "message": keys.value.get_secret_value()}}
             )
-            replies.append(Exchange(parts=(body,), status=429, retry_after="1"))
+            replies.append(
+                Exchange(parts=(body,), status=503 if name == "litellm" else 429, retry_after="1")
+            )
             ctx = world.request()
             delivered = []
             if allowed:
-                replies.append(exchange(kind))
+                replies.append(exchange(kind, name))
                 await call(model, ctx, kind, delivered)
                 assert delivered[-1][1]
             else:
@@ -190,7 +209,11 @@ async def test_messages_retry_and_no_replay_after_a_fragment(world, monkeypatch,
             await assert_redacted(keys, world, ctx, [r for r, _ in writes.changes], caplog, None)
         if kind == "stream":
             start = len(raw)
-            replies.append(Exchange(parts=(messages.FIRST,)))
+            replies.append(
+                Exchange(parts=(ollama.LINES[0],), media="application/x-ndjson")
+                if name == "litellm"
+                else Exchange(parts=(messages.FIRST,))
+            )
             delivered = []
             with pytest.raises(DeliveryFailed):
                 await call(model, world.request(), kind, delivered)

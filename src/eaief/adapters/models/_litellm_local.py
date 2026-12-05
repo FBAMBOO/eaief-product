@@ -1,4 +1,4 @@
-"""Isolated local LiteLLM conversion. Return only checked fields that were supplied."""
+"""Translate Ollama chat messages in an offline process. No SDK HTTP client is constructed."""
 
 import json
 import os
@@ -21,52 +21,90 @@ def _network_event(event: str) -> bool:
     )
 
 
-def _projection(supplied: Any, actual: Any) -> Any:
-    """Project actual SDK values onto supplied fields; reject omissions, coercions and mutations."""
-    if isinstance(supplied, dict) and isinstance(actual, dict):
-        return {key: _projection(value, actual[key]) for key, value in supplied.items()}
-    if isinstance(supplied, list) and isinstance(actual, list):
-        return [_projection(value, item) for value, item in zip(supplied, actual, strict=True)]
-    if type(supplied) is not type(actual) or supplied != actual:
-        raise ValueError("The SDK changed an observable field.")
-    return actual
+def _translate(config: Any, command: dict[str, Any]) -> dict[str, Any]:
+    data = command["data"]
+    if command["operation"] == "request":
+        options = {key: data[key] for key in ("stream", "tools", "response_format") if key in data}
+        mapped = config.map_openai_params(options, {}, data["model"], False)
+        wire = config.transform_request(data["model"], data["messages"], mapped, {}, {})
+        return {"value": wire}
+    if command["operation"] != "frame":
+        raise ValueError("Unknown translation operation.")
+    parser = config.get_model_response_iterator(iter(()), sync_stream=True)
+    previous = command["state"]
+    if previous:
+        (
+            parser.started_reasoning_content,
+            parser.finished_reasoning_content,
+            parser.seen_tool_calls,
+            parser._next_tool_call_index,
+        ) = previous
+    chunk = parser.chunk_parser(data).model_dump(mode="json", exclude_none=True)
+    # Ollama supplies no completion ID or creation epoch in the SDK's representation.
+    chunk.pop("id", None)
+    chunk.pop("created", None)
+    choice = chunk["choices"][0]
+    if not data["done"]:
+        choice.pop("finish_reason", None)
+    delta = choice["delta"]
+    if (delta.get("content") or "") != data["message"].get("content", ""):
+        raise ValueError("The translator rewrote visible content.")
+    for tool in delta.get("tool_calls", []):
+        # Native tool positions are the caller's stable correlation keys across fragments.
+        tool["id"] = f"call-{tool['index']}"
+    state = [
+        parser.started_reasoning_content,
+        parser.finished_reasoning_content,
+        parser.seen_tool_calls,
+        parser._next_tool_call_index,
+    ]
+    return {"value": chunk, "state": state}
 
 
 def main() -> int:
-    attempts = []
+    attempted = False
 
     def offline(event: str, args: tuple[object, ...]) -> None:
+        nonlocal attempted
         if _network_event(event):
-            attempts.append(event)
-            raise PermissionError("The local model converter cannot use the network.")
+            attempted = True
+            raise PermissionError("The local translator cannot use the network.")
 
     sys.addaudithook(offline)
+    sys.dont_write_bytecode = True
     serving = sys.argv[1:] == ["--serve"]
     with open(os.devnull, "w", encoding="utf-8") as discard:
         with redirect_stdout(discard), redirect_stderr(discard):
-            model_response = import_module("litellm.types.utils").ModelResponse
-        if attempts:
+            sdk: Any = import_module("litellm")
+            sdk.telemetry = False
+            sdk.num_retries = 0
+            sdk.cache = None
+            sdk.callbacks = []
+            sdk.input_callback = []
+            sdk.success_callback = []
+            sdk.failure_callback = []
+            sdk._async_success_callback = []
+            sdk._async_failure_callback = []
+            config = import_module("litellm.llms.ollama.chat.transformation").OllamaChatConfig()
+        if attempted:
             return 1
         if serving:
             sys.stdout.buffer.write(b"ready\n")
             sys.stdout.buffer.flush()
         for line in sys.stdin.buffer:
-            supplied = json.loads(line)
             with redirect_stdout(discard), redirect_stderr(discard):
-                converted = model_response(**supplied).model_dump()
-            if attempts:
+                try:
+                    result = _translate(config, json.loads(line))
+                    encoded = json.dumps(result, ensure_ascii=False, allow_nan=False).encode(
+                        "utf-8"
+                    )
+                except Exception:
+                    # SDK exceptions can contain arbitrary provider text. Keep the channel typed.
+                    encoded = b'{"error":true}'
+            if attempted:
                 return 1
-            try:
-                projected = _projection(supplied, converted)
-            except (KeyError, ValueError):
-                return 1
-            encoded = json.dumps(
-                projected, ensure_ascii=False, allow_nan=False, separators=(",", ":")
-            ).encode("utf-8")
             sys.stdout.buffer.write(encoded + b"\n")
             sys.stdout.buffer.flush()
-            if not serving:
-                break
     return 0
 
 

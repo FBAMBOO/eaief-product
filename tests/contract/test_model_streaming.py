@@ -254,13 +254,15 @@ async def test_stream_cancellation_accounts_for_the_connection_and_tasks(world, 
     await cancel_stream(world, how)
 
 
-async def cancel_stream(world, how, *, make_model=provider, first_fragment=FIRST, caplog=None):
+async def cancel_stream(
+    world, how, *, make_model=provider, first_fragment=FIRST, media="text/event-stream", caplog=None
+):
     dest, ctx, keys = world.target(prefix="dst"), world.request(), Keys()
     await world.install(permit("*"), destinations={dest.id: "public"})
     before = set(asyncio.all_tasks())
     async with peer(single=True) as (url, received, connections, replies):
         model = make_model(world, dest, url, keys)
-        reply = Exchange(parts=(first_fragment,), watch_close=True)
+        reply = Exchange(parts=(first_fragment,), media=media, watch_close=True)
         replies.append(reply)
         stream = await model.complete(ctx, request(stream=True))
         first = await anext(stream)

@@ -1,4 +1,4 @@
-"""Convert governed OpenAI-compatible replies with the pinned, offline LiteLLM response type."""
+"""Translate native Ollama chat through the pinned, offline SDK and the governed HTTP client."""
 
 import math
 import os
@@ -18,27 +18,33 @@ from pydantic import JsonValue
 from eaief.adapters.http import ANYIO_CLOCK, DeadlineClock, HTTPBudget
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.clock import Clock
+from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import ConfigurationError, DeliveryFailed
-from eaief.model import ModelRequest
+from eaief.model import ModelInputRecord, ModelRequest, TokenUsage
 from eaief.ports.adapters import Tokenizer
+from eaief.ports.source_manifest import byte_address
 
-from ._transport import ProviderPost
+from ._transport import ProviderPost, StreamAttempt
 from .accounting import PriceTable
-from .completion import ModelFeatures, OpenAIProvider
-from .openai import ChatReply, decode_chat
+from .completion import HTTPModelProvider, ModelFeatures
+from .observations import UNKNOWN, CompletionReservation
+from .ollama import matches_request
+from .openai import ChatReply, chat_request, decode_chat, reported_tokens
+from .streaming import ChatStream
+from .validation import InvalidModelOutput, decode_json
 
 
 def converter_environment(work: Path) -> dict[str, str]:
     """The worker receives offline settings and a parent-owned disposable home directory."""
-    env = {
-        key: os.environ[key]
-        for key in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG")
-        if key in os.environ
-    }
+    env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR", "LANG") if key in os.environ}
     home = str(work)
     env.update(
         HOME=home,
         USERPROFILE=home,
+        TMPDIR=home,
+        TMP=home,
+        TEMP=home,
+        HF_HOME=home,
         XDG_CACHE_HOME=home,
         TIKTOKEN_CACHE_DIR=home,
         LITELLM_MODE="PRODUCTION",
@@ -77,8 +83,8 @@ class LiteLLMConverter:
                 raise DeliveryFailed("The local LiteLLM converter is closed.")
             try:
                 await self._write.send(payload + b"\n")
-                # The worker projects onto the supplied JSON shape, without SDK-added fields.
-                raw = await self._read.receive_until(b"\n", max(1024, len(payload) * 4))
+                # Bound the IPC response, including escaped text and protocol metadata.
+                raw = await self._read.receive_until(b"\n", max(4096, len(payload) * 8))
                 return raw.decode("utf-8")
             except anyio.get_cancelled_exc_class():
                 # The next caller must never receive an interrupted caller's outstanding frame.
@@ -146,7 +152,12 @@ async def prepare_litellm(
                 await converter.close()
 
 
-class LiteLLMProvider(OpenAIProvider):
+class LiteLLMProvider(HTTPModelProvider):
+    """Use LiteLLM's native Ollama translation with one EAIEF transport attempt per request."""
+
+    _input = staticmethod(chat_request)
+    _new_stream = staticmethod(ChatStream)
+
     name = "litellm"
 
     def __init__(
@@ -166,47 +177,133 @@ class LiteLLMProvider(OpenAIProvider):
     def _unavailable(self) -> str | None:
         if find_spec("litellm") is None:
             return "Install the litellm extra for this provider."
+        if self.converter is None:
+            return "Prepare and bind the offline LiteLLM translator at application startup."
         return None
 
-    async def _convert(
-        self, request: ModelRequest, reply: ChatReply, budget: HTTPBudget
-    ) -> ChatReply:
-        message: dict[str, JsonValue] = {"role": "assistant", "content": reply.chunk.text}
-        if reply.chunk.tool_calls:
-            calls: list[JsonValue] = []
-            for tool in reply.chunk.tool_calls:
-                item = tool.unpack()
-                calls.append(
-                    {
-                        "type": "function",
-                        "id": item["id"],
-                        "function": {
-                            "name": item["name"],
-                            "arguments": canonical_json(item["arguments"]).decode(),
-                        },
-                    }
-                )
-            message["tool_calls"] = calls
-        data: dict[str, JsonValue] = {
-            "object": "chat.completion",
-            "choices": [{"index": 0, "finish_reason": reply.finish_reason, "message": message}],
-        }
-        if reply.reported_model is not None:
-            data["model"] = reply.reported_model
-        usage: dict[str, JsonValue] = {}
-        if reply.prompt_tokens.count is not None:
-            usage["prompt_tokens"] = reply.prompt_tokens.count
-        if reply.completion_tokens.count is not None:
-            usage["completion_tokens"] = reply.completion_tokens.count
-        if usage:
-            data["usage"] = usage
-        payload = canonical_json(data)
+    async def _translate(
+        self, operation: str, data: JsonValue, budget: HTTPBudget, state: JsonValue = None
+    ) -> dict[str, JsonValue]:
+        if self.converter is None:
+            raise ConfigurationError("Prepare the LiteLLM translator before making calls.")
+        command = canonical_json({"operation": operation, "data": data, "state": state})
         with budget.limit():
-            if self.converter is None:
-                async with prepare_litellm(
-                    self.transport._http.limits.total, clock=budget.clock
-                ) as converter:
-                    raw = await converter.convert(payload)
-            else:
-                raw = await self.converter.convert(payload)
-        return decode_chat(request, reply.chunk.request_id, raw)
+            result = decode_json(await self.converter.convert(command))
+        if not isinstance(result, dict) or not isinstance(result.get("value"), dict):
+            raise DeliveryFailed("The offline native protocol translation failed.")
+        return result
+
+    async def _wire(self, wire: bytes, budget: HTTPBudget) -> bytes:
+        logical = decode_json(wire.decode())
+        result = await self._translate("request", logical, budget)
+        if not matches_request(logical, result["value"]):
+            raise DeliveryFailed("The native translation changed a requested field.")
+        return canonical_json(result["value"])
+
+    async def _request_wire(
+        self, wire: bytes, call: CompletionReservation, budget: HTTPBudget
+    ) -> bytes:
+        native = await self._wire(wire, budget)
+        fields = call.input_record.model_dump(mode="json", exclude={"digest"})
+        fields.update(observed_input=native.decode(), input_digest=byte_address(native))
+        call.input_record = ModelInputRecord.model_validate_json(canonical_json(fields))
+        return native
+
+    async def count_tokens(self, context: RequestContext, request: ModelRequest) -> TokenUsage:
+        self._supported(request)
+        if self.tokenizer is None:
+            return UNKNOWN
+        budget = HTTPBudget(self.transport._http.limits.total, self.transport.clock)
+        wire = await self._wire(self._input(request), budget)
+        return await self.tokenizer.count(context, wire.decode())
+
+    async def _frame(
+        self, raw: str, state: JsonValue, budget: HTTPBudget
+    ) -> tuple[dict[str, JsonValue], JsonValue, bool]:
+        data = decode_json(raw)
+        if not isinstance(data, dict) or "error" in data or type(data.get("done")) is not bool:
+            raise InvalidModelOutput(
+                "Expected a native Ollama message with a completion flag.", raw
+            )
+        final = data["done"] is True
+        model, message = data.get("model"), data.get("message")
+        if (
+            not isinstance(model, str)
+            or not model.strip()
+            or not isinstance(message, dict)
+            or message.get("role") != "assistant"
+            or not isinstance(message.get("content"), str)
+        ):
+            raise InvalidModelOutput("Invalid native Ollama assistant message.", raw)
+        if (final and data.get("done_reason") != "stop") or (
+            not final and data.get("done_reason") is not None
+        ):
+            raise InvalidModelOutput("Ollama did not report a supported finish reason.", raw)
+        tools = message.get("tool_calls", [])
+        if not isinstance(tools, list):
+            raise InvalidModelOutput("Expected native tool calls in an array.", raw)
+        for tool in tools:
+            function = tool.get("function") if isinstance(tool, dict) else None
+            if (
+                not isinstance(function, dict)
+                or not isinstance(function.get("name"), str)
+                or not isinstance(function.get("arguments"), dict)
+            ):
+                raise InvalidModelOutput(
+                    "Native tool calls require a name and an argument object.", raw
+                )
+        prompt = reported_tokens(data.get("prompt_eval_count"), raw)
+        output = reported_tokens(data.get("eval_count"), raw)
+        result = await self._translate("frame", data, budget, state)
+        chunk = result["value"]
+        if not isinstance(chunk, dict) or chunk.get("model") != model:
+            raise DeliveryFailed("The offline translation lost the reported model.")
+        if not isinstance(result.get("state"), list):
+            raise DeliveryFailed("The offline translation lost its stream position.")
+        if final:
+            # Keep each count's provenance, including a missing sibling. SDK defaults are unobservable.
+            chunk["usage"] = {"prompt_tokens": prompt.count, "completion_tokens": output.count}
+        return chunk, result["state"], final
+
+    async def _reply(
+        self, request: ModelRequest, request_id: str, raw: str, budget: HTTPBudget
+    ) -> ChatReply:
+        chunk, _, final = await self._frame(raw, [], budget)
+        if not final:
+            raise InvalidModelOutput("The native completion is incomplete.", raw)
+        choices = chunk.get("choices")
+        if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+            raise DeliveryFailed("The native translation did not produce one choice.")
+        choice = choices[0]
+        delta = choice.get("delta")
+        if not isinstance(delta, dict) or not isinstance(choice.get("finish_reason"), str):
+            raise DeliveryFailed("The native translation did not confirm the final message.")
+        message: dict[str, JsonValue] = {"role": "assistant", "content": "", **delta}
+        normalized: dict[str, JsonValue] = {
+            "object": "chat.completion",
+            "model": chunk["model"],
+            "usage": chunk.get("usage"),
+            "choices": [{"index": 0, "message": message, "finish_reason": choice["finish_reason"]}],
+        }
+        return decode_chat(request, request_id, canonical_json(normalized).decode())
+
+    async def _frames(self, attempt: StreamAttempt, budget: HTTPBudget) -> AsyncIterator[str]:
+        media = attempt.response.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if media != "application/x-ndjson":
+            raise DeliveryFailed("Expected native Ollama newline-delimited JSON.")
+        state: JsonValue = []
+        pending = bytearray()
+        async for _, piece in attempt.response.body:
+            pending.extend(piece)
+            while (end := pending.find(b"\n")) >= 0:
+                raw = bytes(pending[:end]).decode("utf-8").strip()
+                del pending[: end + 1]
+                if not raw:
+                    continue
+                attempt.checked(raw)
+                chunk, state, final = await self._frame(raw, state, budget)
+                yield canonical_json(chunk).decode()
+                if final:
+                    yield "[DONE]"
+        if pending.strip():
+            raise DeliveryFailed("The native stream ended inside a JSON record.")

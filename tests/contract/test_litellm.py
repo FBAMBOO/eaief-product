@@ -15,7 +15,7 @@ from eaief.kernel.errors import ConfigurationError
 from eaief.kernel.plugins import discover_plugins
 from tests.contract.test_model_observation_recovery import EXCHANGE
 from tests.contract.test_model_observation_recovery import request as model_request
-from tests.providers import messages
+from tests.providers import messages, ollama
 from tests.security.test_provider_transport import Keys
 
 pytestmark = [
@@ -62,7 +62,13 @@ if os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1":
         def run(mode):
             return subprocess.run(
                 [sys.executable, "-I", str(probe), mode],
-                input=json.dumps(EXCHANGE["response"]).encode(),
+                input=b"".join(
+                    json.dumps(frame).encode() + b"\n"
+                    for frame in [
+                        {"operation": "request", "data": EXCHANGE["request"]},
+                        {"operation": "frame", "data": ollama.CHAT["response"], "state": []},
+                    ]
+                ),
                 env=env,
                 cwd=tmp_path,
                 capture_output=True,
@@ -72,7 +78,10 @@ if os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1":
 
         assert run("control").returncode == -signal.SIGSYS
         ok = run("conversion")
-        assert ok.returncode == 0 and json.loads(ok.stdout) == EXCHANGE["response"]
+        assert ok.returncode == 0
+        native, interpreted = map(json.loads, ok.stdout.splitlines())
+        assert native["value"] == ollama.CHAT["request"]
+        assert interpreted["value"]["choices"][0]["delta"]["content"] == "Four cases."
 
     @pytest.mark.anyio
     async def test_litellm_interrupted_conversion_cannot_deliver_another_callers_reply(monkeypatch):
@@ -81,9 +90,9 @@ if os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1":
         from eaief.adapters.models.litellm import prepare_litellm
         from eaief.kernel.errors import DeliveryFailed
 
-        sample = json.dumps(EXCHANGE["response"]).encode()
+        sample = json.dumps({"operation": "request", "data": EXCHANGE["request"]}).encode()
         async with prepare_litellm(35) as converter:
-            assert json.loads(await converter.convert(sample)) == EXCHANGE["response"]
+            assert json.loads(await converter.convert(sample))["value"] == ollama.CHAT["request"]
             entered = asyncio.Event()
 
             async def suspended(*_):
@@ -100,19 +109,184 @@ if os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1":
             with pytest.raises(DeliveryFailed, match="closed"):
                 await converter.convert(sample)
         async with prepare_litellm(35) as restored:
-            assert json.loads(await restored.convert(sample)) == EXCHANGE["response"]
+            assert json.loads(await restored.convert(sample))["value"] == ollama.CHAT["request"]
         assert restored.process.returncode is not None
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("name", ["litellm"])
+    async def test_litellm_native_stub_checks_wire_and_committed_reservation(
+        world, monkeypatch, request, name, prepared_litellm, caplog
+    ):
+        from functools import partial
+
+        from eaief.kernel.errors import DeliveryFailed
+        from tests.contract.test_model_observation_recovery import Writes
+        from tests.policy.examples import permit
+        from tests.providers.credentials import assert_redacted
+        from tests.providers.peer import single_connection
+
+        dest, keys, writes = world.target(prefix="dst"), Keys(), Writes(monkeypatch)
+        await world.install(permit("*"), destinations={dest.id: "public"})
+        endpoints = []
+        capture = False
+
+        def observe(event, args):
+            if capture and event == "socket.connect" and isinstance(args[1], tuple):
+                endpoints.append(tuple(args[1][:2]))
+
+        sys.addaudithook(observe)
+        for stream in (False, True):
+            req = model_request(output_schema={"type": "integer"}, stream=stream)
+            native = ollama.CHAT["request"] | {"stream": stream, "format": {"type": "integer"}}
+            for backend in (name, "openai-compatible", name):
+                ctx, received, chunks = world.request(), [], []
+                expected = backend == name
+
+                serve = partial(
+                    ollama.serve_structured,
+                    store=world.database.store,
+                    ctx=ctx,
+                    observations=writes.changes,
+                    native=native,
+                    stream=stream,
+                    received=received,
+                    keys=keys,
+                )
+
+                before = len(endpoints)
+                problem = None
+                async with single_connection(serve) as port:
+                    model = messages.provider(
+                        world,
+                        dest,
+                        f"http://127.0.0.1:{port}/api/chat",
+                        keys,
+                        backend,
+                        prepared_litellm,
+                    )
+                    capture = True
+                    try:
+                        result = await model.complete(ctx, req)
+                        if stream:
+                            async for chunk in result:
+                                chunks.append(chunk)
+                        else:
+                            chunks.append(result)
+                    except DeliveryFailed as error:
+                        problem = error
+                    finally:
+                        capture = False
+                assert endpoints[before:] == [("127.0.0.1", port)] and len(received) == 1
+                row = await model.readback(ctx, writes.changes[-1][0].id)
+                assert len(row.call.attempts) == 1 and (problem is None) == expected
+                assert (row.call.state == "completed") == expected
+                if expected:
+                    assert chunks[-1].final and "".join(v.text for v in chunks) == "4"
+                    assert str(row.call.cost.amount) == "0.00600000000000000130"
+                    assert (
+                        row.call.prompt_tokens.count == 10 and row.call.completion_tokens.count == 3
+                    )
+                else:
+                    assert not chunks and row.output is None
+                await assert_redacted(keys, world, ctx, [row], caplog, problem)
+                request.node.user_properties.extend(
+                    [
+                        (
+                            "raw",
+                            json.dumps(
+                                {
+                                    "backend": backend,
+                                    "stream": stream,
+                                    "native_wire": json.loads(received[0]),
+                                    "connections": 1,
+                                    "attempts": 1,
+                                    "reservation_before_response": True,
+                                }
+                            ),
+                        ),
+                        (
+                            "delivered",
+                            json.dumps(
+                                {
+                                    "backend": backend,
+                                    "stream": stream,
+                                    "state": row.call.state,
+                                    "final": bool(chunks and chunks[-1].final),
+                                    "cost": str(row.call.cost.amount),
+                                }
+                            ),
+                        ),
+                    ]
+                )
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("name", ["litellm"])
+    async def test_litellm_native_tools_and_usage_without_coercion(
+        world, revisions, name, prepared_litellm
+    ):
+        from eaief.adapters.models.validation import InvalidModelOutput
+        from eaief.kernel.canonical import canonical_json
+        from tests.contract.test_model_streaming import Exchange, peer
+        from tests.policy.examples import permit
+
+        dest = world.target(prefix="dst")
+        await world.install(permit("*"), destinations={dest.id: "public"})
+        tool = revisions("cap") | dict(
+            name="count_cases",
+            input_schema={
+                "type": "object",
+                "properties": {"count": {"type": "integer"}},
+                "required": ["count"],
+            },
+            output_schema={},
+            effect="read",
+            permissions=[],
+            cost_unit="call",
+            supports_idempotency=True,
+        )
+        req = model_request(tools=[tool])
+        template = ollama.CHAT["response"]
+        async with peer() as (url, raw, connections, replies):
+            model = messages.provider(world, dest, url, Keys(), name, prepared_litellm)
+            for count in (4, "4", 4):
+                native = dict(template)
+                del native["eval_count"]
+                native["message"] = {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {"function": {"name": "count_cases", "arguments": {"count": count}}}
+                    ],
+                }
+                replies.append(Exchange(parts=(canonical_json(native),), media="application/json"))
+                ctx = world.request()
+                if isinstance(count, str):
+                    with pytest.raises(InvalidModelOutput):
+                        await model.complete(ctx, req)
+                else:
+                    result = await model.complete(ctx, req)
+                    assert result.tool_calls[0].unpack()["arguments"] == {"count": 4}
+                    row = await model.readback(ctx, result.observation.id)
+                    assert (
+                        row.call.prompt_tokens.count == 10
+                        and row.call.prompt_tokens.basis == "actual"
+                    )
+                    assert row.call.completion_tokens.count is None and row.call.cost.amount is None
+            assert len(raw) == len(connections) == 3
 
 
 def test_litellm_conversion_retains_only_strictly_matching_fields():
-    from eaief.adapters.models._litellm_local import _projection
+    from eaief.adapters.models.ollama import matches_request
 
-    source = {"choices": [{"text": "Four cases."}], "count": 3}
-    good = {"choices": [{"text": "Four cases.", "sdk_field": True}], "count": 3, "time": 1}
-    for invalid in (good | {"count": "3"}, good | {"choices": []}, {"count": 3}):
-        with pytest.raises((ValueError, KeyError)):
-            _projection(source, invalid)
-    assert _projection(source, good) == source
+    native = ollama.CHAT["request"]
+    for wrong in (
+        native | {"stream": 0},
+        native | {"options": {"seed": 7}},
+        native | {"messages": []},
+        native | {"model": "other"},
+    ):
+        assert not matches_request(EXCHANGE["request"], wrong)
+    assert matches_request(EXCHANGE["request"], native)
 
 
 @pytest.mark.anyio

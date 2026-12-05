@@ -22,6 +22,7 @@ from tests.contract.test_model_observation_recovery import EXCHANGE, MODEL, TEXT
 from tests.contract.test_model_observation_recovery import request as model_request
 from tests.contract.test_model_streaming import lookups
 from tests.policy.examples import permit
+from tests.providers import ollama
 from tests.providers.messages import MESSAGE, OPTIONS
 from tests.providers.peer import single_connection
 from tests.security.test_provider_transport import Keys, endpoint, peer
@@ -72,7 +73,7 @@ async def test_installed_model_egress_validation_and_capabilities(
     with pytest.raises(ConfigurationError):
         plugin.factory(config | {"credential": "outside the public options"})
     remote = name != "scripted"
-    exchange = MESSAGE if name == "anthropic" else EXCHANGE
+    exchange = {"anthropic": MESSAGE, "litellm": ollama.CHAT}.get(name, EXCHANGE)
     async with peer() as (url, raw, replies, connections):
         http = endpoint(world, dest, url, Keys())
         binding = ProviderBinding(
@@ -122,7 +123,15 @@ async def test_installed_model_egress_validation_and_capabilities(
         with pytest.raises(InvalidValue, match="accounting"):
             model_provider_kit.check_accounting(stored, **(expected | {"prompt": wrong_basis}))
         model_provider_kit.check_accounting(stored, **expected)
-        raw_usage = exchange["response"]["usage"] if remote else {"prompt_tokens": scripted_usage}
+        if name == "litellm":
+            raw_usage = {
+                key: exchange["response"][key] for key in ("prompt_eval_count", "eval_count")
+            }
+            assert json.loads(raw[0][0]) == ollama.CHAT["request"]
+        else:
+            raw_usage = (
+                exchange["response"]["usage"] if remote else {"prompt_tokens": scripted_usage}
+            )
         request.node.user_properties.extend(
             [
                 ("raw", json.dumps({"backend": name, "usage": raw_usage})),

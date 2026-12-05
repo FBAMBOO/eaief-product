@@ -275,16 +275,27 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
 
     messages_version: str | None = None
 
-    @abstractmethod
-    def _decode(self, request: ModelRequest, request_id: str, raw: str) -> ChatReply: ...
+    _decode = staticmethod(decode_chat)
 
     @abstractmethod
     def _new_stream(self) -> ModelStream: ...
 
-    async def _convert(
-        self, request: ModelRequest, reply: ChatReply, budget: HTTPBudget
+    async def _request_wire(
+        self, wire: bytes, call: CompletionReservation, budget: HTTPBudget
+    ) -> bytes:
+        return wire
+
+    async def _reply(
+        self, request: ModelRequest, request_id: str, raw: str, budget: HTTPBudget
     ) -> ChatReply:
-        return reply
+        return self._decode(request, request_id, raw)
+
+    async def _frames(self, attempt: StreamAttempt, budget: HTTPBudget) -> AsyncIterator[str]:
+        media = attempt.response.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if media != "text/event-stream":
+            raise DeliveryFailed("Expected an event stream from the provider.")
+        async for frame in event_data(attempt.response.body):
+            yield frame
 
     async def _exchange(
         self,
@@ -297,12 +308,14 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
         status = None
         failure: EAIEFError | None = None
         try:
+            wire = await self._request_wire(wire, call, budget)
             response = await self.transport.post(
                 context,
                 call.classification,
                 wire,
                 reservation=call,
                 messages_version=self.messages_version,
+                budget=budget,
             )
             status = response.status
             if not 200 <= status < 300:
@@ -313,9 +326,7 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
                 raw = None
             if raw is None:
                 raise DeliveryFailed("The model provider returned invalid text.")
-            result = await self._convert(
-                request, self._decode(request, context.request_id, raw), budget
-            )
+            result = await self._reply(request, context.request_id, raw, budget)
         except (ObservationUnconfirmed, PolicyDenied):
             raise
         except HTTPTimeout as timeout:
@@ -367,25 +378,19 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
         status = None
         failure: EAIEFError | None = None
         try:
+            wire = await self._request_wire(wire, call, budget)
             async with self.transport.stream(
                 context,
                 call.classification,
                 wire,
                 reservation=call,
                 messages_version=self.messages_version,
+                budget=budget,
             ) as attempt:
                 status = attempt.response.status
                 if not 200 <= status < 300:
                     raise DeliveryFailed("The model provider refused the request.")
-                media = (
-                    attempt.response.headers.get("content-type", "")
-                    .partition(";")[0]
-                    .strip()
-                    .lower()
-                )
-                if media != "text/event-stream":
-                    raise DeliveryFailed("Expected an event stream from the provider.")
-                async for raw in event_data(attempt.response.body):
+                async for raw in self._frames(attempt, budget):
                     part = parsed.receive(raw, attempt)
                     if part:
                         yield ModelChunk(
@@ -398,9 +403,7 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
                             observation=call.reference(),
                         )
                         sequence += 1
-                result = await self._convert(
-                    request, parsed.result(request, context.request_id), budget
-                )
+                result = parsed.result(request, context.request_id)
                 attempt.checked(result.chunk.model_dump_json())
         except (GeneratorExit, anyio.get_cancelled_exc_class()):
             if call.ready and not call.finishing:
