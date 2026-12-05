@@ -1,13 +1,16 @@
 """Run the Messages wire protocol, rejection controls and public kit at the installed boundary."""
 
 import json
+import logging
 import os
 from functools import partial
+from uuid import uuid4
 
 import pytest
+from pydantic import SecretStr
 
 from eaief.adapters.models.anthropic import MessagesOptions, decode_message, messages_request
-from eaief.adapters.models.retries import messages_retryable_status
+from eaief.adapters.models.retries import messages_retryable_status, retryable_status
 from eaief.adapters.models.scripted import ScriptedExchanges
 from eaief.adapters.models.validation import InvalidModelOutput
 from eaief.kernel.canonical import canonical_json
@@ -225,6 +228,71 @@ RATE_LIMIT = {"type": "rate_limit_error", "message": "Constructed rate limit."}
 SPEND_LIMIT = RATE_LIMIT | {"details": {"error_code": "enforced_spend_limit_reached"}}
 
 
+@pytest.mark.parametrize(
+    ("classify", "body"),
+    [
+        pytest.param(
+            messages_retryable_status,
+            b'{"error":{"type":"rate_limit_error","type":"rate_limit_error"}}',
+            id="messages-type",
+        ),
+        pytest.param(
+            messages_retryable_status,
+            b'{"error":{"type":"rate_limit_error","code":"rate_limit_exceeded","code":"rate_limit_exceeded"}}',
+            id="messages-code",
+        ),
+        pytest.param(
+            messages_retryable_status,
+            b'{"error":{"type":"rate_limit_error","details":{},"details":{}}}',
+            id="messages-details",
+        ),
+        pytest.param(
+            messages_retryable_status,
+            b'{"error":{"type":"rate_limit_error","details":{"note":1,"note":1}}}',
+            id="inside-details",
+        ),
+        pytest.param(
+            messages_retryable_status,
+            b'{"error":{"type":"rate_limit_error"},"error":{"type":"rate_limit_error"}}',
+            id="messages-error",
+        ),
+        pytest.param(
+            retryable_status,
+            b'{"error":{"code":"rate_limit_exceeded","code":"rate_limit_exceeded"}}',
+            id="openai-code",
+        ),
+        pytest.param(
+            retryable_status,
+            b'{"error":{"code":"rate_limit_exceeded","notes":[{"label":"sample","label":"sample"}]}}',
+            id="inside-array",
+        ),
+    ],
+)
+def test_429_rejects_repeated_members(classify, body):
+    assert not classify(429, body)
+
+
+@pytest.mark.parametrize("classify", [messages_retryable_status, retryable_status])
+def test_429_requires_valid_utf8_json(classify):
+    for raw in (
+        b"\xff",
+        b"{",
+        b'{"error":{"type":"rate_limit_error","code":"rate_limit_exceeded","n":NaN}}',
+    ):
+        assert not classify(429, raw)
+
+
+def test_credential_inspection_covers_all_json_pairs():
+    from eaief.adapters.models._transport import _contains_credential
+
+    # Test a search with harmless labels. Both values, keys and array elements are decoded.
+    body = rb'{"tags":[{"na\u006de":"fi\u0072st","name":"la\u0073t"},"th\u0069rd"]}'
+    for word in (b"first", b"last", b"third"):
+        assert _contains_credential(body, word)
+    assert _contains_credential(rb'{"na\u006de":"label"}', b"name")
+    assert not _contains_credential(body, b"absent")
+
+
 def test_explicit_messages_retry_classes():
     for code in (500, 502, 503, 504, 529):
         assert messages_retryable_status(code, b"")
@@ -277,6 +345,13 @@ async def test_provider_retry_directive_at_wire(
     # Each constructed error has a valid second reply ready, including the permanent refusals.
     cases = [
         ("rate-limit", 429, rate, (), True),
+        (
+            "repeated-member",
+            429,
+            b'{"note":"fixture","note":"fixture","error":' + canonical_json(rate) + b"}",
+            (),
+            False,
+        ),
         ("explicit-veto", 500, {}, ("false",), False),
         ("absent", 500, {}, (), True),
         ("true", 500, {}, (" \tTrUe\t ",), True),
@@ -301,7 +376,11 @@ async def test_provider_retry_directive_at_wire(
         backoff = Backoff()
         adapter.transport.retries = backoff.policy()
         for case, status, error, directives, retry in cases:
-            body = canonical_json({"type": "error", "error": error})
+            body = (
+                error
+                if isinstance(error, bytes)
+                else canonical_json({"type": "error", "error": error})
+            )
             replies.extend(
                 (
                     Exchange(
@@ -325,7 +404,7 @@ async def test_provider_retry_directive_at_wire(
             raw = {
                 "case": case,
                 "first_status": status,
-                "error_body": json.loads(body),
+                "error_body_utf8": body.decode("utf-8"),
                 "retry_directives": directives,
                 "requests": len(received) - before,
                 "connections": len(connections) - before,
@@ -364,6 +443,49 @@ async def test_provider_retry_directive_at_wire(
         else:
             assert result["error"] == "urn:eaief:problem:delivery-failed"
             assert result["output"] == []
+
+
+@pytest.mark.anyio
+async def test_duplicate_response_preserves_only_safe_failure_evidence(world, monkeypatch, caplog):
+    dest, keys, writes = world.target(prefix="dst"), Keys(), Writes(monkeypatch)
+    await world.install(permit("*"), destinations={dest.id: "public"})
+    # Keep the constructed response fixed; only the classification of its test label changes.
+    label = "Workshop-" + uuid4().hex
+    wire_label = label.replace("-", r"\u002d")
+    body = ('{"note":"' + wire_label + '","note":"Other label"}').encode("ascii")
+    async with peer() as (url, received, _, replies):
+        model = messages.provider(world, dest, url, keys, "openai-compatible")
+        ctx = world.request()
+        replies.append(Exchange(parts=(body,), media="application/json"))
+        with pytest.raises(InvalidModelOutput) as invalid:
+            await model.complete(ctx, model_request())
+        stored = await model.readback(ctx, writes.changes[-1][0].id)
+        assert stored.call.state == "failed"
+        assert stored.output == invalid.value.raw_output == body.decode()
+        assert wire_label not in str(invalid.value.problem_details())
+
+        ctx = world.request()
+        writes.changes.clear()
+        caplog.clear()
+        caplog.set_level(logging.DEBUG)
+        keys.value = SecretStr(label)
+        replies.append(Exchange(parts=(body,), media="application/json"))
+        with pytest.raises(DeliveryFailed) as refused:
+            await model.complete(ctx, model_request())
+        stored = await model.readback(ctx, writes.changes[-1][0].id)
+        assert stored.call.state == "failed" and stored.output is None
+        assert getattr(refused.value, "raw_output", None) is None
+        assert refused.value.__context__ is None
+        assert wire_label not in str(refused.value.problem_details()) + caplog.text
+        await assert_redacted(
+            keys, world, ctx, [row for row, _ in writes.changes], caplog, refused.value
+        )
+
+        ctx = world.request()
+        replies.append(exchange("completion", "openai-compatible"))
+        final = await model.complete(ctx, model_request())
+        assert final.text == TEXT and final.final
+        assert len(received) == 3
 
 
 def test_messages_options_roles_and_schemas(revisions):

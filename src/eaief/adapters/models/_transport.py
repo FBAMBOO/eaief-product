@@ -40,7 +40,8 @@ def _contains_credential(body: bytes, secret: bytes) -> bool:
         return True
     # JSON escaping can change the wire bytes without changing a string delivered to the caller.
     try:
-        value = json.loads(body)
+        # Failed output may retain the original JSON. Inspect every name and value.
+        value = json.loads(body, object_pairs_hook=list)
     except (ValueError, RecursionError):
         return False
     needle = secret.decode("ascii")
@@ -49,10 +50,7 @@ def _contains_credential(body: bytes, secret: bytes) -> bool:
         part = parts.pop()
         if isinstance(part, str) and needle in part:
             return True
-        if isinstance(part, dict):
-            parts.extend(part.keys())
-            parts.extend(part.values())
-        elif isinstance(part, list):
+        if isinstance(part, (list, tuple)):
             parts.extend(part)
     return False
 

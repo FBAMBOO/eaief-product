@@ -1,6 +1,5 @@
 """Configured backoff for explicit, transient provider responses."""
 
-import json
 import math
 import random
 from collections.abc import Awaitable, Callable
@@ -9,31 +8,35 @@ from datetime import datetime
 from email.utils import parsedate_to_datetime
 
 import anyio
+from pydantic import JsonValue
 
 from eaief.kernel.errors import ConfigurationError
+
+from .validation import InvalidModelOutput, decode_json
+
+
+def _provider_error(error_body: bytes) -> dict[str, JsonValue] | None:
+    try:
+        document = decode_json(error_body.decode("utf-8"))
+    except (UnicodeDecodeError, InvalidModelOutput):
+        return None
+    error = document.get("error") if isinstance(document, dict) else None
+    return error if isinstance(error, dict) else None
 
 
 def retryable_status(status: int, error_body: bytes) -> bool:
     if status == 429:
         # The same HTTP status also represents insufficient quota. A message is not a code.
-        try:
-            value = json.loads(error_body)
-        except (ValueError, RecursionError):
-            return False
-        error = value.get("error") if isinstance(value, dict) else None
-        return isinstance(error, dict) and error.get("code") == "rate_limit_exceeded"
+        error = _provider_error(error_body)
+        return error is not None and error.get("code") == "rate_limit_exceeded"
     return status in (500, 502, 503, 504)
 
 
 def messages_retryable_status(status: int, error_body: bytes) -> bool:
     if status != 429:
         return status in (500, 502, 503, 504, 529)
-    try:
-        body = json.loads(error_body)
-    except (ValueError, RecursionError):
-        return False
-    error = body.get("error") if isinstance(body, dict) else None
-    if not isinstance(error, dict) or error.get("type") != "rate_limit_error":
+    error = _provider_error(error_body)
+    if error is None or error.get("type") != "rate_limit_error":
         return False
     details = error.get("details", {})
     return (
