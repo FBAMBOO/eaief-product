@@ -84,33 +84,62 @@ if os.environ.get("EAIEF_TEST_REQUIRE_LITELLM") == "1":
         assert interpreted["value"]["choices"][0]["delta"]["content"] == "Four cases."
 
     @pytest.mark.anyio
-    async def test_litellm_interrupted_conversion_cannot_deliver_another_callers_reply(monkeypatch):
+    async def test_litellm_interrupted_conversion_cannot_deliver_another_callers_reply(
+        monkeypatch, request
+    ):
         import asyncio
 
+        from eaief.adapters.http import HTTPBudget, HTTPTimeout
         from eaief.adapters.models.litellm import prepare_litellm
-        from eaief.kernel.errors import DeliveryFailed
+        from tests.providers.clock import ManualTime
 
-        sample = json.dumps({"operation": "request", "data": EXCHANGE["request"]}).encode()
-        async with prepare_litellm(35) as converter:
-            assert json.loads(await converter.convert(sample))["value"] == ollama.CHAT["request"]
-            entered = asyncio.Event()
+        def frame(text):
+            data = EXCHANGE["request"] | {"messages": [{"role": "user", "content": text}]}
+            return json.dumps({"operation": "request", "data": data}).encode()
 
-            async def suspended(*_):
+        raw, delivered = [], []
+
+        async def run_case(converter, mode):
+            entered, release = asyncio.Event(), asyncio.Event()
+            timer = ManualTime()
+            receive = converter._read.receive_until
+
+            async def paused(*args):
                 entered.set()
-                await asyncio.Event().wait()
+                await release.wait()
+                return await receive(*args)
 
-            monkeypatch.setattr(converter._read, "receive_until", suspended)
-            unfinished = asyncio.create_task(converter.convert(sample))
-            await entered.wait()
-            unfinished.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await unfinished
-            assert converter.process.returncode is not None
-            with pytest.raises(DeliveryFailed, match="closed"):
-                await converter.convert(sample)
-        async with prepare_litellm(35) as restored:
-            assert json.loads(await restored.convert(sample))["value"] == ollama.CHAT["request"]
-        assert restored.process.returncode is not None
+            async def first():
+                with HTTPBudget(5, timer.clock).limit():
+                    return await converter.convert(frame("First " + mode))
+
+            with monkeypatch.context() as patch:
+                patch.setattr(converter._read, "receive_until", paused)
+                interrupted = asyncio.create_task(first())
+                await entered.wait()
+                if mode == "cancel":
+                    interrupted.cancel()
+                    error = asyncio.CancelledError
+                else:
+                    timer.advance(5)
+                    error = HTTPTimeout
+                with pytest.raises(error):
+                    await interrupted
+                assert converter.process.returncode is None
+                following = asyncio.create_task(converter.convert(frame("Second " + mode)))
+                release.set()
+                text = json.loads(await following)["value"]["messages"][0]["content"]
+                assert text == "Second " + mode
+                raw.append({"first": "First " + mode, "second": "Second " + mode})
+                delivered.append({"first": error.__name__, "second": text, "worker": "same"})
+
+        async with prepare_litellm(35) as converter:
+            for mode in ("cancel", "deadline"):
+                await run_case(converter, mode)
+        assert converter.process.returncode is not None
+        request.node.user_properties.extend(
+            [("raw", json.dumps(raw)), ("delivered", json.dumps(delivered))]
+        )
 
     @pytest.mark.anyio
     @pytest.mark.parametrize("name", ["litellm"])
@@ -383,3 +412,82 @@ async def test_litellm_replay_extension_preserves_scripted_tool_input(world):
     replay = ScriptedExchanges.replay(2, [(req, source, row)])
     player = provider(world, dest, replay)
     assert (await player.complete(world.request(), req)).text == result.text == "Recorded."
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("fault", ["hung", "died"])
+async def test_litellm_unavailable_translator_and_replacement(fault, world, monkeypatch, request):
+    import asyncio
+
+    import anyio
+
+    from eaief.adapters.models.litellm import TranslatorUnavailable, prepare_litellm
+    from tests.providers.clock import ManualTime
+
+    monkeypatch.setattr("eaief.adapters.models.litellm.find_spec", lambda _: object())
+    open_process = anyio.open_process
+    mode = fault
+    timer = ManualTime()
+    dest = world.target(prefix="dst")
+
+    async def launch(_command, **options):
+        script = "import sys\nprint('ready', flush=True)\nfor line in sys.stdin.buffer:\n"
+        if mode == "hung":
+            script += "    sys.stdin.buffer.read()\n"
+        elif mode == "died":
+            script += "    sys.exit(1)\n"
+        else:
+            script += "    sys.stdout.buffer.write(line); sys.stdout.buffer.flush()\n"
+        return await open_process([sys.executable, "-I", "-c", script], **options)
+
+    monkeypatch.setattr(anyio, "open_process", launch)
+    with pytest.raises(ConfigurationError, match="frame timeout"):
+        async with prepare_litellm(4, frame_timeout=0):
+            pytest.fail("Invalid worker deadline was accepted.")
+    async with prepare_litellm(4, frame_timeout=2, clock=timer.clock) as failed:
+        provider = messages.provider(
+            world, dest, "http://127.0.0.1:1/fixture", Keys(), "litellm", failed
+        )
+        entered = asyncio.Event()
+        receive = failed._read.receive_until
+
+        async def observe(*args):
+            entered.set()
+            return await receive(*args)
+
+        monkeypatch.setattr(failed._read, "receive_until", observe)
+        task = asyncio.create_task(failed.convert(b"first"))
+        await entered.wait()
+        if fault == "hung":
+            timer.advance(2)
+        with pytest.raises(TranslatorUnavailable) as problem:
+            await task
+        assert failed.process.returncode is not None and not failed.available
+        assert not (await provider.capabilities(world.ctx)).capabilities
+        with pytest.raises(TranslatorUnavailable):
+            await provider.complete(world.ctx, model_request())
+        mode = "healthy"
+        async with prepare_litellm(4, frame_timeout=2, clock=timer.clock) as replacement:
+            restored = messages.provider(
+                world, dest, "http://127.0.0.1:1/fixture", Keys(), "litellm", replacement
+            )
+            assert "completion" in (await restored.capabilities(world.ctx)).capabilities
+            assert await replacement.convert(b"second") == "second"
+    request.node.user_properties.extend(
+        [
+            (
+                "raw",
+                json.dumps(
+                    {
+                        "fault": fault,
+                        "worker_returncode": failed.process.returncode,
+                        "clock": timer.now,
+                    }
+                ),
+            ),
+            (
+                "delivered",
+                json.dumps({"problem": problem.value.problem_details(), "replacement": "second"}),
+            ),
+        ]
+    )

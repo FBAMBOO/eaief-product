@@ -6,12 +6,13 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from dataclasses import dataclass, field
 from importlib.util import find_spec
 from pathlib import Path
 
 import anyio
-from anyio.abc import ByteSendStream, Process
+from anyio.abc import ByteSendStream, Process, TaskGroup
 from anyio.streams.buffered import BufferedByteReceiveStream
 from pydantic import JsonValue
 
@@ -56,17 +57,46 @@ def converter_environment(work: Path) -> dict[str, str]:
     return env
 
 
+class TranslatorUnavailable(DeliveryFailed):
+    """The prepared protocol translator cannot service another frame."""
+
+    code = "translator-unavailable"
+    title = "Model translator unavailable"
+
+    def __init__(self) -> None:
+        super().__init__("The offline LiteLLM translator is unavailable. Prepare a replacement.")
+
+
+@dataclass
+class _Conversion:
+    ready: anyio.Event = field(default_factory=anyio.Event)
+    value: str | None = None
+
+
 class LiteLLMConverter:
-    """One explicitly owned SDK process. Complete response frames cannot cross callers."""
+    """The prepared worker owns each pipe exchange independently of the waiting caller."""
 
     def __init__(
-        self, process: Process, stdin: ByteSendStream, reader: BufferedByteReceiveStream
+        self,
+        process: Process,
+        stdin: ByteSendStream,
+        reader: BufferedByteReceiveStream,
+        group: TaskGroup,
+        frame_timeout: float,
+        clock: DeadlineClock,
     ) -> None:
         self.process = process
         self._write = stdin
         self._read = reader
-        self._lock = anyio.Lock()
+        self._group = group
+        self._frame_timeout = frame_timeout
+        self._clock = clock
+        self._slot = anyio.Semaphore(1)
         self._closed = False
+
+    @property
+    def available(self) -> bool:
+        return not self._closed and self.process.returncode is None
 
     async def close(self) -> None:
         with anyio.CancelScope(shield=True):
@@ -77,44 +107,62 @@ class LiteLLMConverter:
                         self.process.kill()
                 await self.process.aclose()
 
-    async def convert(self, payload: bytes) -> str:
-        async with self._lock:
-            if self._closed:
-                raise DeliveryFailed("The local LiteLLM converter is closed.")
-            try:
+    async def _exchange(self, payload: bytes, call: _Conversion) -> None:
+        try:
+            with HTTPBudget(self._frame_timeout, self._clock).limit():
                 await self._write.send(payload + b"\n")
-                # Bound the IPC response, including escaped text and protocol metadata.
                 raw = await self._read.receive_until(b"\n", max(4096, len(payload) * 8))
-                return raw.decode("utf-8")
-            except anyio.get_cancelled_exc_class():
-                # The next caller must never receive an interrupted caller's outstanding frame.
-                await self.close()
-                raise
-            except (
-                OSError,
-                ValueError,
-                anyio.BrokenResourceError,
-                anyio.ClosedResourceError,
-                anyio.EndOfStream,
-                anyio.IncompleteRead,
-                anyio.DelimiterNotFound,
-            ):
-                await self.close()
-        raise DeliveryFailed("The local LiteLLM conversion did not confirm the response.")
+                call.value = raw.decode("utf-8")
+        except (
+            OSError,
+            ValueError,
+            anyio.BrokenResourceError,
+            anyio.ClosedResourceError,
+            anyio.EndOfStream,
+            anyio.IncompleteRead,
+            anyio.DelimiterNotFound,
+        ):
+            call.value = None
+            await self.close()
+        finally:
+            call.ready.set()
+            self._slot.release()
+
+    async def convert(self, payload: bytes) -> str:
+        # The worker's task owns the slot until one complete reply has been drained.
+        await self._slot.acquire()
+        if not self.available:
+            self._slot.release()
+            raise TranslatorUnavailable()
+        call = _Conversion()
+        self._group.start_soon(self._exchange, payload, call)
+        await call.ready.wait()
+        if call.value is None:
+            raise TranslatorUnavailable()
+        return call.value
 
 
 @asynccontextmanager
 async def prepare_litellm(
-    startup_timeout: float, *, clock: DeadlineClock = ANYIO_CLOCK
+    startup_timeout: float,
+    *,
+    frame_timeout: float | None = None,
+    clock: DeadlineClock = ANYIO_CLOCK,
 ) -> AsyncIterator[LiteLLMConverter]:
     """Initialize the installed SDK once, with no provider input, destination or credential."""
     if not math.isfinite(startup_timeout) or startup_timeout <= 0:
         raise ConfigurationError("Configure a finite, positive LiteLLM startup timeout.")
+    if frame_timeout is None:
+        frame_timeout = startup_timeout
+    if not math.isfinite(frame_timeout) or frame_timeout <= 0:
+        raise ConfigurationError("Configure a finite, positive LiteLLM frame timeout.")
     if find_spec("litellm") is None:
         raise ConfigurationError("Install the litellm extra for this provider.")
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         converter = None
+        owner = AsyncExitStack()
+        group = await owner.enter_async_context(anyio.create_task_group())
         try:
             with HTTPBudget(startup_timeout, clock).limit():
                 try:
@@ -138,7 +186,9 @@ async def prepare_litellm(
                     raise DeliveryFailed("The offline LiteLLM converter did not start.")
                 assert process.stdin is not None and process.stdout is not None
                 reader = BufferedByteReceiveStream(process.stdout)
-                converter = LiteLLMConverter(process, process.stdin, reader)
+                converter = LiteLLMConverter(
+                    process, process.stdin, reader, group, frame_timeout, clock
+                )
                 ready = False
                 try:
                     ready = await reader.receive_until(b"\n", 16) == b"ready"
@@ -148,8 +198,13 @@ async def prepare_litellm(
                     raise DeliveryFailed("The offline LiteLLM converter did not start.")
             yield converter
         finally:
-            if converter is not None:
-                await converter.close()
+            try:
+                if converter is not None:
+                    await converter.close()
+            finally:
+                group.cancel_scope.cancel()
+                # Caller exceptions keep their original public type outside the owner group.
+                await owner.aclose()
 
 
 class LiteLLMProvider(HTTPModelProvider):
@@ -179,7 +234,14 @@ class LiteLLMProvider(HTTPModelProvider):
             return "Install the litellm extra for this provider."
         if self.converter is None:
             return "Prepare and bind the offline LiteLLM translator at application startup."
+        if not self.converter.available:
+            return str(TranslatorUnavailable())
         return None
+
+    def _supported(self, request: ModelRequest) -> None:
+        if self.converter is not None and not self.converter.available:
+            raise TranslatorUnavailable()
+        super()._supported(request)
 
     async def _translate(
         self, operation: str, data: JsonValue, budget: HTTPBudget, state: JsonValue = None
@@ -213,7 +275,7 @@ class LiteLLMProvider(HTTPModelProvider):
         self._supported(request)
         if self.tokenizer is None:
             return UNKNOWN
-        budget = HTTPBudget(self.transport._http.limits.total, self.transport.clock)
+        budget = self.transport.budget()
         wire = await self._wire(self._input(request), budget)
         return await self.tokenizer.count(context, wire.decode())
 

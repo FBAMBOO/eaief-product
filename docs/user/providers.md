@@ -108,13 +108,17 @@ from dataclasses import replace
 
 from eaief.adapters.models.litellm import prepare_litellm
 
-async with prepare_litellm(settings.sdk_startup_seconds) as converter:
+async with prepare_litellm(
+    settings.sdk_startup_seconds, frame_timeout=settings.translation_seconds
+) as converter:
     ready = replace(binding, litellm_converter=converter)
     provider = discover_plugins("eaief.models")["litellm"].factory(settings.provider_options)(ready)
     result = await provider.complete(context, request)
 ```
 
-A missing extra or an unbound worker yields an unavailable capability and a configuration error on use. Each native request and reply translation runs within the remaining call deadline. Interruption during an active conversion closes the worker to prevent its pending reply from reaching the next caller. Exit the context and prepare another worker to resume. An application may reuse one worker across calls. Native terminal messages require an explicit stop reason. A proposed tool retains its provider-supplied call ID. When the provider omits it, the adapter supplies a local positional ID for the caller. [Native Ollama chat](https://docs.ollama.com/api/chat) · [Native streaming](https://docs.ollama.com/api/streaming)
+The extra implements only native Ollama chat, including completion, streaming, offered tools and structured output. Other LiteLLM provider protocols are unavailable through this adapter. The request check accepts the exact native body produced by the pinned SDK. Moving the pin requires rerunning the constructed exchanges and checking the native request shape. A changed upstream translation can require updates to those exchanges and the request check.
+
+A missing extra or unbound worker yields an unavailable capability and a configuration error on use. A caller that cancels or reaches its deadline stops waiting immediately. The worker finishes or drains that caller's own frame before admitting the next exchange. Set a positive finite `frame_timeout` to bound each pipe exchange independently. It defaults to the startup timeout. A dead worker or an exchange that exceeds that bound yields `translator-unavailable` and an empty capability manifest. Prepare and bind a replacement in the same application. Native terminal messages require an explicit stop reason. A proposed tool retains its provider-supplied call ID. When the provider omits it, the adapter supplies a local positional ID for the caller. [Native Ollama chat](https://docs.ollama.com/api/chat) · [Native streaming](https://docs.ollama.com/api/streaming)
 
 ## Delivery, observation and readback
 

@@ -304,7 +304,7 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
         wire: bytes,
         call: CompletionReservation,
     ) -> ModelChunk:
-        budget = HTTPBudget(self.transport._http.limits.total, self.transport.clock)
+        budget = self.transport.budget()
         status = None
         failure: EAIEFError | None = None
         try:
@@ -374,7 +374,7 @@ class HTTPModelProvider(JournalledProvider[ProviderPost], ABC):
     ) -> AsyncGenerator[ModelChunk, None]:
         parsed = self._new_stream()
         sequence = 0
-        budget = HTTPBudget(self.transport._http.limits.total, self.transport.clock)
+        budget = self.transport.budget()
         status = None
         failure: EAIEFError | None = None
         try:

@@ -142,6 +142,10 @@ class ProviderPost(JournalAccess):
         self._credential = credential
         self._secrets = dict(secrets)
 
+    def budget(self) -> HTTPBudget:
+        """Start a call budget using this transport's configured total timeout and clock."""
+        return HTTPBudget(self._http.limits.total, self.clock)
+
     async def _authorize(
         self,
         ctx: RequestContext,
@@ -213,7 +217,7 @@ class ProviderPost(JournalAccess):
         """Retry only explicit transient statuses before handing a response to the consumer."""
         classify = messages_retryable_status if messages_version is not None else retryable_status
         policy = self.retries
-        budget = budget or HTTPBudget(self._http.limits.total, self.clock)
+        budget = budget or self.budget()
         remaining_retries = policy.max_retries if policy else 0
         backoff = policy.initial_delay if policy else 0.0
         while True:
