@@ -170,14 +170,36 @@ class Requirements:
         else:
             if profile.lifecycle_status == LifecycleStatus.CANDIDATE:
                 awaited.append(f"Review profile {profile.id} revision {profile.revision}.")
-            for ref in profile.requirements:
-                r = await (await unit.repository(Requirement)).get(ref)
-                if r.selector and r.selector.entity_mapping:
-                    mark = await state.get("catalogue-index", ENTITY_CANDIDATES)
-                    if mark is None or mark.unpack().get("complete") is not True:
-                        raise ConfigurationError(
-                            "Complete the catalogue entity candidate catch-up before evaluation."
-                        )
+            required = await unit.repository(Requirement)
+            members = [(ref, await required.get(ref)) for ref in profile.requirements]
+            mapped: dict[Ref, Match] = {}
+            resolved: dict[str, str | None] = {}
+            if any(r.selector and r.selector.entity_mapping for _, r in members):
+                mark = await state.get("catalogue-index", ENTITY_CANDIDATES)
+                if mark is None or mark.unpack().get("complete") is not True:
+                    raise ConfigurationError(
+                        "Complete the catalogue entity candidate catch-up before evaluation."
+                    )
+                for ref, r in members:
+                    selector = r.selector
+                    if (
+                        selector is None
+                        or not selector.entity_mapping
+                        or len(selector.subject_fields) != 1
+                        or r.priority == "optional"
+                        or applicability(r, spec) is not True
+                    ):
+                        continue
+                    match = await search.match(spec, r, retrieved.get(ref, ()))
+                    mapped[ref] = match
+                    key = selector.subject_fields[0]
+                    # A dependent requirement can use only one consistently resolved hard mapping.
+                    resolved[key] = (
+                        match.entity
+                        if key not in resolved or resolved[key] == match.entity
+                        else None
+                    )
+            for ref, r in members:
                 applies = applicability(r, spec)
                 hard = r.priority != "optional" and applies is not False
                 if applies is False:
@@ -193,11 +215,17 @@ class Requirements:
                         for a in spec.ambiguities
                         if a.field in r.selector.subject_fields
                     )
-                match = (
-                    Match("unknown")
-                    if applies is None
-                    else await search.match(spec, r, retrieved.get(ref, ()))
-                )
+                if applies is None:
+                    match = Match("unknown")
+                elif ref in mapped:
+                    match = mapped[ref]
+                else:
+                    match = await search.match(
+                        spec,
+                        r,
+                        retrieved.get(ref, ()),
+                        None if r.selector and r.selector.entity_mapping else resolved,
+                    )
                 if match.reason is None:
                     assessments.append(
                         RequirementAssessment(

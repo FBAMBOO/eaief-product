@@ -1,6 +1,6 @@
 """Evaluate readable catalogue records and pinned retrieval results in the gate's transaction."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal, TypeAlias, cast
@@ -55,6 +55,7 @@ class Match:
     reason: Reason | None
     evidence: tuple[Ref, ...] = ()
     conclusions: tuple[str, ...] = ()
+    entity: str | None = None
 
 
 def field(spec: TaskSpecification, key: str) -> JsonValue:
@@ -139,12 +140,19 @@ class EvidenceSearch:
         return results, unavailable
 
     async def match(
-        self, spec: TaskSpecification, requirement: Requirement, retrieved: Sequence[Ref]
+        self,
+        spec: TaskSpecification,
+        requirement: Requirement,
+        retrieved: Sequence[Ref],
+        resolved: Mapping[str, str | None] | None = None,
     ) -> Match:
         sel = requirement.selector
         if sel is None:
             return Match("unknown")
-        vals = [field(spec, k) for k in sel.subject_fields]
+        vals = [
+            resolved[k] if resolved is not None and k in resolved else field(spec, k)
+            for k in sel.subject_fields
+        ]
         if not all(isinstance(s, str) and s for s in vals):
             return Match("unknown")
         wanted = tuple(s for s in vals if isinstance(s, str))
@@ -290,7 +298,10 @@ class EvidenceSearch:
             candidates = [c for c in candidates if c.conclusion == conclusion]
         if len({c.source for c in candidates}) >= rule.independent_sources:
             return Match(
-                None, tuple(c.ref for c in candidates), tuple(c.conclusion for c in candidates)
+                None,
+                tuple(c.ref for c in candidates),
+                tuple(c.conclusion for c in candidates),
+                candidates[0].entity,
             )
         if candidates:
             reasons.add("unverified")

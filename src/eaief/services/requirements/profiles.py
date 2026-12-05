@@ -1,6 +1,7 @@
 """Versioned task-type profiles, candidate derivation and separate promotion."""
 
 from dataclasses import asdict
+from pathlib import Path
 from typing import Literal
 
 from eaief.kernel.canonical import canonical_json, digest
@@ -26,6 +27,7 @@ from eaief.services.registry.catalog import record_validation, tenant_ref
 from .intake import proposal_refusal, require_task, specification
 from .proposals import ProfileDraft, ProposalModel
 from .store import Writes, notice, reference
+from .templates import ProfileTemplate
 
 IN_FORCE = {Status.ACCEPTED, Status.ACTIVE}
 
@@ -126,6 +128,25 @@ class Profiles:
             key,
             RequirementProfile,
             lambda unit: self._store(unit, ctx, profile, members),
+        )
+
+    async def install_configured(self, ctx: RequestContext, path: Path) -> RequirementProfile:
+        """Install the explicitly configured revision with the administrator's authority."""
+        template = ProfileTemplate.read(path)
+
+        async def install(unit: SecurityUnit) -> RequirementProfile:
+            profile, members = template.records(
+                ctx.tenant, ctx.principal, self.writes.policy.clock.now().isoformat()
+            )
+            return await self._store(unit, ctx, profile, members)
+
+        return await self.writes.run(
+            ctx,
+            "admin.requirement.profile",
+            tenant_ref(ctx.tenant),
+            digest(template.model_dump(mode="json")),
+            RequirementProfile,
+            install,
         )
 
     async def _candidate(

@@ -100,8 +100,11 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/eaief"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"datasets/requirement-profiles" = "eaief/data/requirement-profiles"
+
 [tool.hatch.build.targets.sdist]
-only-include = ["src/eaief", "pyproject.toml", "README.md"]
+only-include = ["src/eaief", "datasets/requirement-profiles", "pyproject.toml", "README.md"]
 
 [tool.ruff]
 target-version = "py311"

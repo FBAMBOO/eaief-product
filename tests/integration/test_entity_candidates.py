@@ -23,13 +23,15 @@ pytestmark = [
 ]
 
 
-async def entity(w, catalog, name, key, status="final", source_matches=True, locator="record"):
+async def entity(
+    w, catalog, name, key, status="final", source_matches=True, locator="record", valid_from=None
+):
     binding = builtin_binding(w.ctx.tenant, "entity")
     row = dict(
         subjects=[name],
         predicate="entity",
         status=status,
-        valid_from=w.database.clock.now().isoformat(),
+        valid_from=(valid_from or w.database.clock.now()).isoformat(),
         conclusion=dict(namespace="rail", local_key=key, display_name=name),
     )
     src = await catalog.source(

@@ -44,6 +44,7 @@ class EvidenceHit:
 
 
 class CatalogueData(Protocol):
+    async def generation(self) -> int | None: ...
     async def record_time(self, physical: datetime) -> datetime: ...
     async def entries(
         self, kind: str, key: str | None, known: datetime

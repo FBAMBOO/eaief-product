@@ -249,6 +249,24 @@ class BudgetLedger:
         consumes: frozenset[Dimension],
     ) -> Result:
         """Commit the bounds before invoking an adapter. Incomplete calls retain expiring holds."""
+        result, _ = await self.accounted_call(
+            ctx, task, stage, bounds, expires_at, operation, observed, consumes=consumes
+        )
+        return result
+
+    async def accounted_call(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        bounds: tuple[BudgetQuantity, ...],
+        expires_at: datetime,
+        operation: Callable[[], Awaitable[Result]],
+        observed: Callable[[Result, BudgetQuantity], BudgetObservation],
+        *,
+        consumes: frozenset[Dimension],
+    ) -> tuple[Result, tuple[Reservation, ...]]:
+        """Return the durable settlement receipts together with the operation result."""
         holds, fresh = await self._reserve(ctx, task, stage, bounds, expires_at, consumes)
         if not fresh:
             raise StorageConflict(
@@ -270,7 +288,7 @@ class BudgetLedger:
         settlement_id = digest(
             {"call_request": ctx.request_id, "reservations": [h.id for h in holds]}
         )
-        await self._change(
+        receipts, _ = await self._change(
             replace(ctx, request_id=settlement_id),
             "budget.settle",
             task,
@@ -284,4 +302,4 @@ class BudgetLedger:
             ),
             settle_call,
         )
-        return result
+        return result, receipts

@@ -50,6 +50,14 @@ class SQLCatalogueData:
     def __init__(self, scope: Scope) -> None:
         self.scope = scope
 
+    async def generation(self) -> int | None:
+        """The last committed catalogue recording time in this tenant."""
+        with self.scope.operation():
+            value = await self.scope.db.scalar(
+                select(clock.c.recorded_at).filter_by(tenant=self.scope.tenant)
+            )
+            return int(value) if value is not None else None
+
     async def record_time(self, physical: datetime) -> datetime:
         """Reserve the next commit instant under the tenant writer, including across clock rollback.
 
