@@ -31,6 +31,7 @@ from eaief.ports.source_storage import payload_registry
 from eaief.ports.storage import Repository
 
 from .connection import Scope
+from .context_links import index_reference
 from .schema import revisions
 from .sources import SQLSourceData
 
@@ -171,10 +172,13 @@ class RevisionRepository(Repository[R]):
                 raise InvalidValue("The revision must belong to this tenant and repository.")
             if isinstance(record, ContextPackage) and not is_legacy_context(record):
                 raise InvalidValue("Append a projected package through context storage.")
+            context_input = None
             if isinstance(record, ModelObservation):
                 source = await RevisionRepository(self.scope, ModelInputRecord).get(
                     record.input_record
                 )
+                if source.context is not None:
+                    context_input = record.input_record
                 if record.egress_decision is None and source.direct is not None:
                     raise InvalidValue("A direct observation requires its egress decision.")
                 if record.egress_decision is not None:
@@ -197,6 +201,14 @@ class RevisionRepository(Repository[R]):
             ):
                 raise StorageConflict("The expected revision does not match the aggregate.")
             await self.scope.db.execute(insert(revisions).values(revision_values(record, raw)))
+            if isinstance(record, ModelInputRecord) and record.context is not None:
+                await index_reference(
+                    self.scope, "package-input", record.context, record.id, record.revision
+                )
+            elif context_input is not None:
+                await index_reference(
+                    self.scope, "input-observation", context_input, record.id, record.revision
+                )
 
     async def list(self) -> tuple[R, ...]:
         with self.scope.operation():

@@ -4,9 +4,11 @@ from dataclasses import asdict, replace
 
 import pytest
 
-from eaief.kernel.canonical import canonical_json
+from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.errors import MissingRecord
 from eaief.model.context_address import context_ref
+from eaief.ports import transaction
+from eaief.services.context.invalidation import invalidate
 from tests.acceptance.test_context_lifecycle import build_s1, events
 from tests.acceptance.test_context_projection import command, service
 from tests.catalog.examples import finding
@@ -64,6 +66,26 @@ async def test_matching_source_identifier_in_two_tenants(world, tmp_path, monkey
     assert permanent.id == other_source.id and permanent.tenant != other_source.tenant
     with pytest.raises(MissingRecord, match="Context dependency unavailable"):
         await independent.invalidate(second.request(), permanent, "revoked")
+
+    async def marks(owner, refs):
+        async with transaction(owner.database.store, owner.ctx, False) as unit:
+            state = await unit.security()
+            return [
+                await state.get("context-invalidated", digest(asdict(r))) is not None for r in refs
+            ]
+
+    with pytest.raises(MissingRecord, match=r"^Context dependency unavailable\.$"):
+        async with transaction(second.database.store, second.ctx) as unit:
+            await invalidate(
+                unit,
+                second.ctx,
+                permanent,
+                "revoked",
+                second.service.ids,
+                second.database.clock.now(),
+            )
+    assert await marks(w, (ref, case.independent_package)) == [False, False]
+    assert await marks(second, (other_ref,)) == [False]
     assert await events(w) == await events(second) == []
     async with peer() as (url, received, replies, connections):
         live = provider(w, context.destinations[adapter].resource, url, Keys())
@@ -91,6 +113,18 @@ async def test_matching_source_identifier_in_two_tenants(world, tmp_path, monkey
             )
         ).text == TEXT
         assert len(connections) == len(received) == 1
+    async with transaction(second.database.store, second.ctx) as unit:
+        assert await invalidate(
+            unit,
+            second.ctx,
+            other_source,
+            "revoked",
+            second.service.ids,
+            second.database.clock.now(),
+        ) == (other_ref,)
+    assert await marks(w, (ref, case.independent_package)) == [True, False]
+    assert await marks(second, (other_ref,)) == [True]
+    assert await events(w) == [asdict(ref)] and await events(second) == [asdict(other_ref)]
 
 
 @pytest.mark.case("catalogue-withdrawal-and-supersession-invalidate-original")

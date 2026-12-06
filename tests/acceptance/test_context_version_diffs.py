@@ -248,17 +248,21 @@ async def test_stored_strategy_pair_obeys_access(world, tmp_path, monkeypatch):
     await w.identity.assign_roles(w.request(), case.visitor, ())
     visitor = replace(w.ctx, principal=case.visitor.id)
     limited = await ctx.inspector.diff(w.request(visitor), task, first, second)
-    assert [asdict(c) for c in limited.changes if getattr(c, "state", None)] == [
-        {"state": "withheld"}
+    assert len(limited.changes) == len(entitled.changes)
+    assert [asdict(c) for c in limited.changes] == [
+        asdict(entitled.changes[0]),
+        {"state": "withheld"},
     ]
-    assert [c.kind for c in limited.changes if hasattr(c, "kind")] == ["retention"]
+    assert limited.changes[0].kind == "retention"
     for old, new in ((limited.previous, entitled.current), (entitled.previous, limited.current)):
         assert disclose(old, new, raw).changes == limited.changes
     concealed = await ctx.inspector.diff(w.request(visitor), task, second, third)
-    assert [asdict(c) for c in concealed.changes if getattr(c, "state", None)] == [
-        {"state": "withheld"}
+    assert len(concealed.changes) == len(mixed.changes)
+    assert [asdict(c) for c in concealed.changes] == [
+        asdict(mixed.changes[0]),
+        {"state": "withheld"},
     ]
-    assert [c.kind for c in concealed.changes if hasattr(c, "kind")] == ["retention"]
+    assert concealed.changes[0].kind == "retention"
     for view, pos in ((limited.previous, before), (limited.current, after)):
         assert view.items[pos].model_dump() == {"state": "withheld", "position": pos}
     assert (await ctx.diff(w.request(), task, first, second)).changes == entitled.changes

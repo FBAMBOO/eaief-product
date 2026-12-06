@@ -4,8 +4,7 @@ import json
 from dataclasses import asdict
 
 from pydantic import JsonValue
-from sqlalchemy import JSON, Text, and_, cast, func, insert, select, type_coerce, update
-from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy import and_, func, insert, select, update
 
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.errors import (
@@ -22,7 +21,8 @@ from eaief.ports.context_storage import StoredContext, StoredSegment
 from eaief.ports.source_manifest import byte_address
 
 from .connection import Scope
-from .schema import context_indexes, revisions, security_state
+from .context_links import index_reference
+from .schema import context_indexes, reference_links, security_state
 from .security import SQLSecurity
 
 packages = context_indexes["context_packages"]
@@ -94,6 +94,9 @@ class SQLContextData:
                     wire_digest=wire_digest,
                     manifest=canonical_json(document),
                 )
+            )
+            await index_reference(
+                self.scope, "task-package", package.task, package.id, package.revision
             )
             if bodies:
                 await self.scope.db.execute(insert(items), bodies)
@@ -221,28 +224,24 @@ class SQLContextData:
                 pass
             raise StorageIntegrity("The stored context failed digest verification.")
 
-    def _json(self, column: ColumnElement[bytes]) -> ColumnElement[object]:
-        if self.scope.db.dialect.name == "postgresql":
-            return cast(func.convert_from(column, "UTF8"), JSON)
-        return type_coerce(cast(column, Text), JSON)
-
     async def versions(self, task: Ref) -> tuple[Ref, ...]:
         with self.scope.operation():
             if task.kind != "task" or task.tenant != self.scope.tenant:
                 return ()
-            target = self._json(packages.c.manifest)["task"]
+            links = reference_links.c
             query = (
-                select(packages.c.identifier, packages.c.revision)
+                select(links.child_id, links.child_revision)
                 .where(
-                    packages.c.tenant == task.tenant,
-                    target["id"].as_string() == task.id,
-                    target["revision"].as_integer() == task.revision,
+                    links.tenant == task.tenant,
+                    links.relation == "task-package",
+                    links.parent_id == task.id,
+                    links.parent_revision == task.revision,
                 )
-                .order_by(packages.c.identifier, packages.c.revision)
+                .order_by(links.child_id, links.child_revision)
             )
             return tuple(
-                Ref("context", r.identifier, r.revision, task.tenant)
-                for r in await self.scope.db.execute(query)
+                Ref("context", identifier, revision, task.tenant)
+                for identifier, revision in await self.scope.db.execute(query)
             )
 
     async def dependents(self, cause: Ref) -> tuple[Ref, ...]:
@@ -297,43 +296,33 @@ class SQLContextData:
         with self.scope.operation():
             if package.tenant != self.scope.tenant or package.kind != "context":
                 raise MissingRecord("Context unavailable.")
-            records, obs = revisions.alias("inputs"), revisions.alias("observations")
-            target = self._json(records.c.wire)["context"]
-            observed = self._json(obs.c.wire)["input_record"]
-            query = (
-                select(
-                    records.c.identifier,
-                    records.c.revision,
-                    obs.c.identifier,
-                    func.max(obs.c.revision),
+            links = reference_links.c
+            inputs = await self.scope.db.execute(
+                select(links.child_id, links.child_revision).where(
+                    links.tenant == package.tenant,
+                    links.relation == "package-input",
+                    links.parent_id == package.id,
+                    links.parent_revision == package.revision,
                 )
-                .select_from(
-                    records.join(
-                        obs,
-                        and_(
-                            obs.c.tenant == records.c.tenant,
-                            obs.c.model == "ModelObservation",
-                            observed["id"].as_string() == records.c.identifier,
-                            observed["revision"].as_integer() == records.c.revision,
-                        ),
+            )
+            pairs: list[tuple[Ref, Ref]] = []
+            for identifier, number in inputs:
+                observations = await self.scope.db.execute(
+                    select(links.child_id, func.max(links.child_revision))
+                    .where(
+                        links.tenant == package.tenant,
+                        links.relation == "input-observation",
+                        links.parent_id == identifier,
+                        links.parent_revision == number,
                     )
+                    .group_by(links.child_id)
                 )
-                .where(
-                    records.c.tenant == package.tenant,
-                    records.c.model == "ModelInputRecord",
-                    target["id"].as_string() == package.id,
-                    target["revision"].as_integer() == package.revision,
+                record = Ref("other_registered", identifier, number, package.tenant)
+                pairs.extend(
+                    (record, Ref("model_observation", oid, revision, package.tenant))
+                    for oid, revision in observations
                 )
-                .group_by(records.c.identifier, records.c.revision, obs.c.identifier)
-                .order_by(records.c.identifier, obs.c.identifier)
-            )
-            return tuple(
-                (
-                    Ref("other_registered", rid, rr, package.tenant),
-                    Ref("model_observation", oid, rev, package.tenant),
-                )
-                for rid, rr, oid, rev in await self.scope.db.execute(query)
-            )
+            return tuple(sorted(pairs, key=lambda pair: (pair[0].id, pair[1].id, pair[0].revision)))
 
     async def erased(self, ref: Ref) -> bool:
         with self.scope.operation():

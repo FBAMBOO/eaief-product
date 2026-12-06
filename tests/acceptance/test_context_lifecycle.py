@@ -282,7 +282,14 @@ async def test_present_access_and_erasure_from_input(world, tmp_path, monkeypatc
         assert (await context.reopen(w.request(), task, ref)).items[index].item.text == manual
         assert await raw_rows(w) == original
         self_diff = await context.inspector.diff(w.request(reader), task, ref, ref)
-        assert [c.before for c in self_diff.changes] == [keep]
+        assert len(self_diff.changes) == len(pack.items)
+        assert asdict(self_diff.changes[index]) == {"state": "withheld"}
+        assert asdict(self_diff.changes[keep]) == {
+            "kind": "retention",
+            "before": keep,
+            "after": keep,
+            "reason": None,
+        }
         async with transaction(w.database.store, w.ctx) as unit:
             await (await unit.repository(Hold)).append(
                 Hold(
@@ -412,7 +419,12 @@ async def test_revocation_and_new_version(world, tmp_path, monkeypatch):
         assert not (
             await context.reopen(w.request(), case.independent_task, case.independent_package)
         ).invalidated
-        assert [c.kind for c in diff.changes] == ["retention"]
+        assert [asdict(change) for change in diff.changes] == [
+            {"kind": "retention", "before": pos, "after": 0, "reason": None}
+            if item.text == card
+            else {"state": "withheld"}
+            for pos, item in enumerate(package.items)
+        ]
         assert any(isinstance(i, ContextItemState) for i in diff.previous.items)
         replies.append((200, canonical_json(EXCHANGE["response"])))
         assert (

@@ -114,3 +114,7 @@ Revision `0004` adds five tenant-scoped tables. Grant the PostgreSQL application
 Revision `0007` adds `budget_accounts` and `budget_reservations`. Grant the restricted PostgreSQL application role SELECT, INSERT and UPDATE on these two tables. Both force the existing tenant policy. Ledger revisions, request receipts, audit and outgoing events share the same tenant transaction as the projections.
 
 Revision `0008` adds `context_packages` and `context_item_texts`. Grant the application role SELECT and INSERT on the manifest table and SELECT, INSERT and UPDATE on the item table. Both tables force the tenant policy. Manifests contain item metadata and digests. The item table holds the segment bytes and has tenant-local indexes for source-object and evidence dependencies.
+
+Revision `0009` indexes task versions, package inputs and input observations in `context_reference_links`. Existing records are indexed during the upgrade. Existing SELECT and INSERT grants on the package table are copied to the new table. For a fresh installation, grant the application role SELECT and INSERT on the index table. Its tenant policy also applies to the migration owner after the upgrade.
+
+Complete any writes from the previous application version before this migration. Resume writes with the upgraded application, which records each reference in the same transaction as its parent or child record.

@@ -335,6 +335,17 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
                     )
                 )
 
+            if table == "context_reference_links":
+                await unit.scope.db.execute(
+                    insert(metadata.tables[table]).values(
+                        tenant=ctx.tenant,
+                        relation="task-package",
+                        parent_id=prompt.id,
+                        parent_revision=1,
+                        child_id="example-package",
+                        child_revision=1,
+                    )
+                )
             if table in context_indexes:
                 sample = (
                     dict(

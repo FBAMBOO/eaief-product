@@ -50,7 +50,7 @@ async def test_populated_wp04_upgrades_without_rewriting_policy_or_identity(data
             for table, key in values:
                 await con.execute(insert(table).values(tenant=ctx.tenant, document=raw, **key))
         assert "0002" in await migrate(engine, "current")
-        assert "0008" in await migrate(engine, "upgrade")
+        assert "0009" in await migrate(engine, "upgrade")
         assert "No new upgrade operations" in await migrate(engine, "check")
         async with engine.begin() as con:
             await bind_admin(con, ctx)

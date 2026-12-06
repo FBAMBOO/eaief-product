@@ -55,7 +55,7 @@ Use `BudgetedCalls.complete(ctx, budget, target, source_ref)` for a task's origi
 
 ## Reading a version
 
-Use `await service.inspector.versions(ctx, task)` to list the exact package references the reader can open. A revision belongs to one task, stage and destination. Open a specific revision with `await service.reopen(ctx, task, reference)`. Reopening checks the stored bytes and the reader's present permissions. It never reruns the sufficiency evaluation or substitutes a newer revision.
+Use `await service.inspector.versions(ctx, task)` to list the exact package references the reader can open. A revision belongs to one task, stage and destination. A build takes more work as the task accumulates versions because it compares the new version with every earlier one in both directions. Open a specific revision with `await service.reopen(ctx, task, reference)`. Reopening checks the stored bytes and the reader's present permissions. It never reruns the sufficiency evaluation or substitutes a newer revision.
 
 The result includes the package header and ordered items. Each visible item has its evidence revision, segment locator, source revision, the access decision recorded when the source was captured and the decision permitting the current read. A reader who loses access to an item sees only its position and the state `withheld`. The verification result for that partial view is also `withheld`. Losing permission to the task or package gives the same missing-package response as an unknown reference.
 
@@ -66,7 +66,7 @@ Use `await service.diff(ctx, task, previous, current)` to compare two stored ver
 
 Each replacement shows `before_pinned` and `after_pinned`. A pinned side contains the full cited segment, byte for byte. If both versions pin the same evidence revision and locator, the item is retained and its positions show any move.
 
-The other entries identify additions, invalidations and removals, with a reason for each removal. Both sides are checked under your present access. If either side of a replacement is withheld, you see one entry containing only the state `withheld`. Its pin flags and compression steps are also withheld. The package views show the withheld positions. An entitled reader can still compare the originally packaged text after erasure using its verified stored digest. Erased text cannot be recovered from that comparison.
+The other entries identify additions, invalidations and removals, with a reason for each removal. For all five classes, each stored entry has one entry in your comparison. If you lack present access to either side, that entry contains only the state `withheld`. It reveals no class, position, reference, reason, locator, compression steps or pin status. You can see how many entries involve withheld items. The package views show the withheld positions. An entitled reader can still compare the originally packaged text after erasure using its verified stored digest. Erased text cannot be recovered from that comparison.
 
 ## Invalidation and deletion
 

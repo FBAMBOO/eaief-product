@@ -213,6 +213,7 @@ async def postgres_database(addresses, clock):
                 "catalogue_bindings",
                 "catalogue_records",
                 "context_packages",
+                "context_reference_links",
             )
             projections = [
                 name for name in (*source_indexes, *catalogue_indexes) if name not in append_only

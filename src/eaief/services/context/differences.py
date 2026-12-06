@@ -264,6 +264,6 @@ def disclose(
     for change in changes:
         if visible(previous, change.before) and visible(current, change.after):
             entries.append(change)
-        elif change.kind == "replacement":
+        else:
             entries.append(WithheldChange())
     return DiffView(previous, current, tuple(entries))

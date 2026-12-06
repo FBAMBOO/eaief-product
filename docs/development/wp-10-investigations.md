@@ -303,3 +303,72 @@ The failure search above covered conversion under changed attributes in Git v2.4
 | Set the pin to false when the body is erased | Both databases returned a different comparison after erasure. | The two erased bodies read as erased, and the authorized comparison retains its original flags and steps. |
 
 Each of these four injected faults exited 1. The same run also detected the six outstanding 113.41 faults, the budget-refusal rollback and both incorrect classifications from ruling 121.6. All 21 controls passed before and after the 13 injections, with the same case identities and source signature `1d87cd3c48e150fd4ef0ae295981e192c42d641e48a9716c5809ff1a11177826`.
+
+## Ruling 123
+
+### Present access to a comparison
+
+At `961254d7`, the stored comparison and the entitled reader's answer each contained seven entries. The reader who had lost access to the workshop manual received three. The visible card occupied one position, and only the two protected replacements had placeholders. The missing positions disclosed a difference between dispositions. The acceptance case reads the stored detail before either public comparison, and checks the package views on either side. Both SQLite and PostgreSQL reproduced the same count failure. [Ruling 123](https://github.com/FBAMBOO/eaief-product/issues/56#issuecomment-7459097895)
+
+| Stored disposition | Earlier restricted answer | Corrected restricted answer | Entitled control |
+| --- | --- | --- | --- |
+| Card retained | Full retention | Full retention | Full retention |
+| Manual retained | Absent | One withheld state | Full retention |
+| Evidence revision replaced | One withheld state | One withheld state | Revision, references, positions, steps and pins |
+| Packaged text replaced | One withheld state | One withheld state | Text kind, evidence, positions, steps and pins |
+| Invalidated | Absent | One withheld state | Original position and reason |
+| Removed | Absent | One withheld state | Original position and reason |
+| Added | Absent | One withheld state | New position |
+
+On both stores, the corrected answer has seven entries in stored order. Each protected entry serializes to exactly `{"state":"withheld"}`. The authorized answer equals the stored position records field for field. The reader can count the entries that involve a protected item. The two public package views still disclose which of their own positions are withheld.
+
+The first unchanged control run exposed another assertion in the revocation case. It read `kind` from every delivered entry and failed on the protected invalidation on both stores. The stored invalidation and retention were still correct. The corrected assertion verifies the whole ordered answer, including the visible card's original and current positions and the single-field placeholder. Both revocation cases then passed.
+
+At the failure point, Matrix Synapse v1.98.0 prunes each event into a single result with an explicit allowlist. Its minimal-event test checks the complete redacted shape. Matrix retains protocol metadata that would identify an EAIEF disposition. Here the only permitted field is the withheld state. At containment, Terraform v1.9.8 checks both the before and after sensitivity markers at a common rendering boundary. EAIEF uses either side's present access at that boundary. Terraform's sensitivity flags cannot decide a reader's current permission. [Synapse pruning](https://github.com/matrix-org/synapse/blob/v1.98.0/synapse/events/utils.py) · [Synapse tests](https://github.com/matrix-org/synapse/blob/v1.98.0/tests/events/test_utils.py) · [Terraform sensitivity](https://github.com/hashicorp/terraform/blob/v1.9.8/internal/command/jsonformat/structured/sensitive.go) · [Terraform differ tests](https://github.com/hashicorp/terraform/blob/v1.9.8/internal/command/jsonformat/differ/differ_test.go)
+
+### Version and input lookups
+
+With two tasks and an observed package on each, the original version query sought the tenant and filtered every manifest by its embedded task. The input query filtered immutable input and observation bytes. Both returned the right rows. Their work grew with unrelated records in the tenant. A PostgreSQL trial with a single join over normalized references still put the matching input ID and revision in a join filter. An expression index on the full JSON bytes was also unsuitable: PostgreSQL text extraction rejected unrelated escaped NUL and unpaired-surrogate content when decoding a document.
+
+Migration `0009` creates an append-only reference table. Its primary key begins with tenant, relation, parent identifier and parent revision, followed by child identifier and child revision. Each original write and its index entry commit together. The upgrade reads the existing wire records in batches of 128, including earlier observation revisions. Direct calls have no package edge. The migration uses the existing writer transaction on SQLite and holds both source tables against concurrent writes during the PostgreSQL backfill. The upgrade test retains the original manifests and wire rows and checks both package results, missing sibling revisions, current observation revisions and a direct call before and after the upgrade.
+
+| Operation | SQLite plan | PostgreSQL plan |
+| --- | --- | --- |
+| List a task's package versions | Covering primary-key search by all four parent fields, relation `task-package` | Index-only scan of `context_reference_links_pkey` with the same four index conditions |
+| Find a package's inputs | Same covering search, relation `package-input` | Same index-only scan with the package identity in the index condition |
+| Find observations for each matched input revision | Same covering search, relation `input-observation`, grouped by child ID | GroupAggregate over the index-only scan with the input identity in the index condition |
+
+The inspector returns the latest revision of each matched observation. Its work includes one indexed observation query per returned input. Each plan was taken from the statements executed by the application while another task, package and observation were present. The PostgreSQL reader used the application's tenant policy with the planner's normal settings.
+
+At the failure point, SQLite 3.46.1's expression-index matcher and regression tests show when a predicate can use an index term. At containment, PostgreSQL 14.13's index-path matcher and index regression cases distinguish index conditions from residual filters. Neither implementation establishes tenant authorization. The new table uses the same forced PostgreSQL row policy as the immutable package table, and the existing unfiltered isolation test exercises the new table. [SQLite matcher](https://github.com/sqlite/sqlite/blob/version-3.46.1/src/whereexpr.c) · [SQLite checks](https://github.com/sqlite/sqlite/blob/version-3.46.1/test/indexexpr1.test) · [PostgreSQL index paths](https://github.com/postgres/postgres/blob/REL_14_13/src/backend/optimizer/path/indxpath.c) · [PostgreSQL index tests](https://github.com/postgres/postgres/blob/REL_14_13/src/test/regress/sql/create_index.sql)
+
+### Cost of maintaining the history
+
+Each backend built 30 successive versions for one synthetic archive-lookup task. Each version changed the destination's output schema. The measured interval was the public build operation, including its commit. After each reported build a separate read counted stored comparison keys. The package contained no evidence items, so the measurements isolate the cost of version history for this fixture. The build creating version N stores 2N−1 new directed comparisons, including its self-comparison. Bounding the N² total is deferred to WP-20 with 110(d).
+
+| Version | SQLite last build | PostgreSQL 14.25 last build | Comparisons in each store |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.329709 s | 0.362167 s | 1 |
+| 10 | 0.553014 s | 0.606788 s | 100 |
+| 30 | 0.970528 s | 1.084667 s | 900 |
+
+### Stored comparison verification and the producer hook
+
+The parent tests read intact comparison details and submitted foreign causes through the service method. Those observations could still pass after removing the detail-address check or both lower-level tenant checks. A reader must refuse a changed detail, and a producer must be able to use the hook directly in its own writer.
+
+For the address check, the raw fixture reverses the two stored position records under their original key. Both the typed comparison revision and the envelope's revision reference stay intact. Their equality alone cannot detect the change. Reading the altered detail raises `StorageIntegrity`. The independent sibling comparison remains readable and restoring the original detail reproduces the original two retentions. For the hook, two tenants have the same source identifier. The second tenant's writer passes the first tenant's full reference directly to the hook. It receives `MissingRecord`. Both tenants' mark and event reads stay empty. A local call marks the one dependent package, emits one event and leaves the unrelated package and the other tenant's event history intact.
+
+At the failure point for the address check, go-digest v1.0.0 compares freshly computed bytes with the digest supplied by the reader. Its verifier test covers intact content. EAIEF verifies the stored detail against the separately stored address, then checks the revision and both requested version references before delivering anything. The digest assumes a trusted address. It cannot authenticate a party allowed to replace the address and its contents together. [Digest verifier](https://github.com/opencontainers/go-digest/blob/v1.0.0/verifiers.go) · [Verifier tests](https://github.com/opencontainers/go-digest/blob/v1.0.0/verifiers_test.go)
+
+At the failure point for the producer hook, Django 5.1.3's relation descriptors consult the router when an assignment crosses databases. Its multiple-database tests call the assignment directly. EAIEF must compare full tenant identities even when two sources share one identifier in the same physical database. At containment, the envelope read verifies its address before parsing position data, while the storage dependency lookup enforces the writer's tenant before a state or outbox write. The existing PostgreSQL row policy supplies a further database-level check. It cannot decide the required typed refusal, which also applies on SQLite. [Django relation assignment](https://github.com/django/django/blob/5.1.3/django/db/models/fields/related_descriptors.py) · [Cross-database controls](https://github.com/django/django/blob/5.1.3/tests/multiple_database/tests.py)
+
+For the two containment searches, Git v2.47.0 verifies loose objects against their expected object ID and exercises a mismatched hash in its fsck suite. EAIEF applies the equivalent comparison to the canonical position envelope. Git does not implement present access to EAIEF evidence. PostgreSQL 14.13 adds policy qualifiers to reads and check options to writes. Its regression tests use independent roles to exercise both outcomes. The producer hook must supply its own typed refusal before reaching that database boundary. [Git object verification](https://github.com/git/git/blob/v2.47.0/object-file.c) · [Git fsck tests](https://github.com/git/git/blob/v2.47.0/t/t1450-fsck.sh) · [PostgreSQL row policies](https://github.com/postgres/postgres/blob/REL_14_13/src/backend/rewrite/rowsecurity.c) · [Row-policy tests](https://github.com/postgres/postgres/blob/REL_14_13/src/test/regress/sql/rowsecurity.sql)
+
+| Reversion | Assertion exercised on each backend | Valid control |
+| --- | --- | --- |
+| Drop a protected retention | The restricted reader must receive seven entries. | The entitled reader gets every stored entry. |
+| Add the disposition class to each placeholder | Whole-object equality permits only the withheld state. | The public card remains a full retention. |
+| Accept the detail when its stored address differs | Reading the reversed positions must raise `StorageIntegrity`. | The untouched sibling and the restored original both open. |
+| Remove both lower-level foreign-cause checks, keeping the service method's check | Direct use in the second writer must raise `MissingRecord`. | The local cause marks its one dependent and writes one event. |
+
+The pre-push estimate uses the previous hosted run's largest measured cell in each PostgreSQL part. Eighteen unchanged local cases ran on both revisions with coverage and two workers. For each case, only a slowdown contributes to the scale factor. The full serial time of the seven new cases is added to the affected parts, including the isolation matrix's new table case. The two extended direct-hook cases are charged in full as well, since the original timing fixture already exercised the new steps. The estimates are 927 s for acceptance and contract, 535 s for suites and requirements, and 540 s for other tests. The corresponding hosted maxima were 796 s, 519 s and 486 s. [Previous hosted run](https://github.com/FBAMBOO/eaief-product/actions/runs/47658306895)
