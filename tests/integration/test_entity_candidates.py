@@ -41,6 +41,7 @@ async def entity(
     valid_from=None,
     *,
     source_predicate="entity",
+    domain="Workshop",
 ):
     binding = builtin_binding(w.ctx.tenant, "entity")
     row = dict(
@@ -55,6 +56,7 @@ async def entity(
         (name if source_matches else "Other district",),
         source_predicate,
         binding=binding,
+        domain=domain,
     )
     await catalog.ingest(src)
     await catalog.catalogue.derive(w.request(), src, binding.type_key)

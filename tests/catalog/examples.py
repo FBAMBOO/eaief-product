@@ -51,7 +51,9 @@ class Workshop:
         )
         return self
 
-    async def source(self, records, subjects, predicate, *, ceiling="public", binding=None):
+    async def source(
+        self, records, subjects, predicate, *, ceiling="public", binding=None, domain="Workshop"
+    ):
         w = self.world
         ref = await self.sources.register(
             w.request(),
@@ -60,7 +62,7 @@ class Workshop:
             self.configuration(records),
             {},
             AuthorityScope(
-                domain="Workshop",
+                domain=domain,
                 subjects=tuple(subjects),
                 predicates=(predicate,) if isinstance(predicate, str) else tuple(predicate),
             ),
