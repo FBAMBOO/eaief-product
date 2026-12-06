@@ -11,6 +11,7 @@ from jsonschema import Draft202012Validator
 from eaief.kernel.errors import InvalidValue
 from eaief.model import SufficiencyReport
 from eaief.model.information import LifecycleStatus as Status
+from eaief.model.tasks import EvidenceSelector
 from eaief.services.requirements.gate import decide
 from tests.oracles.sufficiency import expected_decision
 
@@ -95,6 +96,26 @@ def test_one_wire_kind_and_byte_identical_profiled_history():
         assert not validate.is_valid(malformed | {"digest": old_digest}), malformed
         with pytest.raises(InvalidValue):
             SufficiencyReport.model_validate_json(json.dumps(malformed))
+
+
+@pytest.mark.parametrize("channel", ("catalogue", "retrieval"))
+def test_entity_mapping_refuses_explicit_draft(channel):
+    fields = dict(
+        channel=channel,
+        type_id="eaief.entity",
+        type_revision=1,
+        subject_fields=("station",),
+        predicate="entity",
+    )
+    for options in ({}, {"record_status": "final"}):
+        selector = EvidenceSelector.model_validate(fields | {"entity_mapping": True} | options)
+        assert selector.record_status == options.get("record_status")
+    ordinary = EvidenceSelector.model_validate(fields | {"record_status": "draft"})
+    assert ordinary.record_status == "draft" and not ordinary.entity_mapping
+    with pytest.raises(InvalidValue, match="draft"):
+        EvidenceSelector.model_validate_json(
+            json.dumps(fields | {"entity_mapping": True, "record_status": "draft"})
+        )
 
 
 def test_decision_order_over_all_small_profiles():

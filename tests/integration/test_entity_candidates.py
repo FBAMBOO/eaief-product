@@ -5,15 +5,22 @@ from dataclasses import replace
 import pytest
 
 from eaief.kernel.canonical import digest
-from eaief.model import JsonObject, SufficiencyReport
+from eaief.model import AuthorityScope, EvidenceRule, JsonObject, SufficiencyReport
+from eaief.model.information import LifecycleStatus
+from eaief.model.tasks import EvidenceSelector
 from eaief.ports import transaction
 from eaief.ports.catalogue_storage import catalogue_data
 from eaief.ports.source_manifest import ManifestEntry
 from eaief.services.requirements.store import reference
 from tests.catalog.examples import builtin_binding
 from tests.integration.test_requirement_evidence import declared
-from tests.oracles.entity_candidates import ENTITY_CASES, INVISIBLE_MAPPING, MIXED_MAPPING
-from tests.requirements.examples import gate, reasons, register, revise, spec, workshop
+from tests.oracles.entity_candidates import (
+    ENTITY_CASES,
+    ENTITY_RULE_CASES,
+    INVISIBLE_MAPPING,
+    MIXED_MAPPING,
+)
+from tests.requirements.examples import gate, reasons, register, requirement, revise, spec, workshop
 
 pytestmark = [
     pytest.mark.integration,
@@ -24,7 +31,16 @@ pytestmark = [
 
 
 async def entity(
-    w, catalog, name, key, status="final", source_matches=True, locator="record", valid_from=None
+    w,
+    catalog,
+    name,
+    key,
+    status="final",
+    source_matches=True,
+    locator="record",
+    valid_from=None,
+    *,
+    source_predicate="entity",
 ):
     binding = builtin_binding(w.ctx.tenant, "entity")
     row = dict(
@@ -35,7 +51,10 @@ async def entity(
         conclusion=dict(namespace="rail", local_key=key, display_name=name),
     )
     src = await catalog.source(
-        {locator: [row]}, (name if source_matches else "Other district",), "entity", binding=binding
+        {locator: [row]},
+        (name if source_matches else "Other district",),
+        source_predicate,
+        binding=binding,
     )
     await catalog.ingest(src)
     await catalog.catalogue.derive(w.request(), src, binding.type_key)
@@ -93,6 +112,48 @@ async def test_six_entity_key_cases(world):
             (reason,) if reason else (),
             count,
         )
+
+
+@pytest.mark.parametrize("scenario", ENTITY_RULE_CASES)
+async def test_entity_authority_without_selector_status(world, scenario):
+    w = world
+    case = ENTITY_RULE_CASES[scenario]
+    catalog, service = await workshop(w)
+    name, key = "North station", "station-17"
+    await entity(w, catalog, name, key, case.record_status, source_predicate=case.source_predicate)
+    member = requirement(
+        w,
+        selector=EvidenceSelector(
+            channel="catalogue",
+            type_id="eaief.entity",
+            type_revision=1,
+            subject_fields=("station",),
+            predicate="entity",
+            entity_mapping=True,
+        ),
+        rule=EvidenceRule(
+            authority=AuthorityScope(
+                domain="Workshop", subjects=(case.rule_subject,), predicates=(case.rule_predicate,)
+            ),
+            minimum_status=LifecycleStatus(case.minimum_status),
+            independent_sources=1,
+        ),
+    )
+    task = w.target("task", "tsk")
+    await register(w, service, task, spec(w, fields=JsonObject({"station": key})), (member,))
+    candidates, _ = await keys(w, key, catalog.later())
+    print(f"raw {w.database.name} {scenario}: candidates={candidates}")
+    assert len(candidates) == case.candidates
+
+    report = await stored(w, service, gate(w, task))
+    gaps = await reasons(w, report)
+    witnesses = tuple(ref.id for ref in report.evidence)
+    print(
+        f"stored {w.database.name} {scenario}: {report.decision} gaps={gaps} witnesses={witnesses}"
+    )
+    assert (report.decision, gaps, len(witnesses)) == (case.decision, case.gaps, case.witnesses)
+    assert witnesses == (candidates if case.witnesses else ())
+    assert report.assessments[0].evidence == report.evidence
 
 
 async def test_unqualified_mappings_contribute_no_identity_and_no_conflict(world):

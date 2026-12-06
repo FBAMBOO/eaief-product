@@ -68,6 +68,12 @@ class EvidenceSelector(Value):
     conclusion_field: Text | None = None
     record_status: Literal["draft", "final"] | None = None
 
+    @model_validator(mode="after")
+    def _mapping_status(self) -> Self:
+        if self.entity_mapping and self.record_status == "draft":
+            raise InvalidValue("An entity mapping cannot use a draft record.")
+        return self
+
 
 class TaskSpecification(Revision):
     """Define the task objective, subjects, constraints and acceptance criteria."""
