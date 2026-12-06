@@ -4,7 +4,7 @@ A context package records the input selected for one task, stage and destination
 
 ## Building a package
 
-Construct a `ContextService` with the requirements service and a deployment mapping from adapter references to `ContextDestination`. Each destination names its policy resource, model, tokenizer version and local WP-08 `count_tokens` operation. Set a token budget on the destination or in `ProjectContext`. A command budget takes precedence. `ContextBudget(maximum=None)` explicitly permits an unlimited build.
+Construct a `ContextService` with the requirements service and a deployment mapping from adapter references to `ContextDestination`. Each destination names its policy resource, model, tokenizer version and local `count_tokens` operation. Set a token budget on the destination or in `ProjectContext`. A command budget takes precedence. `ContextBudget(maximum=None)` explicitly permits an unlimited build.
 
 Call `await service.project(context, command)` with the task, stage and adapter. The service reads the latest published sufficiency report for precisely that task and stage.
 
@@ -13,8 +13,8 @@ Call `await service.project(context, command)` with the task, stage and adapter.
 | `ready`, `conditional`, `not_applicable` | Eligible report. The package carries its conditions, open gaps and recorded witnesses. |
 | `blocked`, `awaiting_input`, `not_evaluated` | A `decision` block naming the stored decision. |
 | A new task without an evaluation | A `no_report` block. |
-| Changed specification or profile, missing hard witness, or an older report without evaluation coordinates | A `stale` block. Evaluate the gate again. A WP-09 report that predates publication returns a block with no decision. |
-| A hard witness with only empty or whitespace-only cited segments | A `blank_text` block naming the gate decision. The gate can currently return `ready` for this case. [Gate follow-up](https://github.com/FBAMBOO/eaief-product/issues/58) |
+| Changed specification or profile, missing hard witness, or an older report without evaluation coordinates | A `stale` block. Evaluate the gate again. A report stored before gate results were published returns a block with no decision. |
+| A hard witness with only empty or whitespace-only cited segments | A `blank_text` block naming the gate decision. This can occur even when the report says `ready`. |
 | A required pin exceeds the destination ceiling, or the egress policy denies the build | A `classification` or `egress` block. The policy service records the denial. |
 | No configured or supplied budget, or the mandatory input exceeds the budget | A `budget` block. A measured shortfall has a token count and measurement basis. |
 | An unknown input count without a usable estimator, or a failing strategy | An `unknown_count` or `strategy` block. The result contains no partial package. |
@@ -47,10 +47,40 @@ Configure the journalled adapter's `context_inputs` with the context service. Us
 
 The reservation rechecks the package before opening the connection. For a metered call, the budget hold, model observation and input record commit together. If the package becomes invalid between preparation and the first reservation, the caller receives a `PolicyDenied` stating that the model call was not made. The ledger has no hold for that request. If a commit acknowledgement is lost, `ObservationUnconfirmed` carries the identity to read back.
 
-For structured output, set `output_schema` on the trusted destination configuration. The builder stores it on the package, includes it in the content digest and supplies it when counting the complete input. A change to that schema requires a new projection. A provisional checkpoint-one package must also be rebuilt before its first model call.
+For structured output, set `output_schema` on the trusted destination configuration. The builder stores it on the package, includes it in the content digest and supplies it when counting the complete input. A change to that schema requires a new projection. Rebuild a package that lacks the configured model or render format before using it for a model call.
 
 The context-backed `ModelInputRecord` carries the package reference, render format, exact wire digest and observable non-package framing. `await service.reproduce(ctx, task, record_ref)` returns `available` with the verified original bytes or `erased` with no bytes when a package item has been erased. Unobservable provider-side transformations remain labelled in the record.
 
 Use `BudgetedCalls.complete(ctx, budget, target, source_ref)` for a task's original prompt or current caller-authored specification. The configured `DirectTaskModel` supplies the provider, destination, model name and classification. The service reads the revision under the caller's access, verifies its binding to the budgeted task and constructs the messages. Specification and profile proposals use fixed framework instructions and schemas. A task call containing source or tool text takes a context package. The direct entry refuses caller-assembled messages and model-derived specifications. Embeddings and provider conformance fixtures retain their direct interfaces.
 
-Checkpoint three covers reopen, diff, reader placeholders, deletion-driven erasure, invalidation and the inspector. [Task card](https://github.com/FBAMBOO/eaief-product/issues/56) · [Direct task completion ruling](https://github.com/FBAMBOO/eaief-product/issues/56#issuecomment-7453168431)
+## Reading a version
+
+Use `await service.inspector.versions(ctx, task)` to list the exact package references the reader can open. A revision belongs to one task, stage and destination. Open a specific revision with `await service.reopen(ctx, task, reference)`. Reopening checks the stored bytes and the reader's present permissions. It never reruns the sufficiency evaluation or substitutes a newer revision.
+
+The result includes the package header and ordered items. Each visible item has its evidence revision, segment locator, source revision, the access decision recorded when the source was captured and the decision permitting the current read. A reader who loses access to an item sees only its position and the state `withheld`. The verification result for that partial view is also `withheld`. Losing permission to the task or package gives the same missing-package response as an unknown reference.
+
+Use `await service.diff(ctx, task, previous, current)` to compare stored positions. A retention has matching evidence, revision, locator and text. A replacement pairs revisions of the same evidence at the same locator. The comparison records additions, invalidations and removals, including the reason for a removal. The two position numbers show moves. Each side has its own read checks. A withheld position has no disclosed relationship to another position.
+
+If a change of compression gives the same evidence revision and locator different text, both versions can be opened. Comparing those versions currently returns `InvalidValue`.
+
+## Invalidation and deletion
+
+Withdrawal or supersession of catalogue evidence, revocation of a source, and deletion of an object invalidate dependent packages. The original version stays available for inspection. A model call needs a valid version. Evaluate the current evidence and build again to obtain the new version. A caller with administrative permission can invalidate a dependency through `service.invalidate(ctx, cause, reason)`.
+
+Withholding and changes of access take effect on the next read. They preserve the stored bytes. A source tombstone clears that object's item text in every dependent package. A legal hold prevents the tombstone and the erasure. A reader who retains access sees the state `erased`, the surviving items and the original identity, digest and accounting. Whole-package verification reports `not verifiable: erased item`. The surviving bytes still have individual integrity checks.
+
+## Inspecting a model call
+
+Open the package behind a model input with `await service.inspector.from_input(ctx, task, input_record)`. Follow each visible item's evidence and source references and its access decision. The package header includes the token counts and their labels, strategy versions, destination and egress decision. `await service.inspector.calls(ctx, task, package)` lists the input and observation references, exact input digest, call state and labelled usage. An incomplete reservation appears as incomplete, with unknown usage. The input record retains its original digest after deletion. Exact reproduction then yields `erased` with no bytes.
+
+## Writing an ordering strategy
+
+An ordering implementation supplies a repeatable tuple of strings for each item. For example, this implementation sorts by segment locator inside each mandatory group.
+
+```python
+class LocatorOrder:
+    def key(self, item):
+        return (item.locator or "",)
+```
+
+Expose a factory with a versioned `PluginManifest` in the `eaief.context.ordering` entry-point group. Declare the `ContextOrdering` port, the `deterministic` capability and a configuration schema. Select its name, version and settings in the destination configuration. The service preserves mandatory groups and breaks ties by evidence identity, revision and locator. A compression factory uses `eaief.context.compression` and `ContextCompression`. Declare losslessness, the derivation (`identity` or `prefix`) and the maximum character count for a prefix. Implement `apply(text)` accordingly. Pins retain their complete original text. The service checks the result against that declaration before counting and publishing the input.

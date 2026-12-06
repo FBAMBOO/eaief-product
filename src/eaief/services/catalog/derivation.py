@@ -312,11 +312,21 @@ class Derivation:
         key: str,
         obj: InformationObject,
         now: Instant,
+        successors: tuple[Evidence, ...] = (),
     ) -> None:
         for identifier in await data.open_evidence(key, obj.id):
-            await self._close_witness(
-                ctx, unit, data, key, Ref("evidence", identifier, 1, ctx.tenant), now
+            ref = Ref("evidence", identifier, 1, ctx.tenant)
+            old = await (await unit.repository(Evidence)).get(ref)
+            superseded = any(
+                e.record_status != "withdrawn"
+                and (
+                    e.predecessor == ref
+                    or (e.locator, e.subjects, e.predicate)
+                    == (old.locator, old.subjects, old.predicate)
+                )
+                for e in successors
             )
+            await self._close_witness(ctx, unit, data, key, ref, now, superseded=superseded)
 
     async def _close_witness(
         self,
@@ -326,7 +336,11 @@ class Derivation:
         key: str,
         ref: Ref,
         now: Instant,
+        *,
+        superseded: bool,
     ) -> None:
+        from eaief.services.context.invalidation import invalidate
+
         repo = await unit.repository(Evidence)
         old = await repo.get(ref)
         # An explicit retry is permitted for a correction at its predecessor's physical tick.
@@ -337,6 +351,9 @@ class Derivation:
         fields["validity"]["superseded_at"] = now.isoformat()
         fields.update(revision=2, created_at=now.isoformat(), created_by=ctx.principal)
         await repo.append(Evidence.model_validate_json(canonical_json(fields)), 1)
+        await invalidate(
+            unit, ctx, ref, "superseded" if superseded else "withdrawn", self.policy.ids, now
+        )
         await record_validation(
             unit,
             self.policy,
@@ -405,8 +422,16 @@ class Derivation:
             if opened is None:
                 raise StorageConflict("The named predecessor is already closed.")
             if opened != (key, obj.id):
-                await self._close_witness(ctx, unit, data, opened[0], pred, now)
-        await self._close(ctx, unit, data, key, obj, now)
+                await self._close_witness(
+                    ctx,
+                    unit,
+                    data,
+                    opened[0],
+                    pred,
+                    now,
+                    superseded=evidence.record_status != "withdrawn",
+                )
+        await self._close(ctx, unit, data, key, obj, now, tuple(observations))
         for evidence in observations:
             await (await unit.repository(Evidence)).append(evidence, 0)
             await data.add_evidence(key, evidence)

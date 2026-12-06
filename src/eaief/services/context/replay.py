@@ -52,7 +52,18 @@ async def readable_segments(
 async def replay(requirements: Requirements, ctx: RequestContext, ref: Ref) -> ContextPackage:
     """Redeem a previous projection under today's permissions without evaluating the gate."""
     async with requirements.writes.authorised(ctx, "context.read", ref, write=False) as (unit, _):
-        stamp = (await authority(unit, ctx)).stamp
+        task = await (await context_data(unit)).task(ref)
+    task_read = await requirements.policy.enforce(ctx, "context.read", task)
+    async with requirements.writes.authorised(ctx, "context.read", ref, write=False) as (unit, _):
+        current = await authority(unit, ctx)
+        stamp = current.stamp
+        binding = await (await unit.security()).get("identity-decision", task_read.id)
+        if (
+            task_read.policy_epoch != current.address
+            or binding is None
+            or binding.unpack().get("binding") != current.binding
+        ):
+            raise SnapshotConflict("Task authority changed before replay.")
         package = await (await context_data(unit)).get(ref)
         locators = await readable_segments(unit, ctx, package)
     heads = set()

@@ -15,6 +15,7 @@ from eaief.kernel.errors import (
 )
 from eaief.kernel.refs import Ref
 from eaief.model import ModelInputRecord, PolicyDecision
+from eaief.model.context import ContextItemState
 from eaief.model.context_wire import restore_wire
 from eaief.ports import SecurityUnit, UnitOfWork
 from eaief.ports.context_call import PreparedContext
@@ -25,6 +26,7 @@ from eaief.services.requirements import Requirements
 from eaief.services.requirements.intake import require_task
 from eaief.services.sources.registry import Sources
 
+from .inspection import ContextInspector
 from .publication import ContextDestination
 from .render import FORMAT, render_package
 from .replay import readable_segments, replay
@@ -144,13 +146,12 @@ async def reproduce(
     package_ref = record.context
 
     async def erased() -> bool:
-        async with requirements.writes.authorised(
-            ctx, "context.read", package_ref, write=False
-        ) as (unit, _):
-            data = await context_data(unit)
-            if await data.task(package_ref) != task:
-                raise MissingRecord("Context unavailable.")
-            return await data.erased(package_ref)
+        view = await ContextInspector(requirements).reopen(ctx, task, package_ref)
+        if any(
+            isinstance(item, ContextItemState) and item.state == "withheld" for item in view.items
+        ):
+            raise MissingRecord("Context unavailable.")
+        return view.verification == "not verifiable: erased item"
 
     if await erased():
         return InputReproduction("erased", None)

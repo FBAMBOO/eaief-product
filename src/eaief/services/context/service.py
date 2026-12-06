@@ -36,6 +36,9 @@ from eaief.services.requirements.intake import require_task
 from eaief.services.sources.registry import Sources
 
 from .calls import InputReproduction, prepare, reproduce
+from .differences import DiffView
+from .inspection import ContextInspector, PackageView
+from .invalidation import Reason, invalidate
 from .planning import ceiling_filter, fit, highest
 from .publication import ContextDestination as ContextDestination
 from .publication import publish_package
@@ -56,6 +59,35 @@ class ContextService:
         self.policy = requirements.policy
         self.sources = requirements.catalogue.sources
         self.destinations = dict(destinations)
+        self.inspector = ContextInspector(requirements)
+
+    async def reopen(self, ctx: RequestContext, task: Ref, reference: Ref) -> PackageView:
+        return await self.inspector.reopen(ctx, task, reference)
+
+    async def diff(self, ctx: RequestContext, task: Ref, previous: Ref, current: Ref) -> DiffView:
+        return await self.inspector.diff(ctx, task, previous, current)
+
+    async def invalidate(self, ctx: RequestContext, cause: Ref, reason: Reason) -> tuple[Ref, ...]:
+        """Invalidate indexed dependants through a governed, idempotent write."""
+        if cause.tenant != ctx.tenant:
+            raise MissingRecord("Context dependency unavailable.")
+
+        async def apply(unit: SecurityUnit) -> JsonObject:
+            changed = await invalidate(
+                unit, ctx, cause, reason, self.policy.ids, self.policy.clock.now()
+            )
+            return JsonObject({"affected": [asdict(r) for r in changed]})
+
+        result = await self.policy.change(
+            ctx,
+            "admin.context.invalidate",
+            cause,
+            JsonObject({"cause": asdict(cause), "reason": reason}),
+            apply,
+        )
+        return TypeAdapter(tuple[Ref, ...]).validate_json(
+            canonical_json(result.unpack()["affected"])
+        )
 
     async def prepare_context(
         self,
@@ -275,7 +307,16 @@ class ContextService:
                 outcome = stored
                 return
             package = await publish_package(
-                unit, self.policy, ctx, command, selection, destination, budget, total, decision
+                unit,
+                self.policy,
+                ctx,
+                command,
+                selection,
+                destination,
+                budget,
+                total,
+                decision,
+                frozenset(unavailable),
             )
             await self._record(unit, ctx, project, key, request_key, fingerprint, package)
             outcome = package

@@ -27,6 +27,7 @@ from eaief.model import (
     Event,
     JsonObject,
     Lease,
+    PolicyDecision,
     PolicyRequest,
     RevisionNotice,
     Snapshot,
@@ -193,6 +194,13 @@ class Sources:
         self, ctx: RequestContext, target: Ref, locator: str, *, verify: bool
     ) -> tuple[Ref, str]:
         """Authorize a captured locator under current settings and any live ACL obligation."""
+        head, decision = await self.check_locator_access(ctx, target, locator, verify=verify)
+        return head, decision.policy_epoch
+
+    async def check_locator_access(
+        self, ctx: RequestContext, target: Ref, locator: str, *, verify: bool
+    ) -> tuple[Ref, PolicyDecision]:
+        """Return the exact source-read decision that admitted this locator."""
         from eaief.services.catalog.witnesses import audience
 
         decision = await self.policy.enforce(
@@ -214,7 +222,7 @@ class Sources:
                 async with self._connector(view.caller, record) as adapter:
                     if await _observed(adapter.verify_acl(view.caller, locator)) is not True:
                         raise PolicyDenied()
-        return head, decision.policy_epoch
+        return head, decision
 
     @staticmethod
     async def locator_current(unit: SecurityUnit, head: Ref) -> bool:
@@ -490,6 +498,12 @@ class Sources:
             kind="revision", record=ref, evidence=(), reason="Source registered or configured."
         )
         if previous and previous.state != source.state:
+            if source.state == SourceState.REVOKED:
+                from eaief.services.context.invalidation import invalidate
+
+                await invalidate(
+                    unit, ctx, ref, "revoked", self.policy.ids, self.policy.clock.now()
+                )
             name = previous.state.value + "_to_" + source.state.value
             change = StateChange(
                 kind="transition",

@@ -21,6 +21,8 @@ from eaief.ports.context_storage import context_data
 from eaief.services.policy import Enforcement
 
 from .counting import CountTokens, RemoteCount
+from .differences import record_versions
+from .invalidation import index_dependencies
 from .render import FORMAT
 from .selection import Selection
 from .strategies import COMPRESSION, ORDER
@@ -52,6 +54,7 @@ async def publish_package(
     budget: ContextBudget,
     total: TokenUsage,
     decision: PolicyDecision,
+    unavailable: frozenset[tuple[Ref, str]],
 ) -> ContextPackage:
     """Reuse an existing address or append the next revision, once per distinct input."""
     group = lineage(command.task, command.stage, command.adapter)
@@ -111,6 +114,8 @@ async def publish_package(
             )
         )
         await data.append(package)
+        await index_dependencies(unit, package)
+        await record_versions(unit, policy, ctx, context_ref(package), package.task, unavailable)
         await (await unit.outbox()).append(
             Event(
                 id=policy.ids.new("evt"),
