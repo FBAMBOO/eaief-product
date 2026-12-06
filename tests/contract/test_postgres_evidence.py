@@ -65,7 +65,7 @@ def test_postgres_evidence_checks_two_reports(tmp_path: Path, second_report: str
 
     reports = [first] if second_report == "omitted" else [first, second]
     result = subprocess.run(
-        [sys.executable, CHECKER, *reports], capture_output=True, text=True, check=False
+        [sys.executable, CHECKER, *reports], capture_output=True, encoding="utf-8", check=False
     )
     if second_report == "passed":
         assert result.returncode == 0, result.stderr
