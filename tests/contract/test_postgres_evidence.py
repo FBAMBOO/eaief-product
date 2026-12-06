@@ -1,16 +1,61 @@
+import argparse
 import runpy
+import shlex
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Iterable
+from itertools import pairwise
 from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.contract
-CHECKER = Path(__file__).resolve().parents[2] / "tools/check_postgres_run.py"
+ROOT = Path(__file__).resolve().parents[2]
+CHECKER = ROOT / "tools/check_postgres_run.py"
 CHECK = runpy.run_path(str(CHECKER))
 PARTS = ("acceptance-contract", "suites-and-requirements", "other-tests")
+
+
+def test_postgres_evidence_files_match_matrix_parts() -> None:
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    postgres = jobs["postgres"]
+    parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
+    assert sorted(parts) == sorted(PARTS)
+
+    steps = postgres["steps"]
+    (test_step,) = [step for step in steps if "pytest" in shlex.split(step.get("run", ""))]
+    (upload_paths,) = [
+        step["with"]["path"]
+        for step in steps
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    junit_option = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    junit_option.add_argument("--junitxml", "--junit-xml")
+    matrix_name = "${{ matrix.part.name }}"
+    expected_reports = []
+    expected_coverage = []
+    for part in parts:
+        args = shlex.split(test_step["run"].replace(matrix_name, part))
+        options, _ = junit_option.parse_known_args(args)
+        assert options.junitxml == f"postgres-{part}.xml"
+        coverage_file = test_step["env"]["COVERAGE_FILE"].replace(matrix_name, part)
+        assert coverage_file == f"coverage.{part}"
+        uploaded = {path.strip() for path in upload_paths.replace(matrix_name, part).splitlines()}
+        assert {options.junitxml, coverage_file} <= uploaded
+        expected_reports.append(options.junitxml)
+        expected_coverage.append(coverage_file)
+
+    commands = [
+        shlex.split(step["run"]) for step in jobs["postgres-evidence"]["steps"] if "run" in step
+    ]
+    checker = "tools/check_postgres_run.py"
+    (check,) = [args for args in commands if checker in args]
+    (combine,) = [args for args in commands if ("coverage", "combine") in pairwise(args)]
+    assert Counter(check[check.index(checker) + 1 :]) == Counter(expected_reports)
+    assert Counter(combine[combine.index("combine") + 1 :]) == Counter(expected_coverage)
 
 
 def _postgres_suite(names: Iterable[str]) -> ElementTree.Element:
