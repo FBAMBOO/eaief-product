@@ -9,7 +9,7 @@ from pydantic import TypeAdapter
 
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, MissingRecord, StorageIntegrity
+from eaief.kernel.errors import MissingRecord, StorageIntegrity
 from eaief.kernel.refs import Ref
 from eaief.model import ContextDiff, EmbeddingSegment, InformationObject, JsonObject
 from eaief.model.context import ContextItemState, ContextOmission
@@ -25,17 +25,35 @@ Class = Literal["retention", "replacement", "invalidation", "removal", "addition
 
 @dataclass(frozen=True)
 class Change:
-    kind: Class
+    kind: Literal["retention", "invalidation", "removal", "addition"]
     before: int | None
     after: int | None
     reason: str | None = None
 
 
 @dataclass(frozen=True)
+class Replacement:
+    before: int
+    after: int
+    replacement_kind: Literal["revision", "text"]
+    evidence: Ref
+    locator: str
+    before_steps: tuple[str, ...]
+    after_steps: tuple[str, ...]
+    successor: Ref | None = None
+    kind: Literal["replacement"] = "replacement"
+
+
+@dataclass(frozen=True)
+class WithheldChange:
+    state: Literal["withheld"] = "withheld"
+
+
+@dataclass(frozen=True)
 class DiffView:
     previous: PackageView
     current: PackageView
-    changes: tuple[Change, ...]
+    changes: tuple[Change | Replacement | WithheldChange, ...]
 
 
 def classify(
@@ -43,10 +61,10 @@ def classify(
     new: tuple[StoredSegment, ...],
     invalid: Mapping[int, str],
     omissions: Mapping[tuple[Ref, str | None], str],
-) -> tuple[Change, ...]:
+) -> tuple[Change | Replacement, ...]:
     """Match exact segment identities first, then pair revisions at the same evidence locator."""
     remaining = {(s.evidence, s.locator): n for n, s in enumerate(new)}
-    changes = []
+    changes: list[Change | Replacement] = []
     unmatched = []
     for i, item in enumerate(old):
         j = remaining.pop((item.evidence, item.locator), None)
@@ -55,8 +73,10 @@ def classify(
         elif item.text_digest == new[j].text_digest:
             changes.append(Change("retention", i, j))
         else:
-            raise InvalidValue(
-                "The same evidence revision and locator have different projected texts."
+            changes.append(
+                Replacement(
+                    i, j, "text", item.evidence, item.locator, item.compression, new[j].compression
+                )
             )
     by_locator: dict[tuple[str, str], list[int]] = defaultdict(list)
     for j in remaining.values():
@@ -66,7 +86,18 @@ def classify(
         candidates = by_locator[item.evidence.id, item.locator]
         if candidates:
             j = candidates.pop(0)
-            changes.append(Change("replacement", i, j))
+            changes.append(
+                Replacement(
+                    i,
+                    j,
+                    "revision",
+                    item.evidence,
+                    item.locator,
+                    item.compression,
+                    new[j].compression,
+                    new[j].evidence,
+                )
+            )
             paired.add(j)
         elif i in invalid:
             changes.append(Change("invalidation", i, None, invalid[i]))
@@ -131,12 +162,7 @@ async def save_comparison(
         (entry.evidence, entry.locator): entry.reason for entry in omissions if entry.evidence
     }
     invalid = await _invalidations(unit, ctx, old, new, unavailable)
-    try:
-        changes = classify(old.segments, new.segments, invalid, omitted)
-    except InvalidValue as error:
-        # The input versions are valid and must still be published. No invented diff class.
-        await state.put("context-comparison", key, JsonObject({"unclassified": str(error)}))
-        return
+    changes = classify(old.segments, new.segments, invalid, omitted)
 
     def left(kind: Class) -> tuple[Ref, ...]:
         return tuple(
@@ -198,14 +224,14 @@ async def record_versions(
             await save_comparison(unit, policy, ctx, latest, previous, frozenset())
 
 
-async def read_changes(unit: SecurityUnit, previous: Ref, current: Ref) -> tuple[Change, ...]:
+async def read_changes(
+    unit: SecurityUnit, previous: Ref, current: Ref
+) -> tuple[Change | Replacement, ...]:
     state = await unit.security()
     stored = await state.get("context-comparison", _key(previous, current))
     if stored is None:
         raise MissingRecord("Stored comparison unavailable.")
     link = stored.unpack()
-    if "unclassified" in link:
-        raise InvalidValue(str(link["unclassified"]))
     address = str(link["address"])
     detail = await state.get("context-diff-details", address)
     if detail is None or digest(detail.unpack()) != address:
@@ -215,18 +241,24 @@ async def read_changes(unit: SecurityUnit, previous: Ref, current: Ref) -> tuple
     record = await (await unit.repository(ContextDiff)).get(record_ref)
     if (record.previous, record.current, record.digest) != (previous, current, envelope["digest"]):
         raise StorageIntegrity("The stored comparison does not match its versions.")
-    return TypeAdapter(tuple[Change, ...]).validate_json(canonical_json(envelope["positions"]))
+    return TypeAdapter(tuple[Change | Replacement, ...]).validate_json(
+        canonical_json(envelope["positions"])
+    )
 
 
-def disclose(previous: PackageView, current: PackageView, changes: tuple[Change, ...]) -> DiffView:
+def disclose(
+    previous: PackageView, current: PackageView, changes: tuple[Change | Replacement, ...]
+) -> DiffView:
     def visible(view: PackageView, position: int | None) -> bool:
         if position is None:
             return True
         item = view.items[position]
         return not isinstance(item, ContextItemState) or item.state != "withheld"
 
-    return DiffView(
-        previous,
-        current,
-        tuple(c for c in changes if visible(previous, c.before) and visible(current, c.after)),
-    )
+    entries: list[Change | Replacement | WithheldChange] = []
+    for change in changes:
+        if visible(previous, change.before) and visible(current, change.after):
+            entries.append(change)
+        elif change.kind == "replacement":
+            entries.append(WithheldChange())
+    return DiffView(previous, current, tuple(entries))

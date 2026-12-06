@@ -204,6 +204,7 @@ class SQLContextData:
                             meta["locator"],
                             address,
                             item,
+                            tuple(meta["compression"]),
                         )
                     )
                 package = None

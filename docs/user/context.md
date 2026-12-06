@@ -59,9 +59,12 @@ Use `await service.inspector.versions(ctx, task)` to list the exact package refe
 
 The result includes the package header and ordered items. Each visible item has its evidence revision, segment locator, source revision, the access decision recorded when the source was captured and the decision permitting the current read. A reader who loses access to an item sees only its position and the state `withheld`. The verification result for that partial view is also `withheld`. Losing permission to the task or package gives the same missing-package response as an unknown reference.
 
-Use `await service.diff(ctx, task, previous, current)` to compare stored positions. A retention has matching evidence, revision, locator and text. A replacement pairs revisions of the same evidence at the same locator. The comparison records additions, invalidations and removals, including the reason for a removal. The two position numbers show moves. Each side has its own read checks. A withheld position has no disclosed relationship to another position.
+Use `await service.diff(ctx, task, previous, current)` to compare two stored versions. A retention has the same evidence revision, segment locator and packaged text. Its old and new positions show whether it moved. Each replacement is one entry with the old and new positions. The `replacement_kind` field explains what changed.
 
-If a change of compression gives the same evidence revision and locator different text, both versions can be opened. Comparing those versions currently returns `InvalidValue`.
+- `revision` means the two packages cite different revisions of the evidence at the same locator. The entry identifies both revisions.
+- `text` means the same evidence revision and locator supplied different text to the two packages. For example, the second package may contain a shorter excerpt. The entry identifies the evidence once and lists the compression steps recorded on each side, in order.
+
+The other entries identify additions, invalidations and removals, with a reason for each removal. Both sides are checked under your present access. If either side of a replacement is withheld, you see one `withheld` entry. The package views show the withheld positions. An entitled reader can still compare the originally packaged text after erasure using its verified stored digest. Erased text cannot be recovered from that comparison.
 
 ## Invalidation and deletion
 

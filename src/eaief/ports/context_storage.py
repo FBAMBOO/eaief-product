@@ -17,6 +17,7 @@ class StoredSegment:
     locator: str
     text_digest: str
     item: ContextItem | None
+    compression: tuple[str, ...]
 
 
 @dataclass(frozen=True)
