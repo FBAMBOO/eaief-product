@@ -1,15 +1,61 @@
+import argparse
 import runpy
+import shlex
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Iterable
+from itertools import pairwise
 from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
+import yaml
 
 pytestmark = pytest.mark.contract
-CHECKER = Path(__file__).resolve().parents[2] / "tools/check_postgres_run.py"
+ROOT = Path(__file__).resolve().parents[2]
+CHECKER = ROOT / "tools/check_postgres_run.py"
 CHECK = runpy.run_path(str(CHECKER))
+PARTS = ("acceptance-contract", "suites-and-requirements", "other-tests")
+
+
+def test_postgres_evidence_files_match_matrix_parts() -> None:
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    postgres = jobs["postgres"]
+    parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
+    assert sorted(parts) == sorted(PARTS)
+
+    steps = postgres["steps"]
+    (test_step,) = [step for step in steps if "pytest" in shlex.split(step.get("run", ""))]
+    (upload_paths,) = [
+        step["with"]["path"]
+        for step in steps
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    junit_option = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    junit_option.add_argument("--junitxml", "--junit-xml")
+    matrix_name = "${{ matrix.part.name }}"
+    expected_reports = []
+    expected_coverage = []
+    for part in parts:
+        args = shlex.split(test_step["run"].replace(matrix_name, part))
+        options, _ = junit_option.parse_known_args(args)
+        assert options.junitxml == f"postgres-{part}.xml"
+        coverage_file = test_step["env"]["COVERAGE_FILE"].replace(matrix_name, part)
+        assert coverage_file == f"coverage.{part}"
+        uploaded = {path.strip() for path in upload_paths.replace(matrix_name, part).splitlines()}
+        assert {options.junitxml, coverage_file} <= uploaded
+        expected_reports.append(options.junitxml)
+        expected_coverage.append(coverage_file)
+
+    commands = [
+        shlex.split(step["run"]) for step in jobs["postgres-evidence"]["steps"] if "run" in step
+    ]
+    checker = "tools/check_postgres_run.py"
+    (check,) = [args for args in commands if checker in args]
+    (combine,) = [args for args in commands if ("coverage", "combine") in pairwise(args)]
+    assert Counter(check[check.index(checker) + 1 :]) == Counter(expected_reports)
+    assert Counter(combine[combine.index("combine") + 1 :]) == Counter(expected_coverage)
 
 
 def _postgres_suite(names: Iterable[str]) -> ElementTree.Element:
@@ -51,29 +97,48 @@ def test_postgres_evidence_refuses_one_missing_grant_parameter(tmp_path):
     assert absent in str(refused.value) and kept not in str(refused.value)
 
 
-@pytest.mark.parametrize("second_report", ["passed", "omitted", "skipped", "failure", "error"])
-def test_postgres_evidence_checks_two_reports(tmp_path: Path, second_report: str) -> None:
+@pytest.fixture
+def reports(tmp_path: Path) -> list[Path]:
     names = sorted(CHECK["REQUIRED"])
-    split = len(names) // 2
-    first = tmp_path / "postgres-acceptance-contract.xml"
-    second = tmp_path / "postgres-remaining.xml"
-    ElementTree.ElementTree(_postgres_suite(names[:split])).write(first)
-    suite = _postgres_suite(names[split:])
-    if second_report in {"skipped", "failure", "error"}:
-        ElementTree.SubElement(suite[0], second_report)
-    ElementTree.ElementTree(suite).write(second)
+    paths = []
+    for index, part in enumerate(PARTS):
+        path = tmp_path / f"postgres-{part}.xml"
+        ElementTree.ElementTree(_postgres_suite(names[index :: len(PARTS)])).write(path)
+        paths.append(path)
+    return paths
 
-    reports = [first] if second_report == "omitted" else [first, second]
-    result = subprocess.run(
+
+def _check_reports(reports: list[Path]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
         [sys.executable, CHECKER, *reports], capture_output=True, encoding="utf-8", check=False
     )
-    if second_report == "passed":
-        assert result.returncode == 0, result.stderr
-        assert f"{len(names)} PostgreSQL tests executed successfully" in result.stdout
-        return
 
-    assert result.returncode == 1, result.stdout
-    if second_report == "omitted":
-        assert f"Missing PostgreSQL cases {names[split:]}" in result.stderr
+
+def test_postgres_evidence_checks_three_reports(reports: list[Path]) -> None:
+    result = _check_reports(reports)
+    assert result.returncode == 0, result.stderr
+    assert f"{len(CHECK['REQUIRED'])} PostgreSQL tests executed successfully" in result.stdout
+
+
+@pytest.mark.parametrize("index", range(len(PARTS)), ids=PARTS)
+@pytest.mark.parametrize("problem", ["omitted", "missing-file", "skipped", "failure", "error"])
+def test_postgres_evidence_refuses_bad_report(
+    reports: list[Path], index: int, problem: str
+) -> None:
+    path = reports[index]
+    suite = ElementTree.parse(path)
+    names = [case.attrib["name"] for case in suite.iter("testcase")]
+    if problem == "omitted":
+        reports.pop(index)
+        expected = f"ValueError: Missing PostgreSQL cases {names}, unsuccessful cases []"
+    elif problem == "missing-file":
+        path.unlink()
+        expected = f"FileNotFoundError: [Errno 2] No such file or directory: {str(path)!r}"
     else:
-        assert f"unsuccessful cases [{names[split]!r}]" in result.stderr
+        ElementTree.SubElement(suite.getroot()[0], problem)
+        suite.write(path)
+        expected = f"ValueError: Missing PostgreSQL cases [], unsuccessful cases [{names[0]!r}]"
+
+    result = _check_reports(reports)
+    assert result.returncode == 1, result.stdout
+    assert result.stderr.splitlines()[-1] == expected

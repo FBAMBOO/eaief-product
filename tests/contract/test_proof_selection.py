@@ -1,4 +1,4 @@
-"""Exercise the default collection and the commands used by the hosted proof jobs."""
+"""Exercise the default collection, the PostgreSQL parts and the hosted proof jobs."""
 
 import shlex
 import subprocess
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HISTORY = "tests/integration/test_catalogue_generated.py::"
 
 
-def collected(*selection):
+def collected(*selection: str) -> set[str]:
     result = subprocess.run(
         [
             sys.executable,
@@ -36,9 +36,33 @@ def collected(*selection):
         encoding="utf-8",
         check=True,
     )
-    return {
+    node_ids = [
         line for line in result.stdout.splitlines() if line.startswith("tests/") and "::" in line
-    }
+    ]
+    assert len(node_ids) == len(set(node_ids)), "pytest collected a node ID more than once"
+    return set(node_ids)
+
+
+def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None:
+    job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"][
+        "postgres"
+    ]
+    parts = job["strategy"]["matrix"]["part"]
+    assert len(parts) == 3
+    (command,) = [step["run"] for step in job["steps"] if "pytest" in step.get("run", "")]
+
+    assigned: set[str] = set()
+    for part in parts:
+        run = command.replace("${{ matrix.part.name }}", part["name"])
+        args = shlex.split(run.replace("${{ matrix.part.selection }}", part["selection"]))
+        assert args[:4] == ["uv", "run", "--no-sync", "pytest"]
+        report = tmp_path / f"{part['name']}.xml"
+        selected = collected(*args[4:], f"--junitxml={report}")
+        assert selected, part["name"]
+        overlap = assigned & selected
+        assert not overlap, (part["name"], overlap)
+        assigned.update(selected)
+    assert assigned == collected()
 
 
 def test_default_and_proof_partition_the_whole_suite():
