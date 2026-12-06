@@ -109,6 +109,19 @@ class ObservationUnconfirmed(StorageError):
         return problem
 
 
+class BudgetRefused(EAIEFError):
+    """A limit or unit could not admit a charge; figures remain private."""
+
+    code = "budget-refused"
+    title = "Budget reservation refused"
+    status = 409
+
+    def __init__(self, level: str, dimension: str) -> None:
+        self.level = level
+        self.dimension = dimension
+        super().__init__(f"The {level} budget cannot admit the {dimension} charge.")
+
+
 class MissingRecord(StorageError):
     """The requested record is unavailable in this context."""
 

@@ -1,0 +1,183 @@
+{
+  "id": "prf_01941f29-7c00-7000-8000-000000000002",
+  "revision": 1,
+  "task_type": "Metric comparison",
+  "lifecycle_status": "active",
+  "requirements": [
+    {
+      "id": "rqt_01941f29-7c00-7000-8000-000000000015",
+      "revision": 1,
+      "description": "Resolve the effective metric definition.",
+      "priority": "required",
+      "predicate": null,
+      "evidence_rule": {
+        "authority": {
+          "domain": "Workshop",
+          "subjects": [
+            "Approved count"
+          ],
+          "predicates": [
+            "definition"
+          ]
+        },
+        "minimum_status": "raw",
+        "independent_sources": 1
+      },
+      "selector": {
+        "channel": "catalogue",
+        "type_id": "eaief.definition",
+        "type_revision": 1,
+        "subject_fields": [
+          "metric"
+        ],
+        "predicate": "definition",
+        "record_status": "final"
+      }
+    },
+    {
+      "id": "rqt_01941f29-7c00-7000-8000-000000000016",
+      "revision": 1,
+      "description": "Resolve the station key to one current entity.",
+      "priority": "required",
+      "predicate": null,
+      "evidence_rule": {
+        "authority": {
+          "domain": "Workshop",
+          "subjects": [
+            "North station",
+            "South station"
+          ],
+          "predicates": [
+            "entity"
+          ]
+        },
+        "minimum_status": "raw",
+        "independent_sources": 1
+      },
+      "selector": {
+        "channel": "catalogue",
+        "type_id": "eaief.entity",
+        "type_revision": 1,
+        "subject_fields": [
+          "station"
+        ],
+        "predicate": "entity",
+        "record_status": "final",
+        "entity_mapping": true
+      }
+    },
+    {
+      "id": "rqt_01941f29-7c00-7000-8000-000000000017",
+      "revision": 1,
+      "description": "Establish the observation for the reference period.",
+      "priority": "required",
+      "predicate": null,
+      "evidence_rule": {
+        "authority": {
+          "domain": "Workshop",
+          "subjects": [
+            "Approved count",
+            "North station",
+            "South station",
+            "Earlier period",
+            "Later period"
+          ],
+          "predicates": [
+            "observation"
+          ]
+        },
+        "minimum_status": "raw",
+        "independent_sources": 1
+      },
+      "selector": {
+        "channel": "catalogue",
+        "type_id": "workshop.finding",
+        "type_revision": 1,
+        "subject_fields": [
+          "metric",
+          "station",
+          "reference"
+        ],
+        "predicate": "observation",
+        "record_status": "final"
+      }
+    },
+    {
+      "id": "rqt_01941f29-7c00-7000-8000-000000000018",
+      "revision": 1,
+      "description": "Establish the observation for the comparison period.",
+      "priority": "required",
+      "predicate": null,
+      "evidence_rule": {
+        "authority": {
+          "domain": "Workshop",
+          "subjects": [
+            "Approved count",
+            "North station",
+            "South station",
+            "Earlier period",
+            "Later period"
+          ],
+          "predicates": [
+            "observation"
+          ]
+        },
+        "minimum_status": "raw",
+        "independent_sources": 1
+      },
+      "selector": {
+        "channel": "catalogue",
+        "type_id": "workshop.finding",
+        "type_revision": 1,
+        "subject_fields": [
+          "metric",
+          "station",
+          "comparison"
+        ],
+        "predicate": "observation",
+        "record_status": "final"
+      }
+    },
+    {
+      "id": "rqt_01941f29-7c00-7000-8000-000000000019",
+      "revision": 1,
+      "description": "Establish the cause of the change with an authoritative finding.",
+      "priority": "conditional",
+      "predicate": {
+        "field": "question_kind",
+        "operator": "eq",
+        "operand": "causal"
+      },
+      "evidence_rule": {
+        "authority": {
+          "domain": "Workshop",
+          "subjects": [
+            "Approved count",
+            "North station",
+            "South station",
+            "Earlier period",
+            "Later period"
+          ],
+          "predicates": [
+            "cause"
+          ]
+        },
+        "minimum_status": "raw",
+        "independent_sources": 1
+      },
+      "selector": {
+        "channel": "catalogue",
+        "type_id": "workshop.finding",
+        "type_revision": 1,
+        "subject_fields": [
+          "metric",
+          "station",
+          "reference",
+          "comparison"
+        ],
+        "predicate": "cause",
+        "record_status": "final"
+      }
+    }
+  ]
+}

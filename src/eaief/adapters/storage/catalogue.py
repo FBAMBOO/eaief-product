@@ -50,6 +50,14 @@ class SQLCatalogueData:
     def __init__(self, scope: Scope) -> None:
         self.scope = scope
 
+    async def generation(self) -> int | None:
+        """The last committed catalogue recording time in this tenant."""
+        with self.scope.operation():
+            value = await self.scope.db.scalar(
+                select(clock.c.recorded_at).filter_by(tenant=self.scope.tenant)
+            )
+            return int(value) if value is not None else None
+
     async def record_time(self, physical: datetime) -> datetime:
         """Reserve the next commit instant under the tenant writer, including across clock rollback.
 
@@ -238,6 +246,22 @@ class SQLCatalogueData:
             ).one_or_none()
             return (row.binding, row.object_id) if row else None
 
+    async def witness_binding(self, identifier: str) -> JsonObject | None:
+        """Read the immutable declaration for this witness, including closed historical rows."""
+        with self.scope.operation():
+            raw = await self.scope.db.scalar(
+                select(bindings.c.document)
+                .join(
+                    history,
+                    and_(
+                        bindings.c.tenant == history.c.tenant,
+                        bindings.c.binding == history.c.binding,
+                    ),
+                )
+                .where(history.c.tenant == self.scope.tenant, history.c.identifier == identifier)
+            )
+            return JsonObject(json.loads(raw)) if raw is not None else None
+
     async def witness_hit(self, identifier: str) -> EvidenceHit:
         with self.scope.operation():
             row = (
@@ -259,6 +283,39 @@ class SQLCatalogueData:
             if row is None:
                 raise StorageIntegrity("The witness has no indexed standing.")
             return EvidenceHit(row.identifier, row.withheld)
+
+    async def claim_candidates(
+        self, subjects: tuple[str, ...], predicate: str, known: datetime
+    ) -> tuple[str, ...]:
+        """Keep historical and non-final candidates so the gate can explain an unmet rule."""
+        with self.scope.operation():
+            query = select(history.c.identifier).where(
+                history.c.tenant == self.scope.tenant,
+                history.c.claim == claim_key(subjects, predicate),
+                history.c.recorded_at <= micros(known),
+            )
+            return tuple(await self.scope.db.scalars(query.order_by(history.c.identifier)))
+
+    async def witness_batch(self, after: str, limit: int) -> tuple[str, ...]:
+        """Keyset pagination of this tenant's original witnesses during administrative catch-up."""
+        with self.scope.operation():
+            query = select(history.c.identifier).where(
+                history.c.tenant == self.scope.tenant, history.c.identifier > after
+            )
+            return tuple(
+                await self.scope.db.scalars(query.order_by(history.c.identifier).limit(limit))
+            )
+
+    async def entry_exists(self, kind: str, key: str, identifier: str) -> bool:
+        with self.scope.operation():
+            return (
+                await self.scope.db.scalar(
+                    select(records.c.identifier).filter_by(
+                        tenant=self.scope.tenant, kind=kind, key=key, identifier=identifier
+                    )
+                )
+                is not None
+            )
 
     async def overlapping(
         self,

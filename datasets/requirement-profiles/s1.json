@@ -1,0 +1,108 @@
+{
+  "id": "prf_01941f29-7c00-7000-8000-000000000001",
+  "revision": 1,
+  "task_type": "Policy question",
+  "lifecycle_status": "active",
+  "requirements": [
+    {
+      "id": "rqt_01941f29-7c00-7000-8000-00000000000b",
+      "revision": 1,
+      "description": "Read a governing policy passage for the two stations.",
+      "priority": "required",
+      "predicate": null,
+      "evidence_rule": {
+        "authority": {
+          "domain": "Workshop",
+          "subjects": [
+            "North station",
+            "South station"
+          ],
+          "predicates": [
+            "inspection-policy"
+          ]
+        },
+        "minimum_status": "raw",
+        "independent_sources": 1
+      },
+      "selector": {
+        "channel": "retrieval",
+        "type_id": "workshop.finding",
+        "type_revision": 1,
+        "subject_fields": [
+          "operator",
+          "site"
+        ],
+        "predicate": "inspection-policy",
+        "record_status": "final"
+      }
+    },
+    {
+      "id": "rqt_01941f29-7c00-7000-8000-00000000000c",
+      "revision": 1,
+      "description": "Find a final inspection decision for the directed pair.",
+      "priority": "conditional",
+      "predicate": {
+        "field": "question_kind",
+        "operator": "eq",
+        "operand": "finding"
+      },
+      "evidence_rule": {
+        "authority": {
+          "domain": "Workshop",
+          "subjects": [
+            "North station",
+            "South station"
+          ],
+          "predicates": [
+            "inspection"
+          ]
+        },
+        "minimum_status": "raw",
+        "independent_sources": 1
+      },
+      "selector": {
+        "channel": "catalogue",
+        "type_id": "workshop.finding",
+        "type_revision": 1,
+        "subject_fields": [
+          "operator",
+          "site"
+        ],
+        "predicate": "inspection",
+        "record_status": "final"
+      }
+    },
+    {
+      "id": "rqt_01941f29-7c00-7000-8000-00000000000d",
+      "revision": 1,
+      "description": "Corroborate the governing policy with two independent sources.",
+      "priority": "optional",
+      "predicate": null,
+      "evidence_rule": {
+        "authority": {
+          "domain": "Workshop",
+          "subjects": [
+            "North station",
+            "South station"
+          ],
+          "predicates": [
+            "inspection-policy"
+          ]
+        },
+        "minimum_status": "raw",
+        "independent_sources": 2
+      },
+      "selector": {
+        "channel": "retrieval",
+        "type_id": "workshop.finding",
+        "type_revision": 1,
+        "subject_fields": [
+          "operator",
+          "site"
+        ],
+        "predicate": "inspection-policy",
+        "record_status": "final"
+      }
+    }
+  ]
+}

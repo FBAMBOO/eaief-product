@@ -4,6 +4,7 @@ from eaief.adapters.models.litellm import TranslatorUnavailable
 from eaief.adapters.models.validation import InvalidModelOutput, validate_output
 from eaief.kernel.errors import (
     AuthenticationFailed,
+    BudgetRefused,
     CommitOutcomeUnknown,
     ConfigurationError,
     DeliveryFailed,
@@ -99,10 +100,32 @@ def test_every_error_class_has_a_problem_contract():
     def subclasses(cls):
         return {child for direct in cls.__subclasses__() for child in {direct, *subclasses(direct)}}
 
-    special = {DocumentLimit, InvalidModelOutput, ObservationUnconfirmed, TranslatorUnavailable}
+    special = {
+        BudgetRefused,
+        DocumentLimit,
+        InvalidModelOutput,
+        ObservationUnconfirmed,
+        TranslatorUnavailable,
+    }
     assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} | special == {
         EAIEFError,
         *subclasses(EAIEFError),
+    }
+
+
+def test_budget_refusal_problem_exposes_only_the_level_and_dimension():
+    refusal = BudgetRefused("tenant", "tokens")
+    assert (refusal.level, refusal.dimension) == ("tenant", "tokens")
+    expected = {
+        "type": "urn:eaief:problem:budget-refused",
+        "title": "Budget reservation refused",
+        "status": 409,
+        "detail": "The tenant budget cannot admit the tokens charge.",
+    }
+    assert refusal.problem_details() == expected
+    assert refusal.problem_details(instance="urn:request:sample") == {
+        **expected,
+        "instance": "urn:request:sample",
     }
 
 

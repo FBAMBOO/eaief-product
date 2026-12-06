@@ -3,6 +3,7 @@
 import json
 import shutil
 from collections.abc import Sequence
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal, cast
@@ -51,6 +52,74 @@ def contract_bundle(models: Sequence[type[Value]] = CONTRACT_MODELS) -> JSONSche
         fields["id"]["pattern"] = f"^[a-z][a-z0-9]*_{UUID7}$"
         fields["revision"]["minimum"] = 1
         fields["tenant"]["pattern"] = r"\S"
+    if "SufficiencyReport" in definitions:
+        # Preserve the published profiled wire form. EvaluateGate has one result contract
+        # over disjoint wire forms of the same persisted record kind.
+        profiled = definitions["SufficiencyReport"]
+        absent = deepcopy(profiled)
+        del absent["properties"]["profile"]
+        absent["properties"]["decision"] = {"const": "not_evaluated"}
+        absent["properties"]["unevaluated_reason"] = {
+            "enum": ["derivation_off", "derivation_denied", "derivation_unavailable"]
+        }
+        absent["required"].append("unevaluated_reason")
+        for field in ("gaps", "evidence", "assessments", "conditions", "awaited_input"):
+            absent["properties"][field]["maxItems"] = 0
+        profiled["properties"]["profile"] = profiled["properties"]["profile"]["anyOf"][0]
+        profiled["required"].append("profile")
+        definitions["EvaluateGateResult"] = {
+            "oneOf": [
+                {
+                    "allOf": [
+                        _ref("SufficiencyReport"),
+                        {
+                            "if": {"properties": {"decision": {"const": "ready"}}},
+                            "then": {
+                                "properties": {
+                                    "gaps": {"maxItems": 0},
+                                    "conditions": {"maxItems": 0},
+                                }
+                            },
+                        },
+                        {
+                            "if": {"properties": {"decision": {"const": "conditional"}}},
+                            "then": {"properties": {"conditions": {"minItems": 1}}},
+                        },
+                        {
+                            "if": {"properties": {"decision": {"enum": ["conditional", "ready"]}}},
+                            "then": {
+                                "properties": {
+                                    "assessments": {
+                                        "not": {
+                                            "contains": {
+                                                "properties": {"hard": {"const": True}},
+                                                "anyOf": [
+                                                    {"properties": {"state": {"const": "gap"}}},
+                                                    {
+                                                        "required": ["gap"],
+                                                        "properties": {"gap": {"type": "object"}},
+                                                    },
+                                                ],
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                        },
+                        {
+                            "if": {"required": ["unevaluated_reason"]},
+                            "then": {
+                                "properties": {
+                                    "decision": {"const": "not_evaluated"},
+                                    "unevaluated_reason": {"const": "empty_profile"},
+                                }
+                            },
+                        },
+                    ]
+                },
+                absent,
+            ]
+        }
     if "TypedPayload" in definitions:
         conditions = []
         for name, schema_value in builtin_types():

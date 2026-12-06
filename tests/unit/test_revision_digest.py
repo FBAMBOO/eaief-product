@@ -22,18 +22,21 @@ from eaief.model import (
     ModelInputRecord,
     ModelObservation,
     Requirement,
-    RetrievalPlan,
     Revision,
+    SufficiencyReport,
     Tombstone,
     TypeDefinition,
     Value,
 )
 
 from .domain_examples import (
+    BUDGET_EXTENSIONS,
     CATALOGUE_EXTENSIONS,
+    PRESENCE_FLAGS,
     RETRIEVAL_EXTENSIONS,
     WORDS,
     field_value,
+    present_budget_field,
     present_catalogue_field,
     present_retrieval_field,
     shape,
@@ -62,6 +65,11 @@ def wire_content(record):
     fields = {wire_name(model, name) for name in model.model_fields if name not in ENVELOPE}
     if model is ModelInputRecord:
         fields.remove("direct" if record.context is not None else "context")
+    if model is SufficiencyReport:
+        if record.profile is None:
+            fields.difference_update({"profile", "assessments", "awaited_input"})
+        if record.unevaluated_reason is None:
+            fields.remove("unevaluated_reason")
     assert content.keys() == fields
     return content
 
@@ -131,7 +139,24 @@ def field_witnesses(model, field):
     key = wire_name(model, field)
     values = field_values(model, key)
 
-    if model is ClaimAssessment:
+    if model is SufficiencyReport and field == "unevaluated_reason":
+        for absent in ("profile", "assessments", "awaited_input"):
+            wire.pop(absent, None)
+        wire.update(
+            decision="not_evaluated",
+            gaps=[],
+            evidence=[],
+            conditions=[],
+            unevaluated_reason="derivation_off",
+        )
+        values = st.sampled_from(("derivation_denied", "derivation_unavailable"))
+    elif model is SufficiencyReport and field in {"gaps", "conditions", "assessments"}:
+        wire["decision"] = "blocked"
+        if field == "assessments":
+            values = present_budget_field(model, field)
+    elif model is SufficiencyReport and field == "profile":
+        values = present_budget_field(model, field)
+    elif model is ClaimAssessment:
         wire["outcome"] = "unsupported"
     elif model is ModelInputRecord and field == "direct":
         del wire["context"]
@@ -183,12 +208,14 @@ def field_witnesses(model, field):
     elif model is Tombstone and field == "position":
         # Compare two present values so this single-field test keeps identical wire keys.
         values = WORDS
-    elif model is RetrievalPlan and field == "history":
+    elif (model.__name__, field) in PRESENCE_FLAGS:
         # False is absent from the wire. True is its only valid present value.
         return (
-            model.model_validate_json(json.dumps(wire | {"history": False})),
-            model.model_validate_json(json.dumps(wire | {"history": True})),
+            model.model_validate_json(json.dumps(wire | {field: False})),
+            model.model_validate_json(json.dumps(wire | {field: True})),
         )
+    elif field in BUDGET_EXTENSIONS.get(model.__name__, ()):
+        values = present_budget_field(model, field)
     elif field in RETRIEVAL_EXTENSIONS.get(model, ()):
         values = present_retrieval_field(model, field)
     elif field in CATALOGUE_EXTENSIONS.get(model, ()):
@@ -218,9 +245,9 @@ def test_changing_one_domain_field_changes_the_revision_digest(model, field):
     left, right = field_witnesses(model, field)
     before, after = (json.loads(record.model_dump_json(by_alias=True)) for record in (left, right))
     del before["digest"], after["digest"]
-    if model is RetrievalPlan and field == "history":
-        assert "history" not in before and after["history"] is True
-        assert before == {key: value for key, value in after.items() if key != "history"}
+    if (model.__name__, field) in PRESENCE_FLAGS:
+        assert field not in before and after[field] is True
+        assert before == {key: value for key, value in after.items() if key != field}
     else:
         assert before.keys() == after.keys()
         assert {key for key in before if before[key] != after[key]} == {wire_name(model, field)}

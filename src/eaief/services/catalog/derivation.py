@@ -21,17 +21,22 @@ from eaief.model import (
 from eaief.model.base import Instant
 from eaief.model.payloads import SOURCE_DOCUMENT, validate_instance
 from eaief.ports import SecurityUnit
-from eaief.ports.catalogue_storage import CatalogueData, PendingNotice, catalogue_data
+from eaief.ports.catalogue_storage import (
+    ENTITY_CANDIDATES,
+    CatalogueData,
+    PendingNotice,
+    catalogue_data,
+)
 from eaief.ports.source_manifest import ManifestEntry, byte_address
 from eaief.ports.source_storage import TransactionalBlobReader, source_data
 from eaief.services.registry import RegisteredType, TypeKey
-from eaief.services.registry.catalog import record_validation
+from eaief.services.registry.catalog import record_validation, tenant_ref
 from eaief.services.registry.catalog import resolve as resolve_type
 from eaief.services.sources import Sources
 
 from .bindings import Binding, make_evidence
 from .conflicts import project_conflicts
-from .governance import project
+from .governance import SubjectKey, project, remember
 from .semantic import SemanticModel
 
 
@@ -122,17 +127,10 @@ class Derivation:
             raise StorageIntegrity("The catalogue witness bytes failed verification.")
         return raw
 
-    def _observations(
-        self,
-        ctx: RequestContext,
-        raw: bytes,
-        spec: Binding,
-        definition: RegisteredType,
-        obj: InformationObject,
-        ref: Ref,
-        source: Source,
-        now: Instant,
-    ) -> tuple[Evidence, ...] | None:
+    @staticmethod
+    def _members(
+        raw: bytes, spec: Binding, definition: RegisteredType, obj: InformationObject
+    ) -> list[tuple[str, dict[str, JsonValue]]] | None:
         group = ""
         if spec.input == "semantic_model":
             if obj.provenance.locator != spec.locator:
@@ -177,20 +175,134 @@ class Derivation:
                 locator += f"#/{index}"
             if spec.input == "semantic_model":
                 locator += f"#/{group}/{index}"
-            result.append(
-                make_evidence(
-                    spec,
-                    fields,
-                    obj,
-                    ref,
-                    source.authority,
-                    self.policy.ids.new("evd"),
-                    ctx.principal,
-                    now,
-                    locator,
-                )
+            result.append((locator, fields))
+        return result
+
+    def _observations(
+        self,
+        ctx: RequestContext,
+        raw: bytes,
+        spec: Binding,
+        definition: RegisteredType,
+        obj: InformationObject,
+        ref: Ref,
+        source: Source,
+        now: Instant,
+    ) -> tuple[Evidence, ...] | None:
+        members = self._members(raw, spec, definition, obj)
+        if members is None:
+            return None
+        return tuple(
+            make_evidence(
+                spec,
+                fields,
+                obj,
+                ref,
+                source.authority,
+                self.policy.ids.new("evd"),
+                ctx.principal,
+                now,
+                locator,
             )
-        return tuple(result)
+            for locator, fields in members
+        )
+
+    async def _index_entity(
+        self,
+        ctx: RequestContext,
+        unit: SecurityUnit,
+        data: CatalogueData,
+        spec: Binding,
+        row: Evidence,
+    ) -> None:
+        """Index a pointer at its original knowledge time, independently of identity standing."""
+        value = json.loads(row.conclusion)
+        if not isinstance(value, dict) or not isinstance(value.get("local_key"), str):
+            # An earlier binding may have selected a different property as its conclusion.
+            obj = await (await unit.repository(InformationObject)).get(row.object_ref)
+            definition = await resolve_type(unit, spec.type_key)
+            members = self._members(await self._raw(ctx, unit, obj), spec, definition, obj)
+            value = next(
+                (m.get("conclusion") for loc, m in members or () if loc == row.locator), None
+            )
+            if not isinstance(value, dict) or not isinstance(value.get("local_key"), str):
+                raise StorageIntegrity("A registered entity has no local key in its pinned member.")
+        key = value["local_key"]
+        address = digest(key)
+        if not await data.entry_exists(ENTITY_CANDIDATES, address, row.id):
+            pointer = SubjectKey(
+                name=row.subjects[0], key=key, witness=Ref("evidence", row.id, 1, ctx.tenant)
+            )
+            await remember(
+                data, ENTITY_CANDIDATES, address, row.id, row.validity.recorded_at, pointer
+            )
+
+    async def catch_up_entity_candidates(self, ctx: RequestContext, limit: int) -> bool:
+        """Process at most limit originals. A new request continues an incomplete tenant batch."""
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise InvalidValue("Choose a catalogue catch-up batch of one to 1000 witnesses.")
+
+        async def apply(unit: SecurityUnit) -> JsonObject:
+            data = await catalogue_data(unit)
+            state = await unit.security()
+            saved = await state.get("catalogue-index", ENTITY_CANDIDATES)
+            progress = saved.unpack() if saved else {}
+            if progress.get("complete") is True:
+                return JsonObject({"complete": True})
+            after = str(progress.get("after", ""))
+            identifiers = await data.witness_batch(after, limit)
+            for identifier in identifiers:
+                declaration = await data.witness_binding(identifier)
+                if declaration is None:
+                    raise StorageIntegrity("A catalogue witness has no registered binding.")
+                spec = Binding.model_validate_json(canonical_json(declaration.unpack()))
+                if spec.type_key.name == "eaief.entity":
+                    ref = Ref("evidence", identifier, 1, ctx.tenant)
+                    row = await (await unit.repository(Evidence)).get(ref)
+                    await self._index_entity(ctx, unit, data, spec, row)
+            complete = len(identifiers) < limit
+            await state.put(
+                "catalogue-index",
+                ENTITY_CANDIDATES,
+                JsonObject(
+                    {"complete": complete, "after": identifiers[-1] if identifiers else after}
+                ),
+            )
+            return JsonObject({"complete": complete})
+
+        result = await self.policy.change(
+            ctx,
+            "admin.catalogue.derive",
+            tenant_ref(ctx.tenant),
+            JsonObject({"index": ENTITY_CANDIDATES, "limit": limit}),
+            apply,
+        )
+        return result.unpack()["complete"] is True
+
+    async def registered_subjects(
+        self,
+        ctx: RequestContext,
+        unit: SecurityUnit,
+        evidence: Evidence,
+        obj: InformationObject,
+        declaration: JsonObject,
+        type_id: str,
+        type_revision: int,
+    ) -> tuple[str, ...] | None:
+        """Recover subject roles from the exact registered member and its pinned original bytes."""
+        spec = Binding.model_validate_json(canonical_json(declaration.unpack()))
+        if spec.type_key.name != type_id:
+            return None
+        definition = await resolve_type(unit, spec.type_key)
+        if definition.revision != type_revision:
+            return None
+        members = self._members(await self._raw(ctx, unit, obj), spec, definition, obj)
+        for locator, fields in members or ():
+            if locator == evidence.locator:
+                subjects = fields.get(spec.subjects)
+                if isinstance(subjects, list) and all(isinstance(x, str) for x in subjects):
+                    return tuple(x for x in subjects if isinstance(x, str))
+        raise StorageIntegrity("A registered catalogue witness lost its bound source member.")
 
     async def _close(
         self,
@@ -298,6 +410,8 @@ class Derivation:
         for evidence in observations:
             await (await unit.repository(Evidence)).append(evidence, 0)
             await data.add_evidence(key, evidence)
+            if spec.type_key.name == "eaief.entity":
+                await self._index_entity(ctx, unit, data, spec, evidence)
             await project(
                 unit, data, self.policy, ctx, spec.type_key.name, evidence, obj.provenance.source
             )

@@ -61,6 +61,47 @@ RETRIEVAL_EXTENSIONS = {
 }
 
 
+BUDGET_EXTENSIONS = {
+    "Budget": ("level", "stage", "exact_limit", "unlimited"),
+    "Reservation": (
+        "budgets",
+        "task",
+        "stage",
+        "dimension",
+        "unit",
+        "exact_amount",
+        "observed",
+        "basis",
+        "late",
+        "overrun",
+    ),
+    "TaskSpecification": ("ambiguities", "fields"),
+    "Requirement": ("selector",),
+    "SufficiencyReport": ("stage", "assessments", "awaited_input"),
+}
+PRESENCE_FLAGS = {
+    ("Budget", "unlimited"),
+    ("Reservation", "late"),
+    ("Reservation", "overrun"),
+    ("RetrievalPlan", "history"),
+}
+
+
+@st.composite
+def present_budget_field(draw, model, name):
+    if (model.__name__, name) in PRESENCE_FLAGS:
+        return True
+    schema = shape(model)
+    field = schema["properties"][name]
+    if "anyOf" in field:
+        field = draw(st.sampled_from([c for c in field["anyOf"] if c.get("type") != "null"]))
+    if name == "level":
+        return draw(st.sampled_from(("tenant", "stage")))
+    if field.get("type") == "array":
+        return [field_value(draw, field["items"], schema.get("$defs", {}))]
+    return field_value(draw, field, schema.get("$defs", {}))
+
+
 @st.composite
 def present_retrieval_field(draw, model, name):
     if name == "history":
@@ -129,8 +170,10 @@ def field_value(draw, schema, definitions):
     if kind == "array":
         if "prefixItems" in schema:
             return [field_value(draw, item, definitions) for item in schema["prefixItems"]]
+        minimum = schema.get("minItems", 0)
         return [
-            field_value(draw, schema["items"], definitions) for _ in range(draw(st.integers(0, 1)))
+            field_value(draw, schema["items"], definitions)
+            for _ in range(draw(st.integers(minimum, max(minimum, 1))))
         ]
     if kind == "integer":
         return draw(st.integers(schema.get("minimum", 0), 9))
@@ -144,6 +187,8 @@ def field_value(draw, schema, definitions):
         return instant(draw)
     if schema.get("pattern", "").startswith("^secret:"):
         return "secret://env/sample"
+    if schema.get("pattern", "").startswith("^(0|[1-9]"):
+        return str(draw(st.decimals(min_value=0, max_value=10, places=3)))
     if schema.get("pattern", "").startswith("^sha256:"):
         return digest(draw(WORDS))
     return draw(WORDS)
@@ -162,6 +207,21 @@ def object_value(draw, schema, definitions):
                 "turn_ref": draw(WORDS),
                 "message_ref": reference(draw),
             },
+        )
+    if name == "BudgetQuantity":
+        dimension = draw(st.sampled_from(("tokens", "calls", "bytes", "seconds", "cost")))
+        return dict(
+            dimension=dimension,
+            unit="USD" if dimension == "cost" else dimension,
+            value="0.014" if dimension == "cost" else draw(st.integers(0, 9)),
+        )
+    if name == "BudgetObservation":
+        basis = draw(st.sampled_from(("actual", "estimated", "unknown")))
+        return dict(
+            basis=basis,
+            quantity=None
+            if basis == "unknown"
+            else object_value(draw, definitions["BudgetQuantity"], definitions),
         )
     if name == "TokenUsage":
         basis = draw(st.sampled_from(("actual", "estimated", "unknown")))
@@ -301,9 +361,24 @@ def wire_instance(draw, model):
             wire[name] = draw(present_retrieval_field(model, name))
         if wire["call"]["state"] == "incomplete":
             wire["output"] = None
+    if model.__name__ == "SufficiencyReport":
+        wire["profile"] = draw(present_budget_field(model, "profile"))
+        wire.pop("unevaluated_reason", None)
+        if wire["decision"] == "ready":
+            wire.update(gaps=[], conditions=[])
+        if wire["decision"] == "conditional" and not wire["conditions"]:
+            wire["conditions"] = [draw(WORDS)]
     if model is Tombstone:
         # The complete current shape carries a position. Legacy absence has a separate wire oracle.
         wire["position"] = draw(WORDS)
+    for field in BUDGET_EXTENSIONS.get(model.__name__, ()):
+        wire[field] = draw(present_budget_field(model, field))
+    if model.__name__ == "SufficiencyReport" and wire["decision"] in {"conditional", "ready"}:
+        for assessment in wire["assessments"]:
+            if assessment["hard"]:
+                assessment["gap"] = None
+                if assessment["state"] == "gap":
+                    assessment["state"] = "satisfied"
     for field in CATALOGUE_EXTENSIONS.get(model, ()):
         wire[field] = draw(present_catalogue_field(model, field))
     for field in RETRIEVAL_EXTENSIONS.get(model, ()):
