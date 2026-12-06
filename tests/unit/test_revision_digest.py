@@ -32,6 +32,7 @@ from eaief.model import (
 from .domain_examples import (
     BUDGET_EXTENSIONS,
     CATALOGUE_EXTENSIONS,
+    CONTEXT_EXTENSIONS,
     PRESENCE_FLAGS,
     RETRIEVAL_EXTENSIONS,
     WORDS,
@@ -214,7 +215,10 @@ def field_witnesses(model, field):
             model.model_validate_json(json.dumps(wire | {field: False})),
             model.model_validate_json(json.dumps(wire | {field: True})),
         )
-    elif field in BUDGET_EXTENSIONS.get(model.__name__, ()):
+    elif field in (
+        *BUDGET_EXTENSIONS.get(model.__name__, ()),
+        *CONTEXT_EXTENSIONS.get(model.__name__, ()),
+    ):
         values = present_budget_field(model, field)
     elif field in RETRIEVAL_EXTENSIONS.get(model, ()):
         values = present_retrieval_field(model, field)

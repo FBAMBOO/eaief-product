@@ -120,7 +120,7 @@ def test_failed_open_finishes_its_worker_before_loop_close(tmp_path, monkeypatch
     assert (notified_after_close, unhandled) == ([False], [])
     parent.unlink()
     parent.mkdir()
-    assert "0007" in anyio.run(operate, "upgrade", database, None)
+    assert "0009" in anyio.run(operate, "upgrade", database, None)
     assert "No new upgrade operations" in anyio.run(operate, "check", database, None)
 
 

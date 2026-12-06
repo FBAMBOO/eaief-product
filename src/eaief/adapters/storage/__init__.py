@@ -28,6 +28,7 @@ from .audit import AuditChain
 from .budget import SQLBudgetData
 from .catalogue import SQLCatalogueData, reserve_sqlite_snapshot
 from .connection import Scope, connection_errors
+from .context import SQLContextData
 from .coordination import FencedLeases, RequestBindings
 from .outbox import EventQueue
 from .records import RevisionRepository
@@ -84,6 +85,9 @@ class SQLUnit(SecurityUnit):
         from ..index import LexicalProjection
 
         return LexicalProjection(self.scope)
+
+    async def context_data(self) -> SQLContextData:
+        return SQLContextData(self.scope)
 
     async def budget_data(self) -> SQLBudgetData:
         return SQLBudgetData(self.scope)

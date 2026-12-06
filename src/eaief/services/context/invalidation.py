@@ -1,0 +1,141 @@
+"""Maintain tenant-local dependencies and invalidate packages in the producer's transaction."""
+
+from dataclasses import asdict
+from typing import Literal
+
+from eaief.kernel.canonical import digest
+from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict
+from eaief.kernel.ids import IdGenerator
+from eaief.kernel.refs import Ref
+from eaief.model import (
+    ContextPackage,
+    Event,
+    Evidence,
+    Hold,
+    InformationObject,
+    JsonObject,
+    RevisionNotice,
+)
+from eaief.model.base import Instant
+from eaief.model.context_address import context_ref
+from eaief.ports import SecurityUnit
+from eaief.ports.context_storage import context_data
+from eaief.ports.source_storage import source_data
+
+Reason = Literal["erased", "revoked", "withdrawn", "superseded", "unreadable"]
+
+
+async def index_dependencies(unit: SecurityUnit, package: ContextPackage) -> None:
+    reference = context_ref(package)
+    causes = {item.evidence for item in package.items}
+    causes.update(omission.evidence for omission in package.omissions if omission.evidence)
+    causes.update(ref for conflict in package.conflicts for ref in conflict.sides)
+    objects = {item.object_ref for item in package.items if item.object_ref is not None}
+    evidence = await unit.repository(Evidence)
+    for cause in causes:
+        objects.add((await evidence.get(cause)).object_ref)
+    sources = await unit.repository(InformationObject)
+    dependencies = (
+        causes | objects | {(await sources.get(ref)).provenance.source for ref in objects}
+    )
+    state = await unit.security()
+    for target in dependencies:
+        await state.put(
+            f"context-dependency/{target.kind}/{target.id}",
+            digest(asdict(reference)),
+            JsonObject(asdict(reference)),
+        )
+
+
+async def check_holds(unit: SecurityUnit, obj: Ref, source: Ref, now: Instant) -> None:
+    repository = await unit.repository(Hold)
+    for hold in await repository.list():
+        if (
+            hold.target.tenant == obj.tenant
+            and (hold.target.kind, hold.target.id) in ((obj.kind, obj.id), (source.kind, source.id))
+            and (hold.expires_at is None or hold.expires_at > now)
+        ):
+            raise StorageConflict("A legal hold prevents deletion of this object.")
+
+
+async def invalidate(
+    unit: SecurityUnit,
+    ctx: RequestContext,
+    cause: Ref,
+    reason: Reason,
+    ids: IdGenerator,
+    now: Instant,
+) -> tuple[Ref, ...]:
+    """Run in the authorised source, catalogue or revocation writer; repeat calls are inert."""
+    if cause.tenant != ctx.tenant:
+        raise MissingRecord("Context dependency unavailable.")
+    if cause.kind not in ("evidence", "information", "source") or reason not in (
+        "erased",
+        "revoked",
+        "withdrawn",
+        "superseded",
+        "unreadable",
+    ):
+        raise InvalidValue(
+            "Supply a source, object or evidence dependency and its invalidation reason."
+        )
+    data = await context_data(unit)
+    refs = set(await data.dependents(cause))
+    if cause.kind == "source":
+        # Older packages have object and evidence indexes only. Seek this source's heads.
+        from eaief.kernel.canonical import canonical_json
+        from eaief.services.sources.objects import Head
+
+        objects = await source_data(unit)
+        after = ""
+        while page := await objects.page("object_heads", cause.id, after, 128):
+            for raw in page.values():
+                head = Head.model_validate_json(canonical_json(raw.unpack()))
+                refs.update(await data.dependents(head.object_ref))
+            after = max(page)
+    state = await unit.security()
+    if reason == "erased":
+        from eaief.services.sources.objects import object_head
+
+        if cause.kind != "information":
+            raise InvalidValue("Erasure requires a source object.")
+        obj = await (await unit.repository(InformationObject)).get(cause)
+        deleted_head = await object_head(
+            await source_data(unit), obj.provenance.source, obj.provenance.locator
+        )
+        if (
+            deleted_head is None
+            or not deleted_head.deleted
+            or deleted_head.object_ref.id != cause.id
+        ):
+            raise StorageConflict("Erasure requires a committed or staged source tombstone.")
+        await check_holds(unit, cause, obj.provenance.source, now)
+        await data.erase(cause)
+    changed = []
+    for ref in sorted(refs, key=lambda item: (item.id, item.revision)):
+        key = digest(asdict(ref))
+        cause_key = digest([asdict(ref), cause.kind, cause.id])
+        if await state.get("context-invalid-cause", cause_key) is None:
+            await state.put("context-invalid-cause", cause_key, JsonObject({"reason": reason}))
+        if await state.get("context-invalidated", key) is not None:
+            continue
+        await state.put(
+            "context-invalidated", key, JsonObject({"reason": reason, "cause": asdict(cause)})
+        )
+        await (await unit.outbox()).append(
+            Event(
+                id=ids.new("evt"),
+                revision=1,
+                tenant=ctx.tenant,
+                createdat=now,
+                createdby=ctx.principal,
+                source="urn:eaief:context",
+                subject=ref.id,
+                time=now,
+                type="eaief.context.invalidated.v1",
+                data=RevisionNotice(kind="revision", record=ref, evidence=(cause,), reason=reason),
+            )
+        )
+        changed.append(ref)
+    return tuple(changed)

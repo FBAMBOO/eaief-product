@@ -21,20 +21,24 @@ from eaief.kernel.errors import (
     PolicyDenied,
 )
 from eaief.kernel.ids import IdGenerator
+from eaief.kernel.refs import Ref
 from eaief.model import (
     AdapterManifest,
-    ContextPackage,
     DirectModelInput,
+    JsonObject,
     ModelChunk,
     ModelInputRecord,
+    ModelMessage,
     ModelObservation,
     ModelRequest,
     TokenUsage,
 )
+from eaief.model.context import StrategyVersion
+from eaief.model.context_wire import wire_parts
 from eaief.model.references import ContextRef
 from eaief.ports.adapters import Tokenizer
+from eaief.ports.context_call import ContextBudgetAdmission, ContextInputReader, PreparedContext
 from eaief.ports.source_manifest import byte_address
-from eaief.ports.storage import transaction
 
 from ._access import JournalAccess
 from ._stream_handle import StreamHandle
@@ -49,6 +53,8 @@ from .validation import InvalidModelOutput
 class _InputForm(TypedDict, total=False):
     direct: DirectModelInput
     context: ContextRef
+    render_format: StrategyVersion
+    input_parts: JsonObject
 
 
 class _Cancellable(Protocol):
@@ -124,6 +130,7 @@ class JournalledProvider(Generic[Access], ABC):
         self.features = features or ModelFeatures()
         self.version = version("eaief")
         self.ids = IdGenerator(clock)
+        self.context_inputs: ContextInputReader | None = None
         self._active: dict[tuple[str, str, str], _Cancellable] = {}
 
     def _unavailable(self) -> str | None:
@@ -179,21 +186,56 @@ class JournalledProvider(Generic[Access], ABC):
     async def complete(
         self, context: RequestContext, request: ModelRequest
     ) -> ModelChunk | AsyncIterator[ModelChunk]:
+        if request.context is not None:
+            raise InvalidValue("Redeem a stored package at the context completion entry point.")
+        return await self._complete(context, request)
+
+    async def complete_context(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        adapter: Ref,
+        package: Ref,
+        *,
+        stream: bool = False,
+        reserve_budget: ContextBudgetAdmission | None = None,
+    ) -> ModelChunk | AsyncIterator[ModelChunk]:
+        if self.context_inputs is None:
+            raise ConfigurationError("Configure the governed context input reader.")
+        prepared = await self.context_inputs.prepare_context(
+            ctx, task, stage, adapter, package, self.transport.destination, self.model
+        )
+        request = ModelRequest(
+            model=self.model,
+            messages=(ModelMessage(role="user", content=prepared.text),),
+            stream=stream,
+            context=package,
+            classification=prepared.classification,
+            output_schema=prepared.output_schema,
+        )
+        return await self._complete(ctx, request, prepared, reserve_budget)
+
+    async def _complete(
+        self,
+        context: RequestContext,
+        request: ModelRequest,
+        prepared: PreparedContext | None = None,
+        reserve_budget: ContextBudgetAdmission | None = None,
+    ) -> ModelChunk | AsyncIterator[ModelChunk]:
         self._supported(request)
         wire = self._input(request)
         classification = request.classification
-        if request.context is not None:
-            async with transaction(self.transport.store, context, write=False) as unit:
-                package = await (await unit.repository(ContextPackage)).get(request.context)
-            if classification is not None and classification != package.classification:
-                raise InvalidValue("The message classification must match its context package.")
-            classification = package.classification
         now = self.clock.now()
-        form: _InputForm = (
-            {"direct": DirectModelInput(operation="completion")}
-            if request.context is None
-            else {"context": request.context}
-        )
+        form: _InputForm
+        if prepared is not None and request.context is not None:
+            form = {
+                "context": request.context,
+                "render_format": prepared.format,
+                "input_parts": wire_parts(wire, prepared.text),
+            }
+        else:
+            form = {"direct": DirectModelInput(operation="completion")}
         record = ModelInputRecord(
             id=self.ids.new("inp"),
             revision=1,
@@ -201,7 +243,7 @@ class JournalledProvider(Generic[Access], ABC):
             created_by=context.principal,
             created_at=now,
             observed_at=now,
-            observed_input=wire.decode(),
+            observed_input=None if prepared else wire.decode(),
             input_digest=byte_address(wire),
             unobservable=(),
             **form,
@@ -217,6 +259,9 @@ class JournalledProvider(Generic[Access], ABC):
             self.version,
             classification,
             record,
+            verify_input=prepared.verify if prepared else None,
+            reserve_budget=reserve_budget,
+            context_text=prepared.text if prepared else None,
         )
         key = (context.tenant, context.principal, context.request_id)
         if request.stream:

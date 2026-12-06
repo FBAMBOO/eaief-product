@@ -79,6 +79,38 @@ BUDGET_EXTENSIONS = {
     "Requirement": ("selector",),
     "SufficiencyReport": ("stage", "assessments", "awaited_input"),
 }
+CONTEXT_EXTENSIONS = {
+    "ProjectContext": ("budget",),
+    "ModelInputRecord": ("render_format", "input_parts", "reproduction"),
+    "ContextPackage": (
+        "stage",
+        "destination",
+        "model_name",
+        "purpose",
+        "egress_resource",
+        "sufficiency_report",
+        "predecessor",
+        "content_digest",
+        "policy_revision",
+        "specification",
+        "specification_origin",
+        "conditions",
+        "open_gaps",
+        "conflicts",
+        "omissions",
+        "render_format",
+        "strategies",
+        "budget",
+        "tokenizer",
+        "as_of",
+        "known_at",
+        "pins_required",
+        "pins_retained",
+        "relevant_tokens",
+        "cached_tokens",
+        "output_schema",
+    ),
+}
 PRESENCE_FLAGS = {
     ("Budget", "unlimited"),
     ("Reservation", "late"),
@@ -372,6 +404,8 @@ def wire_instance(draw, model):
         # The complete current shape carries a position. Legacy absence has a separate wire oracle.
         wire["position"] = draw(WORDS)
     for field in BUDGET_EXTENSIONS.get(model.__name__, ()):
+        wire[field] = draw(present_budget_field(model, field))
+    for field in CONTEXT_EXTENSIONS.get(model.__name__, ()):
         wire[field] = draw(present_budget_field(model, field))
     if model.__name__ == "SufficiencyReport" and wire["decision"] in {"conditional", "ready"}:
         for assessment in wire["assessments"]:

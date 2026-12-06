@@ -18,6 +18,7 @@ from eaief.services.registry.catalog import record_validation
 
 from .proposals import ProposalModel, SpecificationDraft
 from .store import Writes, notice, reference
+from .task_inputs import bind_prompt
 
 
 async def specification(unit: SecurityUnit, task: Ref) -> TaskSpecification:
@@ -77,7 +78,13 @@ class Specifications:
         self.model = model
 
     async def _save(
-        self, unit: SecurityUnit, ctx: RequestContext, task: Ref, spec: TaskSpecification
+        self,
+        unit: SecurityUnit,
+        ctx: RequestContext,
+        task: Ref,
+        spec: TaskSpecification,
+        *,
+        model_derived: bool = False,
     ) -> TaskSpecification:
         if spec.tenant != ctx.tenant or spec.created_by != ctx.principal:
             raise InvalidValue("The specification must belong to its tenant and submitting author.")
@@ -88,6 +95,11 @@ class Specifications:
         await (await unit.repository(TaskSpecification)).append(spec, spec.revision - 1)
         await (await unit.security()).put(
             "task-specification", task.id, JsonObject(asdict(reference(spec)))
+        )
+        await (await unit.security()).put(
+            "specification-origin",
+            digest(asdict(reference(spec))),
+            JsonObject({"origin": "model" if model_derived else "caller"}),
         )
         await record_validation(
             unit, self.writes.policy, ctx, reference(spec), "Task specification accepted."
@@ -130,8 +142,13 @@ class Specifications:
         try:
             if self.model is None:
                 raise ConfigurationError("No proposal provider is configured.")
+            async with self.writes.authorised(ctx, action, task, write=True) as (unit, permit):
+                source = await bind_prompt(unit, ctx, task, prompt)
+                await self.writes.policy.change_record(
+                    unit, ctx, permit, JsonObject({"prompt": asdict(source)})
+                )
             proposal = await self.model.propose(
-                self.writes.policy, ctx, budget, prompt.text, SpecificationDraft
+                self.writes.policy, ctx, budget, source, SpecificationDraft
             )
         except (EAIEFError, OSError, TimeoutError) as error:
             await proposal_refusal(
@@ -165,5 +182,5 @@ class Specifications:
             task,
             key,
             TaskSpecification,
-            lambda unit: self._save(unit, ctx, task, spec),
+            lambda unit: self._save(unit, ctx, task, spec, model_derived=True),
         )

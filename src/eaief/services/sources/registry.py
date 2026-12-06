@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Protocol, TypeVar, cast, runtime_checkable
 
+import anyio
+
 from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
@@ -12,6 +14,7 @@ from eaief.kernel.errors import (
     DeliveryFailed,
     InvalidValue,
     MissingRecord,
+    PolicyDenied,
     StorageConflict,
     StorageIntegrity,
 )
@@ -24,6 +27,7 @@ from eaief.model import (
     Event,
     JsonObject,
     Lease,
+    PolicyDecision,
     PolicyRequest,
     RevisionNotice,
     Snapshot,
@@ -185,6 +189,50 @@ class Sources:
         await self.policy.enforce(context, "source.read", target)
         async with transaction(self.policy.store, context, False) as unit:
             return await self._read(unit, target)
+
+    async def check_locator(
+        self, ctx: RequestContext, target: Ref, locator: str, *, verify: bool
+    ) -> tuple[Ref, str]:
+        """Authorize a captured locator under current settings and any live ACL obligation."""
+        head, decision = await self.check_locator_access(ctx, target, locator, verify=verify)
+        return head, decision.policy_epoch
+
+    async def check_locator_access(
+        self, ctx: RequestContext, target: Ref, locator: str, *, verify: bool
+    ) -> tuple[Ref, PolicyDecision]:
+        """Return the exact source-read decision that admitted this locator."""
+        from eaief.services.catalog.witnesses import audience
+
+        decision = await self.policy.enforce(
+            ctx, "source.read", target, supported=frozenset({"verify_acl"})
+        )
+        async with transaction(self.policy.store, ctx, False) as unit:
+            state = await (await source_data(unit)).get("source_settings", target.id, "current")
+            current = state.unpack() if state else {}
+            revision = current.get("revision")
+            if type(revision) is not int or current.get("state") not in ("active", "degraded"):
+                raise MissingRecord("Source unavailable.")
+            head = Ref("source", target.id, revision, ctx.tenant)
+            record = await self._read(unit, head)
+            view = await audience(unit, ctx, decision.policy_epoch)
+        if (
+            verify or "verify_acl" in decision.obligations
+        ) and "verify_acl" in record.source.capabilities.operations:
+            with anyio.fail_after(self.policy.timeout):
+                async with self._connector(view.caller, record) as adapter:
+                    if await _observed(adapter.verify_acl(view.caller, locator)) is not True:
+                        raise PolicyDenied()
+        return head, decision
+
+    @staticmethod
+    async def locator_current(unit: SecurityUnit, head: Ref) -> bool:
+        """Fence the source configuration and lifecycle in the publishing transaction."""
+        state = await (await source_data(unit)).get("source_settings", head.id, "current")
+        current = state.unpack() if state else {}
+        return current.get("revision") == head.revision and current.get("state") in (
+            "active",
+            "degraded",
+        )
 
     async def current(self, ctx: RequestContext, target: Ref) -> Ref:
         """Resolve the current lifecycle revision with an ordinary source.read decision."""
@@ -450,6 +498,12 @@ class Sources:
             kind="revision", record=ref, evidence=(), reason="Source registered or configured."
         )
         if previous and previous.state != source.state:
+            if source.state == SourceState.REVOKED:
+                from eaief.services.context.invalidation import invalidate
+
+                await invalidate(
+                    unit, ctx, ref, "revoked", self.policy.ids, self.policy.clock.now()
+                )
             name = previous.state.value + "_to_" + source.state.value
             change = StateChange(
                 kind="transition",

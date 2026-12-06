@@ -33,6 +33,10 @@ class JournalAccess:
         self._egress = egress
         self._resource = resource
 
+    @property
+    def destination(self) -> Ref:
+        return self._resource
+
     async def authorize(
         self,
         ctx: RequestContext,
@@ -63,6 +67,8 @@ class JournalAccess:
                 raise
         except Exception:
             pass
+        if reservation is not None and reservation.before_send_refusal is not None:
+            raise reservation.before_send_refusal
         if reservation is not None and decision is None:
             raise ObservationUnconfirmed(reservation.identity)
         if (

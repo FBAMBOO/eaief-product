@@ -218,10 +218,13 @@ class ObjectWriter:
         return await self.append(unit, removed, reason)
 
     async def delete(self, unit: SecurityUnit, tombstone: Tombstone) -> None:
+        from eaief.services.context.invalidation import check_holds, invalidate
+
         data = await source_data(unit)
         head = await object_head(data, self.source, tombstone.locator)
         if head is None or head.deleted:
             return
+        await check_holds(unit, head.object_ref, self.source, self.now)
         await (await unit.repository(Tombstone)).append(tombstone, 0)
         ref = await self._withdraw(unit, head, "Source locator withdrawn.")
         await save_head(
@@ -229,3 +232,4 @@ class ObjectWriter:
             self.source,
             Head(locator=head.locator, object_ref=ref, address=head.address, deleted=True),
         )
+        await invalidate(unit, self.ctx, head.object_ref, "erased", self.ids, self.now)

@@ -1,6 +1,6 @@
 """Budgeted adapter entry points used by task specification and enrichment."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol, runtime_checkable
@@ -14,13 +14,14 @@ from eaief.model import (
     ModelCallDetails,
     ModelChunk,
     ModelObservation,
-    ModelRequest,
     RetrievalPlan,
     RetrievalResult,
     TokenUsage,
 )
+from eaief.model.base import Value
 from eaief.model.budget import Basis, Dimension
 from eaief.ports import Embedder, ModelProvider
+from eaief.ports.context_call import ContextBudgetAdmission, ContextProvider
 
 from .ledger import BudgetLedger
 
@@ -86,6 +87,16 @@ class CallBudget:
     expires_at: datetime
 
 
+@dataclass(frozen=True)
+class DirectTaskModel:
+    """The configured provider, destination and classification for direct task calls."""
+
+    provider: ModelProvider
+    destination: Ref
+    name: str
+    classification: str
+
+
 CallKind = Literal["completion", "embedding", "retrieval"]
 
 
@@ -108,18 +119,70 @@ class BudgetedCalls:
         self,
         ctx: RequestContext,
         budget: CallBudget,
-        provider: ModelProvider,
-        request: ModelRequest,
+        target: DirectTaskModel,
+        source: Ref,
         observed: Callable[[tuple[ModelChunk, ...], BudgetQuantity], BudgetObservation]
         | None = None,
+        *,
+        stream: bool = False,
+        proposal: type[Value] | None = None,
     ) -> tuple[ModelChunk, ...]:
-        """Keep the hold across all chunks of a logical completion."""
+        """Redeem the caller's stored task input, then hold its budget across all chunks."""
+        from eaief.services.requirements.task_inputs import direct_request
 
+        if not isinstance(source, Ref):
+            raise InvalidValue("A direct task completion requires a stored input reference.")
+        request = await direct_request(
+            self.ledger.policy, ctx, budget.task, source, target, stream=stream, proposal=proposal
+        )
+        return await self._charge_completion(
+            ctx, budget, target.provider, lambda _: target.provider.complete(ctx, request), observed
+        )
+
+    async def complete_context(
+        self,
+        ctx: RequestContext,
+        budget: CallBudget,
+        provider: ContextProvider,
+        adapter: Ref,
+        package: Ref,
+        *,
+        stream: bool = False,
+    ) -> tuple[ModelChunk, ...]:
+        return await self._charge_completion(
+            ctx,
+            budget,
+            provider,
+            lambda admit: provider.complete_context(
+                ctx,
+                budget.task,
+                budget.stage,
+                adapter,
+                package,
+                stream=stream,
+                reserve_budget=admit,
+            ),
+            None,
+            context_backed=True,
+        )
+
+    async def _charge_completion(
+        self,
+        ctx: RequestContext,
+        budget: CallBudget,
+        provider: object,
+        start: Callable[
+            [ContextBudgetAdmission | None], Awaitable[ModelChunk | AsyncIterator[ModelChunk]]
+        ],
+        observed: Callable[[tuple[ModelChunk, ...], BudgetQuantity], BudgetObservation] | None,
+        *,
+        context_backed: bool = False,
+    ) -> tuple[ModelChunk, ...]:
         details: ModelCallDetails | None = None
 
-        async def run() -> tuple[ModelChunk, ...]:
+        async def run(admit: ContextBudgetAdmission | None) -> tuple[ModelChunk, ...]:
             nonlocal details
-            result = await provider.complete(ctx, request)
+            result = await start(admit)
             chunks = (
                 (result,)
                 if isinstance(result, ModelChunk)
@@ -141,15 +204,28 @@ class BudgetedCalls:
                             details = journal.call
             return chunks
 
+        measure = observed or (lambda _, upper: measured_usage(details, upper))
+        consumes = self._consumes("completion")
+        if context_backed:
+            return await self.ledger.context_call(
+                ctx,
+                budget.task,
+                budget.stage,
+                budget.bounds,
+                budget.expires_at,
+                run,
+                measure,
+                consumes=consumes,
+            )
         return await self.ledger.call(
             ctx,
             budget.task,
             budget.stage,
             budget.bounds,
             budget.expires_at,
-            run,
-            observed or (lambda _, upper: measured_usage(details, upper)),
-            consumes=self._consumes("completion"),
+            lambda: run(None),
+            measure,
+            consumes=consumes,
         )
 
     async def embed(

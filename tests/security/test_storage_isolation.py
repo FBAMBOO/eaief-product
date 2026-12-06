@@ -12,6 +12,7 @@ from eaief.adapters.storage.records import wire
 from eaief.adapters.storage.schema import (
     budget_indexes,
     catalogue_indexes,
+    context_indexes,
     leases,
     metadata,
     retrieval_indexes,
@@ -331,6 +332,40 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
                 await unit.scope.db.execute(
                     insert(budget_indexes[table]).values(
                         tenant=ctx.tenant, identifier=prompt.id, **sample
+                    )
+                )
+
+            if table == "context_reference_links":
+                await unit.scope.db.execute(
+                    insert(metadata.tables[table]).values(
+                        tenant=ctx.tenant,
+                        relation="task-package",
+                        parent_id=prompt.id,
+                        parent_revision=1,
+                        child_id="example-package",
+                        child_revision=1,
+                    )
+                )
+            if table in context_indexes:
+                sample = (
+                    dict(
+                        lineage="task-stage-adapter",
+                        content_digest="input",
+                        wire_digest="row",
+                        manifest=b"{}",
+                    )
+                    if table == "context_packages"
+                    else dict(
+                        position=0,
+                        source_object="source",
+                        evidence="finding",
+                        body=b"test",
+                        erased=False,
+                    )
+                )
+                await unit.scope.db.execute(
+                    insert(context_indexes[table]).values(
+                        tenant=ctx.tenant, identifier=prompt.id, revision=1, **sample
                     )
                 )
 

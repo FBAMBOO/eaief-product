@@ -267,7 +267,13 @@ class LiteLLMProvider(HTTPModelProvider):
     ) -> bytes:
         native = await self._wire(wire, budget)
         fields = call.input_record.model_dump(mode="json", exclude={"digest"})
-        fields.update(observed_input=native.decode(), input_digest=byte_address(native))
+        if call.context_text is None:
+            fields["observed_input"] = native.decode()
+        else:
+            from eaief.model.context_wire import wire_parts
+
+            fields["input_parts"] = wire_parts(native, call.context_text).unpack()
+        fields["input_digest"] = byte_address(native)
         call.input_record = ModelInputRecord.model_validate_json(canonical_json(fields))
         return native
 

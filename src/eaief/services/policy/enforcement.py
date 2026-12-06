@@ -497,12 +497,15 @@ class Enforcement:
         retrieval_deadline: float | None = None,
         _change: _ChangePhases | None = None,
         reserve_model: ModelReservationWrite | None = None,
+        publish_context: Callable[[SecurityUnit, PolicyDecision], Awaitable[None]] | None = None,
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
         if (store_retrieval is not None and action != "retrieval.query") or (
             prepare_retrieval is not None and store_retrieval is None
         ):
             raise InvalidValue("Only retrieval.query can record a retrieval plan.")
+        if publish_context is not None and (action != "egress.model" or reserve_model is not None):
+            raise InvalidValue("Only model egress can publish a context projection.")
         if reserve_model is not None and action != "egress.model":
             raise InvalidValue("Only model egress can reserve a model observation.")
         identifier = self.ids.new("pol")
@@ -601,7 +604,7 @@ class Enforcement:
                         decision = result.decision
                         if (
                             action.startswith(
-                                ("admin.", "budget.", "requirement.", "gate.", "gap.")
+                                ("admin.", "budget.", "requirement.", "gate.", "gap.", "context.")
                             )
                             and decision.effect != "deny"
                         ):
@@ -635,6 +638,8 @@ class Enforcement:
                                 details=details,
                                 publish_notices=False,
                             )
+                        if publish_context is not None and decision.effect == "permit":
+                            await publish_context(writer, decision)
                         if reserve_model is not None:
                             await reserve_model(writer, decision)
                         times.enter("commit")

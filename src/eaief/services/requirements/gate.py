@@ -19,6 +19,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import (
     EvaluateGate,
     Gap,
+    GatePublication,
     JsonObject,
     ReportGap,
     Requirement,
@@ -26,6 +27,7 @@ from eaief.model import (
     SufficiencyReport,
     TaskSpecification,
 )
+from eaief.model.context import ContextCondition
 from eaief.model.information import LifecycleStatus
 from eaief.model.tasks import RequirementAssessment, UnevaluatedReason
 from eaief.ports import SecurityUnit
@@ -41,6 +43,7 @@ from .evidence import EvidenceSearch, Match, Reason, field
 from .intake import Specifications, require_task, specification
 from .profiles import Profiles, derivation_key, select_profile
 from .proposals import ProposalModel
+from .publication import publish_gate
 from .store import Writes, notice, reference
 
 Decision = Literal[
@@ -152,7 +155,8 @@ class Requirements:
         )
         assessments = []
         gaps = []
-        conditions = []
+        details: list[ContextCondition] = []
+        conditions: list[str] = []
         awaited = []
         witnesses: list[Ref] = []
         reason: UnevaluatedReason | None = None
@@ -226,6 +230,19 @@ class Requirements:
                         retrieved.get(ref, ()),
                         None if r.selector and r.selector.entity_mapping else resolved,
                     )
+                subject_keys = r.selector.subject_fields if r.selector else ()
+                subjects = tuple(
+                    val
+                    for key in subject_keys
+                    if isinstance(
+                        val := (
+                            resolved.get(key, field(spec, key))
+                            if r.selector and not r.selector.entity_mapping
+                            else field(spec, key)
+                        ),
+                        str,
+                    )
+                )
                 if match.reason is None:
                     assessments.append(
                         RequirementAssessment(
@@ -234,6 +251,7 @@ class Requirements:
                             hard=hard,
                             evidence=match.evidence,
                             conclusions=match.conclusions,
+                            subjects=subjects,
                         )
                     )
                     witnesses.extend(match.evidence)
@@ -242,13 +260,19 @@ class Requirements:
                     gaps.append(reference(gap))
                     assessments.append(
                         RequirementAssessment(
-                            requirement=ref, state="gap", hard=hard, gap=reference(gap)
+                            requirement=ref,
+                            state="gap",
+                            hard=hard,
+                            gap=reference(gap),
+                            subjects=subjects,
+                            conflict_sides=match.evidence if match.reason == "conflicting" else (),
                         )
                     )
                     if not hard:
                         conditions.append(
                             f"Requirement {ref.id} revision {ref.revision}: {r.description}"
                         )
+                        details.append(ContextCondition(requirement=ref, text=conditions[-1]))
         decision = decide(profile, assessments, awaited, conditions)
         profile_field: ProfileField = {"profile": reference(profile)} if profile is not None else {}
         report = SufficiencyReport(
@@ -284,6 +308,18 @@ class Requirements:
             return await repo.get(Ref("gate", str(cached.unpack()["id"]), 1, ctx.tenant))
         await repo.append(report, 0)
         await state.put("gate-report", key, JsonObject({"id": report.id}))
+        await publish_gate(
+            unit,
+            task,
+            stage,
+            GatePublication(
+                report=reference(report),
+                specification=reference(spec),
+                as_of=at,
+                known_at=known,
+                condition_details=tuple(details),
+            ),
+        )
         await notice(unit, self.policy, ctx, report, "gate.evaluated", decision)
         return report
 
@@ -379,7 +415,8 @@ class Requirements:
                     raise MissingRecord("The report is unavailable.")
             view = await audience(unit, ctx)
             data = await catalogue_data(unit)
-            for witness in report.evidence:
+            disclosed = (w for a in report.assessments for w in a.conflict_sides)
+            for witness in dict.fromkeys((*report.evidence, *disclosed)):
                 row = await observation(unit, view, await data.witness_hit(witness.id))
                 if not row.readable or row.withheld:
                     raise MissingRecord("The report is unavailable.")

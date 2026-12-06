@@ -1729,6 +1729,153 @@
       "title": "Conflict",
       "type": "object"
     },
+    "ContextBlock": {
+      "additionalProperties": false,
+      "description": "A persisted build refusal, safe to return without disclosing hidden gaps.",
+      "properties": {
+        "decision": {
+          "anyOf": [
+            {
+              "enum": [
+                "ready",
+                "conditional",
+                "not_applicable",
+                "blocked",
+                "awaiting_input",
+                "not_evaluated"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decision"
+        },
+        "reason": {
+          "enum": [
+            "no_report",
+            "decision",
+            "stale",
+            "budget",
+            "classification",
+            "egress",
+            "unknown_count",
+            "blank_text",
+            "strategy"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "shortfall": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "title": "ContextBlock",
+      "type": "object"
+    },
+    "ContextBudget": {
+      "additionalProperties": false,
+      "description": "An explicit token ceiling. A null maximum explicitly requests unlimited context.",
+      "properties": {
+        "maximum": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum"
+        }
+      },
+      "required": [
+        "maximum"
+      ],
+      "title": "ContextBudget",
+      "type": "object"
+    },
+    "ContextCondition": {
+      "additionalProperties": false,
+      "description": "Bind a disclosed condition to its originating requirement.",
+      "properties": {
+        "requirement": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^rqt_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "text": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requirement",
+        "text"
+      ],
+      "title": "ContextCondition",
+      "type": "object"
+    },
+    "ContextConflict": {
+      "additionalProperties": false,
+      "description": "Keep all disclosed sides of one unresolved assessment together.",
+      "properties": {
+        "requirement": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^rqt_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "sides": {
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "evidence"
+              }
+            }
+          },
+          "title": "Sides",
+          "type": "array"
+        }
+      },
+      "required": [
+        "requirement",
+        "sides"
+      ],
+      "title": "ContextConflict",
+      "type": "object"
+    },
     "ContextDiff": {
       "additionalProperties": false,
       "description": "Identify how a context revision differs from its predecessor.",
@@ -1852,10 +1999,78 @@
       "title": "ContextDiff",
       "type": "object"
     },
+    "ContextGap": {
+      "additionalProperties": false,
+      "description": "Keep the precise subjects and requirement of an outstanding evidence need.",
+      "properties": {
+        "gap": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^gap_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "gap"
+            }
+          }
+        },
+        "reason": {
+          "enum": [
+            "missing",
+            "unknown",
+            "expired",
+            "conflicting",
+            "inaccessible",
+            "unverified"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "requirement": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^rqt_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "subjects": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "gap",
+        "requirement",
+        "subjects",
+        "reason"
+      ],
+      "title": "ContextGap",
+      "type": "object"
+    },
     "ContextItem": {
       "additionalProperties": false,
       "description": "Ordered, citable item with pinning, trust and compression information.",
       "properties": {
+        "authority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuthorityScope"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "citation": {
           "minLength": 1,
           "pattern": "\\S",
@@ -1893,15 +2108,115 @@
             }
           }
         },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "evidence",
+                "conflict"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
+        "object_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^obj_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "information"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "pinned": {
           "title": "Pinned",
           "type": "boolean"
+        },
+        "predicate": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicate"
+        },
+        "standing": {
+          "default": [],
+          "items": {
+            "enum": [
+              "final",
+              "draft",
+              "withdrawn",
+              "superseded",
+              "expired",
+              "revoked"
+            ],
+            "type": "string"
+          },
+          "title": "Standing",
+          "type": "array"
+        },
+        "subjects": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
         },
         "text": {
           "minLength": 1,
           "pattern": "\\S",
           "title": "Text",
           "type": "string"
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "untrusted": {
           "title": "Untrusted",
@@ -1919,10 +2234,131 @@
       "title": "ContextItem",
       "type": "object"
     },
+    "ContextItemState": {
+      "additionalProperties": false,
+      "description": "Represent an item whose original text cannot be delivered, at its position only.",
+      "properties": {
+        "position": {
+          "minimum": 0,
+          "title": "Position",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "withheld",
+            "erased"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "position",
+        "state"
+      ],
+      "title": "ContextItemState",
+      "type": "object"
+    },
+    "ContextOmission": {
+      "additionalProperties": false,
+      "description": "Identify an excluded witness and the reason it did not enter the input.",
+      "properties": {
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "evidence"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
+        "reason": {
+          "enum": [
+            "unavailable",
+            "not_in_force",
+            "classification",
+            "budget",
+            "duplicate",
+            "blank"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "visible": {
+          "default": true,
+          "title": "Visible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "title": "ContextOmission",
+      "type": "object"
+    },
     "ContextPackage": {
       "additionalProperties": false,
       "description": "Freeze the ordered items, token accounting and egress decision for a model input.",
       "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextBudget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cached_tokens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "classification": {
           "enum": [
             "public",
@@ -1932,6 +2368,35 @@
           ],
           "title": "Classification",
           "type": "string"
+        },
+        "conditions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContextCondition"
+          },
+          "title": "Conditions",
+          "type": "array"
+        },
+        "conflicts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContextConflict"
+          },
+          "title": "Conflicts",
+          "type": "array"
+        },
+        "content_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Digest"
         },
         "created_at": {
           "format": "date-time",
@@ -1943,6 +2408,25 @@
           "pattern": "\\S",
           "title": "Created By",
           "type": "string"
+        },
+        "destination": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^adp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "adapter"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "digest": {
           "pattern": "^sha256:[0-9a-f]{64}$",
@@ -1960,6 +2444,17 @@
             }
           }
         },
+        "egress_resource": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "minLength": 1,
           "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
@@ -1973,10 +2468,232 @@
           "title": "Items",
           "type": "array"
         },
+        "known_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Known At"
+        },
+        "model_name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Name"
+        },
+        "omissions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContextOmission"
+          },
+          "title": "Omissions",
+          "type": "array"
+        },
+        "open_gaps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ContextGap"
+          },
+          "title": "Open Gaps",
+          "type": "array"
+        },
+        "output_schema": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Schema"
+        },
+        "pins_required": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pins Required"
+        },
+        "pins_retained": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pins Retained"
+        },
+        "policy_revision": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Policy Revision"
+        },
+        "predecessor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "context"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purpose"
+        },
+        "relevant_tokens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "render_format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StrategyVersion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "revision": {
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "specification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskSpecification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "specification_origin": {
+          "anyOf": [
+            {
+              "enum": [
+                "caller",
+                "model",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Specification Origin"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stage"
+        },
+        "strategies": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StrategyVersion"
+          },
+          "title": "Strategies",
+          "type": "array"
+        },
+        "sufficiency_report": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^suf_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "gate"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "task": {
           "$ref": "#/$defs/Ref",
@@ -1994,6 +2711,17 @@
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "tokenizer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StrategyVersion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "tokens": {
           "$ref": "#/$defs/TokenUsage"
@@ -7578,6 +8306,60 @@
       "title": "Gap",
       "type": "object"
     },
+    "GatePublication": {
+      "additionalProperties": false,
+      "description": "Inputs and typed disclosures bound atomically to a stored gate report.",
+      "properties": {
+        "as_of": {
+          "format": "date-time",
+          "title": "As Of",
+          "type": "string"
+        },
+        "condition_details": {
+          "items": {
+            "$ref": "#/$defs/ContextCondition"
+          },
+          "title": "Condition Details",
+          "type": "array"
+        },
+        "known_at": {
+          "format": "date-time",
+          "title": "Known At",
+          "type": "string"
+        },
+        "report": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^suf_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "gate"
+            }
+          }
+        },
+        "specification": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^spc_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "specification"
+            }
+          }
+        }
+      },
+      "required": [
+        "report",
+        "specification",
+        "as_of",
+        "known_at",
+        "condition_details"
+      ],
+      "title": "GatePublication",
+      "type": "object"
+    },
     "Handoff": {
       "additionalProperties": false,
       "description": "Transfer bounded responsibility and context between principals.",
@@ -8843,6 +9625,21 @@
           ],
           "title": "Input Digest"
         },
+        "input_parts": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Parts"
+        },
         "observed_at": {
           "format": "date-time",
           "title": "Observed At",
@@ -8858,6 +9655,33 @@
             }
           ],
           "title": "Observed Input"
+        },
+        "render_format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StrategyVersion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reproduction": {
+          "anyOf": [
+            {
+              "enum": [
+                "available",
+                "erased"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reproduction"
         },
         "revision": {
           "minimum": 1,
@@ -12246,6 +13070,17 @@
             }
           }
         },
+        "budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextBudget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "created_at": {
           "format": "date-time",
           "title": "Created At",
@@ -14219,6 +15054,22 @@
           "title": "Conclusions",
           "type": "array"
         },
+        "conflict_sides": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "evidence"
+              }
+            }
+          },
+          "title": "Conflict Sides",
+          "type": "array"
+        },
         "evidence": {
           "default": [],
           "items": {
@@ -14277,6 +15128,16 @@
           ],
           "title": "State",
           "type": "string"
+        },
+        "subjects": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
         }
       },
       "required": [
@@ -16109,6 +16970,45 @@
         "reason"
       ],
       "title": "StateChange",
+      "type": "object"
+    },
+    "StrategyVersion": {
+      "additionalProperties": false,
+      "description": "Identify a render format, strategy, or token counter and its configuration.",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "settings": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Settings"
+        },
+        "version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "StrategyVersion",
       "type": "object"
     },
     "SubmitFeedback": {
