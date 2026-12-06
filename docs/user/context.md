@@ -62,9 +62,11 @@ The result includes the package header and ordered items. Each visible item has 
 Use `await service.diff(ctx, task, previous, current)` to compare two stored versions. A retention has the same evidence revision, segment locator and packaged text. Its old and new positions show whether it moved. Each replacement is one entry with the old and new positions. The `replacement_kind` field explains what changed.
 
 - `revision` means the two packages cite different revisions of the evidence at the same locator. The entry identifies both revisions.
-- `text` means the same evidence revision and locator supplied different text to the two packages. For example, the second package may contain a shorter excerpt. The entry identifies the evidence once and lists the compression steps recorded on each side, in order.
+- `text` means the same evidence revision and locator supplied different text to the two packages. For example, an optional item can contain a short excerpt, then become required and supply the full cited segment. The entry identifies the evidence once and lists the compression steps recorded on each side, in order.
 
-The other entries identify additions, invalidations and removals, with a reason for each removal. Both sides are checked under your present access. If either side of a replacement is withheld, you see one `withheld` entry. The package views show the withheld positions. An entitled reader can still compare the originally packaged text after erasure using its verified stored digest. Erased text cannot be recovered from that comparison.
+Each replacement shows `before_pinned` and `after_pinned`. A pinned side contains the full cited segment, byte for byte. If both versions pin the same evidence revision and locator, the item is retained and its positions show any move.
+
+The other entries identify additions, invalidations and removals, with a reason for each removal. Both sides are checked under your present access. If either side of a replacement is withheld, you see one entry containing only the state `withheld`. Its pin flags and compression steps are also withheld. The package views show the withheld positions. An entitled reader can still compare the originally packaged text after erasure using its verified stored digest. Erased text cannot be recovered from that comparison.
 
 ## Invalidation and deletion
 

@@ -205,6 +205,7 @@ class SQLContextData:
                             address,
                             item,
                             tuple(meta["compression"]),
+                            meta["pinned"],
                         )
                     )
                 package = None

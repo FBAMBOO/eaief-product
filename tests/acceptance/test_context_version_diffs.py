@@ -4,11 +4,12 @@ from dataclasses import asdict, replace
 from importlib.metadata import EntryPoint
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from eaief.kernel import plugins
 from eaief.kernel.refs import Ref
+from eaief.model import Requirement, RequirementProfile
 from eaief.model.context import StrategyVersion
 from eaief.model.context_address import context_ref
 from eaief.ports import transaction
@@ -16,11 +17,13 @@ from eaief.ports.context_storage import StoredSegment, context_data
 from eaief.ports.source_manifest import byte_address
 from eaief.services.context.differences import classify, disclose, read_changes
 from eaief.services.context.strategies import ORDER, DefaultOrder, Strategies
+from eaief.services.requirements.store import reference
 from tests.acceptance.test_context_lifecycle import build_s1
 from tests.acceptance.test_context_planning import Prefix
 from tests.acceptance.test_context_projection import command
 from tests.acceptance.test_context_rendering import item
 from tests.oracles.context_versions import positions
+from tests.requirements.examples import revise
 from tests.retrieval.examples import identifier
 
 pytestmark = [pytest.mark.acceptance, pytest.mark.ac("AC-08")]
@@ -41,11 +44,15 @@ prefix_factory.manifest = plugins.PluginManifest(
 )
 
 
-def compare(labels, left, right, pins=frozenset()):
+def compare(labels, left, right, old_pins=frozenset(), new_pins=frozenset()):
+    def cited_text(n, revision):
+        return f"Recorded finding {n}, edition {revision}."
+
     def segment(n, *, newer):
         label = labels[n]
         revision = 2 if newer and label == "revision" else 1
-        text = f"Recorded finding {n}, edition {revision}."
+        text = cited_text(n, revision)
+        pins = new_pins if newer else old_pins
         value = item(text, n + 1, pin=n in pins or label == "invalidation")
         # More than one segment can share a single evidence revision.
         ref = Ref("evidence", identifier("evd", 1 + n // 3), revision, value.evidence.tenant)
@@ -61,7 +68,13 @@ def compare(labels, left, right, pins=frozenset()):
             )
             assert not omissions
         return StoredSegment(
-            ref, obj, value.locator, byte_address(value.text.encode()), value, value.compression
+            ref,
+            obj,
+            value.locator,
+            byte_address(value.text.encode()),
+            value,
+            value.compression,
+            value.pinned,
         )
 
     older = tuple(segment(n, newer=False) for n in left)
@@ -74,8 +87,16 @@ def compare(labels, left, right, pins=frozenset()):
     }
     result = classify(older, newer, invalid, omitted)
     assert [
-        (c.kind, getattr(c, "replacement_kind", None), c.before, c.after) for c in result
-    ] == positions(labels, left, right, pins)
+        (
+            c.kind,
+            getattr(c, "replacement_kind", None),
+            c.before,
+            c.after,
+            getattr(c, "before_pinned", None),
+            getattr(c, "after_pinned", None),
+        )
+        for c in result
+    ] == positions(labels, left, right, old_pins, new_pins)
     assert sorted(c.before for c in result if c.before is not None) == list(range(len(left)))
     assert sorted(c.after for c in result if c.after is not None) == list(range(len(right)))
     assert all(c.reason == "withdrawn" for c in result if c.kind == "invalidation")
@@ -90,23 +111,36 @@ def compare(labels, left, right, pins=frozenset()):
                 b.item.compression,
             )
             if c.replacement_kind == "text":
-                assert not a.item.pinned and not b.item.pinned
+                assert not (a.item.pinned and b.item.pinned)
+                for segment, key in ((a, left[c.before]), (b, right[c.after])):
+                    if segment.item.pinned:
+                        assert segment.item.text.encode("utf-8") == cited_text(
+                            key, segment.evidence.revision
+                        ).encode("utf-8")
                 assert a.evidence == b.evidence and c.successor is None
             else:
                 assert c.successor == b.evidence and a.evidence.revision != b.evidence.revision
     return result
 
 
-@pytest.mark.case("five-way-partition-by-construction")
-@settings(max_examples=100, deadline=None)
-@given(st.lists(st.sampled_from(LABELS), max_size=18), st.data())
-def test_construction_labels_partition_both_versions(labels, data):
-    left = data.draw(st.permutations([i for i, k in enumerate(labels) if k != "addition"]))
-    right = data.draw(
+@st.composite
+def version_pairs(draw):
+    labels = draw(st.lists(st.sampled_from(LABELS), max_size=18))
+    left = draw(st.permutations([i for i, k in enumerate(labels) if k != "addition"]))
+    right = draw(
         st.permutations([i for i, k in enumerate(labels) if k not in ("removal", "invalidation")])
     )
-    pins = {i for i in range(len(labels)) if data.draw(st.booleans())}
-    compare(labels, left, right, pins)
+    old_pins = {i for i in left if draw(st.booleans())}
+    new_pins = {i for i in right if draw(st.booleans())}
+    return labels, left, right, old_pins, new_pins
+
+
+@pytest.mark.case("five-way-partition-by-construction")
+@settings(max_examples=100, deadline=None)
+@given(pair=version_pairs())
+@example(pair=(("shorten-again",) * 4, (0, 1, 2, 3), (2, 0, 3, 1), {0, 2}, {1, 2}))
+def test_construction_labels_partition_both_versions(pair):
+    compare(*pair)
 
 
 @pytest.mark.case("named-version-diffs")
@@ -131,6 +165,28 @@ def test_construction_labels_partition_both_versions(labels, data):
 )
 def test_named_comparisons(labels, left, right):
     compare(labels, left, right)
+
+
+async def require_manual(w, case):
+    requirements = case.context.requirements
+    report = await requirements.evaluate(w.request(), case.gate)
+    (optional,) = (a.requirement for a in report.assessments if not a.hard)
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        profile = await (await unit.repository(RequirementProfile)).get(report.profile)
+        manual = await (await unit.repository(Requirement)).get(optional)
+    required = revise(manual, revision=manual.revision + 1, priority="required")
+    members = [
+        asdict(reference(required) if ref == optional else ref) for ref in profile.requirements
+    ]
+    await requirements.profiles.install(
+        w.request(),
+        revise(profile, revision=profile.revision + 1, requirements=members),
+        (required,),
+    )
+    assert (await requirements.evaluate(w.request(), case.gate)).decision == "ready"
+    return await case.context.project(
+        w.request(), command(w, case.task, case.gate.stage, case.adapter)
+    )
 
 
 @pytest.mark.anyio
@@ -169,6 +225,8 @@ async def test_stored_strategy_pair_obeys_access(world, tmp_path, monkeypatch):
         locator=a.locator,
         before_steps=(),
         after_steps=("workshop-prefix@1:prefix",),
+        before_pinned=False,
+        after_pinned=False,
     )
     entitled = await ctx.diff(w.request(), task, first, second)
     assert [c.kind for c in entitled.changes].count("retention") == 1
@@ -177,6 +235,16 @@ async def test_stored_strategy_pair_obeys_access(world, tmp_path, monkeypatch):
         raw = await read_changes(unit, first, second)
         assert raw == entitled.changes
         intact = await (await context_data(unit)).snapshot(second)
+    third_package = await require_manual(w, case)
+    third = context_ref(third_package)
+    mixed = await ctx.diff(w.request(), task, second, third)
+    (pair,) = (change for change in mixed.changes if change.kind == "replacement")
+    assert (pair.replacement_kind, pair.before_pinned, pair.after_pinned) == ("text", False, True)
+    assert (pair.before_steps, pair.after_steps) == (b.compression, ())
+    assert third_package.items[pair.after].text.encode("utf-8") == case.manual.encode("utf-8")
+    reverse = await ctx.diff(w.request(), task, third, second)
+    (back,) = (change for change in reverse.changes if change.kind == "replacement")
+    assert (back.replacement_kind, back.before_pinned, back.after_pinned) == ("text", True, False)
     await w.identity.assign_roles(w.request(), case.visitor, ())
     visitor = replace(w.ctx, principal=case.visitor.id)
     limited = await ctx.inspector.diff(w.request(visitor), task, first, second)
@@ -186,6 +254,11 @@ async def test_stored_strategy_pair_obeys_access(world, tmp_path, monkeypatch):
     assert [c.kind for c in limited.changes if hasattr(c, "kind")] == ["retention"]
     for old, new in ((limited.previous, entitled.current), (entitled.previous, limited.current)):
         assert disclose(old, new, raw).changes == limited.changes
+    concealed = await ctx.inspector.diff(w.request(visitor), task, second, third)
+    assert [asdict(c) for c in concealed.changes if getattr(c, "state", None)] == [
+        {"state": "withheld"}
+    ]
+    assert [c.kind for c in concealed.changes if hasattr(c, "kind")] == ["retention"]
     for view, pos in ((limited.previous, before), (limited.current, after)):
         assert view.items[pos].model_dump() == {"state": "withheld", "position": pos}
     assert (await ctx.diff(w.request(), task, first, second)).changes == entitled.changes
@@ -203,4 +276,7 @@ async def test_stored_strategy_pair_obeys_access(world, tmp_path, monkeypatch):
             if c.kind != "retention"
         ] == [expected]
         assert all(c.kind == "retention" for c in classify(left.segments, left.segments, {}, {}))
+        erased_pin = await store.snapshot(third)
+        assert erased_pin.segments[pair.after].item is None
+        assert classify(right.segments, erased_pin.segments, {}, {}) == mixed.changes
     assert (await ctx.diff(w.request(), task, first, second)).changes == entitled.changes

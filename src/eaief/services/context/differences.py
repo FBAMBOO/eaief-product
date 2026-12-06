@@ -40,6 +40,8 @@ class Replacement:
     locator: str
     before_steps: tuple[str, ...]
     after_steps: tuple[str, ...]
+    before_pinned: bool
+    after_pinned: bool
     successor: Ref | None = None
     kind: Literal["replacement"] = "replacement"
 
@@ -63,6 +65,24 @@ def classify(
     omissions: Mapping[tuple[Ref, str | None], str],
 ) -> tuple[Change | Replacement, ...]:
     """Match exact segment identities first, then pair revisions at the same evidence locator."""
+
+    def replacement(
+        i: int, j: int, kind: Literal["text", "revision"], successor: Ref | None = None
+    ) -> Replacement:
+        before, after = old[i], new[j]
+        return Replacement(
+            before=i,
+            after=j,
+            replacement_kind=kind,
+            evidence=before.evidence,
+            locator=before.locator,
+            before_steps=before.compression,
+            after_steps=after.compression,
+            before_pinned=before.pinned,
+            after_pinned=after.pinned,
+            successor=successor,
+        )
+
     remaining = {(s.evidence, s.locator): n for n, s in enumerate(new)}
     changes: list[Change | Replacement] = []
     unmatched = []
@@ -73,11 +93,7 @@ def classify(
         elif item.text_digest == new[j].text_digest:
             changes.append(Change("retention", i, j))
         else:
-            changes.append(
-                Replacement(
-                    i, j, "text", item.evidence, item.locator, item.compression, new[j].compression
-                )
-            )
+            changes.append(replacement(i, j, "text"))
     by_locator: dict[tuple[str, str], list[int]] = defaultdict(list)
     for j in remaining.values():
         by_locator[new[j].evidence.id, new[j].locator].append(j)
@@ -86,18 +102,7 @@ def classify(
         candidates = by_locator[item.evidence.id, item.locator]
         if candidates:
             j = candidates.pop(0)
-            changes.append(
-                Replacement(
-                    i,
-                    j,
-                    "revision",
-                    item.evidence,
-                    item.locator,
-                    item.compression,
-                    new[j].compression,
-                    new[j].evidence,
-                )
-            )
+            changes.append(replacement(i, j, "revision", new[j].evidence))
             paired.add(j)
         elif i in invalid:
             changes.append(Change("invalidation", i, None, invalid[i]))

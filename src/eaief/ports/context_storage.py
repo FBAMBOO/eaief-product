@@ -18,6 +18,7 @@ class StoredSegment:
     text_digest: str
     item: ContextItem | None
     compression: tuple[str, ...]
+    pinned: bool
 
 
 @dataclass(frozen=True)
