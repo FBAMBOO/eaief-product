@@ -14,6 +14,8 @@ from .errors import InvalidPlugin
 _PORTS = {
     "eaief.sources": "SourceConnector",
     "eaief.models": "ModelProvider",
+    "eaief.context.ordering": "ContextOrdering",
+    "eaief.context.compression": "ContextCompression",
     "eaief.embedders": "Embedder",
     "eaief.policy": "PolicyEngine",
     "eaief.tools": "Tool",

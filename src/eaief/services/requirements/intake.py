@@ -18,6 +18,7 @@ from eaief.services.registry.catalog import record_validation
 
 from .proposals import ProposalModel, SpecificationDraft
 from .store import Writes, notice, reference
+from .task_inputs import bind_prompt
 
 
 async def specification(unit: SecurityUnit, task: Ref) -> TaskSpecification:
@@ -141,8 +142,13 @@ class Specifications:
         try:
             if self.model is None:
                 raise ConfigurationError("No proposal provider is configured.")
+            async with self.writes.authorised(ctx, action, task, write=True) as (unit, permit):
+                source = await bind_prompt(unit, ctx, task, prompt)
+                await self.writes.policy.change_record(
+                    unit, ctx, permit, JsonObject({"prompt": asdict(source)})
+                )
             proposal = await self.model.propose(
-                self.writes.policy, ctx, budget, prompt.text, SpecificationDraft
+                self.writes.policy, ctx, budget, source, SpecificationDraft
             )
         except (EAIEFError, OSError, TimeoutError) as error:
             await proposal_refusal(

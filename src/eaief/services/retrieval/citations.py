@@ -1,5 +1,6 @@
 """Check retrieval citations against their stored source revision and current object head."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, cast
 
@@ -107,10 +108,19 @@ async def document_label(unit: SecurityUnit, obj: InformationObject) -> JsonObje
     )
 
 
+@dataclass(frozen=True)
+class CitedSegments:
+    witness: BoundWitness
+    standing: tuple[ContextStanding, ...]
+    items: tuple[ContextItem, ...]
+    blank_locators: tuple[str, ...]
+    classification: str
+
+
 async def evidence_segments(
     unit: SecurityUnit, ctx: RequestContext, ref: Ref, at: datetime, known: datetime
-) -> tuple[BoundWitness, tuple[ContextItem, ...] | None]:
-    """Redeem the exact WP-07 segments. None means their text cannot fit ContextItem."""
+) -> CitedSegments:
+    """Redeem each WP-07 segment, preserving the locators of visible blank segments."""
     view = await audience(unit, ctx)
     bound = await bound_witness(unit, view, ref, known)
     witness, obj = bound.evidence, bound.obj
@@ -140,13 +150,17 @@ async def evidence_segments(
     parts = tuple(EmbeddingSegment(object_ref=witness.object_ref, locator=loc) for loc in locators)
     contents = await read_embedding_segments(unit, ctx, parts)
     result = []
+    blank = []
+    classification = None
     for part, content in zip(parts, contents, strict=True):
         if content is None:
             raise MissingRecord("Cited segment unavailable.")
+        classification = content.classification
         try:
             _CONTEXT_TEXT.validate_python(content.text, strict=True)
         except ValidationError:
-            return bound, None
+            blank.append(part.locator)
+            continue
         result.append(
             ContextItem(
                 evidence=ref,
@@ -164,4 +178,5 @@ async def evidence_segments(
                 authority=witness.authority,
             )
         )
-    return bound, tuple(result)
+    assert classification is not None  # At least one captured locator was required above.
+    return CitedSegments(bound, tuple(status), tuple(result), tuple(blank), classification)

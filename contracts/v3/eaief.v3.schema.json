@@ -1762,7 +1762,9 @@
             "classification",
             "egress",
             "unknown_count",
-            "unrepresentable_text"
+            "blank_text",
+            "unrepresentable_text",
+            "strategy"
           ],
           "title": "Reason",
           "type": "string"
@@ -2281,16 +2283,36 @@
           ],
           "default": null
         },
+        "locator": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
         "reason": {
           "enum": [
             "unavailable",
             "not_in_force",
             "classification",
             "budget",
-            "duplicate"
+            "duplicate",
+            "blank"
           ],
           "title": "Reason",
           "type": "string"
+        },
+        "visible": {
+          "default": true,
+          "title": "Visible",
+          "type": "boolean"
         }
       },
       "required": [
@@ -2320,6 +2342,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ContextBudget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cached_tokens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
             },
             {
               "type": "null"
@@ -2479,6 +2512,47 @@
           "title": "Open Gaps",
           "type": "array"
         },
+        "output_schema": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Schema"
+        },
+        "pins_required": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pins Required"
+        },
+        "pins_retained": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pins Retained"
+        },
         "policy_revision": {
           "anyOf": [
             {
@@ -2525,6 +2599,17 @@
           ],
           "default": null,
           "title": "Purpose"
+        },
+        "relevant_tokens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "render_format": {
           "anyOf": [

@@ -104,6 +104,7 @@ def one_field_changes(p):
         (("egress_resource", "revision"), 2),
         (("sufficiency_report", "revision"), 2),
         (("policy_revision",), "Different policy"),
+        (("output_schema",), {"type": "object", "required": ["count"]}),
         (("items", 0, "evidence", "revision"), 2),
         (("items", 0, "object_ref", "revision"), 2),
         (("items", 0, "locator"), "json:/another"),

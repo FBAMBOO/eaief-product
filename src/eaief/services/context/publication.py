@@ -1,6 +1,5 @@
 """Publish verified context inputs and their event in the egress decision transaction."""
 
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from eaief.kernel.canonical import canonical_json
@@ -9,7 +8,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import (
     ContextPackage,
     Event,
-    ModelRequest,
+    JsonObject,
     PolicyDecision,
     ProjectContext,
     RevisionNotice,
@@ -21,10 +20,10 @@ from eaief.ports import SecurityUnit
 from eaief.ports.context_storage import context_data
 from eaief.services.policy import Enforcement
 
-from .render import COMPRESSION, FORMAT, ORDER
+from .counting import CountTokens, RemoteCount
+from .render import FORMAT
 from .selection import Selection
-
-CountTokens = Callable[[RequestContext, ModelRequest], Awaitable[TokenUsage]]
+from .strategies import COMPRESSION, ORDER
 
 
 @dataclass(frozen=True)
@@ -36,6 +35,11 @@ class ContextDestination:
     tokenizer: StrategyVersion
     local_count_tokens: CountTokens
     budget: ContextBudget | None = None
+    order: StrategyVersion = ORDER
+    compression: StrategyVersion = COMPRESSION
+    estimator: CountTokens | None = None
+    remote_counter: RemoteCount | None = None
+    output_schema: JsonObject | None = None
 
 
 async def publish_package(
@@ -53,6 +57,12 @@ async def publish_package(
     group = lineage(command.task, command.stage, command.adapter)
     data = await context_data(unit)
     previous = await data.head(group)
+    pins = (
+        len(selection.gate.specification.constraints)
+        + len(selection.gate.publication.condition_details)
+        + len(selection.gaps)
+        + sum(item.pinned for item in selection.items)
+    )
     doc = ContextPackage(
         id=previous.id if previous else policy.ids.new("ctx"),
         revision=previous.revision + 1 if previous else 1,
@@ -62,6 +72,11 @@ async def publish_package(
         task=command.task,
         items=selection.items,
         tokens=total,
+        pins_required=pins,
+        pins_retained=pins,
+        relevant_tokens=TokenUsage(basis="unknown", count=None),
+        cached_tokens=TokenUsage(basis="unknown", count=None),
+        output_schema=destination.output_schema,
         classification=selection.classification,
         egress_decision=Ref("policy_decision", decision.id, decision.revision, ctx.tenant),
         stage=command.stage,
@@ -79,7 +94,7 @@ async def publish_package(
         conflicts=selection.conflicts,
         omissions=selection.omissions,
         render_format=FORMAT,
-        strategies=(ORDER, COMPRESSION),
+        strategies=(destination.order, destination.compression),
         budget=budget,
         tokenizer=destination.tokenizer,
         as_of=selection.gate.publication.as_of,

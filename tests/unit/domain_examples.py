@@ -104,6 +104,11 @@ CONTEXT_EXTENSIONS = {
         "tokenizer",
         "as_of",
         "known_at",
+        "pins_required",
+        "pins_retained",
+        "relevant_tokens",
+        "cached_tokens",
+        "output_schema",
     ),
 }
 PRESENCE_FLAGS = {

@@ -69,6 +69,12 @@ scripted = "eaief.adapters.providers:scripted_model"
 openai-compatible = "eaief.adapters.providers:openai_embedder"
 deterministic = "eaief.adapters.embedders.plugins:deterministic"
 
+[project.entry-points."eaief.context.ordering"]
+pins-first = "eaief.services.context.strategies:pins_first"
+
+[project.entry-points."eaief.context.compression"]
+whole-segments = "eaief.services.context.strategies:whole_segments"
+
 # Integration dependencies arrive with the packages that implement each adapter.
 [project.optional-dependencies]
 server = []

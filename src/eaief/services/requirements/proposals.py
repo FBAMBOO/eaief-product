@@ -16,6 +16,9 @@ from eaief.ports import ModelProvider
 from eaief.services.budget import BudgetedCalls, CallBudget
 from eaief.services.policy import Enforcement
 
+from .store import Writes
+from .task_inputs import direct_input
+
 
 class SpecificationDraft(Value):
     task_type: Text
@@ -66,9 +69,18 @@ class ProposalModel:
         policy: Enforcement,
         ctx: RequestContext,
         budget: CallBudget,
-        text: str,
+        source: Ref,
         output: type[D],
     ) -> D:
+        if output not in (SpecificationDraft, ProfileDraft) or not isinstance(source, Ref):
+            raise InvalidValue(
+                "A task proposal requires a stored input and a registered proposal form."
+            )
+        action = "requirement.specify" if output is SpecificationDraft else "requirement.derive"
+        async with Writes(policy).authorised(ctx, action, budget.task, write=False) as (unit, _):
+            text = await direct_input(
+                unit, ctx, budget.task, source, prompt=output is SpecificationDraft
+            )
         decision = await policy.enforce(
             ctx,
             "egress.model",

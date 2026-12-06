@@ -36,6 +36,7 @@ async def select(
     ctx: RequestContext,
     command: ProjectContext,
     unavailable: frozenset[tuple[Ref, str]] | None = None,
+    allowed: frozenset[str] | None = None,
 ) -> Selection | ContextBlock:
     gate = await latest_gate(unit, command.task, command.stage)
     if isinstance(gate, ContextBlock):
@@ -87,25 +88,34 @@ async def select(
     pending: set[Ref] = set()
     for ref in sorted(seen | sides, key=ref_order):
         reason = None
+        visible_to_destination = False
         try:
-            bound, captured = await evidence_segments(
+            captured = await evidence_segments(
                 unit, ctx, ref, publication.as_of, publication.known_at
             )
+            bound = captured.witness
+            visible_to_destination = allowed is None or captured.classification in allowed
             source = (bound.obj.provenance.source, bound.obj.provenance.locator)
             if unavailable is not None and source in unavailable:
                 raise MissingRecord("Source locator unavailable.")
             sources.add(source)
-            if captured is None:
-                if unavailable is None:
-                    # Verify the live source first, before disclosing anything about its text.
-                    pending.add(ref)
-                    continue
-                return ContextBlock(reason="unrepresentable_text", decision=report.decision)
-            segments = captured
+            segments = captured.items
             if ref not in sides and any(
-                s in ("withdrawn", "revoked", "superseded", "expired") for s in segments[0].standing
+                s in ("withdrawn", "revoked", "superseded", "expired") for s in captured.standing
             ):
                 reason = "not_in_force"
+            elif captured.blank_locators:
+                if unavailable is None and not segments:
+                    pending.add(ref)
+                    continue
+                if not segments and ref in hard:
+                    return ContextBlock(reason="blank_text", decision=report.decision)
+                omitted.extend(
+                    ContextOmission(
+                        evidence=ref, locator=loc, reason="blank", visible=visible_to_destination
+                    )
+                    for loc in captured.blank_locators
+                )
         except MissingRecord:
             reason = "unavailable"
         if reason is not None:
@@ -114,6 +124,7 @@ async def select(
             omitted.append(
                 ContextOmission(
                     evidence=None if reason == "unavailable" else ref,
+                    visible=reason == "unavailable" or visible_to_destination,
                     reason="not_in_force" if reason == "not_in_force" else "unavailable",
                 )
             )
@@ -145,12 +156,6 @@ async def select(
         )
     )
     view = await audience(unit, ctx)
-    levels = {item.classification for item in items} | {view.lattice.default}
-    ceiling = next(
-        (level for level in levels if levels <= view.lattice.lower.get(level, frozenset())), None
-    )
-    if ceiling is None:
-        return ContextBlock(reason="classification", decision=report.decision)
     return Selection(
         gate,
         tuple(items),
@@ -158,5 +163,5 @@ async def select(
         tuple(visible_conflicts),
         tuple(omitted),
         tuple(sorted(sources, key=lambda s: (ref_order(s[0]), s[1]))),
-        cast(Classification, ceiling),
+        cast(Classification, view.lattice.default),
     )

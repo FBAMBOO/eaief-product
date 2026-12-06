@@ -6,6 +6,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import ContextPackage, EmbeddingSegment, InformationObject
 from eaief.ports import SecurityUnit
 from eaief.ports.context_storage import context_data
+from eaief.services.catalog.witnesses import audience, bound_witness
 from eaief.services.policy.enforcement import authority
 from eaief.services.requirements import Requirements
 from eaief.services.retrieval.embedding import read_embedding_segments
@@ -21,12 +22,30 @@ async def readable_segments(
         (content,) = await read_embedding_segments(unit, ctx, (part,))
         if (
             content is None
-            or content.text != item.text
+            or (
+                not content.text.startswith(item.text)
+                if item.compression
+                else content.text != item.text
+            )
             or content.classification != item.classification
         ):
             raise MissingRecord("Context unavailable.")
         obj = await (await unit.repository(InformationObject)).get(part.object_ref)
         locators.add((obj.provenance.source, obj.provenance.locator))
+    disclosed = {
+        omission.evidence
+        for omission in package.omissions
+        if omission.visible
+        and omission.evidence is not None
+        and omission.reason not in ("unavailable", "classification")
+    } - {item.evidence for item in package.items}
+    if disclosed:
+        if package.known_at is None:
+            raise MissingRecord("Context unavailable.")
+        view = await audience(unit, ctx)
+        for ref in disclosed:
+            witness = await bound_witness(unit, view, ref, package.known_at)
+            locators.add((witness.obj.provenance.source, witness.obj.provenance.locator))
     return locators
 
 

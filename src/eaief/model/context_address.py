@@ -1,10 +1,16 @@
 """Canonical content and lineage addresses, independent of an individual projection request."""
 
+from dataclasses import asdict
+
 from eaief.kernel.canonical import digest
 from eaief.kernel.refs import Ref
 
 from .base import Revision
 from .tasks import ContextPackage
+
+
+def gate_key(task: Ref, stage: str) -> str:
+    return digest([asdict(task), stage])
 
 
 def lineage(task: Ref, stage: str, destination: Ref) -> str:

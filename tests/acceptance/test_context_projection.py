@@ -17,7 +17,7 @@ from eaief.model import (
     TokenUsage,
 )
 from eaief.model.context import ContextBudget, StrategyVersion
-from eaief.model.context_address import context_ref
+from eaief.model.context_address import context_ref, lineage
 from eaief.model.information import LifecycleStatus
 from eaief.ports import transaction
 from eaief.ports.context_storage import context_data
@@ -111,6 +111,21 @@ async def test_041_gap_and_positive_same_registered_evidence(world, tmp_path):
         )
         members = [member]
         if not i:
+            required_task = w.target("task", "tsk")
+            required_spec = spec(w, kind="Case 041 required finding", left=pair[0], right=pair[1])
+            required_member = requirement(w, left=pair[0], right=pair[1], predicate=q["predicate"])
+            await register(w, gates, required_task, required_spec, (required_member,))
+            required_gate = gate(w, required_task)
+            refused_report = await gates.evaluate(w.request(), required_gate)
+            refused = await projection.project(
+                w.request(), command(w, required_task, required_gate.stage, adapter)
+            )
+            assert refused_report.decision == "blocked"
+            assert refused == ContextBlock(reason="decision", decision=refused_report.decision)
+            async with transaction(w.database.store, w.ctx, False) as unit:
+                group = lineage(required_task, required_gate.stage, adapter)
+                assert await (await context_data(unit)).head(group) is None
+            print(f"041 {w.database.name} required raw=blocked delivered={refused.reason} rows=0")
             protocol = "inspection-protocol"
             members.append(requirement(w, left=pair[0], right=pair[1], predicate=protocol))
             await source(
@@ -137,6 +152,17 @@ async def test_041_gap_and_positive_same_registered_evidence(world, tmp_path):
         assert delivered.sufficiency_report == reference(report)
         if i == 0:
             assert raw.kind == "unknown" and q["supported_conclusion"] is None
+            async with transaction(w.database.store, w.ctx, False) as unit:
+                evidence = await unit.repository(Evidence)
+                records = [await evidence.get(ref) for ref in raw.witnesses]
+            assert {r.record_status for r in records} == {"draft", "withdrawn"}
+            assert all(
+                set(r.subjects) == set(pair) and r.predicate == q["predicate"] for r in records
+            )
+            referenced = {i.evidence for i in delivered.items}
+            referenced.update(ref for group in delivered.conflicts for ref in group.sides)
+            referenced.update(o.evidence for o in delivered.omissions)
+            assert referenced.isdisjoint(raw.witnesses)
             assert report.decision == "conditional"
             assert [item.predicate for item in delivered.items] == [protocol]
             assert delivered.conditions[0].requirement == reference(member)
@@ -386,7 +412,8 @@ async def test_three_side_conflict_after_access_changes(world):
 
 
 @pytest.mark.case("legacy-report-and-profile-change")
-async def test_unbound_historical_report_and_changed_profile(world):
+async def test_unbound_historical_report_and_changed_profile(world, monkeypatch):
+    from eaief.adapters.storage.records import RevisionRepository
     from eaief.model import SufficiencyReport
 
     w = world
@@ -413,7 +440,19 @@ async def test_unbound_historical_report_and_changed_profile(world):
     async def build():
         return await projection.project(w.request(), command(w, task, g.stage, adapter))
 
+    original_list = RevisionRepository.list
+
+    async def guarded_list(repository):
+        assert repository.model is not SufficiencyReport, "Read all sufficiency reports"
+        return await original_list(repository)
+
+    monkeypatch.setattr(RevisionRepository, "list", guarded_list)
     assert await build() == ContextBlock(reason="stale", decision="ready")
+    other = w.target("task", "tsk")
+    await gates.specifications.submit(w.request(), other, spec(w, kind="Separate task"))
+    assert await projection.project(
+        w.request(), command(w, other, g.stage, adapter)
+    ) == ContextBlock(reason="no_report")
     await gates.evaluate(w.request(), g)
     assert isinstance(await build(), ContextPackage)
     next_profile = revise(installed, revision=2)
@@ -425,6 +464,10 @@ async def test_unbound_historical_report_and_changed_profile(world):
 
 @pytest.mark.case("exact-segment-contract-boundary")
 async def test_blank_source_segment_is_never_rewritten_and_plain_text_survives(world):
+    from dataclasses import asdict
+
+    from eaief.kernel.canonical import digest
+    from eaief.model import JsonObject
     from eaief.model.state_machines import SourceState
 
     w = world
@@ -448,11 +491,45 @@ async def test_blank_source_segment_is_never_rewritten_and_plain_text_survives(w
                 (EmbeddingSegment(object_ref=witness.object_ref, locator="json:/conclusion"),),
             )
             assert raw.text == text
-        result = await projection.project(w.request(), command(w, task, g.stage, adapter))
+        caller, cmd = w.request(), command(w, task, g.stage, adapter)
+        result = await projection.project(caller, cmd)
         if text not in ("", "    "):
             assert [i.text for i in result.items] == [raw.text]
         else:
-            assert result == ContextBlock(reason="unrepresentable_text", decision="ready")
+            assert result == ContextBlock(reason="blank_text", decision="ready")
+            if text == "":
+                destination = projection.destinations[adapter]
+                original_fingerprint = digest(
+                    [
+                        asdict(task),
+                        g.stage,
+                        asdict(adapter),
+                        destination.budget.model_dump(mode="json"),
+                        asdict(destination.resource),
+                        destination.model,
+                        destination.tokenizer.model_dump(mode="json"),
+                        caller.purpose,
+                    ]
+                )
+                keys = (
+                    ("context-request", cmd.idempotency_key),
+                    ("context-request-id", caller.request_id),
+                )
+                async with transaction(w.database.store, w.ctx) as unit:
+                    state = await unit.security()
+                    for kind, key in keys:
+                        address = digest([caller.principal, key])
+                        binding = (await state.get(kind, address)).unpack()
+                        assert binding["fingerprint"] == original_fingerprint
+                        binding["block"]["reason"] = "unrepresentable_text"
+                        await state.put(kind, address, JsonObject(binding))
+                assert await projection.project(caller, cmd) == result
+                async with transaction(w.database.store, w.ctx, False) as unit:
+                    for kind, key in keys:
+                        stored = await (await unit.security()).get(
+                            kind, digest([caller.principal, key])
+                        )
+                        assert stored.unpack()["block"]["reason"] == "unrepresentable_text"
             await cat.sources.transition(w.request(), origin, SourceState.REVOKED)
             refused = await projection.project(w.request(), command(w, task, g.stage, adapter))
             assert refused == ContextBlock(reason="stale", decision="ready")

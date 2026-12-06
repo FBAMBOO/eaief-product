@@ -397,6 +397,11 @@ class ContextPackage(Revision):
     tokenizer: StrategyVersion | None = Field(default=None, exclude_if=lambda v: v is None)
     as_of: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
     known_at: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    pins_required: Count | None = Field(default=None, exclude_if=lambda v: v is None)
+    pins_retained: Count | None = Field(default=None, exclude_if=lambda v: v is None)
+    relevant_tokens: TokenUsage | None = Field(default=None, exclude_if=lambda v: v is None)
+    cached_tokens: TokenUsage | None = Field(default=None, exclude_if=lambda v: v is None)
+    output_schema: JsonObject | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ContextBlock(Value):
@@ -410,7 +415,9 @@ class ContextBlock(Value):
         "classification",
         "egress",
         "unknown_count",
-        "unrepresentable_text",
+        "blank_text",
+        "unrepresentable_text",  # Historical blocked requests keep their original wire bytes.
+        "strategy",
     ]
     decision: GateDecision | None = None
     shortfall: TokenUsage | None = None

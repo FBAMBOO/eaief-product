@@ -2,6 +2,8 @@
 
 from typing import Literal
 
+from pydantic import Field
+
 from .base import Count, Instant, JsonObject, Text, Value
 from .references import EvidenceRef, GapRef, GateRef, RequirementRef, SpecificationRef
 
@@ -45,7 +47,9 @@ class ContextOmission(Value):
     """Identify an excluded witness and the reason it did not enter the input."""
 
     evidence: EvidenceRef | None = None
-    reason: Literal["unavailable", "not_in_force", "classification", "budget", "duplicate"]
+    locator: Text | None = Field(default=None, exclude_if=lambda value: value is None)
+    visible: bool = Field(default=True, exclude_if=lambda value: value)
+    reason: Literal["unavailable", "not_in_force", "classification", "budget", "duplicate", "blank"]
 
 
 class ContextConflict(Value):

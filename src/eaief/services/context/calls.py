@@ -1,0 +1,163 @@
+"""Redeem and recheck a stored context before the adapter opens a connection."""
+
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
+from typing import Literal
+
+from eaief.kernel.canonical import digest
+from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import (
+    InvalidValue,
+    MissingRecord,
+    PolicyDenied,
+    SnapshotConflict,
+    StorageIntegrity,
+)
+from eaief.kernel.refs import Ref
+from eaief.model import ModelInputRecord, PolicyDecision
+from eaief.model.context_wire import restore_wire
+from eaief.ports import SecurityUnit, UnitOfWork
+from eaief.ports.context_call import PreparedContext
+from eaief.ports.context_storage import context_data
+from eaief.ports.source_manifest import byte_address
+from eaief.services.policy.enforcement import authority
+from eaief.services.requirements import Requirements
+from eaief.services.requirements.intake import require_task
+from eaief.services.sources.registry import Sources
+
+from .publication import ContextDestination
+from .render import FORMAT, render_package
+from .replay import readable_segments, replay
+
+
+async def prepare(
+    requirements: Requirements,
+    destinations: Mapping[Ref, ContextDestination],
+    ctx: RequestContext,
+    task: Ref,
+    stage: str,
+    adapter: Ref,
+    reference: Ref,
+    resource: Ref,
+    model: str,
+) -> PreparedContext:
+    require_task(ctx, task)
+    destination = destinations.get(adapter)
+    if (
+        reference.tenant != ctx.tenant
+        or adapter.tenant != ctx.tenant
+        or destination is None
+        or resource != destination.resource
+        or model != destination.model
+    ):
+        raise MissingRecord("Context unavailable for this destination.")
+    await requirements.policy.enforce(ctx, "context.read", task)
+    async with requirements.writes.authorised(ctx, "context.read", reference, write=False) as (
+        unit,
+        _,
+    ):
+        stamp = (await authority(unit, ctx)).stamp
+        data = await context_data(unit)
+        if await data.erased(reference):
+            raise MissingRecord("Context unavailable for a new completion.")
+        package = await data.get(reference)
+        if (
+            package.task != task
+            or package.stage != stage
+            or package.destination != adapter
+            or package.egress_resource != resource
+            or package.model_name != model
+            or package.output_schema != destination.output_schema
+            or package.policy_revision != stamp[0]
+            or package.purpose != ctx.purpose
+        ):
+            raise PolicyDenied("The package needs a new projection for this call.")
+        decision = await (await unit.repository(PolicyDecision)).get(package.egress_decision)
+        if (
+            decision.effect != "permit"
+            or decision.action != "egress.model"
+            or decision.resource != resource
+            or decision.policy_epoch != package.policy_revision
+        ):
+            raise PolicyDenied("The stored projection has no valid egress decision.")
+        locators = await readable_segments(unit, ctx, package)
+    heads = set()
+    if locators:
+        access = await requirements.policy.enforce(
+            ctx, "retrieval.query", reference, supported=frozenset({"verify_acl"})
+        )
+        for src, locator in locators:
+            head, epoch = await requirements.catalogue.sources.check_locator(
+                ctx, src, locator, verify="verify_acl" in access.obligations
+            )
+            if epoch != stamp[0]:
+                raise SnapshotConflict("Source policy changed.")
+            heads.add(head)
+
+    async def verify(unit: UnitOfWork) -> None:
+        if not isinstance(unit, SecurityUnit):
+            raise InvalidValue("The model reservation requires a governed writer.")
+        if (await authority(unit, ctx)).stamp != stamp:
+            raise PolicyDenied("The projection authority has changed.")
+        data = await context_data(unit)
+        invalid = await (await unit.security()).get(
+            "context-invalidated", digest(asdict(reference))
+        )
+        if invalid is not None or await data.erased(reference):
+            raise MissingRecord("Context unavailable for a new completion.")
+        current = await data.get(reference)
+        if current.digest != package.digest:
+            raise StorageIntegrity("Context changed before the model reservation.")
+        for head in heads:
+            if not await Sources.locator_current(unit, head):
+                raise MissingRecord("A context source changed before the reservation.")
+        await readable_segments(unit, ctx, current)
+
+    async with requirements.writes.authorised(ctx, "context.read", reference, write=False) as (
+        unit,
+        _,
+    ):
+        await verify(unit)
+    return PreparedContext(
+        render_package(package), package.classification, FORMAT, verify, package.output_schema
+    )
+
+
+@dataclass(frozen=True)
+class InputReproduction:
+    state: Literal["available", "erased"]
+    wire: bytes | None
+
+
+async def reproduce(
+    requirements: Requirements, ctx: RequestContext, task: Ref, ref: Ref
+) -> InputReproduction:
+    require_task(ctx, task)
+    await requirements.policy.enforce(ctx, "context.read", task)
+    async with requirements.writes.authorised(ctx, "context.read", ref, write=False) as (unit, _):
+        record = await (await unit.repository(ModelInputRecord)).get(ref)
+    if record.context is None or record.render_format != FORMAT or record.input_parts is None:
+        raise InvalidValue("The input has no supported context reproduction.")
+    package_ref = record.context
+
+    async def erased() -> bool:
+        async with requirements.writes.authorised(
+            ctx, "context.read", package_ref, write=False
+        ) as (unit, _):
+            data = await context_data(unit)
+            if await data.task(package_ref) != task:
+                raise MissingRecord("Context unavailable.")
+            return await data.erased(package_ref)
+
+    if await erased():
+        return InputReproduction("erased", None)
+    try:
+        package = await replay(requirements, ctx, package_ref)
+    except (StorageIntegrity, MissingRecord):
+        if await erased():
+            return InputReproduction("erased", None)
+        raise
+    wire = restore_wire(record.input_parts, render_package(package))
+    if byte_address(wire) != record.input_digest:
+        raise StorageIntegrity("Reproduced model input does not match the reserved digest.")
+    return InputReproduction("available", wire)

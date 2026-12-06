@@ -18,20 +18,23 @@ from eaief.kernel.refs import Ref
 from eaief.model import (
     ContextPackage,
     InformationObject,
+    JsonObject,
     ModelInputRecord,
     ModelObservation,
     PayloadRegistry,
     PolicyDecision,
     Revision,
+    SufficiencyReport,
     TypeDefinition,
 )
-from eaief.model.context_address import is_legacy_context
+from eaief.model.context_address import gate_key, is_legacy_context
 from eaief.ports.source_manifest import byte_address
 from eaief.ports.source_storage import payload_registry
 from eaief.ports.storage import Repository
 
 from .connection import Scope
 from .schema import revisions
+from .security import SQLSecurity
 from .sources import SQLSourceData
 
 R = TypeVar("R", bound=Revision)
@@ -197,6 +200,24 @@ class RevisionRepository(Repository[R]):
             ):
                 raise StorageConflict("The expected revision does not match the aggregate.")
             await self.scope.db.execute(insert(revisions).values(revision_values(record, raw)))
+            if isinstance(record, SufficiencyReport) and record.stage:
+                # A report can be imported without a gate publication. Keep this
+                # task-stage lookup sufficient to refuse it without enumerating a tenant.
+                state = SQLSecurity(self.scope)
+                key = gate_key(record.task, record.stage)
+                prior = await state.get("unbound-gate", key)
+                old = prior.unpack() if prior else {}
+                instant = record.created_at.isoformat(timespec="microseconds")
+                previous = str(old.get("at", ""))
+                if instant >= previous:
+                    gate_decision = (
+                        record.decision
+                        if instant > previous or old.get("decision") == record.decision
+                        else None
+                    )
+                    await state.put(
+                        "unbound-gate", key, JsonObject({"at": instant, "decision": gate_decision})
+                    )
 
     async def list(self) -> tuple[R, ...]:
         with self.scope.operation():

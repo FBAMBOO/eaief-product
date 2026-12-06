@@ -4,7 +4,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
 
-from eaief.kernel.canonical import canonical_json, digest
+from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
     BudgetRefused,
@@ -246,7 +246,7 @@ class Profiles:
                 self.writes.policy,
                 ctx,
                 budget,
-                canonical_json(spec.model_dump(mode="json")).decode(),
+                reference(spec),
                 ProfileDraft,
             )
         except InvalidModelOutput:

@@ -34,6 +34,7 @@ class CompletionReservation:
     classification: str | None
     input_record: ModelInputRecord
     verify_input: Callable[[UnitOfWork], Awaitable[None]] | None = None
+    context_text: str | None = None
     initial: ModelObservation | None = None
     attempted: bool = False
     ready: bool = False

@@ -33,6 +33,10 @@ class JournalAccess:
         self._egress = egress
         self._resource = resource
 
+    @property
+    def destination(self) -> Ref:
+        return self._resource
+
     async def authorize(
         self,
         ctx: RequestContext,

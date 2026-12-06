@@ -1,9 +1,9 @@
 """Project immutable model input from the latest governed sufficiency assessment."""
 
 from collections.abc import Mapping
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
-from pydantic import TypeAdapter
+from pydantic import JsonValue, TypeAdapter
 
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.context import RequestContext
@@ -19,27 +19,29 @@ from eaief.kernel.errors import (
 from eaief.kernel.refs import Ref
 from eaief.model import (
     ContextBlock,
+    ContextItem,
     ContextPackage,
     JsonObject,
-    ModelMessage,
-    ModelRequest,
     PolicyDecision,
     ProjectContext,
-    TokenUsage,
 )
 from eaief.model.context_address import context_ref
 from eaief.ports import SecurityUnit
+from eaief.ports.context_call import PreparedContext
+from eaief.services.policy.destinations import destination_levels
 from eaief.services.policy.enforcement import authority
 from eaief.services.registry.catalog import tenant_ref
 from eaief.services.requirements import Requirements
 from eaief.services.requirements.intake import require_task
 from eaief.services.sources.registry import Sources
 
+from .calls import InputReproduction, prepare, reproduce
+from .planning import ceiling_filter, fit, highest
 from .publication import ContextDestination as ContextDestination
 from .publication import publish_package
-from .render import render
 from .replay import replay
 from .selection import select
+from .strategies import COMPRESSION, ORDER, Strategies
 
 Result = ContextPackage | ContextBlock
 
@@ -54,6 +56,31 @@ class ContextService:
         self.policy = requirements.policy
         self.sources = requirements.catalogue.sources
         self.destinations = dict(destinations)
+
+    async def prepare_context(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        adapter: Ref,
+        package: Ref,
+        resource: Ref,
+        model: str,
+    ) -> PreparedContext:
+        return await prepare(
+            self.requirements,
+            self.destinations,
+            ctx,
+            task,
+            stage,
+            adapter,
+            package,
+            resource,
+            model,
+        )
+
+    async def reproduce(self, ctx: RequestContext, task: Ref, record: Ref) -> InputReproduction:
+        return await reproduce(self.requirements, ctx, task, record)
 
     async def project(self, ctx: RequestContext, command: ProjectContext) -> Result:
         """Return the stored projection or a typed refusal. Callers cannot submit a report."""
@@ -71,6 +98,14 @@ class ContextService:
         budget = command.budget or destination.budget
         key = digest([ctx.principal, command.idempotency_key])
         request_key = digest([ctx.principal, ctx.request_id])
+        options: dict[str, JsonValue] = {}
+        if destination.order != ORDER or destination.compression != COMPRESSION:
+            options["strategies"] = [
+                identity.model_dump(mode="json")
+                for identity in (destination.order, destination.compression)
+            ]
+        if destination.output_schema is not None:
+            options["output_schema"] = destination.output_schema.unpack()
         fingerprint = digest(
             [
                 asdict(command.task),
@@ -81,6 +116,7 @@ class ContextService:
                 destination.model,
                 destination.tokenizer.model_dump(mode="json"),
                 ctx.purpose,
+                *([options] if options else []),
             ]
         )
         async with self.requirements.writes.authorised(ctx, action, command.task, write=False) as (
@@ -146,14 +182,33 @@ class ContextService:
             unit,
             _,
         ):
-            selection = await select(unit, ctx, command, frozenset(unavailable))
+            lattice, levels = await destination_levels(unit, ctx, destination.resource)
+            selection = await select(unit, ctx, command, frozenset(unavailable), levels)
             if not isinstance(selection, ContextBlock) and not set(selection.sources) <= set(
                 initial.sources
             ):
                 raise SnapshotConflict("Gate evidence changed during source verification.")
         if isinstance(selection, ContextBlock):
             return await refuse(selection)
-        attributes = JsonObject({"classification": selection.classification})
+        verified = selection
+        classified = ceiling_filter(selection.items, levels) if levels is not None else ((), ())
+        if isinstance(classified, ContextItem):
+            level = classified.classification
+        else:
+            kept, omitted = classified
+            accepted = highest(kept, lattice)
+            if accepted is None:
+                return await refuse(
+                    ContextBlock(reason="classification", decision=selection.gate.report.decision)
+                )
+            level = accepted
+            selection = replace(
+                selection,
+                items=kept,
+                omissions=(*selection.omissions, *omitted),
+                classification=level,
+            )
+        attributes = JsonObject({"classification": level})
         try:
             await self.policy.enforce(
                 ctx, "egress.model", destination.resource, attributes=attributes
@@ -161,30 +216,42 @@ class ContextService:
         except PolicyDenied as denial:
             await self._confirmed_denial(ctx, command, denial)
             return await refuse(
-                ContextBlock(reason="egress", decision=selection.gate.report.decision)
-            )
-        request = ModelRequest(
-            model=destination.model,
-            classification=selection.classification,
-            messages=(ModelMessage(role="user", content=render(selection, selection.items)),),
-        )
-        total = await destination.local_count_tokens(ctx, request)
-        if total.count is None:
-            return await refuse(
-                ContextBlock(reason="unknown_count", decision=selection.gate.report.decision)
-            )
-        if budget.maximum is not None and total.count > budget.maximum:
-            return await refuse(
                 ContextBlock(
-                    reason="budget",
+                    reason="classification" if isinstance(classified, ContextItem) else "egress",
                     decision=selection.gate.report.decision,
-                    shortfall=TokenUsage(
-                        basis=total.basis,
-                        count=total.count - budget.maximum,
-                        estimator=total.estimator,
-                    ),
                 )
             )
+        if levels is None or isinstance(classified, ContextItem):
+            return await refuse(
+                ContextBlock(reason="classification", decision=selection.gate.report.decision)
+            )
+        strategies = Strategies.load(destination.order, destination.compression)
+        counter = destination.local_count_tokens
+        if destination.remote_counter is not None:
+            counter = destination.remote_counter.for_build(
+                command.task, command.stage, destination.resource, project.policy_epoch
+            )
+        try:
+            fitted = await fit(
+                ctx,
+                selection,
+                budget,
+                lattice,
+                destination.model,
+                counter,
+                destination.estimator,
+                strategies,
+                destination.output_schema,
+            )
+        except PolicyDenied as denial:
+            await self._confirmed_denial(ctx, command, denial)
+            return await refuse(
+                ContextBlock(reason="egress", decision=selection.gate.report.decision)
+            )
+        if isinstance(fitted, ContextBlock):
+            return await refuse(fitted)
+        selection, total = fitted
+        attributes = JsonObject({"classification": selection.classification})
         outcome: Result | Ref | None = None
 
         async def publish(unit: SecurityUnit, decision: PolicyDecision) -> None:
@@ -198,7 +265,7 @@ class ContextService:
             for head in fences:
                 if not await Sources.locator_current(unit, head):
                     raise SnapshotConflict("A source changed before publication.")
-            if await select(unit, ctx, command, frozenset(unavailable)) != selection:
+            if await select(unit, ctx, command, frozenset(unavailable), levels) != verified:
                 raise SnapshotConflict("The gate or witness changed before publication.")
             stored = await self._prior(unit, key, request_key, fingerprint)
             if isinstance(stored, ContextBlock):
@@ -272,6 +339,8 @@ class ContextService:
                 if "block" in raw
                 else TypeAdapter(Ref).validate_json(canonical_json(raw["package"]))
             )
+            if isinstance(current, ContextBlock) and current.reason == "unrepresentable_text":
+                current = ContextBlock(reason="blank_text", decision=current.decision)
             if result is not None and current != result:
                 raise StorageConflict("The request identities name different prior results.")
             result = current

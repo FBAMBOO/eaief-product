@@ -150,3 +150,37 @@ class SQLContextData:
             except (EAIEFError, KeyError, ValueError, TypeError, AttributeError):
                 pass
             raise StorageIntegrity("The stored context failed digest verification.")
+
+    async def erased(self, ref: Ref) -> bool:
+        with self.scope.operation():
+            if ref.kind != "context" or ref.tenant != self.scope.tenant:
+                raise MissingRecord("Context unavailable.")
+            query = (
+                select(items.c.position)
+                .where(
+                    items.c.tenant == ref.tenant,
+                    items.c.identifier == ref.id,
+                    items.c.revision == ref.revision,
+                    items.c.erased.is_(True),
+                )
+                .limit(1)
+            )
+            return (await self.scope.db.execute(query)).first() is not None
+
+    async def task(self, ref: Ref) -> Ref:
+        with self.scope.operation():
+            if ref.kind != "context" or ref.tenant != self.scope.tenant:
+                raise MissingRecord("Context unavailable.")
+            raw = await self.scope.db.scalar(
+                select(packages.c.manifest).where(
+                    packages.c.tenant == ref.tenant,
+                    packages.c.identifier == ref.id,
+                    packages.c.revision == ref.revision,
+                )
+            )
+            if raw is None:
+                raise MissingRecord("Context unavailable.")
+            try:
+                return Ref(**json.loads(raw)["task"])
+            except (KeyError, ValueError, TypeError, EAIEFError):
+                raise StorageIntegrity("The context task identity is unreadable.") from None

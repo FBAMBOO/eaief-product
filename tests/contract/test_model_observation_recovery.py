@@ -269,7 +269,13 @@ async def test_effective_denial_has_one_terminal_identity_and_no_transport(world
 
 @pytest.mark.anyio
 async def test_context_backed_call_preserves_classification_validation_and_exact_raw_result(world):
+    from dataclasses import replace
+
     from eaief.model import ContextPackage
+    from eaief.model.context_address import context_ref as package_ref
+    from tests.acceptance.test_context_projection import command, service
+    from tests.catalog.examples import finding
+    from tests.requirements.examples import gate, register, requirement, source, spec, workshop
 
     w = world
     dest = w.target(prefix="dst")
@@ -293,16 +299,40 @@ async def test_context_backed_call_preserves_classification_validation_and_exact
     )
     async with transaction(w.database.store, ctx) as u:
         await (await u.repository(ContextPackage)).append(package, 0)
+        assert await (await u.repository(ContextPackage)).get(context_ref) == package
+    schema = {
+        "type": "object",
+        "properties": {"count": {"type": "integer"}},
+        "required": ["count"],
+    }
+    catalogue, gates = await workshop(w)
+    contexts, adapter = await service(w, gates)
+    contexts.destinations[adapter] = replace(
+        contexts.destinations[adapter], resource=dest, model=MODEL, output_schema=JsonObject(schema)
+    )
+    await w.install(permit("*"), destinations={dest.id: "public"})
+    task_spec = spec(w)
+    await register(w, gates, package.task, task_spec, (requirement(w),))
+    await source(
+        catalogue,
+        {"record": finding(task_spec.subjects, "Four records in force.")},
+        task_spec.subjects,
+    )
+    catalogue.later()
+    g = gate(w, package.task)
+    await gates.evaluate(w.request(), g)
+    made = await contexts.project(w.request(), command(w, package.task, g.stage, adapter))
+    assert made.output_schema == JsonObject(schema)
+    active = package_ref(made)
     async with peer() as (url, received, replies, connections):
         model = provider(w, dest, url, Keys())
+        model.context_inputs = contexts
         details = {"id": context_ref.id, "revision": 1, "tenant": ctx.tenant, "kind": "context"}
         with pytest.raises(InvalidValue):
             await model.complete(ctx, request(context=details, classification="confidential"))
-        schema = {
-            "type": "object",
-            "properties": {"count": {"type": "integer"}},
-            "required": ["count"],
-        }
+        with pytest.raises(MissingRecord):
+            await model.complete_context(w.request(), package.task, g.stage, adapter, context_ref)
+        assert not received and not connections
         from eaief.adapters.models.validation import InvalidModelOutput
         from eaief.kernel.errors import DeliveryFailed
 
@@ -321,15 +351,18 @@ async def test_context_backed_call_preserves_classification_validation_and_exact
                 ]
             }
             replies.append((200, canonical_json(raw)))
-            given = request(context=details, classification=None, output_schema=schema)
             if valid:
-                result = await model.complete(w.request(), given)
+                result = await model.complete_context(
+                    w.request(), package.task, g.stage, adapter, active
+                )
                 assert result.text == text
                 row = await model.readback(ctx, result.observation.id)
                 assert row.call.state == "completed"
             else:
                 with pytest.raises(InvalidModelOutput) as invalid:
-                    await model.complete(w.request(), given)
+                    await model.complete_context(
+                        w.request(), package.task, g.stage, adapter, active
+                    )
                 assert invalid.value.raw_output == text and text not in str(
                     invalid.value.problem_details()
                 )
@@ -344,10 +377,22 @@ async def test_context_backed_call_preserves_classification_validation_and_exact
             async with transaction(w.database.store, ctx, False) as u:
                 stored = await (await u.repository(ModelInputRecord)).get(row.input_record)
             assert (
-                stored.context == context_ref
-                and stored.direct is None
-                and stored.observed_input == received[-1][0].decode()
+                stored.context == active and stored.direct is None and stored.observed_input is None
             )
+            reproduced = await contexts.reproduce(ctx, package.task, row.input_record)
+            assert reproduced.state == "available" and reproduced.wire == received[-1][0]
+            assert json.loads(reproduced.wire)["response_format"]["json_schema"]["schema"] == schema
+        configured = contexts.destinations[adapter]
+        contexts.destinations[adapter] = replace(configured, output_schema=None)
+        with pytest.raises(PolicyDenied):
+            await model.complete_context(w.request(), package.task, g.stage, adapter, active)
+        assert len(connections) == len(received) == 3
+        contexts.destinations[adapter] = configured
+        assert (
+            await contexts.prepare_context(
+                w.request(), package.task, g.stage, adapter, active, dest, MODEL
+            )
+        ).output_schema == JsonObject(schema)
         for status, raw in ((429, b"untrusted provider message"), (200, b"\xff")):
             replies.append((status, raw))
             with pytest.raises(DeliveryFailed):

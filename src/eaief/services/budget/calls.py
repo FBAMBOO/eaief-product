@@ -1,6 +1,6 @@
 """Budgeted adapter entry points used by task specification and enrichment."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol, runtime_checkable
@@ -21,6 +21,7 @@ from eaief.model import (
 )
 from eaief.model.budget import Basis, Dimension
 from eaief.ports import Embedder, ModelProvider
+from eaief.ports.context_call import ContextProvider
 
 from .ledger import BudgetLedger
 
@@ -114,12 +115,43 @@ class BudgetedCalls:
         | None = None,
     ) -> tuple[ModelChunk, ...]:
         """Keep the hold across all chunks of a logical completion."""
+        return await self._charge_completion(
+            ctx, budget, provider, lambda: provider.complete(ctx, request), observed
+        )
 
+    async def complete_context(
+        self,
+        ctx: RequestContext,
+        budget: CallBudget,
+        provider: ContextProvider,
+        adapter: Ref,
+        package: Ref,
+        *,
+        stream: bool = False,
+    ) -> tuple[ModelChunk, ...]:
+        return await self._charge_completion(
+            ctx,
+            budget,
+            provider,
+            lambda: provider.complete_context(
+                ctx, budget.task, budget.stage, adapter, package, stream=stream
+            ),
+            None,
+        )
+
+    async def _charge_completion(
+        self,
+        ctx: RequestContext,
+        budget: CallBudget,
+        provider: object,
+        start: Callable[[], Awaitable[ModelChunk | AsyncIterator[ModelChunk]]],
+        observed: Callable[[tuple[ModelChunk, ...], BudgetQuantity], BudgetObservation] | None,
+    ) -> tuple[ModelChunk, ...]:
         details: ModelCallDetails | None = None
 
         async def run() -> tuple[ModelChunk, ...]:
             nonlocal details
-            result = await provider.complete(ctx, request)
+            result = await start()
             chunks = (
                 (result,)
                 if isinstance(result, ModelChunk)
