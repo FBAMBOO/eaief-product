@@ -1,20 +1,34 @@
 """Check retrieval citations against their stored source revision and current object head."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, cast
 
+from pydantic import TypeAdapter, ValidationError
+
+from eaief.kernel.canonical import canonical_json
+from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import MissingRecord
 from eaief.kernel.refs import Ref
-from eaief.model import InformationObject, JsonObject, Source
-from eaief.model.information import LifecycleStatus
+from eaief.model import ContextItem, EmbeddingSegment, InformationObject, JsonObject, Source
+from eaief.model.context import Standing as ContextStanding
+from eaief.model.information import Classification, LifecycleStatus
 from eaief.model.object_access import Audience, readable
 from eaief.ports import SecurityUnit
 from eaief.ports.catalogue_storage import catalogue_data
 from eaief.ports.source_storage import source_data
-from eaief.services.catalog.witnesses import observation
+from eaief.services.catalog.witnesses import (
+    BoundWitness,
+    audience,
+    bound_witness,
+    in_span,
+    observation,
+)
 from eaief.services.sources.objects import object_head
 
+from .embedding import read_embedding_segments
+
 Standing = Literal["superseded", "revoked", "expired"]
+_CONTEXT_TEXT = TypeAdapter[str](ContextItem.model_fields["text"].rebuild_annotation())
 
 
 async def current_object(
@@ -91,3 +105,63 @@ async def document_label(unit: SecurityUnit, obj: InformationObject) -> JsonObje
             "registered_authority": record.authority.model_dump(mode="json"),
         }
     )
+
+
+async def evidence_segments(
+    unit: SecurityUnit, ctx: RequestContext, ref: Ref, at: datetime, known: datetime
+) -> tuple[BoundWitness, tuple[ContextItem, ...] | None]:
+    """Redeem the exact WP-07 segments. None means their text cannot fit ContextItem."""
+    view = await audience(unit, ctx)
+    bound = await bound_witness(unit, view, ref, known)
+    witness, obj = bound.evidence, bound.obj
+    _, labels = await current_object(
+        unit, view, witness.object_ref, (obj.provenance.source,), True, at
+    )
+    status: list[ContextStanding] = [witness.record_status, *labels]
+    if bound.superseded and "superseded" not in status:
+        status.append("superseded")
+    if not in_span(witness.validity.valid_from, witness.validity.valid_until, at):
+        if at < witness.validity.valid_from:
+            raise MissingRecord("Witness unavailable at the task time.")
+        if "expired" not in status:
+            status.append("expired")
+    segments = obj.payload.content.unpack().get("segments")
+    if not isinstance(segments, list):
+        raise MissingRecord("The witness has no captured segments.")
+    locators = sorted(
+        loc
+        for part in segments
+        if isinstance(part, dict)
+        and isinstance(loc := part.get("locator"), str)
+        and (loc == bound.locator or loc.startswith(bound.locator + "/"))
+    )
+    if not locators:
+        raise MissingRecord("The registered conclusion has no captured locator.")
+    parts = tuple(EmbeddingSegment(object_ref=witness.object_ref, locator=loc) for loc in locators)
+    contents = await read_embedding_segments(unit, ctx, parts)
+    result = []
+    for part, content in zip(parts, contents, strict=True):
+        if content is None:
+            raise MissingRecord("Cited segment unavailable.")
+        try:
+            _CONTEXT_TEXT.validate_python(content.text, strict=True)
+        except ValidationError:
+            return bound, None
+        result.append(
+            ContextItem(
+                evidence=ref,
+                object_ref=witness.object_ref,
+                locator=part.locator,
+                citation=canonical_json(part.model_dump(mode="json")).decode(),
+                text=content.text,
+                standing=tuple(status),
+                kind="evidence",
+                pinned=False,
+                untrusted=True,
+                classification=cast(Classification, content.classification),
+                subjects=witness.subjects,
+                predicate=witness.predicate,
+                authority=witness.authority,
+            )
+        )
+    return bound, tuple(result)

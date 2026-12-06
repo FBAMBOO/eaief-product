@@ -79,6 +79,11 @@ class World:
 
 @pytest.fixture
 async def world(database):
+    return await make_world(database)
+
+
+async def make_world(database):
+    """Create a governed tenant using the supplied isolated fixture database."""
     engine = Enforcement(database.store, database.clock, lambda: BuiltinEngine(database.clock))
     identity = Identity(engine)
     ctx = RequestContext(

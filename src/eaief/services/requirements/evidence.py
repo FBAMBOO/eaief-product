@@ -266,7 +266,7 @@ class EvidenceSearch:
             )
         candidates.sort(key=lambda c: (c.ref.id, c.ref.revision))
         if len({c.entity for c in candidates}) > 1:
-            return Match("conflicting")
+            return Match("conflicting", tuple(c.ref for c in candidates))
         if len(candidates) > 1:
             refs = tuple(c.ref for c in candidates)
             comparison, deps = await comparator(
@@ -291,7 +291,7 @@ class EvidenceSearch:
                     None,
                 )
                 if winner is None:
-                    return Match("conflicting")
+                    return Match("conflicting", tuple(c.ref for c in candidates))
                 candidates = [c for c in candidates if c.ref == winner]
         if sel.conclusion_field:
             conclusion = canonical_json(target).decode()

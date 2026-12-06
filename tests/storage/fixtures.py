@@ -200,6 +200,7 @@ async def postgres_database(addresses, clock):
             from eaief.adapters.storage.schema import (
                 budget_indexes,
                 catalogue_indexes,
+                context_indexes,
                 retrieval_indexes,
                 source_indexes,
             )
@@ -211,6 +212,7 @@ async def postgres_database(addresses, clock):
                 "policy_bundles",
                 "catalogue_bindings",
                 "catalogue_records",
+                "context_packages",
             )
             projections = [
                 name for name in (*source_indexes, *catalogue_indexes) if name not in append_only
@@ -222,6 +224,7 @@ async def postgres_database(addresses, clock):
                 "security_state",
                 *projections,
                 *budget_indexes,
+                *[name for name in context_indexes if name not in append_only],
             ]
             for privileges, tables in (
                 ("SELECT, INSERT", append_only),

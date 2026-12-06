@@ -62,3 +62,54 @@ async def observation(unit: SecurityUnit, view: Audience, hit: EvidenceHit) -> O
     if allowed and head.object_ref != e.object_ref:
         allowed = readable(view, await objects.get(head.object_ref))
     return Observation(ref, e, allowed, hit.withheld or head.withheld)
+
+
+@dataclass(frozen=True)
+class BoundWitness:
+    """A disclosed catalogue record and the WP-07 locator prefix of its bound conclusion."""
+
+    evidence: Evidence
+    obj: InformationObject
+    locator: str
+    superseded: bool
+
+
+async def bound_witness(
+    unit: SecurityUnit, view: Audience, ref: Ref, known_at: datetime
+) -> BoundWitness:
+    """Resolve just this witness and its governed binding at the requested knowledge time."""
+    from eaief.kernel.canonical import canonical_json
+    from eaief.kernel.errors import MissingRecord
+    from eaief.ports.catalogue_storage import catalogue_data
+    from eaief.services.catalog.bindings import Binding
+
+    data = await catalogue_data(unit)
+    seen = await observation(unit, view, await data.witness_hit(ref.id))
+    evidence = seen.evidence
+    if (
+        seen.ref != ref
+        or not seen.readable
+        or seen.withheld
+        or evidence.validity.recorded_at > known_at
+    ):
+        raise MissingRecord("Witness unavailable.")
+    repo = await unit.repository(Evidence)
+    closing = (await repo.history(ref.id))[-1].validity.superseded_at
+    obj = await (await unit.repository(InformationObject)).get(evidence.object_ref)
+    declaration = await data.witness_binding(ref.id)
+    if declaration is None:
+        raise MissingRecord("Witness binding unavailable.")
+    binding = Binding.model_validate_json(canonical_json(declaration.unpack()))
+    prefix = obj.provenance.locator
+    if evidence.locator == prefix:
+        path = ""
+    elif evidence.locator.startswith(prefix + "#/"):
+        path = evidence.locator[len(prefix) + 1 :]
+    else:
+        raise StorageIntegrity("The witness does not identify its bound source member.")
+    return BoundWitness(
+        evidence,
+        obj,
+        "json:" + path + "/" + binding.conclusion,
+        closing is not None and closing <= known_at,
+    )

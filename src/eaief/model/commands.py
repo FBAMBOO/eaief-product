@@ -2,9 +2,12 @@
 
 from typing import Literal
 
+from pydantic import Field
+
 from eaief.kernel.refs import Ref
 
 from .base import Digest, Instant, Positive, Revision, Text
+from .context import ContextBudget
 from .governance import ActionIntent, ApprovalBinding, Capability, Handoff, Plan
 from .information import AuthorityScope, InformationObject, Relation
 from .payloads import TypeDefinition
@@ -165,6 +168,7 @@ class ProjectContext(Command):
     task: TaskRef
     stage: Text
     adapter: AdapterRef
+    budget: ContextBudget | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ProposePlan(Command):

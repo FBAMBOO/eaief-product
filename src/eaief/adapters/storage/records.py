@@ -16,6 +16,7 @@ from eaief.kernel.errors import (
 )
 from eaief.kernel.refs import Ref
 from eaief.model import (
+    ContextPackage,
     InformationObject,
     ModelInputRecord,
     ModelObservation,
@@ -167,6 +168,8 @@ class RevisionRepository(Repository[R]):
         with self.scope.operation(write=True):
             if type(record) is not self.model or record.tenant != self.scope.tenant:
                 raise InvalidValue("The revision must belong to this tenant and repository.")
+            if isinstance(record, ContextPackage) and record.content_digest is not None:
+                raise InvalidValue("Append a projected package through context storage.")
             if isinstance(record, ModelObservation):
                 source = await RevisionRepository(self.scope, ModelInputRecord).get(
                     record.input_record

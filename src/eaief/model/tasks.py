@@ -10,13 +10,25 @@ from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Revision, Score, Text, Value
 from .budget import BudgetSpend
+from .context import (
+    ContextBudget,
+    ContextCondition,
+    ContextConflict,
+    ContextGap,
+    ContextOmission,
+    GateDecision,
+    Standing,
+    StrategyVersion,
+)
 from .information import AuthorityScope, Classification, LifecycleStatus
 from .references import (
+    AdapterRef,
     BudgetRef,
     CommandRef,
     ContextRef,
     EvidenceRef,
     GapRef,
+    GateRef,
     InformationRef,
     PolicyRef,
     ProfileRef,
@@ -177,6 +189,8 @@ class RequirementAssessment(Value):
     gap: GapRef | None = None
     evidence: tuple[EvidenceRef, ...] = ()
 
+    subjects: tuple[Text, ...] = Field(default=(), exclude_if=lambda v: not v)
+    conflict_sides: tuple[EvidenceRef, ...] = Field(default=(), exclude_if=lambda v: not v)
     conclusions: tuple[Text, ...] = Field(default=(), exclude_if=lambda v: not v)
 
 
@@ -313,18 +327,6 @@ class RetrievalResult(Revision):
     method_details: JsonObject | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
-class ContextItem(Value):
-    """Ordered, citable item with pinning, trust and compression information."""
-
-    evidence: EvidenceRef
-    citation: Text
-    text: Text
-    pinned: bool
-    untrusted: bool
-    classification: Classification
-    compression: tuple[Text, ...] = ()
-
-
 class TokenUsage(Value):
     """Token count with an explicit measurement basis, or an unknown count."""
 
@@ -341,6 +343,28 @@ class TokenUsage(Value):
         return self
 
 
+class ContextItem(Value):
+    """Ordered, citable item with pinning, trust and compression information."""
+
+    evidence: EvidenceRef
+    citation: Text
+    text: Text
+    pinned: bool
+    untrusted: bool
+    classification: Classification
+    compression: tuple[Text, ...] = ()
+    object_ref: InformationRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    locator: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    kind: Literal["evidence", "conflict"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    standing: tuple[Standing, ...] = Field(default=(), exclude_if=lambda v: not v)
+    tokens: TokenUsage | None = Field(default=None, exclude_if=lambda v: v is None)
+    subjects: tuple[Text, ...] = Field(default=(), exclude_if=lambda v: not v)
+    predicate: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    authority: AuthorityScope | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
 class ContextPackage(Revision):
     """Freeze the ordered items, token accounting and egress decision for a model input."""
 
@@ -350,6 +374,46 @@ class ContextPackage(Revision):
     tokens: TokenUsage
     classification: Classification
     egress_decision: PolicyRef
+    stage: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    destination: AdapterRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    model_name: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    purpose: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    egress_resource: Ref | None = Field(default=None, exclude_if=lambda v: v is None)
+    sufficiency_report: GateRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    predecessor: ContextRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    content_digest: Digest | None = Field(default=None, exclude_if=lambda v: v is None)
+    policy_revision: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    specification: TaskSpecification | None = Field(default=None, exclude_if=lambda v: v is None)
+    specification_origin: Literal["caller", "model", "unknown"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    conditions: tuple[ContextCondition, ...] = Field(default=(), exclude_if=lambda v: not v)
+    open_gaps: tuple[ContextGap, ...] = Field(default=(), exclude_if=lambda v: not v)
+    conflicts: tuple[ContextConflict, ...] = Field(default=(), exclude_if=lambda v: not v)
+    omissions: tuple[ContextOmission, ...] = Field(default=(), exclude_if=lambda v: not v)
+    render_format: StrategyVersion | None = Field(default=None, exclude_if=lambda v: v is None)
+    strategies: tuple[StrategyVersion, ...] = Field(default=(), exclude_if=lambda v: not v)
+    budget: ContextBudget | None = Field(default=None, exclude_if=lambda v: v is None)
+    tokenizer: StrategyVersion | None = Field(default=None, exclude_if=lambda v: v is None)
+    as_of: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    known_at: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
+class ContextBlock(Value):
+    """A persisted build refusal, safe to return without disclosing hidden gaps."""
+
+    reason: Literal[
+        "no_report",
+        "decision",
+        "stale",
+        "budget",
+        "classification",
+        "egress",
+        "unknown_count",
+        "unrepresentable_text",
+    ]
+    decision: GateDecision | None = None
+    shortfall: TokenUsage | None = None
 
 
 class ContextDiff(Revision):
@@ -424,6 +488,11 @@ class ModelInputRecord(Revision):
     observed_input: str | None
     input_digest: Digest | None
     unobservable: tuple[Text, ...]
+    render_format: StrategyVersion | None = Field(default=None, exclude_if=lambda v: v is None)
+    input_parts: JsonObject | None = Field(default=None, exclude_if=lambda v: v is None)
+    reproduction: Literal["available", "erased"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     direct: DirectModelInput | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
