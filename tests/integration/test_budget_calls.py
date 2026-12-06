@@ -9,7 +9,7 @@ from eaief.kernel.errors import BudgetRefused, StorageConflict
 from eaief.model import ModelChunk, Reservation
 from eaief.ports import transaction
 from eaief.services.budget import BudgetLedger
-from eaief.services.budget.calls import BudgetedCalls, CallBudget
+from eaief.services.budget.calls import BudgetedCalls, CallBudget, DirectTaskModel
 from tests.integration.test_budget_ledger import (
     STAGE,
     definition,
@@ -19,6 +19,7 @@ from tests.integration.test_budget_ledger import (
     quantity,
 )
 from tests.policy.examples import permit
+from tests.requirements.task_inputs import stored_prompt
 
 pytestmark = [
     pytest.mark.integration,
@@ -32,8 +33,18 @@ pytestmark = [
 async def test_refused_call_never_enters_adapter_and_admitted_call_sees_committed_grant(
     world, method
 ):
-    await world.install(permit("budget.*"))
     task = world.target("task", "tsk")
+    if method == "complete":
+        destination = world.target(prefix="dst")
+        await world.install(
+            permit("budget.*"),
+            permit("requirement.specify", id="read-prompt"),
+            permit("egress.model", id="send-prompt"),
+            destinations={destination.id: "public"},
+        )
+        source = await stored_prompt(world, task, "The record is current.")
+    else:
+        await world.install(permit("budget.*"))
     ledger = BudgetLedger(world.service)
     dimensions = {kind: frozenset({"calls"}) for kind in ("completion", "embedding", "retrieval")}
     calls = BudgetedCalls(ledger, dimensions)
@@ -74,7 +85,8 @@ async def test_refused_call_never_enters_adapter_and_admitted_call_sees_committe
 
     def invoke(ctx, cover):
         if method == "complete":
-            return calls.complete(ctx, cover, port, object(), measurement)
+            model = DirectTaskModel(port, destination, "workshop/configured-name", "public")
+            return calls.complete(ctx, cover, model, source, measurement)
         if method == "embed":
             return calls.embed(ctx, cover, port, ("The record is current.",), measurement)
         return calls.retrieve(ctx, cover, port, plan, measurement)
@@ -111,6 +123,7 @@ async def test_scripted_stream_settles_wp08_observed_and_unknown_usage(world):
     for item in (token_budget, cost_budget):
         await ledger.configure(world.request(), item)
     req = request(stream=True)
+    source = await stored_prompt(world, task, req.messages[0].content)
     model = provider(
         world,
         destination,
@@ -132,7 +145,11 @@ async def test_scripted_stream_settles_wp08_observed_and_unknown_usage(world):
         task, STAGE, (quantity(8, "tokens"), quantity("0.25", "cost", "EUR")), expiry(world)
     )
     chunks = await BudgetedCalls(ledger, {"completion": frozenset({"tokens", "cost"})}).complete(
-        world.request(), cover, model, req
+        world.request(),
+        cover,
+        DirectTaskModel(model, destination, req.model, "public"),
+        source,
+        stream=True,
     )
     assert chunks[-1].final
     assert await figures(ledger, world, token_budget) == (0, 5, False)

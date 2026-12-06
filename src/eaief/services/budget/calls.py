@@ -14,11 +14,11 @@ from eaief.model import (
     ModelCallDetails,
     ModelChunk,
     ModelObservation,
-    ModelRequest,
     RetrievalPlan,
     RetrievalResult,
     TokenUsage,
 )
+from eaief.model.base import Value
 from eaief.model.budget import Basis, Dimension
 from eaief.ports import Embedder, ModelProvider
 from eaief.ports.context_call import ContextProvider
@@ -87,6 +87,16 @@ class CallBudget:
     expires_at: datetime
 
 
+@dataclass(frozen=True)
+class DirectTaskModel:
+    """The configured provider, destination and classification for direct task calls."""
+
+    provider: ModelProvider
+    destination: Ref
+    name: str
+    classification: str
+
+
 CallKind = Literal["completion", "embedding", "retrieval"]
 
 
@@ -109,14 +119,24 @@ class BudgetedCalls:
         self,
         ctx: RequestContext,
         budget: CallBudget,
-        provider: ModelProvider,
-        request: ModelRequest,
+        target: DirectTaskModel,
+        source: Ref,
         observed: Callable[[tuple[ModelChunk, ...], BudgetQuantity], BudgetObservation]
         | None = None,
+        *,
+        stream: bool = False,
+        proposal: type[Value] | None = None,
     ) -> tuple[ModelChunk, ...]:
-        """Keep the hold across all chunks of a logical completion."""
+        """Redeem the caller's stored task input, then hold its budget across all chunks."""
+        from eaief.services.requirements.task_inputs import direct_request
+
+        if not isinstance(source, Ref):
+            raise InvalidValue("A direct task completion requires a stored input reference.")
+        request = await direct_request(
+            self.ledger.policy, ctx, budget.task, source, target, stream=stream, proposal=proposal
+        )
         return await self._charge_completion(
-            ctx, budget, provider, lambda: provider.complete(ctx, request), observed
+            ctx, budget, target.provider, lambda: target.provider.complete(ctx, request), observed
         )
 
     async def complete_context(
