@@ -10,6 +10,7 @@ import pytest
 pytestmark = pytest.mark.contract
 CHECKER = Path(__file__).resolve().parents[2] / "tools/check_postgres_run.py"
 CHECK = runpy.run_path(str(CHECKER))
+PARTS = ("acceptance-contract", "suites-and-requirements", "other-tests")
 
 
 def _postgres_suite(names: Iterable[str]) -> ElementTree.Element:
@@ -51,29 +52,48 @@ def test_postgres_evidence_refuses_one_missing_grant_parameter(tmp_path):
     assert absent in str(refused.value) and kept not in str(refused.value)
 
 
-@pytest.mark.parametrize("second_report", ["passed", "omitted", "skipped", "failure", "error"])
-def test_postgres_evidence_checks_two_reports(tmp_path: Path, second_report: str) -> None:
+@pytest.fixture
+def reports(tmp_path: Path) -> list[Path]:
     names = sorted(CHECK["REQUIRED"])
-    split = len(names) // 2
-    first = tmp_path / "postgres-acceptance-contract.xml"
-    second = tmp_path / "postgres-remaining.xml"
-    ElementTree.ElementTree(_postgres_suite(names[:split])).write(first)
-    suite = _postgres_suite(names[split:])
-    if second_report in {"skipped", "failure", "error"}:
-        ElementTree.SubElement(suite[0], second_report)
-    ElementTree.ElementTree(suite).write(second)
+    paths = []
+    for index, part in enumerate(PARTS):
+        path = tmp_path / f"postgres-{part}.xml"
+        ElementTree.ElementTree(_postgres_suite(names[index :: len(PARTS)])).write(path)
+        paths.append(path)
+    return paths
 
-    reports = [first] if second_report == "omitted" else [first, second]
-    result = subprocess.run(
+
+def _check_reports(reports: list[Path]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
         [sys.executable, CHECKER, *reports], capture_output=True, encoding="utf-8", check=False
     )
-    if second_report == "passed":
-        assert result.returncode == 0, result.stderr
-        assert f"{len(names)} PostgreSQL tests executed successfully" in result.stdout
-        return
 
-    assert result.returncode == 1, result.stdout
-    if second_report == "omitted":
-        assert f"Missing PostgreSQL cases {names[split:]}" in result.stderr
+
+def test_postgres_evidence_checks_three_reports(reports: list[Path]) -> None:
+    result = _check_reports(reports)
+    assert result.returncode == 0, result.stderr
+    assert f"{len(CHECK['REQUIRED'])} PostgreSQL tests executed successfully" in result.stdout
+
+
+@pytest.mark.parametrize("index", range(len(PARTS)), ids=PARTS)
+@pytest.mark.parametrize("problem", ["omitted", "missing-file", "skipped", "failure", "error"])
+def test_postgres_evidence_refuses_bad_report(
+    reports: list[Path], index: int, problem: str
+) -> None:
+    path = reports[index]
+    suite = ElementTree.parse(path)
+    names = [case.attrib["name"] for case in suite.iter("testcase")]
+    if problem == "omitted":
+        reports.pop(index)
+        expected = f"ValueError: Missing PostgreSQL cases {names}, unsuccessful cases []"
+    elif problem == "missing-file":
+        path.unlink()
+        expected = f"FileNotFoundError: [Errno 2] No such file or directory: {str(path)!r}"
     else:
-        assert f"unsuccessful cases [{names[split]!r}]" in result.stderr
+        ElementTree.SubElement(suite.getroot()[0], problem)
+        suite.write(path)
+        expected = f"ValueError: Missing PostgreSQL cases [], unsuccessful cases [{names[0]!r}]"
+
+    result = _check_reports(reports)
+    assert result.returncode == 1, result.stdout
+    assert result.stderr.splitlines()[-1] == expected
