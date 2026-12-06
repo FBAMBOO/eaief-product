@@ -13,7 +13,7 @@ Call `await service.project(context, command)` with the task, stage and adapter.
 | `ready`, `conditional`, `not_applicable` | Eligible report. The package carries its conditions, open gaps and recorded witnesses. |
 | `blocked`, `awaiting_input`, `not_evaluated` | A `decision` block naming the stored decision. |
 | A new task without an evaluation | A `no_report` block. |
-| Changed specification or profile, missing hard witness, or an older report without evaluation coordinates | A `stale` block. Evaluate the gate again. A historical decision can be absent if the old record has no task-scoped binding. |
+| Changed specification or profile, missing hard witness, or an older report without evaluation coordinates | A `stale` block. Evaluate the gate again. A WP-09 report that predates publication returns a block with no decision. |
 | A hard witness with only empty or whitespace-only cited segments | A `blank_text` block naming the gate decision. The gate can currently return `ready` for this case. [Gate follow-up](https://github.com/FBAMBOO/eaief-product/issues/58) |
 | A required pin exceeds the destination ceiling, or the egress policy denies the build | A `classification` or `egress` block. The policy service records the denial. |
 | No configured or supplied budget, or the mandatory input exceeds the budget | A `budget` block. A measured shortfall has a token count and measurement basis. |
@@ -43,7 +43,9 @@ The codec escapes the two frame brackets, the backslash and Unicode categories C
 
 ## Calling a model and reproducing the input
 
-Configure the journalled adapter's `context_inputs` with the context service. Use `BudgetedCalls.complete_context(ctx, budget, provider, adapter, package)` for a metered task call. The provider takes the stored package reference, checks the task, tenant, stage, destination, model, current policy, present source access and invalidation or erasure, then renders the package internally. The reservation checks those inputs again before opening the connection.
+Configure the journalled adapter's `context_inputs` with the context service. Use `BudgetedCalls.complete_context(ctx, budget, provider, adapter, package)` for a metered task call. The provider takes the stored package reference, checks the task, tenant, stage, destination, model, current policy, present source access and invalidation or erasure, then renders the package internally. A new policy revision requires a fresh build even when it still permits this destination and classification.
+
+The reservation rechecks the package before opening the connection. For a metered call, the budget hold, model observation and input record commit together. If the package becomes invalid between preparation and the first reservation, the caller receives a `PolicyDenied` stating that the model call was not made. The ledger has no hold for that request. If a commit acknowledgement is lost, `ObservationUnconfirmed` carries the identity to read back.
 
 For structured output, set `output_schema` on the trusted destination configuration. The builder stores it on the package, includes it in the content digest and supplies it when counting the complete input. A change to that schema requires a new projection. A provisional checkpoint-one package must also be rebuilt before its first model call.
 

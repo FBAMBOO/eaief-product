@@ -416,7 +416,6 @@ class ContextBlock(Value):
         "egress",
         "unknown_count",
         "blank_text",
-        "unrepresentable_text",  # Historical blocked requests keep their original wire bytes.
         "strategy",
     ]
     decision: GateDecision | None = None

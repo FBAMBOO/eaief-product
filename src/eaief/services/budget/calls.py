@@ -21,7 +21,7 @@ from eaief.model import (
 from eaief.model.base import Value
 from eaief.model.budget import Basis, Dimension
 from eaief.ports import Embedder, ModelProvider
-from eaief.ports.context_call import ContextProvider
+from eaief.ports.context_call import ContextBudgetAdmission, ContextProvider
 
 from .ledger import BudgetLedger
 
@@ -136,7 +136,7 @@ class BudgetedCalls:
             self.ledger.policy, ctx, budget.task, source, target, stream=stream, proposal=proposal
         )
         return await self._charge_completion(
-            ctx, budget, target.provider, lambda: target.provider.complete(ctx, request), observed
+            ctx, budget, target.provider, lambda _: target.provider.complete(ctx, request), observed
         )
 
     async def complete_context(
@@ -153,10 +153,17 @@ class BudgetedCalls:
             ctx,
             budget,
             provider,
-            lambda: provider.complete_context(
-                ctx, budget.task, budget.stage, adapter, package, stream=stream
+            lambda admit: provider.complete_context(
+                ctx,
+                budget.task,
+                budget.stage,
+                adapter,
+                package,
+                stream=stream,
+                reserve_budget=admit,
             ),
             None,
+            context_backed=True,
         )
 
     async def _charge_completion(
@@ -164,14 +171,18 @@ class BudgetedCalls:
         ctx: RequestContext,
         budget: CallBudget,
         provider: object,
-        start: Callable[[], Awaitable[ModelChunk | AsyncIterator[ModelChunk]]],
+        start: Callable[
+            [ContextBudgetAdmission | None], Awaitable[ModelChunk | AsyncIterator[ModelChunk]]
+        ],
         observed: Callable[[tuple[ModelChunk, ...], BudgetQuantity], BudgetObservation] | None,
+        *,
+        context_backed: bool = False,
     ) -> tuple[ModelChunk, ...]:
         details: ModelCallDetails | None = None
 
-        async def run() -> tuple[ModelChunk, ...]:
+        async def run(admit: ContextBudgetAdmission | None) -> tuple[ModelChunk, ...]:
             nonlocal details
-            result = await start()
+            result = await start(admit)
             chunks = (
                 (result,)
                 if isinstance(result, ModelChunk)
@@ -193,15 +204,28 @@ class BudgetedCalls:
                             details = journal.call
             return chunks
 
+        measure = observed or (lambda _, upper: measured_usage(details, upper))
+        consumes = self._consumes("completion")
+        if context_backed:
+            return await self.ledger.context_call(
+                ctx,
+                budget.task,
+                budget.stage,
+                budget.bounds,
+                budget.expires_at,
+                run,
+                measure,
+                consumes=consumes,
+            )
         return await self.ledger.call(
             ctx,
             budget.task,
             budget.stage,
             budget.bounds,
             budget.expires_at,
-            run,
-            observed or (lambda _, upper: measured_usage(details, upper)),
-            consumes=self._consumes("completion"),
+            lambda: run(None),
+            measure,
+            consumes=consumes,
         )
 
     async def embed(

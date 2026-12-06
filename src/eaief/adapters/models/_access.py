@@ -67,6 +67,8 @@ class JournalAccess:
                 raise
         except Exception:
             pass
+        if reservation is not None and reservation.before_send_refusal is not None:
+            raise reservation.before_send_refusal
         if reservation is not None and decision is None:
             raise ObservationUnconfirmed(reservation.identity)
         if (

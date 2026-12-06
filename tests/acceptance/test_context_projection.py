@@ -1,11 +1,14 @@
 """Exercise projection on stored gate decisions and exact English evidence on both stores."""
 
+from dataclasses import asdict
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import select, update
 
+from eaief.adapters.storage.records import RevisionRepository
 from eaief.adapters.storage.schema import context_indexes
+from eaief.kernel.canonical import digest
 from eaief.kernel.errors import InvalidValue, StorageConflict, StorageIntegrity
 from eaief.model import (
     ContextBlock,
@@ -13,11 +16,14 @@ from eaief.model import (
     EmbeddingSegment,
     Evidence,
     InformationObject,
+    JsonObject,
     ProjectContext,
+    SufficiencyReport,
+    TaskSpecification,
     TokenUsage,
 )
 from eaief.model.context import ContextBudget, StrategyVersion
-from eaief.model.context_address import context_ref, lineage
+from eaief.model.context_address import context_ref, gate_key, lineage
 from eaief.model.information import LifecycleStatus
 from eaief.ports import transaction
 from eaief.ports.context_storage import context_data
@@ -413,9 +419,6 @@ async def test_three_side_conflict_after_access_changes(world):
 
 @pytest.mark.case("legacy-report-and-profile-change")
 async def test_unbound_historical_report_and_changed_profile(world, monkeypatch):
-    from eaief.adapters.storage.records import RevisionRepository
-    from eaief.model import SufficiencyReport
-
     w = world
     _, gates = await workshop(w)
     projection, adapter = await service(w, gates)
@@ -424,9 +427,11 @@ async def test_unbound_historical_report_and_changed_profile(world, monkeypatch)
     member = requirement(w, priority="optional")
     installed = await register(w, gates, task, s, (member,))
     g = gate(w, task)
+    old_task = w.target("task", "tsk")
+    old_spec = spec(w, kind="Historical specification")
     historical = SufficiencyReport(
         **meta(w, "suf"),
-        task=task,
+        task=old_task,
         stage=g.stage,
         profile=reference(installed),
         decision="ready",
@@ -435,7 +440,13 @@ async def test_unbound_historical_report_and_changed_profile(world, monkeypatch)
         conditions=(),
     )
     async with transaction(w.database.store, w.ctx) as unit:
+        state = await unit.security()
+        await (await unit.repository(TaskSpecification)).append(old_spec, 0)
+        await state.put("task-specification", old_task.id, JsonObject(asdict(reference(old_spec))))
         await (await unit.repository(SufficiencyReport)).append(historical, 0)
+        assert await state.get("specification-origin", digest(asdict(reference(old_spec)))) is None
+        assert await state.get("gate-latest", gate_key(old_task, g.stage)) is None
+        assert await state.get("unbound-gate", gate_key(old_task, g.stage)) is None
 
     async def build():
         return await projection.project(w.request(), command(w, task, g.stage, adapter))
@@ -447,12 +458,10 @@ async def test_unbound_historical_report_and_changed_profile(world, monkeypatch)
         return await original_list(repository)
 
     monkeypatch.setattr(RevisionRepository, "list", guarded_list)
-    assert await build() == ContextBlock(reason="stale", decision="ready")
-    other = w.target("task", "tsk")
-    await gates.specifications.submit(w.request(), other, spec(w, kind="Separate task"))
     assert await projection.project(
-        w.request(), command(w, other, g.stage, adapter)
-    ) == ContextBlock(reason="no_report")
+        w.request(), command(w, old_task, g.stage, adapter)
+    ) == ContextBlock(reason="stale")
+    assert await build() == ContextBlock(reason="no_report")
     await gates.evaluate(w.request(), g)
     assert isinstance(await build(), ContextPackage)
     next_profile = revise(installed, revision=2)
@@ -464,10 +473,6 @@ async def test_unbound_historical_report_and_changed_profile(world, monkeypatch)
 
 @pytest.mark.case("exact-segment-contract-boundary")
 async def test_blank_source_segment_is_never_rewritten_and_plain_text_survives(world):
-    from dataclasses import asdict
-
-    from eaief.kernel.canonical import digest
-    from eaief.model import JsonObject
     from eaief.model.state_machines import SourceState
 
     w = world
@@ -497,39 +502,7 @@ async def test_blank_source_segment_is_never_rewritten_and_plain_text_survives(w
             assert [i.text for i in result.items] == [raw.text]
         else:
             assert result == ContextBlock(reason="blank_text", decision="ready")
-            if text == "":
-                destination = projection.destinations[adapter]
-                original_fingerprint = digest(
-                    [
-                        asdict(task),
-                        g.stage,
-                        asdict(adapter),
-                        destination.budget.model_dump(mode="json"),
-                        asdict(destination.resource),
-                        destination.model,
-                        destination.tokenizer.model_dump(mode="json"),
-                        caller.purpose,
-                    ]
-                )
-                keys = (
-                    ("context-request", cmd.idempotency_key),
-                    ("context-request-id", caller.request_id),
-                )
-                async with transaction(w.database.store, w.ctx) as unit:
-                    state = await unit.security()
-                    for kind, key in keys:
-                        address = digest([caller.principal, key])
-                        binding = (await state.get(kind, address)).unpack()
-                        assert binding["fingerprint"] == original_fingerprint
-                        binding["block"]["reason"] = "unrepresentable_text"
-                        await state.put(kind, address, JsonObject(binding))
-                assert await projection.project(caller, cmd) == result
-                async with transaction(w.database.store, w.ctx, False) as unit:
-                    for kind, key in keys:
-                        stored = await (await unit.security()).get(
-                            kind, digest([caller.principal, key])
-                        )
-                        assert stored.unpack()["block"]["reason"] == "unrepresentable_text"
+            assert await projection.project(caller, cmd) == result
             await cat.sources.transition(w.request(), origin, SourceState.REVOKED)
             refused = await projection.project(w.request(), command(w, task, g.stage, adapter))
             assert refused == ContextBlock(reason="stale", decision="ready")
@@ -569,3 +542,12 @@ async def test_egress_refusal_and_retriable_publication_failure(world, monkeypat
     assert [i.text for i in result.items] == ["Present"]
     with pytest.raises(StorageConflict):
         await projection.project(ctx, command(w, task, "Other stage", adapter))
+
+
+@pytest.mark.case("published-context-block-reasons")
+async def test_block_reason_contract_matches_delivery():
+    reasons = ContextBlock.model_json_schema()["properties"]["reason"]["enum"]
+    assert "unrepresentable_text" not in reasons and "blank_text" in reasons
+    with pytest.raises(InvalidValue):
+        ContextBlock.model_validate_json('{"reason":"unrepresentable_text"}')
+    assert ContextBlock.model_validate_json('{"reason":"blank_text"}').reason == "blank_text"

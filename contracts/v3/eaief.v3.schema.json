@@ -1763,7 +1763,6 @@
             "egress",
             "unknown_count",
             "blank_text",
-            "unrepresentable_text",
             "strategy"
           ],
           "title": "Reason",

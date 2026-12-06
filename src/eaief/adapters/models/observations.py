@@ -6,11 +6,21 @@ from typing import Literal
 
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ObservationUnconfirmed
+from eaief.kernel.errors import (
+    BudgetRefused,
+    EAIEFError,
+    InvalidValue,
+    MissingRecord,
+    ObservationUnconfirmed,
+    PolicyDenied,
+    StorageConflict,
+    StorageIntegrity,
+)
 from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, ModelInputRecord, ModelObservation, PolicyDecision, TokenUsage
 from eaief.model.governance import ModelCallDetails, ObservationCost
 from eaief.model.policy import reference
+from eaief.ports.context_call import ContextBudgetAdmission
 from eaief.ports.storage import Store, UnitOfWork, transaction
 
 from .accounting import PriceTable
@@ -41,6 +51,8 @@ class CompletionReservation:
     finishing: bool = False
 
     previous_attempts: tuple[JsonObject, ...] = ()
+    reserve_budget: ContextBudgetAdmission | None = None
+    before_send_refusal: EAIEFError | None = None
 
     def reference(self, *, completed: bool = False) -> Ref:
         if self.initial is None:
@@ -71,8 +83,27 @@ class CompletionReservation:
     async def stage(self, unit: UnitOfWork, decision: PolicyDecision) -> None:
         """Append the exact input and reservation in the same writer as the policy record."""
         ctx = self.context
-        if self.verify_input is not None and decision.effect == "permit":
-            await self.verify_input(unit)
+        if self.verify_input is not None and (
+            decision.effect == "permit" or self.input_record.context is not None
+        ):
+            try:
+                await self.verify_input(unit)
+            except (MissingRecord, PolicyDenied, StorageConflict, StorageIntegrity):
+                if self.input_record.context is not None and self.initial is None:
+                    self.before_send_refusal = PolicyDenied(
+                        "Context verification failed before reservation. The model call was not made."
+                    )
+                raise
+        if self.reserve_budget is not None and self.initial is None and decision.effect == "permit":
+            try:
+                await self.reserve_budget(unit)
+            except BudgetRefused as refusal:
+                # Commit the ledger's refusal receipt without creating a model input or observation.
+                self.before_send_refusal = refusal
+                return
+            except (InvalidValue, StorageConflict) as refusal:
+                self.before_send_refusal = refusal
+                raise
         details = ModelCallDetails(
             state="incomplete" if decision.effect == "permit" else "denied",
             adapter=self.adapter,

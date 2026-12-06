@@ -26,8 +26,9 @@ from eaief.model import (
     Reservation,
 )
 from eaief.model.budget import Dimension
-from eaief.ports import SecurityUnit, transaction
+from eaief.ports import SecurityUnit, UnitOfWork, transaction
 from eaief.ports.budget_storage import Account, budget_data
+from eaief.ports.context_call import ContextBudgetAdmission
 from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import authority
 
@@ -65,6 +66,19 @@ class BudgetLedger:
         self, ctx: RequestContext, action: str, target: Ref, arguments: JsonObject, effect: Effect
     ) -> tuple[tuple[Reservation, ...], bool]:
         decision = await self.policy.enforce(ctx, action, target, attributes=arguments)
+        async with transaction(self.policy.store, ctx) as unit:
+            value, fresh = await self._write_change(unit, ctx, decision, arguments, effect)
+        return self._receipts(value), fresh
+
+    async def _write_change(
+        self,
+        unit: SecurityUnit,
+        ctx: RequestContext,
+        decision: PolicyDecision,
+        arguments: JsonObject,
+        effect: Effect,
+    ) -> tuple[JsonObject, bool]:
+        action, target = decision.action, decision.resource
         fingerprint = digest(
             {
                 "action": action,
@@ -74,50 +88,54 @@ class BudgetLedger:
             }
         )
         key = digest({"actor": ctx.principal, "request": ctx.request_id})
-        async with transaction(self.policy.store, ctx) as unit:
-            state = await unit.security()
-            await self._verify(unit, ctx, decision)
-            prior = await state.get("budget-request", key)
-            if prior is not None:
-                value = prior.unpack()
-                if value.get("fingerprint") != fingerprint:
-                    raise StorageConflict("This request is bound to different budget arguments.")
+        state = await unit.security()
+        await self._verify(unit, ctx, decision)
+        prior = await state.get("budget-request", key)
+        if prior is not None:
+            value = prior.unpack()
+            if value.get("fingerprint") != fingerprint:
+                raise StorageConflict("This request is bound to different budget arguments.")
+        else:
+            writer = BudgetWriter(unit, await budget_data(unit), self.policy, ctx)
+            try:
+                records = await effect(writer)
+            except BudgetRefused as refusal:
+                # Expiries discovered in this writer still take effect. Admission checks
+                # every dimension before staging a new hold.
+                value = {
+                    "fingerprint": fingerprint,
+                    "level": refusal.level,
+                    "dimension": refusal.dimension,
+                }
             else:
-                writer = BudgetWriter(unit, await budget_data(unit), self.policy, ctx)
-                try:
-                    records = await effect(writer)
-                except BudgetRefused as refusal:
-                    # Expiries discovered in this writer still take effect. Admission checks
-                    # every dimension before staging a new hold.
-                    value = {
-                        "fingerprint": fingerprint,
-                        "level": refusal.level,
-                        "dimension": refusal.dimension,
+                value = {
+                    "fingerprint": fingerprint,
+                    "records": [r.model_dump(mode="json") for r in records],
+                }
+            await state.put("budget-request", key, JsonObject(value))
+            await self.policy.change_record(
+                unit,
+                ctx,
+                decision,
+                JsonObject(
+                    {
+                        "operation": action,
+                        "outcome": "refused" if "level" in value else "applied",
+                        "request_fingerprint": fingerprint,
                     }
-                else:
-                    value = {
-                        "fingerprint": fingerprint,
-                        "records": [r.model_dump(mode="json") for r in records],
-                    }
-                await state.put("budget-request", key, JsonObject(value))
-                await self.policy.change_record(
-                    unit,
-                    ctx,
-                    decision,
-                    JsonObject(
-                        {
-                            "operation": action,
-                            "outcome": "refused" if "level" in value else "applied",
-                            "request_fingerprint": fingerprint,
-                        }
-                    ),
-                )
+                ),
+            )
+        return JsonObject(value), prior is None
+
+    @staticmethod
+    def _receipts(record: JsonObject) -> tuple[Reservation, ...]:
+        value = record.unpack()
         if isinstance(value.get("level"), str):
             raise BudgetRefused(str(value["level"]), str(value["dimension"]))
         raw = value.get("records")
         if not isinstance(raw, list):
             raise StorageIntegrity("The budget receipt is invalid.")
-        return tuple(Reservation.model_validate_json(canonical_json(r)) for r in raw), prior is None
+        return tuple(Reservation.model_validate_json(canonical_json(r)) for r in raw)
 
     async def configure(self, ctx: RequestContext, budget: Budget) -> None:
         """Install a limit or explicit unlimited scope before the first charge."""
@@ -160,6 +178,18 @@ class BudgetLedger:
         expires_at: datetime,
         consumes: frozenset[Dimension] = frozenset(),
     ) -> tuple[tuple[Reservation, ...], bool]:
+        arguments, admit = self._admission(ctx, task, stage, bounds, expires_at, consumes)
+        return await self._change(ctx, "budget.reserve", task, arguments, admit)
+
+    def _admission(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        bounds: tuple[BudgetQuantity, ...],
+        expires_at: datetime,
+        consumes: frozenset[Dimension],
+    ) -> tuple[JsonObject, Effect]:
         self._task(ctx, task)
         end = as_utc(expires_at)
         arguments = JsonObject(
@@ -177,7 +207,7 @@ class BudgetLedger:
                 raise BudgetRefused("unbounded", min(missing))
             return await writer.reserve(task, stage, bounds, end)
 
-        return await self._change(ctx, "budget.reserve", task, arguments, admit)
+        return arguments, admit
 
     async def reserve(
         self,
@@ -273,6 +303,52 @@ class BudgetLedger:
                 "This call already has a durable reservation; reconcile its receipt."
             )
         result = await operation()
+        return result, await self._settle_call(ctx, task, holds, bounds, result, observed)
+
+    async def context_call(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        bounds: tuple[BudgetQuantity, ...],
+        expires_at: datetime,
+        operation: Callable[[ContextBudgetAdmission], Awaitable[Result]],
+        observed: Callable[[Result, BudgetQuantity], BudgetObservation],
+        *,
+        consumes: frozenset[Dimension],
+    ) -> Result:
+        """Stage the budget hold in the initial model reservation's verified writer."""
+        arguments, admit = self._admission(ctx, task, stage, bounds, expires_at, consumes)
+        decision = await self.policy.enforce(ctx, "budget.reserve", task, attributes=arguments)
+        holds: tuple[Reservation, ...] | None = None
+
+        async def reserve(unit: UnitOfWork) -> None:
+            nonlocal holds
+            if not isinstance(unit, SecurityUnit):
+                raise StorageIntegrity("Context budget admission requires the governed writer.")
+            record, fresh = await self._write_change(unit, ctx, decision, arguments, admit)
+            receipts = self._receipts(record)
+            if not fresh:
+                raise StorageConflict(
+                    "This call already has a durable reservation; reconcile its receipt."
+                )
+            holds = receipts
+
+        result = await operation(reserve)
+        if holds is None:
+            raise StorageIntegrity("The context provider did not reserve its budget.")
+        await self._settle_call(ctx, task, holds, bounds, result, observed)
+        return result
+
+    async def _settle_call(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        holds: tuple[Reservation, ...],
+        bounds: tuple[BudgetQuantity, ...],
+        result: Result,
+        observed: Callable[[Result, BudgetQuantity], BudgetObservation],
+    ) -> tuple[Reservation, ...]:
         observations = [
             (hold.id, observed(result, upper)) for hold, upper in zip(holds, bounds, strict=True)
         ]
@@ -302,4 +378,4 @@ class BudgetLedger:
             ),
             settle_call,
         )
-        return result, receipts
+        return receipts

@@ -47,11 +47,6 @@ async def latest_gate(unit: SecurityUnit, task: Ref, stage: str) -> PublishedGat
     if raw is None:
         # Pre-0008 gate records lack the specification and time-point binding. Their
         # immutable bytes remain intact; even a historically ready gate cannot be used.
-        prior = await state.get("unbound-gate", key)
-        if prior is not None:
-            return ContextBlock.model_validate(
-                {"reason": "stale", "decision": prior.unpack()["decision"]}
-            )
         try:
             spec = await specification(unit, task)
         except MissingRecord:

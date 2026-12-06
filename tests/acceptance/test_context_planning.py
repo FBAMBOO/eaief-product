@@ -6,12 +6,14 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from eaief.kernel.errors import EAIEFError, InvalidValue
+from eaief.kernel.errors import InvalidValue, MissingRecord
 from eaief.model import ContextBlock, ContextItem, ContextPackage, JsonObject, TokenUsage
 from eaief.model.context import ContextBudget, StrategyVersion
-from eaief.model.context_address import context_ref
+from eaief.model.context_address import context_ref, lineage
 from eaief.model.policy import Lattice
 from eaief.model.state_machines import SourceState
+from eaief.ports import transaction
+from eaief.ports.context_storage import context_data
 from eaief.services.context.planning import ceiling_filter, fit
 from eaief.services.context.render import render, render_package
 from eaief.services.context.strategies import (
@@ -259,8 +261,60 @@ async def test_budget_refusals_and_positive_on_both_stores(world):
 
     assert narrow.omissions[0].evidence.id in (await redeem()).text
     await catalog.sources.transition(w.request(), optional_source, SourceState.REVOKED)
-    with pytest.raises(EAIEFError):
+    with pytest.raises(MissingRecord, match=r"^Source unavailable\.$"):
         await redeem()
+
+
+@pytest.mark.anyio
+@pytest.mark.case("unknown-whole-input-known-items")
+async def test_unknown_total_with_known_items_requires_an_estimator(world):
+    w = world
+    catalog, gates = await workshop(w)
+    projection, adapter = await service(w, gates)
+    destination = projection.destinations[adapter]
+    task = w.target("task", "tsk")
+    s = spec(w)
+    await register(w, gates, task, s, (requirement(w),))
+    await source(catalog, {"signed": finding(s.subjects, "One substantiated finding.")}, s.subjects)
+    catalog.later()
+    g = gate(w, task)
+    assert (await gates.evaluate(w.request(), g)).decision == "ready"
+    observed = []
+
+    async def count(ctx, req):
+        text = req.messages[0].content
+        item = text.startswith("⟦item ")
+        observed.append(item)
+        return (
+            TokenUsage(basis="actual", count=len(text))
+            if item
+            else TokenUsage(basis="unknown", count=None)
+        )
+
+    async def build():
+        return await projection.project(w.request(), command(w, task, g.stage, adapter))
+
+    projection.destinations[adapter] = replace(destination, local_count_tokens=count)
+    assert await build() == ContextBlock(reason="unknown_count", decision="ready")
+    assert observed == [True, False]
+    address = lineage(task, g.stage, adapter)
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        assert await (await context_data(unit)).head(address) is None
+    projection.destinations[adapter] = replace(
+        destination, local_count_tokens=count, estimator=destination.local_count_tokens
+    )
+    package = await build()
+    assert observed == [True, False, True, False]
+    assert package.items[0].tokens.basis == "actual"
+    assert package.tokens == TokenUsage(
+        basis="estimated",
+        count=len(render_package(package).encode()),
+        estimator="test byte counter",
+    )
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        data = await context_data(unit)
+        assert await data.head(address) == context_ref(package)
+        assert await data.get(context_ref(package)) == package
 
 
 @pytest.mark.anyio

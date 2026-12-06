@@ -59,19 +59,20 @@ async def prepare(
         stamp = (await authority(unit, ctx)).stamp
         data = await context_data(unit)
         if await data.erased(reference):
-            raise MissingRecord("Context unavailable for a new completion.")
+            raise MissingRecord("The package contains erased evidence.")
         package = await data.get(reference)
-        if (
-            package.task != task
-            or package.stage != stage
-            or package.destination != adapter
-            or package.egress_resource != resource
-            or package.model_name != model
-            or package.output_schema != destination.output_schema
-            or package.policy_revision != stamp[0]
-            or package.purpose != ctx.purpose
-        ):
-            raise PolicyDenied("The package needs a new projection for this call.")
+        if package.task != task:
+            raise PolicyDenied("The package was built for a different task.")
+        if package.stage != stage:
+            raise PolicyDenied("The package was built for a different stage.")
+        if package.destination != adapter or package.egress_resource != resource:
+            raise PolicyDenied("The package was built for a different destination.")
+        if package.model_name != model or package.output_schema != destination.output_schema:
+            raise PolicyDenied("The package needs a new projection for this model configuration.")
+        if package.purpose != ctx.purpose:
+            raise PolicyDenied("The package was built for a different purpose.")
+        if package.policy_revision != stamp[0]:
+            raise PolicyDenied("The package was built under an earlier policy revision.")
         decision = await (await unit.repository(PolicyDecision)).get(package.egress_decision)
         if (
             decision.effect != "permit"
@@ -103,8 +104,10 @@ async def prepare(
         invalid = await (await unit.security()).get(
             "context-invalidated", digest(asdict(reference))
         )
-        if invalid is not None or await data.erased(reference):
-            raise MissingRecord("Context unavailable for a new completion.")
+        if invalid is not None:
+            raise MissingRecord("The package is invalidated.")
+        if await data.erased(reference):
+            raise MissingRecord("The package contains erased evidence.")
         current = await data.get(reference)
         if current.digest != package.digest:
             raise StorageIntegrity("Context changed before the model reservation.")

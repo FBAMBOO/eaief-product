@@ -55,6 +55,12 @@ async def test_direct_completion_redeems_only_stored_input(world, request):
     for supplied in (list(forged.messages), forged):
         with pytest.raises(InvalidValue, match="stored input reference"):
             await calls.complete(w.request(), budget, target, supplied)
+    other_task = w.target("task", "tsk")
+    other_prompt = await stored_prompt(w, other_task, forged.messages[0].content)
+    with pytest.raises(
+        InvalidValue, match="A direct prompt must be the stored original of this task"
+    ):
+        await calls.complete(w.request(), budget, target, other_prompt)
     with pytest.raises(InvalidValue, match="must match the stored task input"):
         await calls.complete(w.request(), budget, target, source, proposal=ProfileDraft)
     proposal = ProposalModel(model, calls, destination, expected.model, "public")

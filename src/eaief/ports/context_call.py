@@ -11,6 +11,8 @@ from eaief.model.context import StrategyVersion
 
 from .storage import UnitOfWork
 
+ContextBudgetAdmission = Callable[[UnitOfWork], Awaitable[None]]
+
 
 @dataclass(frozen=True)
 class PreparedContext:
@@ -44,4 +46,5 @@ class ContextProvider(Protocol):
         package: Ref,
         *,
         stream: bool = False,
+        reserve_budget: ContextBudgetAdmission | None = None,
     ) -> ModelChunk | AsyncIterator[ModelChunk]: ...

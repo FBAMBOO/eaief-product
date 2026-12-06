@@ -328,9 +328,11 @@ async def test_context_backed_call_preserves_classification_validation_and_exact
         model = provider(w, dest, url, Keys())
         model.context_inputs = contexts
         details = {"id": context_ref.id, "revision": 1, "tenant": ctx.tenant, "kind": "context"}
-        with pytest.raises(InvalidValue):
+        with pytest.raises(
+            InvalidValue, match=r"^Redeem a stored package at the context completion entry point\.$"
+        ):
             await model.complete(ctx, request(context=details, classification="confidential"))
-        with pytest.raises(MissingRecord):
+        with pytest.raises(MissingRecord, match=r"^Context unavailable\.$"):
             await model.complete_context(w.request(), package.task, g.stage, adapter, context_ref)
         assert not received and not connections
         from eaief.adapters.models.validation import InvalidModelOutput
@@ -384,7 +386,10 @@ async def test_context_backed_call_preserves_classification_validation_and_exact
             assert json.loads(reproduced.wire)["response_format"]["json_schema"]["schema"] == schema
         configured = contexts.destinations[adapter]
         contexts.destinations[adapter] = replace(configured, output_schema=None)
-        with pytest.raises(PolicyDenied):
+        with pytest.raises(
+            PolicyDenied,
+            match=r"^The package needs a new projection for this model configuration\.$",
+        ):
             await model.complete_context(w.request(), package.task, g.stage, adapter, active)
         assert len(connections) == len(received) == 3
         contexts.destinations[adapter] = configured

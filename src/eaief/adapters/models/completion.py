@@ -37,7 +37,7 @@ from eaief.model.context import StrategyVersion
 from eaief.model.context_wire import wire_parts
 from eaief.model.references import ContextRef
 from eaief.ports.adapters import Tokenizer
-from eaief.ports.context_call import ContextInputReader, PreparedContext
+from eaief.ports.context_call import ContextBudgetAdmission, ContextInputReader, PreparedContext
 from eaief.ports.source_manifest import byte_address
 
 from ._access import JournalAccess
@@ -199,6 +199,7 @@ class JournalledProvider(Generic[Access], ABC):
         package: Ref,
         *,
         stream: bool = False,
+        reserve_budget: ContextBudgetAdmission | None = None,
     ) -> ModelChunk | AsyncIterator[ModelChunk]:
         if self.context_inputs is None:
             raise ConfigurationError("Configure the governed context input reader.")
@@ -213,13 +214,14 @@ class JournalledProvider(Generic[Access], ABC):
             classification=prepared.classification,
             output_schema=prepared.output_schema,
         )
-        return await self._complete(ctx, request, prepared)
+        return await self._complete(ctx, request, prepared, reserve_budget)
 
     async def _complete(
         self,
         context: RequestContext,
         request: ModelRequest,
         prepared: PreparedContext | None = None,
+        reserve_budget: ContextBudgetAdmission | None = None,
     ) -> ModelChunk | AsyncIterator[ModelChunk]:
         self._supported(request)
         wire = self._input(request)
@@ -258,6 +260,7 @@ class JournalledProvider(Generic[Access], ABC):
             classification,
             record,
             verify_input=prepared.verify if prepared else None,
+            reserve_budget=reserve_budget,
             context_text=prepared.text if prepared else None,
         )
         key = (context.tenant, context.principal, context.request_id)

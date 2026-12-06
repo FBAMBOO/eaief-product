@@ -339,8 +339,6 @@ class ContextService:
                 if "block" in raw
                 else TypeAdapter(Ref).validate_json(canonical_json(raw["package"]))
             )
-            if isinstance(current, ContextBlock) and current.reason == "unrepresentable_text":
-                current = ContextBlock(reason="blank_text", decision=current.decision)
             if result is not None and current != result:
                 raise StorageConflict("The request identities name different prior results.")
             result = current
