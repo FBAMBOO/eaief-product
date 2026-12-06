@@ -155,8 +155,17 @@ jobs:
         part:
           - name: acceptance-contract
             selection: tests/acceptance tests/contract
-          - name: remaining
-            selection: --ignore=tests/acceptance --ignore=tests/contract
+          - name: suites-and-requirements
+            selection: >-
+              tests/perf tests/resilience tests/security tests/unit
+              tests/integration/test_budget_ledger.py tests/integration/test_default_requirements.py
+              tests/integration/test_enrichment.py tests/integration/test_requirement_gates.py
+          - name: other-tests
+            selection: >-
+              --ignore=tests/acceptance --ignore=tests/contract
+              --ignore=tests/perf --ignore=tests/resilience --ignore=tests/security --ignore=tests/unit
+              --ignore=tests/integration/test_budget_ledger.py --ignore=tests/integration/test_default_requirements.py
+              --ignore=tests/integration/test_enrichment.py --ignore=tests/integration/test_requirement_gates.py
     env:
       EAIEF_TEST_VECTOR: ${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}
       EAIEF_TEST_PG_MAJOR: ${{ matrix.database }}
@@ -209,8 +218,12 @@ jobs:
         with:
           pattern: postgres-${{ matrix.database }}-${{ matrix.python }}-*
           merge-multiple: true
-      - run: uv run --no-sync python tools/check_postgres_run.py postgres-acceptance-contract.xml postgres-remaining.xml
-      - run: uv run --no-sync python -W error -m coverage combine coverage.acceptance-contract coverage.remaining
+      - run: >-
+          uv run --no-sync python tools/check_postgres_run.py
+          postgres-acceptance-contract.xml postgres-suites-and-requirements.xml postgres-other-tests.xml
+      - run: >-
+          uv run --no-sync python -W error -m coverage combine
+          coverage.acceptance-contract coverage.suites-and-requirements coverage.other-tests
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
