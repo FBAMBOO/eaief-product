@@ -6,14 +6,20 @@ import pytest
 from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict, StorageError
 from eaief.model import (
     CONTRACT_MODELS,
+    ContextItem,
+    ContextPackage,
+    EmbeddingSegment,
     JsonObject,
     ModelObservation,
     OriginalPrompt,
     Revision,
     Value,
 )
+from eaief.model.context_address import context_ref
 from eaief.ports import transaction
+from eaief.ports.context_storage import context_data
 from eaief.ports.testing import StorageExample, store_kit
+from tests.oracles.context import package_digest
 from tests.policy.examples import permit
 from tests.storage.examples import Examples, context, reference
 
@@ -55,6 +61,63 @@ def retag(value, old, new):
     return value
 
 
+async def store_context_forms(unit, world, generated):
+    """Round-trip the current full shape and construct a distinct historical wire control."""
+    segment = EmbeddingSegment(
+        object_ref=world.target("information", "obj"), locator="json:/finding"
+    )
+    item = ContextItem(
+        evidence=world.target("evidence", "evd"),
+        citation=segment.model_dump_json(),
+        text="Current inspection result",
+        pinned=True,
+        untrusted=True,
+        classification=generated.classification,
+        object_ref=segment.object_ref,
+        locator=segment.locator,
+        kind="evidence",
+        standing=("final",),
+    )
+    data = generated.model_dump(mode="json", exclude={"digest", "content_digest", "predecessor"})
+    data.update(id=world.target("context", "ctx").id, items=[item.model_dump(mode="json")])
+    data["content_digest"] = package_digest(ContextPackage.model_validate_json(json.dumps(data)))
+    package = ContextPackage.model_validate_json(json.dumps(data))
+    store = await context_data(unit)
+    await store.append(package)
+    ref = context_ref(package)
+    assert await store.get(ref) == package
+    original = generated.model_dump(
+        mode="json",
+        include={
+            "id",
+            "revision",
+            "tenant",
+            "created_at",
+            "created_by",
+            "task",
+            "tokens",
+            "classification",
+            "egress_decision",
+        },
+    )
+    original["items"] = [
+        item.model_dump(
+            mode="json",
+            include={
+                "evidence",
+                "citation",
+                "pinned",
+                "untrusted",
+                "classification",
+                "compression",
+            },
+        )
+        | {"text": "Historical inspection result"}
+    ]
+    legacy = ContextPackage.model_validate_json(json.dumps(original))
+    return legacy, ref
+
+
 async def test_every_registered_aggregate_round_trips(database, world):
     from eaief.adapters.storage.records import KINDS
     from eaief.kernel.refs import Ref
@@ -70,6 +133,7 @@ async def test_every_registered_aggregate_round_trips(database, world):
         attributes=JsonObject({"classification": "public"}),
     )
     records = []
+    stored_context = None
     async with transaction(database.store, ctx) as unit:
         for model in CONTRACT_MODELS:
             if not issubclass(model, Revision):
@@ -86,12 +150,17 @@ async def test_every_registered_aggregate_round_trips(database, world):
             record = model.model_validate_json(
                 json.dumps(retag(data, data["tenant"], ctx.tenant) | {"revision": 1})
             )
+            if isinstance(record, ContextPackage):
+                record, stored_context = await store_context_forms(unit, world, record)
             repo = await unit.repository(model)
             await repo.append(record, 0)
             ref = Ref(KINDS.get(model.prefix, "other_registered"), record.id, 1, ctx.tenant)
             assert await repo.get(ref) == record
             records.append((model, record.id, ref))
     async with transaction(database.store, context("studio"), write=False) as unit:
+        assert stored_context is not None
+        with pytest.raises(MissingRecord):
+            await (await context_data(unit)).get(stored_context)
         for model, identifier, ref in records:
             repo = await unit.repository(model)
             assert (

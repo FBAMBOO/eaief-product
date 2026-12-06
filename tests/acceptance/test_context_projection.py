@@ -272,9 +272,10 @@ async def test_storage_immutability_and_tamper_controls(world):
     with pytest.raises(StorageConflict):
         async with transaction(w.database.store, w.ctx) as unit:
             await (await context_data(unit)).append(result)
-    with pytest.raises(InvalidValue):
-        async with transaction(w.database.store, w.ctx) as unit:
-            await (await unit.repository(ContextPackage)).append(result, 0)
+    for candidate in (result, revise(result, content_digest=None)):
+        with pytest.raises(InvalidValue):
+            async with transaction(w.database.store, w.ctx) as unit:
+                await (await unit.repository(ContextPackage)).append(candidate, 0)
     packages, items = context_indexes.values()
     async with w.database.admin.begin() as con:
         await bind_admin(con, w.ctx)

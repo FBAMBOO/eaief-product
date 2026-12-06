@@ -25,6 +25,7 @@ from eaief.model import (
     Revision,
     TypeDefinition,
 )
+from eaief.model.context_address import is_legacy_context
 from eaief.ports.source_manifest import byte_address
 from eaief.ports.source_storage import payload_registry
 from eaief.ports.storage import Repository
@@ -168,7 +169,7 @@ class RevisionRepository(Repository[R]):
         with self.scope.operation(write=True):
             if type(record) is not self.model or record.tenant != self.scope.tenant:
                 raise InvalidValue("The revision must belong to this tenant and repository.")
-            if isinstance(record, ContextPackage) and record.content_digest is not None:
+            if isinstance(record, ContextPackage) and not is_legacy_context(record):
                 raise InvalidValue("Append a projected package through context storage.")
             if isinstance(record, ModelObservation):
                 source = await RevisionRepository(self.scope, ModelInputRecord).get(
