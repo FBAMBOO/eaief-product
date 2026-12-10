@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import func, select
 
 from eaief.adapters.storage.operations import migrate
-from eaief.adapters.storage.schema import reference_links
+from eaief.adapters.storage.schema import delivery_indexes, reference_links
 from eaief.kernel.canonical import canonical_json
 from eaief.model.context_address import context_ref
 from eaief.ports import transaction
@@ -69,11 +69,13 @@ async def test_existing_packages_and_observations_keep_their_exact_lookups(
             )
 
     await check()
-    # 0008 differs only by the missing derived table. Preserve every original wire row.
+    # Recreate the 0008 layout, preserving every original wire row.
     async with w.database.admin.begin() as con:
+        for name in delivery_indexes:
+            await con.exec_driver_sql(f"DROP TABLE {name}")
         await con.exec_driver_sql("DROP TABLE context_reference_links")
         await con.exec_driver_sql("UPDATE alembic_version SET version_num = '0008'")
-    assert "0009" in await migrate(w.database.admin, "upgrade")
+    assert "0010" in await migrate(w.database.admin, "upgrade")
     await check()
-    assert "0009" in await migrate(w.database.admin, "upgrade")
+    assert "0010" in await migrate(w.database.admin, "upgrade")
     await check()
