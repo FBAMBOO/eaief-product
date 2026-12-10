@@ -91,7 +91,7 @@ def has_conclusion(value: JsonValue) -> bool:
             _TEXT.validate_python(value, strict=True)
         except ValidationError:
             return False
-    return True
+    return value is not None
 
 
 @dataclass(frozen=True)
