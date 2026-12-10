@@ -2,9 +2,9 @@
 
 from datetime import date
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Discriminator, Field, Tag, model_validator
 
 from eaief.kernel.context import ControlMode
 from eaief.kernel.errors import InvalidValue
@@ -13,7 +13,8 @@ from eaief.kernel.refs import Ref
 
 from .base import Count, Digest, Instant, JsonObject, Positive, Revision, Text, Value
 from .budget import Amount, Basis, DecimalText, Dimension, Level
-from .information import EpistemicStatus, LifecycleStatus
+from .context import StrategyVersion
+from .information import Classification, EpistemicStatus, LifecycleStatus
 from .references import (
     ActionIntentRef,
     ApprovalRef,
@@ -23,16 +24,34 @@ from .references import (
     ClaimAssessmentRef,
     ClaimRef,
     ContextRef,
+    DeliveryRef,
     EvidenceRef,
     ExecutionRef,
+    GapRef,
     InputRecordRef,
     KnowledgeRef,
+    ObservationRef,
     PlanRef,
     PolicyRef,
+    RequirementRef,
     TaskRef,
+    ValidationRef,
 )
 from .state_machines import ApprovalState, ExecutionState, KnowledgeState, transition
 from .tasks import TokenUsage
+from .verification import (
+    AbsentClaim,
+    AnswerSpan,
+    BlankAnswer,
+    CheckReason,
+    CitedValue,
+    ClaimPresence,
+    DeliveryEdit,
+    Disposition,
+    Outcome,
+    Proposition,
+    VerifierResult,
+)
 
 
 class Claim(Revision):
@@ -47,6 +66,13 @@ class Claim(Revision):
     epistemic_status: EpistemicStatus
     lifecycle_status: LifecycleStatus
 
+    observation: ObservationRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    span: AnswerSpan | None = Field(default=None, exclude_if=lambda v: v is None)
+    proposition: Proposition | None = Field(default=None, exclude_if=lambda v: v is None)
+    source_spans: tuple[CitedValue, ...] = Field(default=(), exclude_if=lambda v: not v)
+    cited_gap: GapRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    requirement: RequirementRef | None = Field(default=None, exclude_if=lambda v: v is None)
+
 
 class ClaimAssessment(Revision):
     """Record the evidence, identity, authority, finality and support checks on a claim."""
@@ -59,15 +85,23 @@ class ClaimAssessment(Revision):
     final_in_force: bool
     conclusion_supported: bool
     competing_evidence: tuple[EvidenceRef, ...]
-    outcome: Literal["supported", "unsupported", "contradicted", "not_verifiable"]
+    outcome: Outcome
+
+    check_reasons: tuple[CheckReason, ...] = Field(default=(), exclude_if=lambda v: not v)
+    verifiers: tuple[VerifierResult, ...] = Field(default=(), exclude_if=lambda v: not v)
+    as_of: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    known_at: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    gap_witness: GapRef | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @model_validator(mode="after")
     def _supported(self) -> Self:
         if self.outcome == "supported" and not (
-            self.witnesses
+            (
+                (self.witnesses and self.gap_witness is None and self.final_in_force)
+                or (self.gap_witness is not None and not self.witnesses and not self.final_in_force)
+            )
             and self.identity_matches
             and self.authoritative
-            and self.final_in_force
             and self.conclusion_supported
             and not self.competing_evidence
         ):
@@ -87,6 +121,9 @@ class ReasoningCertificate(Revision):
     parameters_digest: Digest
     result: Ref
 
+    method: StrategyVersion | None = Field(default=None, exclude_if=lambda v: v is None)
+    replay_inputs: JsonObject | None = Field(default=None, exclude_if=lambda v: v is None)
+
 
 class Validation(Revision):
     """Describe what was checked, the outcome and its witnesses."""
@@ -97,6 +134,10 @@ class Validation(Revision):
     evidence: tuple[EvidenceRef, ...]
     detail: Text
 
+    assessments: tuple[ClaimAssessmentRef, ...] = Field(default=(), exclude_if=lambda v: not v)
+    certificates: tuple[Ref, ...] = Field(default=(), exclude_if=lambda v: not v)
+    disposition: Disposition | None = Field(default=None, exclude_if=lambda v: v is None)
+
 
 class Delivery(Revision):
     """Preserve the raw answer and the independently observable delivered answer."""
@@ -105,9 +146,22 @@ class Delivery(Revision):
     task: TaskRef
     raw_answer: Text
     delivered_answer: Text | None
-    disposition: Literal["released", "qualified", "withheld", "escalated"]
+    disposition: Disposition
     assessments: tuple[ClaimAssessmentRef, ...]
     reasons: tuple[Text, ...]
+
+    observation: ObservationRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    input_record: InputRecordRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    context: ContextRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    validation: ValidationRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    decision: PolicyRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    classification: Classification | None = Field(default=None, exclude_if=lambda v: v is None)
+    previous: DeliveryRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    edits: tuple[DeliveryEdit, ...] = Field(default=(), exclude_if=lambda v: not v)
+    marking_format: StrategyVersion | None = Field(default=None, exclude_if=lambda v: v is None)
+    gaps: tuple[GapRef, ...] = Field(default=(), exclude_if=lambda v: not v)
+    check_reasons: tuple[CheckReason, ...] = Field(default=(), exclude_if=lambda v: not v)
+    claim_presence: tuple[ClaimPresence, ...] = Field(default=(), exclude_if=lambda v: not v)
 
     @model_validator(mode="after")
     def _disposition(self) -> Self:
@@ -118,6 +172,53 @@ class Delivery(Revision):
         if self.disposition in ("withheld", "escalated") and self.delivered_answer is not None:
             raise InvalidValue("A withheld or escalated answer cannot be delivered.")
         return self
+
+
+class BlankOutputDelivery(Revision):
+    """A separately addressed decision for a blank terminal observation, in the delivery lineage."""
+
+    prefix = "dlv"
+    answer_form: Literal["blank_observation"]
+    task: TaskRef
+    observation: ObservationRef
+    input_record: InputRecordRef
+    context: ContextRef
+    classification: Classification
+    validation: ValidationRef
+    decision: PolicyRef
+    previous: DeliveryRef | None = None
+    raw: BlankAnswer
+    disposition: Literal["withheld", "escalated"]
+    assessments: tuple[ClaimAssessmentRef, ...] = Field(min_length=1)
+    check_reason: Literal["blank_model_output"]
+    claim_presence: tuple[AbsentClaim, ...] = Field(min_length=1)
+    gaps: tuple[GapRef, ...] = ()
+
+    @property
+    def raw_answer(self) -> str:
+        return self.raw.raw_answer
+
+    @property
+    def delivered_answer(self) -> None:
+        return None
+
+
+def _delivery_form(value: object) -> object:
+    if isinstance(value, dict):
+        return value.get("answer_form", "ordinary")
+    if isinstance(value, Delivery):
+        return "ordinary"
+    return getattr(value, "answer_form", None)
+
+
+class DeliveryRecord(Value):
+    """Decode historical ordinary records and newly stored decisions without trial parsing."""
+
+    decision: Annotated[
+        Annotated[Delivery, Tag("ordinary")]
+        | Annotated[BlankOutputDelivery, Tag("blank_observation")],
+        Discriminator(_delivery_form),
+    ]
 
 
 class Capability(Revision):
