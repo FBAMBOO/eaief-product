@@ -8,7 +8,7 @@ import pytest
 
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict
-from eaief.model import ContextPackage, RecordFormat, StrategyVersion
+from eaief.model import ContextPackage, EvidenceSelector, RecordFormat, StrategyVersion
 from eaief.model.context_address import context_ref
 from eaief.services.requirements.store import reference
 from eaief.services.verification import (
@@ -41,15 +41,32 @@ async def test_stored_answer_is_assessed_from_the_exact_package_and_profile(worl
     s = spec(w)
     member = requirement(w)
     optional = requirement(w, predicate="calibration", priority="optional")
-    profile = await register(w, gates, task, s, (member, optional))
-    await source(catalogue, {"inspection": finding(s.subjects, "sealed")}, s.subjects)
+    draft = requirement(
+        w,
+        predicate="clearance",
+        priority="optional",
+        selector=EvidenceSelector(
+            **(member.selector.model_dump() | {"predicate": "clearance", "record_status": "draft"})
+        ),
+    )
+    profile = await register(w, gates, task, s, (member, optional, draft))
+    await source(
+        catalogue,
+        {
+            "No-objection finding": finding(s.subjects, "sealed"),
+            "Final": finding(s.subjects, "clear", "draft") | {"predicate": "clearance"},
+        },
+        s.subjects,
+        ("inspection", "clearance"),
+    )
     catalogue.later()
     g = gate(w, task)
     report = await gates.evaluate(w.request(), g)
     package = await context.project(w.request(), command(w, task, g.stage, adapter))
     assert isinstance(package, ContextPackage)
     assert {i.evidence for i in package.items} == set(report.evidence)
-    item = package.items[0]
+    item = next(i for i in package.items if i.predicate == "inspection")
+    draft_item = next(i for i in package.items if i.predicate == "clearance")
     gap = package.open_gaps[0]
     declaration = dict(
         name="Workshop finding",
@@ -127,6 +144,17 @@ async def test_stored_answer_is_assessed_from_the_exact_package_and_profile(worl
         ({"claim": no_finding | dict(gap=None)}, "unsupported"),
         ({"claim": record | dict(material=False)}, "not_verifiable"),
         ({"text": "A different procedure is planned."}, "not_verifiable"),
+        (
+            {
+                "claim": record
+                | dict(
+                    predicate="clearance",
+                    value="clear",
+                    citations=[dict(evidence=asdict(draft_item.evidence), pointer="/conclusion")],
+                )
+            },
+            "unsupported",
+        ),
         ({"claim": no_finding | dict(subjects=list(reversed(s.subjects)))}, "unsupported"),
         ({"claim": no_finding | dict(subjects=[s.subjects[0], "West"])}, "unsupported"),
         ({"claim": record | dict(citations=[citation, outside])}, "unsupported"),
@@ -174,6 +202,9 @@ async def test_stored_answer_is_assessed_from_the_exact_package_and_profile(worl
                 assert stored_assessment.identity_matches and stored_assessment.authoritative
                 assert not stored_assessment.final_in_force and stored_assessment.witnesses == ()
                 assert evaluated.assessed[9][0].material
+                draft_assessment = evaluated.assessed[11][1]
+                assert not draft_assessment.final_in_force and not draft_assessment.witnesses
+                assert "not_final_in_force" in {r.code for r in draft_assessment.check_reasons}
                 contrary = evaluated.assessed[2][1]
                 assert contrary.competing_evidence == (item.evidence,)
                 mixed = evaluated.assessed[-1][1]

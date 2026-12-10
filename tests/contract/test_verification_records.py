@@ -112,7 +112,9 @@ def test_wp10_revision_bytes_and_digests_are_unchanged_for_all_extended_records(
     from eaief.kernel.canonical import canonical_json
     from eaief.model import Claim, ReasoningCertificate, Validation
 
-    records = json.loads(Path(__file__).with_name("verification_legacy.json").read_text())
+    records = json.loads(
+        Path(__file__).with_name("verification_legacy.json").read_text(encoding="utf-8")
+    )
     for model in (Claim, ClaimAssessment, ReasoningCertificate, Validation, Delivery):
         old = records[model.__name__]
         value = model.model_validate_json(canonical_json(old))
