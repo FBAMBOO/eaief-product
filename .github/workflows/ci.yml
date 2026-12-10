@@ -42,12 +42,47 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: mypy --strict src/eaief
 
-  tests:
+  core-parts:
     timeout-minutes: 20
-    name: Tests (${{ matrix.os }}, ${{ matrix.python }})
+    name: Core ${{ matrix.python }} / ${{ matrix.part.name }}
     runs-on: ${{ matrix.os }}
     env:
       EAIEF_TEST_VECTOR: ${{ matrix.python == '3.13' && 'sqlite' || 'absent' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        part:
+          - name: acceptance-contract-resilience
+            selection: tests/acceptance tests/contract tests/resilience
+          - name: other-tests
+            selection: --ignore=tests/acceptance --ignore=tests/contract --ignore=tests/resilience
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/python
+        with:
+          python: ${{ matrix.python }}
+      - run: python -m pip install -e ".${{ matrix.python == '3.13' && '[dev,vector]' || '[dev]' }}"
+      - run: python datasets/generate.py --check
+      - env:
+          COVERAGE_FILE: coverage.${{ matrix.part.name }}
+        run: >-
+          pytest -n 2 --dist=worksteal --max-worker-restart=0 --cov-fail-under=0
+          ${{ matrix.part.selection }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-${{ matrix.python }}-${{ matrix.part.name }}
+          path: coverage.${{ matrix.part.name }}
+          if-no-files-found: error
+
+  tests:
+    name: Tests (${{ matrix.os }}, ${{ matrix.python }})
+    needs: core-parts
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -60,9 +95,14 @@ jobs:
       - uses: ./.github/actions/python
         with:
           python: ${{ matrix.python }}
-      - run: python -m pip install -e ".${{ matrix.python == '3.13' && '[dev,vector]' || '[dev]' }}"
-      - run: python datasets/generate.py --check
-      - run: pytest -n 2 --dist=worksteal --max-worker-restart=0
+      - run: python -m pip install -e ".[dev]"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: core-${{ matrix.python }}-*
+          merge-multiple: true
+      - run: >-
+          python -W error -m coverage combine coverage.acceptance-contract-resilience coverage.other-tests
+      - run: python -m coverage report --fail-under=85
       - name: Enforce coverage of each implemented package
         shell: bash
         run: |
