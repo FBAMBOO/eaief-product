@@ -1,4 +1,4 @@
-"""Exercise the default collection, the PostgreSQL parts and the hosted proof jobs."""
+"""Exercise the default collection, its CI partitions and the hosted proof jobs."""
 
 import shlex
 import subprocess
@@ -63,6 +63,67 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         assert not overlap, (part["name"], overlap)
         assigned.update(selected)
     assert assigned == collected()
+
+
+def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    producer, consumer = jobs["core-parts"], jobs["tests"]
+    matrix = producer["strategy"]["matrix"]
+    selected, remainder = matrix["part"]
+    assert selected["name"] != remainder["name"]
+    directories = shlex.split(selected["selection"])
+    paths = {(ROOT / directory).resolve() for directory in directories}
+    assert directories and len(paths) == len(directories)
+    for path in paths:
+        assert path.is_dir() and (ROOT / "tests").resolve() in path.parents, path
+        assert paths.isdisjoint(path.parents), path
+    assert sorted(shlex.split(remainder["selection"])) == sorted(
+        f"--ignore={d}" for d in directories
+    )
+
+    needs = consumer["needs"]
+    assert "core-parts" in ([needs] if isinstance(needs, str) else needs)
+    assert sorted(consumer["strategy"]["matrix"]["python"]) == sorted(matrix["python"])
+    (test,) = [step for step in producer["steps"] if step.get("run", "").startswith("pytest ")]
+    assert shlex.split(test["run"].replace("${{ matrix.part.selection }}", "SELECTION")) == [
+        "pytest",
+        "-n",
+        "2",
+        "--dist=worksteal",
+        "--max-worker-restart=0",
+        "--cov-fail-under=0",
+        "SELECTION",
+    ]
+
+    (upload,) = [
+        step["with"]
+        for step in producer["steps"]
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    (download,) = [
+        step["with"]
+        for step in consumer["steps"]
+        if step.get("uses", "").startswith("actions/download-artifact@")
+    ]
+    part_name = "${{ matrix.part.name }}"
+    coverage_file = test["env"]["COVERAGE_FILE"]
+    assert part_name in coverage_file and upload["path"] == coverage_file
+    assert upload["if-no-files-found"] == "error"
+    assert part_name in upload["name"] and "${{ matrix.python }}" in upload["name"]
+    assert download["pattern"] == upload["name"].replace(part_name, "*")
+    assert not (download.get("name") or download.get("artifact-ids"))
+    assert download["merge-multiple"] is True
+
+    (combine,) = [
+        step["run"] for step in consumer["steps"] if "coverage combine" in step.get("run", "")
+    ]
+    command = shlex.split(combine)
+    assert command[:6] == ["python", "-W", "error", "-m", "coverage", "combine"]
+    destination = Path(download.get("path", "."))
+    expected = [
+        destination / Path(coverage_file.replace(part_name, p["name"])).name for p in matrix["part"]
+    ]
+    assert sorted(map(Path, command[6:])) == sorted(expected)
 
 
 def test_default_and_proof_partition_the_whole_suite():
