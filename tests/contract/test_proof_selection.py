@@ -123,6 +123,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     expected = [
         destination / Path(coverage_file.replace(part_name, p["name"])).name for p in matrix["part"]
     ]
+    assert len(set(expected)) == len(expected), "Coverage filenames collide after download"
     assert sorted(map(Path, command[6:])) == sorted(expected)
 
 
