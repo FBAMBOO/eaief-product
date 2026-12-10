@@ -70,28 +70,32 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
 
 
 def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
-    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    jobs = workflow["jobs"]
     producer, consumer = jobs["core-parts"], jobs["tests"]
     for job in (producer, consumer):
         for block in (job, *job["steps"]):
             assert {"if", "continue-on-error"}.isdisjoint(block), block
     matrix = producer["strategy"]["matrix"]
-    selected, remainder = matrix["part"]
-    assert selected["name"] != remainder["name"]
-    directories = shlex.split(selected["selection"])
+    parts = matrix["part"]
+    assert len(parts) == len({part["name"] for part in parts}) == 2
+    selections = [shlex.split(part["selection"]) for part in parts]
+    (directories,) = [args for args in selections if args and not args[0].startswith("-")]
+    (ignores,) = [args for args in selections if args and args[0].startswith("--ignore=")]
     paths = {(ROOT / directory).resolve() for directory in directories}
     assert directories and len(paths) == len(directories)
     for path in paths:
         assert path.is_dir() and (ROOT / "tests").resolve() in path.parents, path
         assert paths.isdisjoint(path.parents), path
-    assert sorted(shlex.split(remainder["selection"])) == sorted(
-        f"--ignore={d}" for d in directories
-    )
+    assert sorted(ignores) == sorted(f"--ignore={d}" for d in directories)
 
     needs = consumer["needs"]
     assert "core-parts" in ([needs] if isinstance(needs, str) else needs)
     assert sorted(consumer["strategy"]["matrix"]["python"]) == sorted(matrix["python"])
     (test,) = [step for step in producer["steps"] if step.get("run", "").startswith("pytest ")]
+    workflow_env = workflow.get("env", {})
+    test_env = workflow_env | producer.get("env", {}) | test.get("env", {})
+    assert set(test_env) == {"EAIEF_TEST_VECTOR", "COVERAGE_FILE"}
     assert shlex.split(test["run"].replace("${{ matrix.part.selection }}", "SELECTION")) == [
         "pytest",
         "-n",
@@ -112,13 +116,14 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
         for step in consumer["steps"]
         if step.get("uses", "").startswith("actions/download-artifact@")
     ]
+    assert set(upload) == {"name", "path", "if-no-files-found"}
+    assert set(download) - {"path"} == {"pattern", "merge-multiple"}
     part_name = "${{ matrix.part.name }}"
-    coverage_file = test["env"]["COVERAGE_FILE"]
+    coverage_file = test_env["COVERAGE_FILE"]
     assert part_name in coverage_file and upload["path"] == coverage_file
     assert upload["if-no-files-found"] == "error"
     assert part_name in upload["name"] and "${{ matrix.python }}" in upload["name"]
     assert download["pattern"] == upload["name"].replace(part_name, "*")
-    assert not (download.get("name") or download.get("artifact-ids"))
     assert download["merge-multiple"] is True
 
     steps = consumer["steps"]
@@ -160,10 +165,20 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
         number = re.fullmatch(r"--fail-under(?:=| )([0-9]+(?:\.[0-9]+)?)", " ".join(flags))
         return number is not None and Decimal(number[1]) == configured.cov_fail_under
 
-    after = [step["run"].strip() for step in steps[steps.index(combine) + 1 :] if "run" in step]
-    assert any(reports_at_floor(run) for run in after if "\n" not in run)
-    (loop,) = [run for run in after if run.startswith("for package in ")]
-    header, body, end = [line.strip() for line in loop.splitlines() if line.strip()]
+    after = [step for step in steps[steps.index(combine) + 1 :] if "run" in step]
+    whole_reports = [
+        step for step in after if "\n" not in step["run"].strip() and reports_at_floor(step["run"])
+    ]
+    assert whole_reports
+    (package_report,) = [
+        step for step in after if step["run"].lstrip().startswith("for package in ")
+    ]
+    assert not workflow_env and not consumer.get("env")
+    for step in (combine, *whole_reports, package_report):
+        assert not step.get("env"), step
+    header, body, end = [
+        line.strip() for line in package_report["run"].splitlines() if line.strip()
+    ]
     package_list, start = header.split(";")
     assert start.strip() == "do" and end == "done"
     packages = shlex.split(package_list)[3:]
