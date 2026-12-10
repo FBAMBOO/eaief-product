@@ -1,8 +1,12 @@
-"""Exercise the default collection, the PostgreSQL parts and the hosted proof jobs."""
+"""Exercise the default collection, its CI partitions and the hosted proof jobs."""
 
+import argparse
+import re
 import shlex
 import subprocess
 import sys
+import tomllib
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -63,6 +67,125 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         assert not overlap, (part["name"], overlap)
         assigned.update(selected)
     assert assigned == collected()
+
+
+def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    jobs = workflow["jobs"]
+    producer, consumer = jobs["core-parts"], jobs["tests"]
+    for job in (producer, consumer):
+        for block in (job, *job["steps"]):
+            assert {"if", "continue-on-error"}.isdisjoint(block), block
+    matrix = producer["strategy"]["matrix"]
+    parts = matrix["part"]
+    assert len(parts) == len({part["name"] for part in parts}) == 2
+    selections = [shlex.split(part["selection"]) for part in parts]
+    (directories,) = [args for args in selections if args and not args[0].startswith("-")]
+    (ignores,) = [args for args in selections if args and args[0].startswith("--ignore=")]
+    paths = {(ROOT / directory).resolve() for directory in directories}
+    assert directories and len(paths) == len(directories)
+    for path in paths:
+        assert path.is_dir() and (ROOT / "tests").resolve() in path.parents, path
+        assert paths.isdisjoint(path.parents), path
+    assert sorted(ignores) == sorted(f"--ignore={d}" for d in directories)
+
+    needs = consumer["needs"]
+    assert "core-parts" in ([needs] if isinstance(needs, str) else needs)
+    assert sorted(consumer["strategy"]["matrix"]["python"]) == sorted(matrix["python"])
+    (test,) = [step for step in producer["steps"] if step.get("run", "").startswith("pytest ")]
+    workflow_env = workflow.get("env", {})
+    test_env = workflow_env | producer.get("env", {}) | test.get("env", {})
+    assert set(test_env) == {"EAIEF_TEST_VECTOR", "COVERAGE_FILE"}
+    assert shlex.split(test["run"].replace("${{ matrix.part.selection }}", "SELECTION")) == [
+        "pytest",
+        "-n",
+        "2",
+        "--dist=worksteal",
+        "--max-worker-restart=0",
+        "--cov-fail-under=0",
+        "SELECTION",
+    ]
+
+    (upload,) = [
+        step["with"]
+        for step in producer["steps"]
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    (download,) = [
+        step["with"]
+        for step in consumer["steps"]
+        if step.get("uses", "").startswith("actions/download-artifact@")
+    ]
+    assert set(upload) == {"name", "path", "if-no-files-found"}
+    assert set(download) - {"path"} == {"pattern", "merge-multiple"}
+    part_name = "${{ matrix.part.name }}"
+    coverage_file = test_env["COVERAGE_FILE"]
+    assert part_name in coverage_file and upload["path"] == coverage_file
+    assert upload["if-no-files-found"] == "error"
+    assert part_name in upload["name"] and "${{ matrix.python }}" in upload["name"]
+    assert download["pattern"] == upload["name"].replace(part_name, "*")
+    assert download["merge-multiple"] is True
+
+    steps = consumer["steps"]
+    (combine,) = [step for step in steps if "coverage combine" in step.get("run", "")]
+    command = shlex.split(combine["run"])
+    assert command[:6] == ["python", "-W", "error", "-m", "coverage", "combine"]
+    destination = Path(download.get("path", "."))
+    expected = [
+        destination / Path(coverage_file.replace(part_name, p["name"])).name for p in matrix["part"]
+    ]
+    assert len(set(expected)) == len(expected), "Coverage filenames collide after download"
+    assert sorted(map(Path, command[6:])) == sorted(expected)
+
+    with (ROOT / "pyproject.toml").open("rb") as config:
+        addopts = tomllib.load(config)["tool"]["pytest"]["ini_options"]["addopts"]
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--cov-fail-under", required=True, type=Decimal)
+    configured, _ = parser.parse_known_args(
+        shlex.split(addopts) if isinstance(addopts, str) else addopts
+    )
+
+    def reports_at_floor(line: str, *, package: bool = False) -> bool:
+        # Retain shell quoting: single quotes would prevent expansion of $package.
+        words = line.replace("${package}", "$package").split()
+        if words[:4] != ["python", "-m", "coverage", "report"]:
+            return False
+        flags = [word for word in words[4:] if word not in ("--show-missing", "-m")]
+        if package:
+            include = '--include="*/eaief/$package/*"'
+            if include not in flags:
+                return False
+            flags.remove(include)
+        else:
+            flags = [
+                flag
+                for flag in flags
+                if flag not in ("--include=*", '--include="*"', "--include='*'")
+            ]
+        number = re.fullmatch(r"--fail-under(?:=| )([0-9]+(?:\.[0-9]+)?)", " ".join(flags))
+        return number is not None and Decimal(number[1]) == configured.cov_fail_under
+
+    after = [step for step in steps[steps.index(combine) + 1 :] if "run" in step]
+    whole_reports = [
+        step for step in after if "\n" not in step["run"].strip() and reports_at_floor(step["run"])
+    ]
+    assert whole_reports
+    (package_report,) = [
+        step for step in after if step["run"].lstrip().startswith("for package in ")
+    ]
+    assert not workflow_env and not consumer.get("env")
+    for step in (combine, *whole_reports, package_report):
+        assert not step.get("env"), step
+    header, body, end = [
+        line.strip() for line in package_report["run"].splitlines() if line.strip()
+    ]
+    package_list, start = header.split(";")
+    assert start.strip() == "do" and end == "done"
+    packages = shlex.split(package_list)[3:]
+    assert {"kernel", "services", "engine", "adapters", "cli", "ports", "adapters/parsers"} <= set(
+        packages
+    )
+    assert reports_at_floor(body, package=True)
 
 
 def test_default_and_proof_partition_the_whole_suite():
