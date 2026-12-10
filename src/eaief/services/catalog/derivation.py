@@ -1,6 +1,7 @@
 """Transactional derivation from WP-05 notices and pinned, registered input types."""
 
 import json
+from dataclasses import dataclass
 from typing import cast
 
 from pydantic import JsonValue
@@ -10,6 +11,7 @@ from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict, StorageIntegrity
 from eaief.kernel.refs import Ref
 from eaief.model import (
+    AuthorityScope,
     Evidence,
     InformationObject,
     JsonObject,
@@ -42,6 +44,14 @@ from .semantic import SemanticModel
 
 def binding_key(source: Ref, type_key: TypeKey) -> str:
     return digest([source.id, type_key.model_dump(mode="json")])
+
+
+@dataclass(frozen=True)
+class RegisteredMember:
+    binding: Binding
+    definition: RegisteredType
+    fields: JsonObject
+    authority: AuthorityScope
 
 
 class Derivation:
@@ -296,13 +306,42 @@ class Derivation:
         definition = await resolve_type(unit, spec.type_key)
         if definition.revision != type_revision:
             return None
+        fields = await self._bound_fields(ctx, unit, evidence, obj, spec, definition)
+        subjects = fields.get(spec.subjects)
+        if isinstance(subjects, list) and all(isinstance(x, str) for x in subjects):
+            return tuple(x for x in subjects if isinstance(x, str))
+        raise StorageIntegrity("A registered catalogue witness lost its bound subject roles.")
+
+    async def _bound_fields(
+        self,
+        ctx: RequestContext,
+        unit: SecurityUnit,
+        evidence: Evidence,
+        obj: InformationObject,
+        spec: Binding,
+        definition: RegisteredType,
+    ) -> dict[str, JsonValue]:
         members = self._members(await self._raw(ctx, unit, obj), spec, definition, obj)
         for locator, fields in members or ():
             if locator == evidence.locator:
-                subjects = fields.get(spec.subjects)
-                if isinstance(subjects, list) and all(isinstance(x, str) for x in subjects):
-                    return tuple(x for x in subjects if isinstance(x, str))
+                return fields
         raise StorageIntegrity("A registered catalogue witness lost its bound source member.")
+
+    async def verification_member(
+        self, ctx: RequestContext, unit: SecurityUnit, reference: Ref, known: Instant
+    ) -> RegisteredMember:
+        """Reopen a readable witness and its original typed member at the transaction's time point."""
+        from .witnesses import audience, bound_witness
+
+        bound = await bound_witness(unit, await audience(unit, ctx), reference, known)
+        declaration = await (await catalogue_data(unit)).witness_binding(reference.id)
+        if declaration is None:
+            raise MissingRecord("The witness has no registered binding.")
+        binding = Binding.model_validate_json(canonical_json(declaration.unpack()))
+        registered = await resolve_type(unit, binding.type_key)
+        fields = await self._bound_fields(ctx, unit, bound.evidence, bound.obj, binding, registered)
+        source = await (await unit.repository(Source)).get(bound.obj.provenance.source)
+        return RegisteredMember(binding, registered, JsonObject(fields), source.authority)
 
     async def _close(
         self,

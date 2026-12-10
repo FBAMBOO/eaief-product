@@ -69,6 +69,9 @@ scripted = "eaief.adapters.providers:scripted_model"
 openai-compatible = "eaief.adapters.providers:openai_embedder"
 deterministic = "eaief.adapters.embedders.plugins:deterministic"
 
+[project.entry-points."eaief.verifiers"]
+structured-record = "eaief.services.verification.verifiers:structured_record"
+
 [project.entry-points."eaief.context.ordering"]
 pins-first = "eaief.services.context.strategies:pins_first"
 
