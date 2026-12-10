@@ -1,8 +1,12 @@
 """Exercise the default collection, its CI partitions and the hosted proof jobs."""
 
+import argparse
+import re
 import shlex
 import subprocess
 import sys
+import tomllib
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -68,6 +72,9 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
 def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     producer, consumer = jobs["core-parts"], jobs["tests"]
+    for job in (producer, consumer):
+        for block in (job, *job["steps"]):
+            assert {"if", "continue-on-error"}.isdisjoint(block), block
     matrix = producer["strategy"]["matrix"]
     selected, remainder = matrix["part"]
     assert selected["name"] != remainder["name"]
@@ -114,10 +121,9 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     assert not (download.get("name") or download.get("artifact-ids"))
     assert download["merge-multiple"] is True
 
-    (combine,) = [
-        step["run"] for step in consumer["steps"] if "coverage combine" in step.get("run", "")
-    ]
-    command = shlex.split(combine)
+    steps = consumer["steps"]
+    (combine,) = [step for step in steps if "coverage combine" in step.get("run", "")]
+    command = shlex.split(combine["run"])
     assert command[:6] == ["python", "-W", "error", "-m", "coverage", "combine"]
     destination = Path(download.get("path", "."))
     expected = [
@@ -125,6 +131,46 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     ]
     assert len(set(expected)) == len(expected), "Coverage filenames collide after download"
     assert sorted(map(Path, command[6:])) == sorted(expected)
+
+    with (ROOT / "pyproject.toml").open("rb") as config:
+        addopts = tomllib.load(config)["tool"]["pytest"]["ini_options"]["addopts"]
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--cov-fail-under", required=True, type=Decimal)
+    configured, _ = parser.parse_known_args(
+        shlex.split(addopts) if isinstance(addopts, str) else addopts
+    )
+
+    def reports_at_floor(line: str, *, package: bool = False) -> bool:
+        # Retain shell quoting: single quotes would prevent expansion of $package.
+        words = line.replace("${package}", "$package").split()
+        if words[:4] != ["python", "-m", "coverage", "report"]:
+            return False
+        flags = [word for word in words[4:] if word not in ("--show-missing", "-m")]
+        if package:
+            include = '--include="*/eaief/$package/*"'
+            if include not in flags:
+                return False
+            flags.remove(include)
+        else:
+            flags = [
+                flag
+                for flag in flags
+                if flag not in ("--include=*", '--include="*"', "--include='*'")
+            ]
+        number = re.fullmatch(r"--fail-under(?:=| )([0-9]+(?:\.[0-9]+)?)", " ".join(flags))
+        return number is not None and Decimal(number[1]) == configured.cov_fail_under
+
+    after = [step["run"].strip() for step in steps[steps.index(combine) + 1 :] if "run" in step]
+    assert any(reports_at_floor(run) for run in after if "\n" not in run)
+    (loop,) = [run for run in after if run.startswith("for package in ")]
+    header, body, end = [line.strip() for line in loop.splitlines() if line.strip()]
+    package_list, start = header.split(";")
+    assert start.strip() == "do" and end == "done"
+    packages = shlex.split(package_list)[3:]
+    assert {"kernel", "services", "engine", "adapters", "cli", "ports", "adapters/parsers"} <= set(
+        packages
+    )
+    assert reports_at_floor(body, package=True)
 
 
 def test_default_and_proof_partition_the_whole_suite():
