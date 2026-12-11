@@ -61,7 +61,9 @@ async def test_historical_governance_revisions_survive_storage(database):
     from eaief.adapters.storage.records import KINDS
     from eaief.model import Revision
 
-    rows = json.loads((Path(__file__).parents[1] / "storage/governed_wires.json").read_text())
+    rows = json.loads(
+        (Path(__file__).parents[1] / "storage/governed_wires.json").read_text(encoding="utf-8")
+    )
     ctx = context()
     async with transaction(database.store, ctx) as unit:
         for name, raw in rows.items():

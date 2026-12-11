@@ -13,7 +13,9 @@ from eaief.kernel.canonical import canonical_json, digest
 from eaief.model import ActionIntent
 from eaief.services.planning import action_digest
 
-WIRES = json.loads((Path(__file__).parents[1] / "storage/governed_wires.json").read_text())
+WIRES = json.loads(
+    (Path(__file__).parents[1] / "storage/governed_wires.json").read_text(encoding="utf-8")
+)
 pytestmark = [pytest.mark.unit, pytest.mark.ac("WP12-A3")]
 
 
