@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
 from eaief.model import CitedValue, NumericRule, Proposition
 from eaief.services.verification.numeric import compute, rational, recompute
@@ -14,6 +15,27 @@ pytestmark = [
     pytest.mark.ac("AC-19"),
     pytest.mark.case("exact-verifier-arithmetic"),
 ]
+
+
+def test_numeric_rule_validates_dependent_fields():
+    exact = dict(
+        operations=("sum", "mean"),
+        operands=("/first", "/second"),
+        unit="/unit",
+        rounding="exact",
+        tolerance="0.001",
+    )
+    assert NumericRule.model_validate(exact).places is None
+    assert NumericRule.model_validate(exact | {"rounding": "half_even", "places": 2}).places == 2
+    for changes in (
+        {"places": 2},
+        {"rounding": "half_even"},
+        {"operands": ("/first", "/first")},
+        {"unit": "/first"},
+        {"operations": ("sum", "sum")},
+    ):
+        with pytest.raises(InvalidValue):
+            NumericRule.model_validate(exact | changes)
 
 
 def test_closed_operations_and_unavailable_operands():

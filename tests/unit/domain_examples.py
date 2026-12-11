@@ -252,6 +252,26 @@ def object_value(draw, schema, definitions):
     if name == "AnswerSpan":
         start = draw(st.integers(0, 9))
         return {"start": start, "end": start + draw(st.integers(0, 9))}
+    if name == "NumericRule":
+        operations = draw(
+            st.lists(
+                st.sampled_from(("sum", "difference", "product", "quotient", "mean")),
+                min_size=1,
+                unique=True,
+            )
+        )
+        operands = draw(
+            st.lists(st.sampled_from(("/first", "/second", "/third")), min_size=1, unique=True)
+        )
+        rounding = draw(st.sampled_from(("exact", "half_even")))
+        return dict(
+            operations=operations,
+            operands=operands,
+            unit="/unit",
+            rounding=rounding,
+            places=draw(st.integers(0, 100)) if rounding == "half_even" else None,
+            tolerance=str(draw(st.decimals(min_value=0, max_value=10, places=3))),
+        )
     if name == "BlankAnswer":
         raw = draw(st.sampled_from(("", "   ", "\t", "\r\n", "\u2002")))
         encoded = raw.encode()

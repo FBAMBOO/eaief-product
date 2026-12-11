@@ -201,3 +201,35 @@ The containment search covered CPython's exact rational rounding and its half-ev
 A stored final whose conclusion is the JSON string `"\u001c"` produced a supported claim and a byte-identical release. The core-assessment oracle rejected its genuine certificate because it used Python string stripping to decide whether a scalar was blank. Both the published text contract and the product accept that scalar. The failure search for `_PyUnicode_IsWhitespace` found CPython's explicit cases for U+001C through U+001F. The containment search for `PerlClassKind::Space` returned no indexed matches. Reopening the pinned Rust-regex source and tests from the sufficiency investigation confirmed its separate Unicode space class. The oracle now validates strings against the published contract and applies that test recursively. The original SQLite control failed before this change and passed afterwards. The same test releases the supported record and withholds the answer after an equally authoritative contrary revision appears. [CPython classification](https://github.com/python/cpython/blob/v3.13.0/Objects/unicodetype_db.h#L6377-L6390) · [Unicode class](https://github.com/rust-lang/regex/blob/1.11.1/regex-syntax/src/hir/translate.rs#L1087-L1104) · [Space and non-space controls](https://github.com/rust-lang/regex/blob/1.11.1/testdata/unicode.toml#L152-L169) · [Published text contract](https://github.com/FBAMBOO/eaief-product/blob/8c80af7ef9f54c54ad1858e99a0757b2db232c5d/src/eaief/model/base.py#L29-L30)
 
 Under concurrent local coverage and fault trials, the combined SQLite entailment item reached pytest's 60-second per-item watchdog during the governed input reproduction. Its four verdicts had already been checked. Applying the earlier timeout investigation, separate items now check all four replies together and a positive call followed by both admission refusals. The positive control reproduces the admitted wire and both refusals leave the transport counters unchanged. The deadline stays 60 seconds. The two delivery journeys likewise test ordinary/blank lineage and mixed-answer qualification independently, retaining their byte, access and idempotency assertions. [Pytest item timer](https://github.com/pytest-dev/pytest/blob/9.2.0/src/_pytest/faulthandler.py#L89-L101)
+
+### Generated numeric rules and the public citation contracts
+
+The complete Linux suite at `e7b54b8` found three deterministic failures.
+The public-model inventory omitted `CitationQuestion` and `CitationSegment`.
+The generated wire for `NumericRule`, including the rule nested in `RecordFormat`,
+selected rounding, decimal places and selectors independently. The generated
+positive examples must round-trip while malformed rules must still be refused.
+The three tests failed again together in 3.68 seconds.
+
+- **Failure point.** I searched GitHub for Hypothesis composite strategies and
+  dependent generation. The implementation passes the same draw function into
+  the composite strategy. Its tests draw a length before generating the
+  corresponding elements. Our wire generator now draws a rounding mode before
+  its precision and distinct operands alongside a separate unit selector.
+  Hypothesis supplies the draws. The numeric conventions belong to EAIEF.
+  [Implementation](https://github.com/HypothesisWorks/hypothesis/blob/87c03f65fc0c27dd094a80ae38027f45e3544687/hypothesis-python/src/hypothesis/strategies/_internal/core.py#L1894-L1902)
+  [Tests](https://github.com/HypothesisWorks/hypothesis/blob/87c03f65fc0c27dd094a80ae38027f45e3544687/hypothesis-python/tests/cover/test_composite.py#L27-L39)
+- **Containment point.** I searched GitHub for Pydantic's multi-model schema
+  generator and its tests. Its input names each root model explicitly. Its test
+  checks the references for two separate roots. EAIEF's class inventory and wire
+  round-trip test independently caught the missing registration. Both citation
+  coordinate models now participate in the published registry and schema. The
+  schema check cannot prove numeric cross-field validity.
+  [Implementation](https://github.com/pydantic/pydantic/blob/bd2d0dd0137dfa1a8fdff2529b9dfb1547980150/pydantic/json_schema.py#L2551-L2568)
+  [Tests](https://github.com/pydantic/pydantic/blob/bd2d0dd0137dfa1a8fdff2529b9dfb1547980150/tests/test_json_schema.py#L1527-L1555)
+
+The corrected inventory and wire tests exercise both citation types, standalone
+and nested numeric rules, and the distinction between input JSON and emitted
+JSON. Exact and half-even rules pass their controls. Missing or extraneous
+precision, repeated operations, repeated operand selectors and a unit selector
+shared with an operand are refused.

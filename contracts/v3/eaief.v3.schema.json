@@ -1580,6 +1580,67 @@
       "title": "CheckReason",
       "type": "object"
     },
+    "CitationQuestion": {
+      "additionalProperties": false,
+      "description": "Reproducible coordinates only. The stored observation and package own the text.",
+      "properties": {
+        "observation": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^obs_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "model_observation"
+            }
+          }
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/CitationSegment"
+          },
+          "minItems": 1,
+          "title": "Segments",
+          "type": "array"
+        },
+        "span": {
+          "$ref": "#/$defs/AnswerSpan"
+        }
+      },
+      "required": [
+        "observation",
+        "span",
+        "segments"
+      ],
+      "title": "CitationQuestion",
+      "type": "object"
+    },
+    "CitationSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "evidence"
+            }
+          }
+        },
+        "locator": {
+          "title": "Locator",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence",
+        "locator"
+      ],
+      "title": "CitationSegment",
+      "type": "object"
+    },
     "CitedValue": {
       "additionalProperties": false,
       "properties": {
