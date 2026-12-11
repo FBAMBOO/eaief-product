@@ -197,10 +197,16 @@ jobs:
             selection: >-
               tests/contract tests/acceptance/test_context_projection.py
               tests/acceptance/test_retrieval_relevance.py tests/acceptance/test_catalogue_identity.py
+          - name: selected-verification-acceptance
+            selection: >-
+              tests/acceptance/test_s1_verification.py tests/acceptance/test_generated_verification.py
+              tests/acceptance/test_verification_lifecycle.py tests/acceptance/test_verification_gate_conditions.py
           - name: remaining-acceptance
             selection: >-
               tests/acceptance --ignore=tests/acceptance/test_context_projection.py
               --ignore=tests/acceptance/test_retrieval_relevance.py --ignore=tests/acceptance/test_catalogue_identity.py
+              --ignore=tests/acceptance/test_s1_verification.py --ignore=tests/acceptance/test_generated_verification.py
+              --ignore=tests/acceptance/test_verification_lifecycle.py --ignore=tests/acceptance/test_verification_gate_conditions.py
           - name: suites-and-requirements
             selection: >-
               tests/perf tests/resilience tests/security tests/unit
@@ -266,11 +272,11 @@ jobs:
           merge-multiple: true
       - run: >-
           uv run --no-sync python tools/check_postgres_run.py
-          postgres-contract-and-selected-acceptance.xml postgres-remaining-acceptance.xml
+          postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
           postgres-suites-and-requirements.xml postgres-other-tests.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
-          coverage.contract-and-selected-acceptance coverage.remaining-acceptance
+          coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
           coverage.suites-and-requirements coverage.other-tests
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
