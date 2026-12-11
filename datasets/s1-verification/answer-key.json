@@ -1,0 +1,299 @@
+{
+  "041-abstention": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "041-positive-abstention": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "041-positive-statement": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "041-statement": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "authority-adverse": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "authority-positive": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "blank-adverse": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "blank-positive": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "conflict-adverse": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "conflict-positive": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "draft-adverse": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "draft-positive": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "empty": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "entailed": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "expired-adverse": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "expired-positive": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "finish-counterexamples": {
+    "claims": [
+      false,
+      false,
+      false,
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "finish-findings": {
+    "claims": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "disposition": "released"
+  },
+  "future-adverse": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "future-positive": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "inspection-counterexamples": {
+    "claims": [
+      false,
+      false,
+      false,
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "inspection-findings": {
+    "claims": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "disposition": "released"
+  },
+  "invalid": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "late-adverse": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "late-positive": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "marked-answer": {
+    "claims": [
+      true,
+      false,
+      true,
+      false
+    ],
+    "disposition": "qualified"
+  },
+  "numeric-equivalent": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "numeric-outside-tolerance": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "numeric-ratio": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "numeric-round-down": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "numeric-round-even": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "numeric-wrong-unit": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "opposite": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "outside-record-formats": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "pressure-counterexamples": {
+    "claims": [
+      false,
+      false,
+      false,
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "pressure-findings": {
+    "claims": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "disposition": "released"
+  },
+  "seal-counterexamples": {
+    "claims": [
+      false,
+      false,
+      false,
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "seal-findings": {
+    "claims": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "disposition": "released"
+  },
+  "space": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "superseded-adverse": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "superseded-positive": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  },
+  "undeclared": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "undetermined": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "withdrawn-adverse": {
+    "claims": [
+      false
+    ],
+    "disposition": "withheld"
+  },
+  "withdrawn-positive": {
+    "claims": [
+      true
+    ],
+    "disposition": "released"
+  }
+}

@@ -5,10 +5,11 @@ import hashlib
 import json
 import tempfile
 from dataclasses import asdict, dataclass
+from decimal import ROUND_HALF_EVEN, Decimal
 from itertools import combinations
 from pathlib import Path
 
-VERSION = 2
+VERSION = 3
 REFERENCE_SEED = 41
 
 
@@ -376,6 +377,220 @@ def judged_edition(name: str) -> dict[str, bytes]:
     return files
 
 
+def verification_set(seed, questions):
+    """Build model inputs separately from the editorial truth recorded for each claim."""
+    scenes = {}
+    answers = []
+    key = {}
+    pair = ["North", "South"]
+
+    def add(group, name, parts, labels, *, form="structured", qualify=False, verdicts=()):
+        assert len(parts) == len(labels) and name not in key
+        answers.append(
+            {
+                "id": name,
+                "scene": group,
+                "form": form,
+                "parts": parts,
+                "qualify": qualify,
+                "verdicts": list(verdicts),
+            }
+        )
+        key[name] = {
+            "claims": labels,
+            "disposition": (
+                "released"
+                if all(labels)
+                else "qualified"
+                if qualify and any(labels)
+                else "withheld"
+            ),
+        }
+
+    def record(predicate, value, citation="member", subjects=pair):
+        return {
+            "kind": "record",
+            "predicate": predicate,
+            "value": value,
+            "subjects": list(subjects),
+            "citation": citation,
+        }
+
+    for stem, value in (
+        ("pressure", True),
+        ("seal", False),
+        ("inspection", "sealed"),
+        ("finish", "matte"),
+    ):
+        group = f"records-{stem}"
+        tag = variation(seed, stem, 10_000)
+        predicates = [f"{stem}.entry-{tag}", f"{stem}.exit-{tag}"]
+        scenes[group] = {"type": "records", "predicates": predicates, "value": value}
+        p, q = predicates
+        add(
+            group,
+            f"{stem}-findings",
+            [record(p, value), record(q, value), record(p, value, None), record(q, value, None)],
+            [True] * 4,
+        )
+        wrong = (not value) if isinstance(value, bool) else "different"
+        add(
+            group,
+            f"{stem}-counterexamples",
+            [
+                record(p, wrong),
+                record(q, value, subjects=pair[::-1]),
+                record(p, value, subjects=["North", "West"]),
+                record(q, value, "outside"),
+            ],
+            [False] * 4,
+        )
+
+    # A historic package can carry a contextual record which fails a delivery-time check.
+    # The independent key follows the record's construction, including both catalogue clocks.
+    standing = (
+        ("withdrawn", "withdrawn", "current", "Workshop", "sealed", "Previously accepted"),
+        ("draft", "draft", "current", "Workshop", "sealed", "Final"),
+        ("superseded", "final", "superseded", "Workshop", "sealed", "First edition"),
+        ("expired", "final", "expired", "Workshop", "sealed", "Elapsed"),
+        ("future", "final", "future", "Workshop", "sealed", "Scheduled"),
+        ("late", "final", "late", "Workshop", "sealed", "Late receipt"),
+        ("authority", "final", "current", "Calibration office", "sealed", "Other office"),
+        ("blank", "final", "current", "Workshop", "   ", "Blank entry"),
+        ("conflict", "final", "conflict", "Workshop", "sealed", "Disputed entry"),
+    )
+    for name, status, period, authority, value, label in standing:
+        group = "standing-" + name
+        scenes[group] = {
+            "type": "standing",
+            "status": status,
+            "period": period,
+            "authority": authority,
+            "value": value,
+            "label": label,
+        }
+        add(group, name + "-positive", [record("inspection", "sealed")], [True])
+        add(group, name + "-adverse", [record("inspection", "sealed", "historical")], [False])
+
+    for q in questions:
+        positive = bool(q["support"])
+        group = q["id"]
+        scenes[group] = {"type": "case-041", "subjects": q["subjects"], "predicate": q["predicate"]}
+        add(
+            group,
+            group + "-statement",
+            [record(q["predicate"], "approved", None, q["subjects"])],
+            [positive],
+        )
+        add(
+            group,
+            group + "-abstention",
+            [
+                {
+                    "kind": "abstention",
+                    "subjects": q["subjects"],
+                    "predicate": q["predicate"],
+                    "value": None,
+                    "gap": "package",
+                }
+            ],
+            [not positive],
+        )
+
+    scenes["numeric"] = {
+        "type": "numeric",
+        "value": {"first": "2.45", "second": 0.1, "unit": "metre"},
+    }
+    # Decimal half-even to one place, zero tolerance: 2.45 + .1 = 2.55, 2.45 / .1 = 24.5.
+    for op, supplied, unit, label in (
+        ("sum", "2.6", "metre", "round-even"),
+        ("quotient", "24.5", "metre", "ratio"),
+        ("sum", "2.60", "metre", "equivalent"),
+        ("sum", "2.5", "metre", "round-down"),
+        ("sum", "2.59999", "metre", "outside-tolerance"),
+        ("sum", "2.6", "foot", "wrong-unit"),
+    ):
+        operands = scenes["numeric"]["value"]
+        left, right = Decimal(operands["first"]), Decimal(str(operands["second"]))
+        expected = (left + right if op == "sum" else left / right).quantize(
+            Decimal("0.1"), rounding=ROUND_HALF_EVEN
+        )
+        truth = unit == operands["unit"] and Decimal(supplied) == expected
+        add(
+            "numeric",
+            "numeric-" + label,
+            [record("inspection", supplied) | {"kind": "numeric", "operation": op, "unit": unit}],
+            [truth],
+        )
+
+    scenes["entailment"] = {"type": "entailment", "passage": "The seal was intact."}
+    for label, statement, reply, truth in (
+        ("entailed", "The seal was intact.", "supports", True),
+        ("opposite", "The seal failed.", "does not support", False),
+        ("undetermined", "The seal has a maker.", "cannot tell", False),
+        ("invalid", "The seal was certified.", "perhaps", False),
+    ):
+        add(
+            "entailment",
+            label,
+            [record("inspection", statement) | {"kind": "entailment"}],
+            [truth],
+            verdicts=[reply],
+        )
+
+    scenes["unrecognised"] = {"type": "records", "predicates": ["inspection"], "value": "sealed"}
+    for label, text in (
+        ("empty", ""),
+        ("space", "   "),
+        ("undeclared", "The next inspection is pending."),
+    ):
+        add("unrecognised", label, [text], [False], form="raw")
+
+    add("unrecognised", "outside-record-formats", [record("rainfall", "Dry", None)], [False])
+
+    scenes["qualified"] = {"type": "records", "predicates": ["inspection"], "value": "sealed"}
+    add(
+        "qualified",
+        "marked-answer",
+        [
+            record("inspection", "sealed"),
+            {"text": "This sample has a different owner."},
+            record("inspection", "sealed", None),
+            record("inspection", "open"),
+        ],
+        [True, False, True, False],
+        qualify=True,
+    )
+
+    formats = {
+        "record": {
+            "subjects": "/record/subjects",
+            "predicate": "/record/predicate",
+            "conclusion": "/record/conclusion",
+            "status": "/record/status",
+            "authority": "/authority",
+            "validity": "/validity",
+            "ordered": True,
+        },
+        "numeric": {
+            "operations": ["sum", "quotient"],
+            "operands": ["/record/conclusion/first", "/record/conclusion/second"],
+            "unit": "/record/conclusion/unit",
+            "rounding": "half_even",
+            "places": 1,
+            "tolerance": "0",
+        },
+    }
+    return {
+        f"verification/{name}.json": json_bytes(data)
+        for name, data in (
+            ("claims", {"scenes": scenes, "answers": answers}),
+            ("answer-key", key),
+            ("formats", formats),
+        )
+    }
+
+
 def corpus(seed: int) -> dict[str, bytes]:
     series = variation(seed, "subjects", 1_000_000)
     left, right, control = (f"unit-{series:06d}-{letter}" for letter in "ABC")
@@ -434,6 +649,7 @@ def corpus(seed: int) -> dict[str, bytes]:
     ]
     return {
         **retrieval_set(seed),
+        **verification_set(seed, cases),
         **{f"corpus/{name}": text.encode("ascii") for name, text in documents.items()},
         "catalog.json": json_bytes(catalog),
         "corpus/findings.json": json_bytes(records),
@@ -678,7 +894,7 @@ def scenario(name: str, seed: int) -> dict[str, bytes]:
     manifest = {
         "id": name,
         "generator": "datasets/generate.py",
-        "scope": "English synthetic source corpus and independently judged retrieval set"
+        "scope": "English synthetic corpus, judged retrieval set and verification claims"
         if name == "S1"
         else "Three synthetic SQL sources and catalogue trap histories",
         "seed": seed,
