@@ -48,11 +48,42 @@ def collected(*selection: str) -> set[str]:
 
 
 def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None:
-    job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"][
-        "postgres"
-    ]
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    job = jobs["postgres"]
     parts = job["strategy"]["matrix"]["part"]
-    assert len(parts) == 3
+    names = {part["name"] for part in parts}
+    assert len(names) == len(parts), "PostgreSQL part names must be distinct"
+
+    evidence = [
+        shlex.split(step["run"]) for step in jobs["postgres-evidence"]["steps"] if "run" in step
+    ]
+    for invocation, expected in (
+        (
+            "uv run --no-sync python tools/check_postgres_run.py",
+            [f"postgres-{name}.xml" for name in names],
+        ),
+        (
+            "uv run --no-sync python -W error -m coverage combine",
+            [f"coverage.{name}" for name in names],
+        ),
+    ):
+        prefix = shlex.split(invocation)
+        (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
+        assert sorted(inputs) == sorted(expected), invocation
+
+    assert len(parts) == 4
+    selections = [shlex.split(part["selection"]) for part in parts]
+    (contract,) = [args for args in selections if "tests/contract" in args]
+    (acceptance,) = [args for args in selections if "tests/acceptance" in args]
+    modules = (
+        "tests/acceptance/test_context_projection.py",
+        "tests/acceptance/test_retrieval_relevance.py",
+        "tests/acceptance/test_catalogue_identity.py",
+    )
+    assert sorted(contract) == sorted(("tests/contract", *modules))
+    assert sorted(acceptance) == sorted(
+        ("tests/acceptance", *(f"--ignore={path}" for path in modules))
+    )
     (command,) = [step["run"] for step in job["steps"] if "pytest" in step.get("run", "")]
 
     assigned: set[str] = set()
