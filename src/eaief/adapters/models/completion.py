@@ -36,10 +36,10 @@ from eaief.model import (
 from eaief.model.context import StrategyVersion
 from eaief.model.context_wire import wire_parts
 from eaief.model.references import ContextRef
+from eaief.model.verification import CitationQuestion
 from eaief.ports.adapters import Tokenizer
 from eaief.ports.context_call import (
     CitationInputReader,
-    CitationQuestion,
     ContextBudgetAdmission,
     ContextInputReader,
     PreparedContext,

@@ -7,8 +7,9 @@ from eaief.kernel.errors import InvalidValue, MissingRecord, SnapshotConflict
 from eaief.kernel.refs import Ref
 from eaief.model import ContextPackage, JsonObject, ModelObservation, StrategyVersion
 from eaief.model.base import Value
+from eaief.model.verification import CitationQuestion
 from eaief.ports import SecurityUnit, UnitOfWork, transaction
-from eaief.ports.context_call import CitationQuestion, PreparedContext
+from eaief.ports.context_call import PreparedContext
 
 from .render import FORMAT, render_citation
 

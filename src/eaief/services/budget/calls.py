@@ -20,13 +20,9 @@ from eaief.model import (
 )
 from eaief.model.base import Value
 from eaief.model.budget import Basis, Dimension
+from eaief.model.verification import CitationQuestion
 from eaief.ports import Embedder, ModelProvider
-from eaief.ports.context_call import (
-    CitationProvider,
-    CitationQuestion,
-    ContextBudgetAdmission,
-    ContextProvider,
-)
+from eaief.ports.context_call import CitationProvider, ContextBudgetAdmission, ContextProvider
 
 from .ledger import BudgetLedger
 

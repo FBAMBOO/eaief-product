@@ -19,8 +19,8 @@ from eaief.kernel.refs import Ref
 from eaief.model import Claim, ClaimAssessment, ContextPackage, Evidence, JsonObject
 from eaief.model.context_address import context_ref
 from eaief.model.output import decode_json
-from eaief.model.verification import Outcome
-from eaief.ports.context_call import CitationProvider, CitationQuestion, CitationSegment
+from eaief.model.verification import CitationQuestion, CitationSegment, Outcome
+from eaief.ports.context_call import CitationProvider
 from eaief.services.budget import BudgetedCalls, CallBudget
 from eaief.services.context import ContextService
 from eaief.services.context.citation_call import CITATION_FORMAT, CitationVerdict

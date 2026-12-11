@@ -26,8 +26,9 @@ from eaief.model import (
     ProjectContext,
 )
 from eaief.model.context_address import context_ref
+from eaief.model.verification import CitationQuestion
 from eaief.ports import SecurityUnit
-from eaief.ports.context_call import CitationQuestion, PreparedContext
+from eaief.ports.context_call import PreparedContext
 from eaief.services.policy.destinations import destination_levels
 from eaief.services.policy.enforcement import authority
 from eaief.services.registry.catalog import tenant_ref

@@ -10,7 +10,7 @@ from eaief.kernel.errors import InvalidValue
 from .base import Count, Digest, JsonObject, Positive, Revision, Text, Value
 from .budget import DecimalText
 from .context import StrategyVersion
-from .references import ClaimAssessmentRef, ClaimRef, EvidenceRef
+from .references import ClaimAssessmentRef, ClaimRef, EvidenceRef, ObservationRef
 
 Outcome = Literal["supported", "unsupported", "contradicted", "not_verifiable"]
 Disposition = Literal["released", "qualified", "withheld", "escalated"]
@@ -37,6 +37,19 @@ class AnswerSpan(Value):
         if self.end < self.start:
             raise InvalidValue("An answer span must end at or after its start.")
         return self
+
+
+class CitationSegment(Value):
+    evidence: EvidenceRef
+    locator: str
+
+
+class CitationQuestion(Value):
+    """Reproducible coordinates only. The stored observation and package own the text."""
+
+    observation: ObservationRef
+    span: AnswerSpan
+    segments: tuple[CitationSegment, ...] = Field(min_length=1)
 
 
 class CitedValue(Value):

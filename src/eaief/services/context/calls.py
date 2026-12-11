@@ -17,8 +17,9 @@ from eaief.kernel.refs import Ref
 from eaief.model import ModelInputRecord, PolicyDecision
 from eaief.model.context import ContextItemState
 from eaief.model.context_wire import restore_wire
+from eaief.model.verification import CitationQuestion
 from eaief.ports import SecurityUnit, UnitOfWork
-from eaief.ports.context_call import CitationQuestion, PreparedContext
+from eaief.ports.context_call import PreparedContext
 from eaief.ports.context_storage import context_data
 from eaief.ports.source_manifest import byte_address
 from eaief.services.policy.enforcement import authority
