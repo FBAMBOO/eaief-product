@@ -7,6 +7,7 @@ import os
 import sys
 from threading import Timer
 from time import monotonic
+from types import CoroutineType
 
 import pytest
 
@@ -28,7 +29,7 @@ def _waiter_field(task):
     name = _read_field(lambda: f"{type(waiter).__module__}.{type(waiter).__qualname__}")
     states = {"PENDING": "pending", "FINISHED": "done", "CANCELLED": "cancelled"}
     state = _read_field(lambda: states.get(waiter._state, "unavailable"))
-    return f"{name} state={state}"
+    return f"{name} state={state} id={id(waiter):#x}"
 
 
 def _dump_loop(loop, stream):
@@ -56,24 +57,43 @@ def _dump_loop(loop, stream):
     )
 
 
-def _dump_connection(connection, stream):
+def _connect_waiters(objects, connection_type):
+    # __await__ hides the driver's coroutine behind an iterator in greenlet_spawn.
+    # Inspect the suspended _connect frame without touching the queue or its arguments.
+    code = _read_field(lambda: connection_type._connect.__code__, default=None)
+    waiters = {}
+    for obj in objects:
+        if type(obj) is CoroutineType and obj.cr_code is code:
+            fields = _read_field(lambda coroutine: coroutine.cr_frame.f_locals, obj, default={})
+            proxy, future = fields.get("self"), fields.get("future")
+            if proxy is not None and future is not None:
+                waiters[id(proxy)] = f"{id(future):#x}"
+    return waiters
+
+
+def _dump_connection(connection, waiters, stream):
     opened = _read_field(lambda: connection._connection is not None)
-    if opened is False:
-        return
     queued = _read_field(lambda: connection._tx.qsize())
     alive = _read_field(lambda: connection._thread.is_alive())
-    label = "aiosqlite connection" if opened is True else "aiosqlite connection (open unavailable)"
-    print(f"{label}: work_queue={queued} thread_alive={alive}", file=stream)
+    started = _read_field(lambda: connection._thread.ident is not None)
+    print(
+        f"aiosqlite connection: work_queue={queued} thread_alive={alive} "
+        f"native_assigned={opened} thread_started={started} proxy={id(connection):#x} "
+        f"connect_future={waiters.get(id(connection), 'none')}",
+        file=stream,
+    )
 
 
 def dump_tasks(nodeid, stream):
     print(f"Stalled pytest item: {nodeid}", file=stream, flush=True)
     connection_type = _read_field(lambda: sys.modules["aiosqlite.core"].Connection, default=None)
-    for obj in gc.get_objects():
+    objects = gc.get_objects()
+    waiters = _connect_waiters(objects, connection_type)
+    for obj in objects:
         if issubclass(type(obj), asyncio.BaseEventLoop):
             _dump_loop(obj, stream)
         if connection_type is not None and issubclass(type(obj), connection_type):
-            _dump_connection(obj, stream)
+            _dump_connection(obj, waiters, stream)
         if not issubclass(type(obj), asyncio.Task) or obj.done():
             continue
         print(f"Pending asyncio task: {obj.get_name()}", file=stream)
