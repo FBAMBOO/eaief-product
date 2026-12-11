@@ -1,12 +1,21 @@
-"""File-backed WAL transactions on SQLite."""
+"""File-backed WAL transactions on SQLite.
+
+The adapter requires a replaceable worker run method, a writable native slot and a
+synchronous stop method, or raises ConfigurationError before starting the worker.
+"""
 
 import asyncio
 import sqlite3
+from collections.abc import Callable
+from inspect import iscoroutinefunction
 from threading import Event, Lock, Thread, current_thread
-from typing import Any
+from types import ModuleType
+from typing import Any, cast
 
+import aiosqlite
 import anyio
-from sqlalchemy.engine import Dialect
+from sqlalchemy.dialects.sqlite.aiosqlite import AsyncAdapt_aiosqlite_dbapi
+from sqlalchemy.engine import AdaptedConnection, Dialect
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.pool import ConnectionPoolEntry
@@ -15,6 +24,128 @@ from sqlalchemy.util import await_only, greenlet_spawn
 from eaief.kernel.errors import ConfigurationError
 
 FAILED_OPEN_WAIT_SECONDS = 1.0
+_OPEN_TIMEOUT = "The SQLite connection open timed out."
+_DRIVER_LAYOUT = "The SQLite driver connection layout is unsupported."
+
+
+def _stop_method(driver: aiosqlite.Connection) -> Callable[[], object]:
+    stop: object = getattr(driver, "stop", None)
+    if stop is None:  # aiosqlite 0.22.0
+        stop = getattr(driver, "_stop_running", None)
+    if not callable(stop) or iscoroutinefunction(stop):
+        raise ConfigurationError(_DRIVER_LAYOUT)
+    return stop
+
+
+class _OpenFile:
+    """Own the native handle until SQLAlchemy accepts it or the opening worker exits."""
+
+    def __init__(self, factory: Callable[..., sqlite3.Connection], open_by: float) -> None:
+        self.factory = factory
+        self.open_by = open_by
+        self.loop = asyncio.get_running_loop()
+        self.failed: asyncio.Future[None] = self.loop.create_future()
+        self.error: Exception | None = None
+        self.failed_at: float | None = None
+        self.worker: Thread | None = None
+        self.started = Event()
+        self.lock = Lock()
+        self.handle: sqlite3.Connection | None = None
+        self.released = False
+
+    def __call__(self, *args: Any, **kwargs: Any) -> sqlite3.Connection:
+        self.worker = current_thread()
+        self.started.set()
+        try:
+            handle = self.factory(*args, **kwargs)
+        except Exception as error:
+            with self.lock:
+                now = self.loop.time()
+                if not self.released and now <= self.open_by:
+                    self.error = error
+                    self.failed_at = now
+                    # The floor driver awaits its stop callback before connect() raises.
+                    self.loop.call_soon_threadsafe(self.failed.set_result, None)
+                    raise
+            raise TimeoutError(_OPEN_TIMEOUT) from None
+        with self.lock:
+            if not self.released and self.loop.time() <= self.open_by:
+                self.handle = handle
+                return handle
+        handle.close()
+        raise TimeoutError(_OPEN_TIMEOUT)
+
+    def run_worker(self, run: Callable[[], None]) -> None:
+        # The connect notification may never reach the loop, or the loop may already
+        # be closed. The native thread still owns any handle that was never claimed.
+        try:
+            run()
+        finally:
+            with self.lock:
+                handle, self.handle = self.handle, None
+            if handle is not None:
+                handle.close()
+
+    def handoff(self) -> bool:
+        with self.lock:
+            # The worker's finally block takes this same handle before closing it.
+            if self.handle is None:
+                return False
+            self.handle = None
+            return True
+
+    def discard(self, db: DBAPIConnection) -> None:
+        driver: aiosqlite.Connection = cast(AdaptedConnection, db).driver_connection
+        with self.lock:
+            # _connect can install its retained result even after the worker exited.
+            # Detach it before requesting stop. The worker alone owns the native close.
+            driver._connection = None
+            if self.handle is not None:
+                _stop_method(driver)()
+
+
+class _Driver(ModuleType):
+    """Keep SQLAlchemy's SQLite adaptation and guard the lifetime of each opening worker."""
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(aiosqlite, name)
+
+    def connect(self, *args: Any, **kwargs: Any) -> aiosqlite.Connection:
+        driver = aiosqlite.connect(*args, **kwargs)
+        factory = kwargs.get("factory")
+        if isinstance(factory, _OpenFile):
+            # Both supported driver versions construct the thread here and start it
+            # only on await. Decorate this one instance before a queue item can run.
+            try:
+                thread = driver._thread
+                if (
+                    not isinstance(thread, Thread)
+                    or thread.ident is not None
+                    or not callable(thread.run)
+                    or driver._connection is not None
+                ):
+                    raise ConfigurationError(_DRIVER_LAYOUT)
+                driver._connection = None  # Discard needs a writable native slot.
+                _stop_method(driver)
+                run = thread.run
+                overrides = vars(thread)
+
+                def guarded_run() -> None:
+                    # Release the per-instance override and its bound thread reference.
+                    del overrides["run"]
+                    factory.run_worker(run)
+
+                thread.run = guarded_run  # type: ignore[method-assign]
+                if overrides.get("run") is not guarded_run or thread.run is not guarded_run:
+                    raise ConfigurationError(_DRIVER_LAYOUT)
+            except (AttributeError, TypeError):
+                raise ConfigurationError(_DRIVER_LAYOUT) from None
+        return driver
+
+
+def dbapi() -> AsyncAdapt_aiosqlite_dbapi:
+    """Use SQLAlchemy's DB-API adapter with per-connection native ownership."""
+    return AsyncAdapt_aiosqlite_dbapi(_Driver("aiosqlite"), sqlite3)
 
 
 def connect(
@@ -28,66 +159,65 @@ def connect(
 
 
 async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any]) -> DBAPIConnection:
+    """Bound delivery and cleanup. A native call that never returns cannot be interrupted."""
     loop = asyncio.get_running_loop()
-    worker: Thread | None = None
-    started = Event()
-    ownership = Lock()
-    caller_released = False
-    handle_in_transit = False
-    native_error: Exception | None = None
-    failed_at: float | None = None
-    failed: asyncio.Future[None] = loop.create_future()
-    factory = params.get("factory", sqlite3.Connection)
+    open_by = loop.time() + params["timeout"]
+    hard_stop = open_by + FAILED_OPEN_WAIT_SECONDS
+    opening = _OpenFile(params.get("factory", sqlite3.Connection), open_by)
 
-    def open_file(*args: Any, **kwargs: Any) -> sqlite3.Connection:
-        nonlocal worker, native_error, failed_at, handle_in_transit
-        worker = current_thread()
-        started.set()
-        try:
-            connection: sqlite3.Connection = factory(*args, **kwargs)
-        except Exception as error:
-            with ownership:
-                if not caller_released:
-                    native_error = error
-                    failed_at = loop.time()
-                    # The floor driver awaits its stop callback before connect() raises.
-                    loop.call_soon_threadsafe(failed.set_result, None)
-            raise
-        with ownership:
-            if not caller_released:
-                handle_in_transit = True
-                return connection
-        connection.close()
-        raise sqlite3.OperationalError("The SQLite open ended before the connection was ready.")
+    async def connect_physical() -> tuple[DBAPIConnection, float]:
+        db = await greenlet_spawn(dialect.connect, *args, **{**params, "factory": opening})
+        return db, loop.time()
 
-    # Own the physical open separately, so cancellation cannot discard a healthy native
-    # handle still in transit. A successful result transfers ownership to SQLAlchemy.
-    physical = asyncio.create_task(
-        greenlet_spawn(dialect.connect, *args, **{**params, "factory": open_file})
-    )
+    physical = asyncio.create_task(connect_physical())
+    waiters = (physical, opening.failed)
     try:
-        await asyncio.wait((physical, failed), return_when=asyncio.FIRST_COMPLETED)
-        if failed.done() and native_error is not None:
-            raise native_error
-        return physical.result()
+        done, _ = await asyncio.wait(
+            waiters, timeout=max(0.0, open_by - loop.time()), return_when=asyncio.FIRST_COMPLETED
+        )
+        if not done:
+            with opening.lock:
+                in_transit = opening.handle is not None
+                if not in_transit:
+                    opening.released = True
+            if in_transit:
+                await asyncio.wait(
+                    waiters,
+                    timeout=max(0.0, hard_stop - loop.time()),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+        if opening.error is not None:
+            raise opening.error
+        if not physical.done():
+            raise TimeoutError(_OPEN_TIMEOUT)
+        db, ready_at = physical.result()
+        if ready_at > hard_stop:
+            raise TimeoutError(_OPEN_TIMEOUT)
+        if not opening.handoff():
+            raise TimeoutError(_OPEN_TIMEOUT)
+        return db
     except BaseException as error:
         failure = error
 
-    stop_by = (loop.time() if failed_at is None else failed_at) + FAILED_OPEN_WAIT_SECONDS
-    physical_finished_without_worker = physical.done() and worker is None
+    stop_by = min(
+        hard_stop,
+        (loop.time() if opening.failed_at is None else opening.failed_at)
+        + FAILED_OPEN_WAIT_SECONDS,
+    )
+    physical_finished_without_worker = physical.done() and opening.worker is None
 
     def finish_worker() -> None:
         if not physical_finished_without_worker:
-            started.wait(max(0.0, stop_by - loop.time()))
-        if worker is not None:
-            worker.join(max(0.0, stop_by - loop.time()))
+            opening.started.wait(max(0.0, stop_by - loop.time()))
+        if opening.worker is not None:
+            opening.worker.join(max(0.0, stop_by - loop.time()))
 
     async def close_unclaimed() -> None:
         try:
-            db = await physical
+            db, _ = await physical
         except (Exception, asyncio.CancelledError):
             return
-        await greenlet_spawn(db.close)
+        opening.discard(db)
 
     # Joining the native worker and letting the driver shut down must progress in parallel.
     # Waiting on the group via asyncio.wait leaves it intact when a caller cancels its wait.
@@ -108,22 +238,28 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
                 cancelled = error
 
         if not cleanup.done():
-            with ownership:
-                caller_released = True
-                cancel_owner = not handle_in_transit
-            if cancel_owner:
-                owner.cancel()
-                # 0.22.0 queues its stop and then awaits the worker again. Release that
-                # await on the next turn and dispatch cancellation without waiting for I/O.
+            with opening.lock:
+                opening.released = True
+            if not physical.done():
+                # Cancel the connect wait, then release 0.22.0's second await for
+                # its stop acknowledgement, even if the worker has already exited.
+                physical.cancel()
                 loop.call_soon(physical.cancel)
-                try:
+            try:
+                # Give a ready proxy's owner a turn to detach it and request worker exit.
+                await asyncio.wait((owner,), timeout=0)
+                if not owner.done():
+                    # A missing physical/stop acknowledgement cannot keep an
+                    # abandoned task attached to the caller's loop.
+                    owner.cancel()
+                    loop.call_soon(owner.cancel)
                     await asyncio.wait((owner,), timeout=0)
-                except asyncio.CancelledError as error:
-                    cancelled = error
+            except asyncio.CancelledError as error:
+                cancelled = error
     await anyio.lowlevel.checkpoint()  # Deliver level cancellation requested during cleanup.
     if cancelled is not None:
         raise cancelled
-    original = native_error if native_error is not None else failure
+    original = opening.error if opening.error is not None else failure
     if cleanup.done():
         for detail in cleanup.result():
             if isinstance(detail, Exception):

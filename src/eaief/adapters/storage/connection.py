@@ -33,6 +33,7 @@ def database_engine(url: str | URL, timeout_ms: int = 5000) -> AsyncEngine:
         if address.drivername in {"sqlite", "sqlite+aiosqlite"}:
             engine = create_async_engine(
                 address.set(drivername="sqlite+aiosqlite"),
+                module=sqlite.dbapi(),
                 connect_args={"timeout": timeout_ms / 1000},
                 hide_parameters=True,
             )
