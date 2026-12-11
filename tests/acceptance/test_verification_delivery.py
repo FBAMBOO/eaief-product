@@ -52,7 +52,16 @@ pytestmark = [
 ]
 
 
-async def scene(w, *, value="X", predicates=("inspection",), left="North", configure_type=None):
+async def scene(
+    w,
+    *,
+    value="X",
+    predicates=("inspection",),
+    optional=(),
+    without_evidence=(),
+    left="North",
+    configure_type=None,
+):
     catalogue, gates = await workshop(w)
     if configure_type is not None:
         await configure_type(w, catalogue)
@@ -61,11 +70,20 @@ async def scene(w, *, value="X", predicates=("inspection",), left="North", confi
     task = w.target("task", "tsk")
     s = spec(w, left=left)
     members = tuple(
-        requirement(w, predicate=p, left=left, kind=catalogue.key.name) for p in predicates
+        requirement(
+            w,
+            predicate=p,
+            left=left,
+            kind=catalogue.key.name,
+            priority="optional" if p in optional else "required",
+        )
+        for p in predicates
     )
     profile = await register(w, gates, task, s, members)
     sources = {}
     for p in predicates:
+        if p in without_evidence:
+            continue
         sources[p] = await source(
             catalogue, {p: finding(s.subjects, value) | {"predicate": p}}, s.subjects, p
         )
