@@ -11,6 +11,7 @@ from eaief.model import (
     ApprovalBinding,
     DecideApproval,
     JsonObject,
+    PolicyAuditRecord,
     RequestApproval,
     RevokeApproval,
 )
@@ -76,8 +77,26 @@ async def test_two_of_three_excludes_self_and_duplicate_and_rechecks_access(worl
     case, service, request, people, vote = await ballot(world)
     with pytest.raises(InvalidValue, match="eligible"):
         await service.decide(world.request(), vote())
+    outsider = await world.identity.create_principal(
+        world.request(), world.target(prefix="pri"), "Drew"
+    )
+    key = await world.issue_key(world.request(), outsider)
+    outsider_ctx = await world.authenticate(key.take())
+    with pytest.raises(InvalidValue, match="eligible"):
+        await service.decide(world.request(outsider_ctx), vote())
     with pytest.raises(InvalidValue, match="binding"):
         await service.decide(world.request(people[0]), vote(address=digest("another binding")))
+    async with transaction(world.database.store, world.ctx, write=False) as unit:
+        rows = await (await unit.repository(PolicyAuditRecord)).list()
+        refusals = [r for r in rows if r.action == "approval.decide"]
+        assert {r.actor for r in refusals} == {
+            world.ctx.principal,
+            outsider_ctx.principal,
+            people[0].principal,
+        }
+        assert all(r.details.unpack()["raw_effect"] == "permit" for r in refusals)
+        assert all(r.details.unpack()["operation_outcome"] == "refused" for r in refusals)
+        assert await (await unit.repository(Approval)).count() == 0
     first = await service.decide(world.request(people[0]), vote())
     assert first == await service.decide(world.request(people[0]), vote())
     with pytest.raises(StorageConflict):
@@ -188,3 +207,24 @@ async def test_racing_duplicate_counts_once_and_event_failure_rolls_back(world, 
         assert await (await unit.repository(Approval)).count() == 1
     await svc.decide(ctx, cmd)
     assert (await svc.current_request(world.request(), request)).state == "approved"
+
+
+@pytest.mark.case("expiry-during-vote-preparation")
+async def test_vote_crossing_expiry_before_recording_is_refused(world, monkeypatch):
+    from eaief.services.approvals import decisions
+
+    _, svc, request, people, vote = await ballot(world)
+    await svc.decide(world.request(people[0]), vote())
+    load = decisions.stored_policy
+
+    async def cross_deadline(unit, address):
+        rules = await load(unit, address)
+        world.database.clock.advance(timedelta(seconds=3600))
+        return rules
+
+    monkeypatch.setattr(decisions, "stored_policy", cross_deadline)
+    with pytest.raises(InvalidValue, match="expired"):
+        await svc.decide(world.request(people[1]), vote())
+    assert (await svc.current_request(world.request(), request)).state == "expired"
+    async with transaction(world.database.store, world.ctx, write=False) as unit:
+        assert await (await unit.repository(Approval)).count() == 1

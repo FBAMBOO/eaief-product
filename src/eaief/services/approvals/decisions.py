@@ -82,6 +82,16 @@ async def change_request(
     return updated
 
 
+async def require_unexpired(
+    unit: SecurityUnit, ctx: RequestContext, request: ApprovalRequest, now: datetime
+) -> None:
+    """Publish time-driven closure before refusing a vote at or beyond the deadline."""
+    if now >= request.expires_at:
+        if request.state in (ApprovalState.PENDING, ApprovalState.APPROVED):
+            await change_request(unit, request, ApprovalState.EXPIRED, ctx, now)
+        raise InvalidValue("The approval request has expired.")
+
+
 class ApprovalDecisions:
     """Accept one exact decision per authenticated eligible principal and request."""
 
@@ -166,11 +176,7 @@ class ApprovalDecisions:
             if command.tenant != ctx.tenant:
                 raise MissingRecord("The approval request is unavailable.")
             request = await request_head(unit, command.request)
-            now = self.policy.clock.now()
-            if now >= request.expires_at:
-                if request.state in (ApprovalState.PENDING, ApprovalState.APPROVED):
-                    await change_request(unit, request, ApprovalState.EXPIRED, ctx, now)
-                raise InvalidValue("The approval request has expired.")
+            await require_unexpired(unit, ctx, request, self.policy.clock.now())
             if ctx.principal == request.requester or ctx.principal not in request.approvers:
                 raise InvalidValue("The caller is not eligible to decide this request.")
             if command.binding_digest != digest(request.binding.model_dump(mode="json")):
@@ -192,12 +198,14 @@ class ApprovalDecisions:
             if request.approval_policy_digest is None:
                 raise InvalidValue("The request lacks a bound approval policy.")
             rules = await stored_policy(unit, request.approval_policy_digest)
+            now = self.policy.clock.now()
+            await require_unexpired(unit, ctx, request, now)
             row = Approval(
                 id=self.policy.ids.new("apr"),
                 tenant=ctx.tenant,
                 revision=1,
                 created_by=ctx.principal,
-                created_at=self.policy.clock.now(),
+                created_at=now,
                 approver=ctx.principal,
                 request=Ref("approval_request", request.id, 1, ctx.tenant),
                 binding=request.binding,
