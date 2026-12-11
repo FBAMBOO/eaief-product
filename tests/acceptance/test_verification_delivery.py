@@ -202,16 +202,12 @@ async def test_stored_decisions_preserve_raw_and_have_one_lineage(world):
             1,
         ),
     )
-    good = part(t)
-    mixed = raw(
-        good, part(t, value="different"), {"text": "unassessable café eaief.qualification/1#0#"}
-    )
-    answers = ["", "X", "   ", raw(good), mixed, raw(part(t, value="wrong"))]
+    answers = ("", "X", "   ", raw(part(t)))
     observations = [await observe(w, t.ctx, t.adapter, t.package, a) for a in answers]
     previous = None
     addresses = []
-    for n in range(4):
-        cmd = release(t, observations[n])
+    for n, observation in enumerate(observations):
+        cmd = release(t, observation)
         request = w.request()
         ref, row, rows, _ = await publish(t, cmd, request=request)
         assert row.raw_answer == answers[n] and row.previous == previous
@@ -242,14 +238,34 @@ async def test_stored_decisions_preserve_raw_and_have_one_lineage(world):
         assert (await data.get(addresses[0])).raw_answer == ""
     with pytest.raises(StorageConflict):
         await t.gate.release(request, release(t, observations[0]))
-    held = await publish(t, release(t, observations[4]))
+    await w.install(
+        permit("*"), permit("delivery.disposition", id="escalation", obligations=["escalate"])
+    )
+    ref, esc, _, _ = await publish(t, release(t, observations[0]))
+    assert (
+        esc.disposition == "escalated"
+        and esc.previous.revision == ref.revision - 1
+        and esc.delivered_answer is None
+    )
+
+
+async def test_mixed_answer_marks_and_reader_authority(world):
+    w = world
+    t = await scene(w)
+    good = part(t)
+    mixed = raw(
+        good, part(t, value="different"), {"text": "unassessable café eaief.qualification/1#0#"}
+    )
+    observation = await observe(w, t.ctx, t.adapter, t.package, mixed)
+    held = await publish(t, release(t, observation))
     assert held[1].disposition == "withheld" and held[1].raw_answer == mixed
     await w.install(
         permit("*"),
         permit("delivery.disposition", id="qualification", obligations=["qualify"]),
         destinations={t.ctx.destinations[t.adapter].resource.id: "restricted"},
     )
-    _, edited, assessed, _ = await publish(t, release(t, observations[4]))
+    ref, edited, assessed, _ = await publish(t, release(t, observation))
+    assert edited.previous == held[0] and ref.revision == held[0].revision + 1
     assert edited.disposition == "qualified" and edited.raw_answer == mixed
     assert [json.loads(e.inserted)["mark"]["token"] for e in edited.edits] == [
         "eaief.qualification/1#1#"
@@ -263,15 +279,6 @@ async def test_stored_decisions_preserve_raw_and_have_one_lineage(world):
         with pytest.raises(AssertionError):
             verify_delivery(revise(edited, delivered_answer=changed), assessed)
     verify_delivery(edited, assessed)
-    await w.install(
-        permit("*"), permit("delivery.disposition", id="escalation", obligations=["escalate"])
-    )
-    ref, esc, _, _ = await publish(t, release(t, observations[0]))
-    assert (
-        esc.disposition == "escalated"
-        and esc.previous.revision == ref.revision - 1
-        and esc.delivered_answer is None
-    )
     await w.install(
         permit("*"), {"id": "restricted-raw", "effect": "forbid", "action": "delivery.raw.read"}
     )

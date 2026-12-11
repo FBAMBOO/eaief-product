@@ -123,9 +123,11 @@ async def test_two_clocks_status_blank_and_supersession(world):
 
 async def test_equal_authority_contrary_final_is_recorded_on_the_stored_answer(world):
     w = world
-    t = await scene(w)
+    # The published Text contract accepts the file separator as a nonblank scalar.
+    conclusion = "\u001c"
+    t = await scene(w, value=conclusion)
     good = t.package.items[0].evidence
-    positive = raw(part(t))
+    positive = raw(part(t, value=conclusion))
     obs = await observe(w, t.ctx, t.adapter, t.package, positive)
     assert (await publish(t, release(t, obs)))[1].disposition == "released"
     cat = t.catalogue

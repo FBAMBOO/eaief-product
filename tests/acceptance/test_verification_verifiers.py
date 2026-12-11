@@ -1,6 +1,7 @@
 """Conditions, governed model calls and replayable exact calculations from stored inputs."""
 
 import json
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import asdict
 
@@ -155,6 +156,14 @@ async def test_numeric_operands_rounding_units_and_certificate(world):
     with pytest.raises(AssertionError):
         check_certificate(forged, result, proc)
     assert check_certificate(cert, result, proc) == "contradicted"
+    broken["inputs"]["trace"]["recomputed"] = "unavailable"
+    broken["inputs"]["outcome"] = "not_verifiable"
+    forged = type(cert).model_validate_json(
+        canonical_json(cert.model_dump(mode="json", exclude={"digest"}) | {"replay_inputs": broken})
+    )
+    with pytest.raises(AssertionError):
+        replay_certificate(forged)
+    assert replay_certificate(cert) == "contradicted"
 
     # A missing operand and a mismatched unit have different outcomes. Changing
     # the claimed outcome and its explanation together cannot change the inputs.
@@ -180,32 +189,16 @@ async def test_numeric_operands_rounding_units_and_certificate(world):
         assert replay_certificate(sample) == observed
 
 
-async def test_entailment_requires_observed_valid_verdict_and_governed_admission(world):
-    w = world
+@asynccontextmanager
+async def entailment_model(w):
     t = await scene(w, value="The seal was intact.")
-
-    def assertion(value):
-        return part(t, value=value, kind="entailment")
-
-    claims = [
-        assertion(v)
-        for v in (
-            "The seal was intact.",
-            "The seal failed.",
-            "The seal has a maker.",
-            "The seal was certified.",
-        )
-    ]
-    text = raw(*claims)
-    obs = await observe(w, t.ctx, t.adapter, t.package, text)
-    single = await observe(w, t.ctx, t.adapter, t.package, raw(claims[0]))
     ledger = BudgetLedger(w.service)
     await ledger.configure(w.request(), definition(w, t.task, "task", 12))
     calls = BudgetedCalls(ledger, {"completion": frozenset({"calls"})})
-    bound = 1
+    t.bound = 1
 
     def budget(ctx, task, stage):
-        return CallBudget(task, stage, (quantity(bound),), expiry(w))
+        return CallBudget(task, stage, (quantity(t.bound),), expiry(w))
 
     t.verify.verifiers += (
         InstalledVerifier.load(
@@ -220,30 +213,57 @@ async def test_entailment_requires_observed_valid_verdict_and_governed_admission
         verifier = provider(w, dest, url, Keys())
         verifier.context_inputs = t.ctx
         t.verify.entailment = EntailmentModel(t.ctx, calls, verifier, t.adapter, budget)
-        for reply_text in (
-            '{"verdict":"supports"}',
-            '{"verdict":"does not support"}',
-            '{"verdict":"cannot tell"}',
-            '{"verdict":"perhaps"}',
-        ):
-            reply = deepcopy(EXCHANGE["response"])
-            reply["choices"][0]["message"]["content"] = reply_text
-            replies.append((200, canonical_json(reply)))
-        _, row, rows, certs = await publish(t, release(t, obs))
-        assert [(c.proposition.value, a.outcome) for c, a in rows] == [
-            (c["claim"]["value"], expected)
-            for c, expected in zip(
-                claims,
+        yield t, dest, received, replies, connections
+
+
+def verdict_reply(verdict):
+    reply = deepcopy(EXCHANGE["response"])
+    reply["choices"][0]["message"]["content"] = json.dumps(
+        {"verdict": verdict}, separators=(",", ":")
+    )
+    return 200, canonical_json(reply)
+
+
+async def test_entailment_verdicts_are_bound_to_the_observed_spans(world):
+    w = world
+    async with entailment_model(w) as (t, _, received, replies, connections):
+        statements = [
+            "The seal was intact.",
+            "The seal failed.",
+            "The seal has a maker.",
+            "The seal was certified.",
+        ]
+        claims = [part(t, value=v, kind="entailment") for v in statements]
+        text = raw(*claims)
+        obs = await observe(w, t.ctx, t.adapter, t.package, text)
+        replies.extend(
+            verdict_reply(v) for v in ("supports", "does not support", "cannot tell", "perhaps")
+        )
+        _, row, rows, _ = await publish(t, release(t, obs))
+        assert [(c.proposition.value, a.outcome) for c, a in rows] == list(
+            zip(
+                statements,
                 ["supported", "unsupported", "not_verifiable", "not_verifiable"],
                 strict=True,
             )
-        ]
+        )
         assert row.disposition == "withheld" and row.raw_answer == text
         assert len(received) == len(connections) == 4
         requested = [json.loads(data)["messages"][0]["content"] for data, _ in received]
-        for claim, wire in zip(claims, requested, strict=True):
+        for statement, wire in zip(statements, requested, strict=True):
             assert "⟦claim untrusted pinned⟧" in wire and "⟦item untrusted pinned⟧" in wire
-            assert claim["claim"]["value"] in wire and "The seal was intact." in wire
+            assert statement in wire and "The seal was intact." in wire
+
+
+async def test_entailment_reproduction_and_governed_admission(world):
+    w = world
+    async with entailment_model(w) as (t, dest, received, replies, connections):
+        text = raw(part(t, value="The seal was intact.", kind="entailment"))
+        obs = await observe(w, t.ctx, t.adapter, t.package, text)
+        replies.append(verdict_reply("supports"))
+        _, row, rows, certs = await publish(t, release(t, obs))
+        assert row.disposition == "released" and row.raw_answer == row.delivered_answer == text
+        assert rows[0][1].outcome == "supported" and len(received) == len(connections) == 1
         supporting = next(
             c
             for c, r, _ in certs
@@ -262,18 +282,18 @@ async def test_entailment_requires_observed_valid_verdict_and_governed_admission
             await t.ctx.reproduce(w.request(), t.task, src.observation.input_record)
         ).wire == received[0][0]
 
-        bound = 40
-        _, held, rows, _ = await publish(t, release(t, single))
+        t.bound = 40
+        _, held, rows, _ = await publish(t, release(t, obs))
         assert held.disposition == "withheld" and rows[0][1].outcome == "not_verifiable"
         assert "verification_budget_refused" in {r.code for r in rows[0][1].check_reasons}
-        assert len(received) == len(connections) == 4
-        bound = 1
+        assert len(received) == len(connections) == 1
+        t.bound = 1
         await w.install(
             permit("*"),
             {"id": "deny-verification-egress", "effect": "forbid", "action": "egress.model"},
             destinations={dest.id: "restricted"},
         )
-        _, held, rows, _ = await publish(t, release(t, single))
+        _, held, rows, _ = await publish(t, release(t, obs))
         assert held.disposition == "withheld" and rows[0][1].outcome == "not_verifiable"
         assert "verification_egress_or_access_refused" in {r.code for r in rows[0][1].check_reasons}
-        assert len(received) == len(connections) == 4
+        assert len(received) == len(connections) == 1

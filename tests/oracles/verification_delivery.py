@@ -2,6 +2,27 @@
 
 import json
 
+from pydantic import TypeAdapter, ValidationError
+
+from eaief.kernel.canonical import canonical_json
+from eaief.kernel.errors import InvalidValue
+from eaief.model.base import Text
+
+_TEXT = TypeAdapter(Text)
+
+
+def stated(value):
+    if isinstance(value, dict):
+        return any(stated(child) for child in value.values())
+    if isinstance(value, list):
+        return any(stated(child) for child in value)
+    if isinstance(value, str):
+        try:
+            _TEXT.validate_python(value, strict=True)
+        except ValidationError:
+            return False
+    return value is not None
+
 
 def parts_from_wire(wire):
     """Read the three closed envelope fields, preserving each array element's exact bytes."""
@@ -41,6 +62,7 @@ def parts_from_wire(wire):
     for index, expected in enumerate(document["parts"]):
         start = space(position + 1)
         value, end = decoder.raw_decode(text, start)
+        canonical_json(value)
         assert value == expected
         elements.append(
             (len(text[:start].encode()), len(text[:end].encode()), text[start:end].encode())
@@ -157,7 +179,7 @@ def check_certificate(certificate, expected, procedure):
 def can_qualify(raw, assessed):
     try:
         parts = parts_from_wire(raw.encode())
-    except (ValueError, AssertionError, TypeError, IndexError):
+    except (ValueError, AssertionError, TypeError, IndexError, InvalidValue):
         return False
     consumed = set()
     has_edit = keeps_material = False
@@ -221,6 +243,7 @@ def numeric_result(prop, trace):
     values = []
     rule = None
     op, unit = prop.get("operation"), prop.get("unit")
+    assert trace["operation"] == op and trace["unit"] == unit and trace["asserted"] == prop["value"]
     if not prop.get("operands"):
         return "unsupported"
     for i, operand in enumerate(prop["operands"]):
@@ -259,12 +282,12 @@ def numeric_result(prop, trace):
             "quotient": lambda: values[0] / values[1],
             "mean": lambda: sum(values) / len(values),
         }[op]()
-        assert Fraction(trace["exact"]) == exact
+        assert trace["exact"] == str(exact)
         rounded = exact
         if rule["rounding"] == "half_even":
             scale = 10 ** rule["places"]
             rounded = Fraction(round(exact * scale), scale)
-        assert Fraction(trace["recomputed"]) == rounded
+        assert trace["recomputed"] == str(rounded)
         error = abs(replay_number(prop["value"]) - rounded)
         return "supported" if error <= replay_number(rule["tolerance"]) else "contradicted"
     except (ValueError, ArithmeticError):
@@ -312,11 +335,6 @@ def replay_certificate(certificate):
     import hashlib
     from dataclasses import asdict
 
-    from pydantic import TypeAdapter, ValidationError
-
-    from eaief.kernel.canonical import canonical_json
-    from eaief.model.base import Text
-
     env = certificate.replay_inputs.unpack()
     data, params = env["inputs"], env["parameters"]
     assert (
@@ -326,12 +344,7 @@ def replay_certificate(certificate):
     assert env["result"] == asdict(certificate.result)
     method = certificate.method.name
     if method == "eaief.delivery":
-        try:
-            TypeAdapter(Text).validate_python(data["raw_answer"], strict=True)
-            blank = False
-        except ValidationError:
-            blank = True
-        assert data["blank"] == blank
+        assert data["blank"] == (not stated(data["raw_answer"]))
         assert data["qualifiable"] == can_qualify(data["raw_answer"], data["assessments"])
         outcomes = [x["outcome"] for x in data["assessments"] if x["material"]]
         obligations = set(data["decision"]["obligations"])
@@ -380,14 +393,6 @@ def replay_certificate(certificate):
             True,
         )
 
-        def stated(value):
-            if isinstance(value, dict):
-                return any(stated(child) for child in value.values())
-            if isinstance(value, list):
-                return any(stated(child) for child in value)
-            return value is not None and (not isinstance(value, str) or bool(value.strip()))
-
-        flags = {}
         matches = []
         eligible = []
         for r in data["records"]:
@@ -412,7 +417,6 @@ def replay_certificate(certificate):
             )
             valid = r["standing"] == ["final"] and rec["record_status"] == "final"
             captured = r["captured"] and stated(r["value"])
-            flags[r["ref"]["id"]] = (same, auth, valid, captured)
             if same:
                 matches.append(r)
                 if auth and valid and captured:
@@ -428,7 +432,7 @@ def replay_certificate(certificate):
             if claim["citations"] and len(chosen) != len(claim["citations"]):
                 votes.append("unsupported")
             for r in chosen:
-                if not all(flags[r["ref"]["id"]]):
+                if r not in eligible:
                     votes.append("unsupported")
                 for span in claim.get("source_spans", []):
                     if span["evidence"] != r["ref"]:
@@ -488,11 +492,12 @@ def replay_certificate(certificate):
                     else "not_verifiable"
                 )
             else:
+                comparable = [v for v in tr["values"] if stated(v)]
                 result = (
                     "unsupported"
-                    if not tr["values"]
+                    if not comparable
                     else "supported"
-                    if all(canonical_json(v) == canonical_json(prop["value"]) for v in tr["values"])
+                    if all(canonical_json(v) == canonical_json(prop["value"]) for v in comparable)
                     else "contradicted"
                 )
         elif method == "numeric-recomputation":
