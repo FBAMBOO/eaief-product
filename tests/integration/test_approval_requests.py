@@ -74,7 +74,6 @@ async def test_authoritative_request_and_current_access(world):
         permit("tool.submit", id="submit", obligations=[obligation]),
     )
     policies, requests = ApprovalPolicies(world.service), ApprovalRequests(world.service)
-    assert await policies.install(world.request(), JsonObject(document)) == address
     decision = await world.service.enforce(
         world.request(),
         "tool.submit",
@@ -86,6 +85,13 @@ async def test_authoritative_request_and_current_access(world):
     binding = ApprovalBinding(
         intent_digest=action_digest(intent), plan=intent.plan, policy_decision=reference(decision)
     )
+    with pytest.raises(MissingRecord):
+        await requests.request(
+            world.request(),
+            case.command(RequestApproval, binding=binding, reason="Missing policy"),
+            admitted,
+        )
+    assert await policies.install(world.request(), JsonObject(document)) == address
     command = case.command(RequestApproval, binding=binding, reason="Check the reading")
     ctx = world.request()
     target = await requests.request(ctx, command, admitted)
