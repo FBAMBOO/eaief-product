@@ -21,6 +21,15 @@ from tests.integration.test_catalogue_generated import (
 pytestmark = pytest.mark.contract
 ROOT = Path(__file__).resolve().parents[2]
 HISTORY = "tests/integration/test_catalogue_generated.py::"
+# Ruling 153 pins this run-142 prefix independently of the workflow.
+CORE_PINNED_ACCEPTANCE = (
+    "tests/acceptance/test_s1_verification.py",
+    "tests/acceptance/test_retrieval_relevance.py",
+    "tests/acceptance/test_context_projection.py",
+    "tests/acceptance/test_generated_verification.py",
+    "tests/acceptance/test_catalogue_identity.py",
+    "tests/acceptance/test_verification_lifecycle.py",
+)
 
 
 def collected(*selection: str) -> set[str]:
@@ -118,16 +127,26 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
             assert {"if", "continue-on-error"}.isdisjoint(block), block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 2
-    selections = [shlex.split(part["selection"]) for part in parts]
-    (directories,) = [args for args in selections if args and not args[0].startswith("-")]
-    (ignores,) = [args for args in selections if args and args[0].startswith("--ignore=")]
-    paths = {(ROOT / directory).resolve() for directory in directories}
-    assert directories and len(paths) == len(directories)
-    for path in paths:
-        assert path.is_dir() and (ROOT / "tests").resolve() in path.parents, path
-        assert paths.isdisjoint(path.parents), path
-    assert sorted(ignores) == sorted(f"--ignore={d}" for d in directories)
+    assert len(parts) == len({part["name"] for part in parts}) == 4
+    directories = ("tests/acceptance", "tests/contract", "tests/resilience")
+    acceptance, contract, resilience = directories
+    for directory in directories:
+        path = (ROOT / directory).resolve()
+        assert path.is_dir() and path.parent == (ROOT / "tests").resolve(), path
+    for module in CORE_PINNED_ACCEPTANCE:
+        path = (ROOT / module).resolve()
+        assert path.is_file() and path.parent == (ROOT / acceptance).resolve(), path
+
+    # Match whole selections independently of part names or matrix ordering.
+    # In particular, a coordinated exchange can partition every node but move a pinned module.
+    expected_selections = [
+        [contract, resilience],
+        list(CORE_PINNED_ACCEPTANCE),
+        [acceptance, *(f"--ignore={module}" for module in CORE_PINNED_ACCEPTANCE)],
+        [f"--ignore={directory}" for directory in directories],
+    ]
+    actual_selections = [sorted(shlex.split(part["selection"])) for part in parts]
+    assert sorted(actual_selections) == sorted(sorted(tokens) for tokens in expected_selections)
 
     needs = consumer["needs"]
     assert "core-parts" in ([needs] if isinstance(needs, str) else needs)
@@ -228,8 +247,32 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     assert reports_at_floor(body, package=True)
 
 
+def assert_core_partition(default: set[str]) -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    parts = workflow["jobs"]["core-parts"]["strategy"]["matrix"]["part"]
+    # Reuse the default collection below. A node belongs to its module and all enclosing paths.
+    modules = {node: Path(node.split("::", 1)[0]) for node in default}
+    ancestors = {path: {path, *path.parents} for path in set(modules.values())}
+    seen: set[str] = set()
+    for part in parts:
+        args = shlex.split(part["selection"])
+        include = {Path(arg) for arg in args if not arg.startswith("--")}
+        exclude = {
+            Path(arg.removeprefix("--ignore=")) for arg in args if arg.startswith("--ignore=")
+        }
+        selected = {
+            node
+            for node, path in modules.items()
+            if (not include or include & ancestors[path]) and exclude.isdisjoint(ancestors[path])
+        }
+        assert selected and seen.isdisjoint(selected), part["name"]
+        seen.update(selected)
+    assert seen == default
+
+
 def test_default_and_proof_partition_the_whole_suite():
     default = collected()
+    assert_core_partition(default)
     proof = collected("-m", "proof")
     whole = collected("-m", "")
     assert default.isdisjoint(proof)

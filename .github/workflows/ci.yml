@@ -54,8 +54,25 @@ jobs:
         os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         part:
-          - name: acceptance-contract-resilience
-            selection: tests/acceptance tests/contract tests/resilience
+          - name: contract-resilience
+            selection: tests/contract tests/resilience
+          - name: selected-acceptance
+            selection: >-
+              tests/acceptance/test_s1_verification.py
+              tests/acceptance/test_retrieval_relevance.py
+              tests/acceptance/test_context_projection.py
+              tests/acceptance/test_generated_verification.py
+              tests/acceptance/test_catalogue_identity.py
+              tests/acceptance/test_verification_lifecycle.py
+          - name: remaining-acceptance
+            selection: >-
+              tests/acceptance
+              --ignore=tests/acceptance/test_s1_verification.py
+              --ignore=tests/acceptance/test_retrieval_relevance.py
+              --ignore=tests/acceptance/test_context_projection.py
+              --ignore=tests/acceptance/test_generated_verification.py
+              --ignore=tests/acceptance/test_catalogue_identity.py
+              --ignore=tests/acceptance/test_verification_lifecycle.py
           - name: other-tests
             selection: --ignore=tests/acceptance --ignore=tests/contract --ignore=tests/resilience
     steps:
@@ -101,7 +118,8 @@ jobs:
           pattern: core-${{ matrix.python }}-*
           merge-multiple: true
       - run: >-
-          python -W error -m coverage combine coverage.acceptance-contract-resilience coverage.other-tests
+          python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
+          coverage.remaining-acceptance coverage.other-tests
       - run: python -m coverage report --fail-under=85
       - name: Enforce coverage of each implemented package
         shell: bash
