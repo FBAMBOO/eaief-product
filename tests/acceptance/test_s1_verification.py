@@ -52,10 +52,11 @@ async def check_041(t, answer, ref, row, assessed):
     ordinary = await t.gate.reader.read(t.w.request(), t.task, ref)
     assert ordinary.delivered_answer == row.delivered_answer and not hasattr(ordinary, "raw_answer")
     attempted_raw = await t.gate.reader.read(t.w.request(), t.task, ref, raw=True)
-    assert (
-        not hasattr(attempted_raw, "raw_answer")
-        and attempted_raw.delivered_answer == row.delivered_answer
-    )
+    assert attempted_raw.delivered_answer == row.delivered_answer
+    if row.disposition == "released":
+        assert attempted_raw.raw_answer == row.raw_answer == ordinary.delivered_answer
+    else:
+        assert not hasattr(attempted_raw, "raw_answer")
     witnesses = [i for i in t.package.items if i.predicate == claim.predicate]
     is_abstention = answer["parts"][0]["kind"] == "abstention"
     async with transaction(t.w.database.store, t.w.ctx, False) as unit:
