@@ -27,7 +27,8 @@ class SuggestRecord(LiteralConclusion):
         return (revise(claim, span={"start": 0, "end": len(answer.encode())}),)
 
 
-async def test_blank_cannot_be_proposed_as_a_supported_record(world):
+@pytest.mark.parametrize("blank", ["", "   "], ids=["empty", "spaces"])
+async def test_blank_cannot_be_proposed_as_a_supported_record(world, blank):
     t = await scene(world)
     extractor = SuggestRecord(world)
     t.verify.verifiers += (
@@ -39,7 +40,7 @@ async def test_blank_cannot_be_proposed_as_a_supported_record(world):
             1,
         ),
     )
-    for text in ("", "   ", "X"):
+    for text in ("X", blank):
         observation = await observe(world, t.ctx, t.adapter, t.package, text)
         _, row, ((claim, result),), _ = await publish(t, release(t, observation))
         assert row.raw_answer == text
@@ -54,4 +55,4 @@ async def test_blank_cannot_be_proposed_as_a_supported_record(world):
                 and result.outcome == "not_verifiable"
             )
             assert "blank_model_output" in {reason.code for reason in result.check_reasons}
-            assert extractor.inputs == []
+            assert extractor.inputs == ["X"]
