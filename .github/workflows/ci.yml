@@ -193,8 +193,14 @@ jobs:
         database: ["14", "19"]
         python: ["3.11", "3.15"]
         part:
-          - name: acceptance-contract
-            selection: tests/acceptance tests/contract
+          - name: contract-and-selected-acceptance
+            selection: >-
+              tests/contract tests/acceptance/test_context_projection.py
+              tests/acceptance/test_retrieval_relevance.py tests/acceptance/test_catalogue_identity.py
+          - name: remaining-acceptance
+            selection: >-
+              tests/acceptance --ignore=tests/acceptance/test_context_projection.py
+              --ignore=tests/acceptance/test_retrieval_relevance.py --ignore=tests/acceptance/test_catalogue_identity.py
           - name: suites-and-requirements
             selection: >-
               tests/perf tests/resilience tests/security tests/unit
@@ -260,10 +266,12 @@ jobs:
           merge-multiple: true
       - run: >-
           uv run --no-sync python tools/check_postgres_run.py
-          postgres-acceptance-contract.xml postgres-suites-and-requirements.xml postgres-other-tests.xml
+          postgres-contract-and-selected-acceptance.xml postgres-remaining-acceptance.xml
+          postgres-suites-and-requirements.xml postgres-other-tests.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
-          coverage.acceptance-contract coverage.suites-and-requirements coverage.other-tests
+          coverage.contract-and-selected-acceptance coverage.remaining-acceptance
+          coverage.suites-and-requirements coverage.other-tests
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
