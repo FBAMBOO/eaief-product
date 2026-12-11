@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from fractions import Fraction
 from math import prod
 
@@ -73,6 +73,18 @@ def recompute(declared: Proposition, witnesses: Mapping[Ref, Witness]) -> Comput
         "operation": declared.operation,
         "asserted": declared.value,
         "unit": declared.unit,
+        "sources": [
+            {
+                "evidence": asdict(ref),
+                "pointer": w.pointer,
+                "value": w.value,
+                "captured": w.captured,
+                "rule": w.format.numeric.model_dump(mode="json")
+                if w.format and w.format.numeric
+                else None,
+            }
+            for ref, w in witnesses.items()
+        ],
         "operands": values,
         "units": units,
     }

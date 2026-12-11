@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, replace
 
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
@@ -91,12 +91,21 @@ class EntailmentVerifier:
         refs = tuple(Ref("evidence", e.id, e.revision, e.tenant) for e in evidence)
         model = self.model
         package = self.package
+        facts: dict[str, JsonValue] = {
+            "evidence": [asdict(ref) for ref in refs],
+            "configured": model is not None and package is not None and bool(package.stage),
+            "question": None,
+            "response": None,
+        }
         if not refs:
+            self.trace = JsonObject(facts)
             return contribution(claim, (), "unsupported", "citation_unavailable")
         if model is None or package is None or not package.stage:
+            self.trace = JsonObject(facts)
             return contribution(claim, (), "not_verifiable", "entailment_unconfigured")
         question = question_for(claim, package, self.witnesses)
         if question is None:
+            self.trace = JsonObject(facts)
             return contribution(claim, (), "unsupported", "citation_unavailable")
         package_ref = context_ref(package)
         call_ctx = replace(
@@ -110,11 +119,8 @@ class EntailmentVerifier:
                 ]
             ),
         )
-        facts: dict[str, JsonValue] = {
-            "question": question.model_dump(mode="json"),
-            "adapter": asdict(model.adapter),
-            "response": None,
-        }
+        facts["question"] = question.model_dump(mode="json")
+        facts["adapter"] = asdict(model.adapter)
         outcome: Outcome = "not_verifiable"
         code = "invalid_entailment_reply"
         try:
@@ -155,10 +161,18 @@ class EntailmentVerifier:
                 outcome, code = "unsupported", "span_does_not_support"
             else:
                 code = "entailment_indeterminate"
-        except BudgetRefused:
+        except BudgetRefused as refusal:
+            facts["admission_problem"] = {
+                "type": refusal.code,
+                "level": refusal.level,
+                "dimension": refusal.dimension,
+            }
             code = "verification_budget_refused"
-        except PolicyDenied:
+        except PolicyDenied as denial:
+            facts["admission_problem"] = {"type": denial.code, "decision": denial.decision}
             code = "verification_egress_or_access_refused"
+        except ValidationError:
+            facts["problem"] = "invalid-verdict"
         except EAIEFError as error:
             facts["problem"] = error.code
         facts["result_code"] = code

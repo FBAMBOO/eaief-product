@@ -269,6 +269,14 @@ async def evaluate_plugins(
             # Failure provenance is typed and does not expose exception text or private inputs.
             code = "verifier_timeout" if isinstance(error, TimeoutError) else "verifier_failure"
             reasons = (reason("execution", code),)
+            if traces is not None:
+                traces[configured.identity.name] = JsonObject(
+                    {
+                        "exception": "timeout"
+                        if isinstance(error, TimeoutError)
+                        else "invalid_or_failed"
+                    }
+                )
         results.append(
             VerifierResult(
                 verifier=configured.identity, applies=True, outcome=outcome, reasons=reasons

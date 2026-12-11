@@ -154,14 +154,168 @@ def check_certificate(certificate, expected, procedure):
     return result
 
 
+def can_qualify(raw, assessed):
+    try:
+        parts = parts_from_wire(raw.encode())
+    except (ValueError, AssertionError, TypeError, IndexError):
+        return False
+    consumed = set()
+    has_edit = keeps_material = False
+    for start, end, _ in parts:
+        group = [
+            (i, a)
+            for i, a in enumerate(assessed)
+            if a["span"] and start <= a["span"]["start"] <= a["span"]["end"] <= end
+        ]
+        if not group:
+            return False
+        if all(a["outcome"] == "supported" for _, a in group):
+            keeps_material |= any(a["material"] for _, a in group)
+        else:
+            if len(group) != 1 or group[0][1]["span"] != {"start": start, "end": end}:
+                return False
+            has_edit = True
+        consumed.update(i for i, _ in group)
+    return has_edit and keeps_material and len(consumed) == len(assessed)
+
+
+def captured_value(source, selector):
+    import re
+
+    root = source["pointer"]
+    if selector == root:
+        return source["value"]
+    if not selector.startswith(root + "/"):
+        raise KeyError(selector)
+    value = source["value"]
+    for encoded in selector[len(root) + 1 :].split("/"):
+        if re.search(r"~(?![01])", encoded):
+            raise KeyError(encoded)
+        key = encoded.replace("~1", "/").replace("~0", "~")
+        if isinstance(value, list):
+            if re.fullmatch(r"(?:0|[1-9][0-9]*)", key) is None or len(key) > len(str(len(value))):
+                raise KeyError(key)
+            value = value[int(key)]
+        elif isinstance(value, dict):
+            value = value[key]
+        else:
+            raise KeyError(key)
+    return value
+
+
+def replay_number(value):
+    import re
+    from fractions import Fraction
+
+    if type(value) not in (str, int, float):
+        raise ValueError(value)
+    if isinstance(value, str) and re.fullmatch(r"-?(0|[1-9][0-9]*)(?:\.[0-9]+)?", value) is None:
+        raise ValueError(value)
+    return Fraction(str(value))
+
+
+def numeric_result(prop, trace):
+    from fractions import Fraction
+    from math import prod
+
+    values = []
+    rule = None
+    op, unit = prop.get("operation"), prop.get("unit")
+    if not prop.get("operands"):
+        return "unsupported"
+    for i, operand in enumerate(prop["operands"]):
+        source = next((r for r in trace["sources"] if r["evidence"] == operand["evidence"]), None)
+        if source is None or not source["captured"]:
+            return "unsupported"
+        current = source["rule"]
+        if (
+            current is None
+            or (rule is not None and rule != current)
+            or op not in current["operations"]
+        ):
+            return "not_verifiable"
+        rule = current
+        if "/record" + operand["pointer"] not in rule["operands"]:
+            return "unsupported"
+        try:
+            value = captured_value(source, operand["pointer"])
+            observed_unit = captured_value(source, rule["unit"].removeprefix("/record"))
+        except (KeyError, IndexError):
+            return "unsupported"
+        assert trace["operands"][i] == value and trace["units"][i] == observed_unit
+        if not isinstance(observed_unit, str) or observed_unit != unit:
+            return "not_verifiable"
+        try:
+            values.append(replay_number(value))
+        except (ValueError, ArithmeticError):
+            return "not_verifiable"
+    if op in ("difference", "quotient") and len(values) != 2:
+        return "not_verifiable"
+    try:
+        exact = {
+            "sum": lambda: sum(values),
+            "difference": lambda: values[0] - values[1],
+            "product": lambda: prod(values),
+            "quotient": lambda: values[0] / values[1],
+            "mean": lambda: sum(values) / len(values),
+        }[op]()
+        assert Fraction(trace["exact"]) == exact
+        rounded = exact
+        if rule["rounding"] == "half_even":
+            scale = 10 ** rule["places"]
+            rounded = Fraction(round(exact * scale), scale)
+        assert Fraction(trace["recomputed"]) == rounded
+        error = abs(replay_number(prop["value"]) - rounded)
+        return "supported" if error <= replay_number(rule["tolerance"]) else "contradicted"
+    except (ValueError, ArithmeticError):
+        return "not_verifiable"
+
+
+def entailment_result(trace, premises):
+    if not trace["evidence"]:
+        return "unsupported"
+    if not trace["configured"]:
+        return "not_verifiable"
+    if trace["question"] is None:
+        return "unsupported"
+    refusal = trace.get("admission_problem")
+    if refusal is not None:
+        assert refusal["type"] in {"budget-refused", "policy-denied"} and trace["response"] is None
+        if decision := refusal.get("decision"):
+            assert any(r.kind == "policy_decision" and r.id == decision for r in premises)
+        return "not_verifiable"
+    if trace["response"] is None:
+        assert trace.get("problem")
+        return "not_verifiable"
+    from dataclasses import asdict
+
+    assert trace["observation"] in [asdict(r) for r in premises]
+
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("Duplicate verdict field")
+        return dict(pairs)
+
+    try:
+        reply = json.loads(trace["response"], object_pairs_hook=unique)
+    except ValueError:
+        return "not_verifiable"
+    if isinstance(reply, dict) and set(reply) == {"verdict"} and isinstance(reply["verdict"], str):
+        return {"supports": "supported", "does not support": "unsupported"}.get(
+            reply["verdict"], "not_verifiable"
+        )
+    return "not_verifiable"
+
+
 def replay_certificate(certificate):
     """Recompute the outcome using just the certificate, without storage or the service."""
     import hashlib
     from dataclasses import asdict
-    from fractions import Fraction
-    from math import prod
+
+    from pydantic import TypeAdapter, ValidationError
 
     from eaief.kernel.canonical import canonical_json
+    from eaief.model.base import Text
 
     env = certificate.replay_inputs.unpack()
     data, params = env["inputs"], env["parameters"]
@@ -172,6 +326,13 @@ def replay_certificate(certificate):
     assert env["result"] == asdict(certificate.result)
     method = certificate.method.name
     if method == "eaief.delivery":
+        try:
+            TypeAdapter(Text).validate_python(data["raw_answer"], strict=True)
+            blank = False
+        except ValidationError:
+            blank = True
+        assert data["blank"] == blank
+        assert data["qualifiable"] == can_qualify(data["raw_answer"], data["assessments"])
         outcomes = [x["outcome"] for x in data["assessments"] if x["material"]]
         obligations = set(data["decision"]["obligations"])
         if data["decision"]["effect"] == "deny":
@@ -206,6 +367,18 @@ def replay_certificate(certificate):
         proposition = claim["proposition"]
         kind = proposition["kind"]
         req = data["requirement"]
+
+        selector = req.get("selector") if req else None
+        ordered = next(
+            (
+                f["ordered"]
+                for f in params["formats"]
+                if selector
+                and (f["type_id"], f["type_revision"])
+                == (selector["type_id"], selector["type_revision"])
+            ),
+            True,
+        )
 
         def stated(value):
             if isinstance(value, dict):
@@ -283,7 +456,11 @@ def replay_certificate(certificate):
                         g["gap"] == claim["cited_gap"]
                         and g["requirement"] == claim.get("requirement")
                         and g["gap"] in data["confirmed_gaps"]
-                        and sorted(g["subjects"]) == sorted(claim["subjects"])
+                        and (
+                            g["subjects"] == claim["subjects"]
+                            if ordered
+                            else sorted(g["subjects"]) == sorted(claim["subjects"])
+                        )
                         for g in data["package_gaps"]
                     )
                 ):
@@ -297,10 +474,9 @@ def replay_certificate(certificate):
             "supported",
         )
     else:
-        codes = {r["code"] for r in data["reasons"]}
         tr = data["trace"]
         prop = claim["proposition"]
-        if codes & {"verifier_failure", "verifier_timeout"}:
+        if tr and tr.get("exception") in {"timeout", "invalid_or_failed"}:
             result = "not_verifiable"
         elif method == "structured-record":
             if prop["kind"] == "abstention":
@@ -320,54 +496,9 @@ def replay_certificate(certificate):
                     else "contradicted"
                 )
         elif method == "numeric-recomputation":
-            if tr is None or "recomputed" not in tr:
-                result = "unsupported" if "operand_unavailable" in codes else "not_verifiable"
-            else:
-                values = [Fraction(str(v)) for v in tr["operands"]]
-                op = tr["operation"]
-                assert op in tr["rule"]["operations"] and all(u == tr["unit"] for u in tr["units"])
-                exact = {
-                    "sum": lambda: sum(values),
-                    "difference": lambda: values[0] - values[1],
-                    "product": lambda: prod(values),
-                    "quotient": lambda: values[0] / values[1],
-                    "mean": lambda: sum(values) / len(values),
-                }[op]()
-                assert Fraction(tr["exact"]) == exact
-                rounded = exact
-                if tr["rule"]["rounding"] == "half_even":
-                    scale = 10 ** tr["rule"]["places"]
-                    rounded = Fraction(round(exact * scale), scale)
-                assert Fraction(tr["recomputed"]) == rounded
-                result = (
-                    "supported"
-                    if abs(Fraction(str(prop["value"])) - rounded)
-                    <= Fraction(tr["rule"]["tolerance"])
-                    else "contradicted"
-                )
+            result = numeric_result(prop, tr)
         elif method == "citation-entailment":
-            if tr and tr.get("response") is not None:
-                assert tr["observation"] in [
-                    dict(kind=r.kind, id=r.id, revision=r.revision, tenant=r.tenant)
-                    for r in certificate.premises
-                ]
-                try:
-                    reply = json.loads(tr["response"])
-                    result = (
-                        {
-                            "supports": "supported",
-                            "does not support": "unsupported",
-                            "cannot tell": "not_verifiable",
-                        }.get(reply["verdict"], "not_verifiable")
-                        if isinstance(reply, dict)
-                        and set(reply) == {"verdict"}
-                        and isinstance(reply["verdict"], str)
-                        else "not_verifiable"
-                    )
-                except ValueError:
-                    result = "not_verifiable"
-            else:
-                result = "unsupported" if "citation_unavailable" in codes else "not_verifiable"
+            result = entailment_result(tr, certificate.premises)
         else:
             raise AssertionError("Unknown procedure for independent replay")
     assert result == data["outcome"]

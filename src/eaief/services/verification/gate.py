@@ -324,8 +324,14 @@ class DeliveryGate:
                 validation_ref,
                 JsonObject(
                     {
+                        "raw_answer": raw,
                         "assessments": [
-                            {"outcome": i.outcome, "material": i.material} for i in indexed
+                            {
+                                "outcome": a.outcome,
+                                "material": c.material,
+                                "span": c.span.model_dump(mode="json") if c.span else None,
+                            }
+                            for c, a in evaluated.assessed
                         ],
                         "complete": evaluated.complete,
                         "package_available": basis.source.package is not None,

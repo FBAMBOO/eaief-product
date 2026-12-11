@@ -153,7 +153,9 @@ async def claim_certificates(
         if basis.source.package
         else [],
         "complete": evaluation.complete,
-        "available": basis.source.package is not None,
+        "available": basis.source.package is not None
+        and basis.source.package.as_of is not None
+        and basis.source.package.known_at is not None,
         "votes": [v.model_dump(mode="json") for v in assessment.verifiers],
         "checks": [r.model_dump(mode="json") for r in assessment.check_reasons],
         "outcome": assessment.outcome,
@@ -183,6 +185,9 @@ async def claim_certificates(
             extra = (
                 Ref("model_observation", str(item["id"]), int(str(item["revision"])), ctx.tenant),
             )
+        if trace and isinstance(problem := trace.unpack().get("admission_problem"), dict):
+            if isinstance(identifier := problem.get("decision"), str):
+                extra += (Ref("policy_decision", identifier, 1, ctx.tenant),)
         result.append(
             await certify(
                 unit,

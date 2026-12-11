@@ -17,7 +17,7 @@ from tests.acceptance.test_verification_delivery import part, publish, raw, rele
 from tests.acceptance.test_verification_witnesses import observe
 from tests.contract.test_model_observation_recovery import EXCHANGE, provider
 from tests.integration.test_budget_ledger import definition, expiry, quantity
-from tests.oracles.verification_delivery import check_certificate
+from tests.oracles.verification_delivery import check_certificate, replay_certificate
 from tests.policy.examples import permit
 from tests.security.test_provider_transport import Keys, peer
 
@@ -155,6 +155,29 @@ async def test_numeric_operands_rounding_units_and_certificate(world):
     with pytest.raises(AssertionError):
         check_certificate(forged, result, proc)
     assert check_certificate(cert, result, proc) == "contradicted"
+
+    # A missing operand and a mismatched unit have different outcomes. Changing
+    # the claimed outcome and its explanation together cannot change the inputs.
+    for observed, wrong, reported_reason in (
+        ("unsupported", "not_verifiable", "unit_mismatch"),
+        ("not_verifiable", "unsupported", "operand_unavailable"),
+    ):
+        sample = next(
+            c
+            for c, r, _ in certs
+            if c.method.name == "numeric-recomputation" and r.detail == observed
+        )
+        envelope = sample.replay_inputs.unpack()
+        envelope["inputs"]["outcome"] = wrong
+        envelope["inputs"]["reasons"] = [{"check": "support", "code": reported_reason}]
+        changed = type(sample).model_validate_json(
+            canonical_json(
+                sample.model_dump(mode="json", exclude={"digest"}) | {"replay_inputs": envelope}
+            )
+        )
+        with pytest.raises(AssertionError):
+            replay_certificate(changed)
+        assert replay_certificate(sample) == observed
 
 
 async def test_entailment_requires_observed_valid_verdict_and_governed_admission(world):
