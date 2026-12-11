@@ -37,6 +37,7 @@ def profile_checks(document: JsonObject) -> bool:
 
 
 async def profile_document(unit: SecurityUnit, profile: Ref, tenant: str) -> JsonObject:
+    """Read an exact tenant-visible profile revision or raise MissingRecord."""
     if profile.kind != "other_registered" or profile.tenant != tenant:
         raise MissingRecord("The validation profile is unavailable.")
     stored = await (await action_data(unit)).get("profile", profile.id, profile.revision)
@@ -46,6 +47,7 @@ async def profile_document(unit: SecurityUnit, profile: Ref, tenant: str) -> Jso
 
 
 async def current_plan(unit: SecurityUnit, target: Ref) -> Plan:
+    """Load a plan only when its revision owns the logical task head."""
     plan = await (await unit.repository(Plan)).get(target)
     head = await (await action_data(unit)).latest("plan", plan.task.id)
     if head is None or head.target != target:
@@ -54,11 +56,15 @@ async def current_plan(unit: SecurityUnit, target: Ref) -> Plan:
 
 
 class Planning:
+    """Store, supersede and validate task plans against immutable declarative profiles."""
+
     def __init__(self, registry: CapabilityRegistry) -> None:
         self.registry = registry
         self.policy = registry.policy
 
     async def install_profile(self, ctx: RequestContext, profile: Ref, document: JsonObject) -> Ref:
+        """Install the next profile revision. Reject unknown checks, revisions and request conflicts."""
+
         async def check(unit: SecurityUnit) -> None:
             if profile.kind != "other_registered":
                 raise InvalidValue("Expected a plan validation profile.")
@@ -102,6 +108,7 @@ class Planning:
             await registered(unit, cap)
 
     async def propose(self, ctx: RequestContext, command: ProposePlan) -> Ref:
+        """Check the graph and permissions, then append one successor or raise StorageConflict."""
         plan = command.plan
         target = Ref("plan", plan.id, plan.revision, plan.tenant)
         permits = await self._plan_permissions(ctx, plan)
@@ -149,6 +156,7 @@ class Planning:
         )
 
     async def validate(self, ctx: RequestContext, command: ValidatePlan) -> Ref:
+        """Record the exact head and profile outcome. Only a successful check emits plan.validated."""
         target, profile = command.plan, command.profile
         read = await permission(self.policy, ctx, "plan.read", target)
         permits = [read, await permission(self.policy, ctx, "plan.profile.read", profile)]

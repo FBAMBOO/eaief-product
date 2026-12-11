@@ -18,6 +18,7 @@ from .validation import validate_registration
 
 
 async def registered(unit: SecurityUnit, target: Ref) -> Capability:
+    """Load the exact admitted revision or raise MissingRecord for an unregistered descriptor."""
     cap = await (await unit.repository(Capability)).get(target)
     link = await (await action_data(unit)).get("capability", target.id, target.revision)
     if link is None or cap.adapter is None or link.target != cap.adapter:
@@ -26,11 +27,14 @@ async def registered(unit: SecurityUnit, target: Ref) -> Capability:
 
 
 class CapabilityRegistry:
+    """Admit descriptors for installed Tool manifests and resolve them under current policy."""
+
     def __init__(self, policy: Enforcement, installed: Mapping[str, Plugin] | None = None) -> None:
         self.policy = policy
         self.installed = dict(discover_plugins("eaief.tools") if installed is None else installed)
 
     async def register(self, ctx: RequestContext, command: RegisterCapability) -> Ref:
+        """Register one immutable revision or raise a typed schema, adapter, access or predecessor refusal."""
         capability = command.capability
         target = Ref("capability", capability.id, capability.revision, capability.tenant)
         access = await permission(self.policy, ctx, "adapter.read", command.adapter)
@@ -99,6 +103,7 @@ class CapabilityRegistry:
         return permits
 
     async def resolve(self, ctx: RequestContext, target: Ref) -> Capability:
+        """Return the authoritative descriptor only while the caller holds every required permission."""
         permits = await self.permissions(ctx, target)
         async with transaction(self.policy.store, ctx, write=False) as reader:
             await require_current(reader, ctx, permits)

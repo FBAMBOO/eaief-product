@@ -94,6 +94,26 @@ async def test_step_schema_scope_identity_and_request_id_fail_closed(world):
     async with transaction(w.database.store, w.ctx, write=False) as unit:
         assert await (await unit.repository(ActionIntent)).count() == 1
 
+    # A digest-valid index document with a malformed profile reference is a storage fault.
+    from eaief.kernel.errors import StorageIntegrity
+    from eaief.ports.action_storage import ActionLink, action_data
+
+    owner = digest(asdict(intent.plan))
+    async with transaction(w.database.store, w.ctx) as unit:
+        links = await action_data(unit)
+        prior = await links.latest("plan-validation", owner)
+        await links.append(
+            "plan-validation",
+            owner,
+            ActionLink(
+                prior.sequence + 1,
+                prior.target,
+                JsonObject({"profile": {"kind": "other_registered"}}),
+            ),
+        )
+    with pytest.raises(StorageIntegrity):
+        await c.admission.admit(w.request(), c.execution(intent))
+
 
 @pytest.mark.ac("WP12-A1")
 @pytest.mark.case("unauthorised-capability-is-not-fetched")

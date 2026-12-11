@@ -2,7 +2,7 @@
 
 from dataclasses import asdict
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.context import RequestContext
@@ -40,12 +40,14 @@ ACTION_FIELDS = frozenset(
 
 
 def action_digest(intent: ActionIntent) -> str:
+    """Hash the nine canonical action fields. A historical intent without a step cannot be admitted."""
     if intent.step is None:
         raise InvalidValue("A governed action must name its plan step.")
     return digest(intent.model_dump(mode="json", include=set(ACTION_FIELDS)))
 
 
 async def validation_profile(unit: SecurityUnit, plan: Ref) -> Ref:
+    """Resolve the profile of the most recent successful check or refuse an unvalidated head."""
     link = await (await action_data(unit)).latest("plan-validation", digest(asdict(plan)))
     if link is None:
         raise InvalidValue("The plan head requires a successful validation.")
@@ -55,17 +57,21 @@ async def validation_profile(unit: SecurityUnit, plan: Ref) -> Ref:
     value = link.document.unpack().get("profile")
     if not isinstance(value, dict):
         raise StorageIntegrity("The recorded validation profile is unavailable.")
-    # ValidatePlan's wire decoder already checks canonical kind, identifier and revision.
-
-    return TypeAdapter(Ref).validate_json(canonical_json(value))
+    try:
+        return TypeAdapter(Ref).validate_json(canonical_json(value))
+    except (ValidationError, InvalidValue):
+        raise StorageIntegrity("The recorded validation profile is invalid.") from None
 
 
 class IntentAdmission:
+    """Bind exact action content and policy inputs to the tenant action key."""
+
     def __init__(self, planning: Planning) -> None:
         self.planning = planning
         self.policy = planning.policy
 
     async def admit(self, ctx: RequestContext, command: RequestExecution) -> Ref:
+        """Admit an intent or return its authorised existing execution. Conflicts are audited and refused."""
         intent = command.intent
         target = Ref("other_registered", intent.id, intent.revision, intent.tenant)
         permits = await self.planning.registry.permissions(ctx, intent.capability)

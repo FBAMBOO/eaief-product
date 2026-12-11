@@ -41,6 +41,7 @@ async def permission(
     target: Ref,
     attributes: JsonObject | None = None,
 ) -> PolicyDecision | None:
+    """Obtain an identity-bound permit for a related record, returning None on policy denial."""
     try:
         return await policy.enforce(ctx, action, target, attributes=attributes, bind_identity=True)
     except PolicyDenied:
@@ -50,6 +51,7 @@ async def permission(
 async def require_current(
     unit: SecurityUnit, ctx: RequestContext, permits: Sequence[PolicyDecision | None]
 ) -> None:
+    """Refuse to use a related permit after its identity or policy revision has changed."""
     current = await authority(unit, ctx)
     state = await unit.security()
     for permit in permits:
@@ -67,6 +69,7 @@ async def verdict(
     target: Ref,
     error: Refusal | None = None,
 ) -> Ref:
+    """Append the immutable result of an operation check within the caller transaction."""
     row = Validation(
         id=policy.ids.new("val"),
         tenant=ctx.tenant,
@@ -91,6 +94,7 @@ async def plan_notice(
     decision: PolicyDecision,
     *evidence: Ref,
 ) -> None:
+    """Enqueue the published plan revision notice with the exact decision and evidence."""
     now = policy.clock.now()
     await (await unit.outbox()).append(
         Event(

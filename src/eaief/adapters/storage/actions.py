@@ -18,6 +18,7 @@ links = action_indexes["action_links"]
 
 
 def link_digest(relation: str, owner: str, link: ActionLink) -> str:
+    """Bind the complete indexed reference and support to its immutable slot."""
     return digest(
         {
             "relation": relation,
@@ -30,6 +31,7 @@ def link_digest(relation: str, owner: str, link: ActionLink) -> str:
 
 
 def decode(row: RowMapping | None) -> ActionLink | None:
+    """Verify a stored link or raise StorageIntegrity before exposing its content."""
     if row is None:
         return None
     try:
@@ -44,6 +46,8 @@ def decode(row: RowMapping | None) -> ActionLink | None:
 
 
 class SQLActionData:
+    """Store tenant-local action relationships under the transaction writer lock."""
+
     def __init__(self, scope: Scope) -> None:
         self.scope = scope
 
