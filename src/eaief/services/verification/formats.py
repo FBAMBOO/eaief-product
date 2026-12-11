@@ -72,6 +72,19 @@ def validate_format(format: RecordFormat, record_schema: JsonObject) -> None:
             ):
                 raise InvalidValue("The registered subject array must admit string identifiers.")
 
+    if format.numeric:
+        root_path = tokens(format.conclusion)
+        for selector in (*format.numeric.operands, format.numeric.unit):
+            path = tokens(selector)
+            if path[: len(root_path)] != root_path or len(path) <= len(root_path):
+                raise InvalidValue("A numeric selector must address a captured conclusion member.")
+            kind_at_path = _declared_schema(root, path[1:]).get("type")
+            expected = (
+                {"string"} if selector == format.numeric.unit else {"integer", "number", "string"}
+            )
+            if not isinstance(kind_at_path, str) or kind_at_path not in expected:
+                raise InvalidValue("The numeric selector has an incompatible registered type.")
+
 
 def _declared_schema(root: dict[str, JsonValue], path: tuple[str, ...]) -> dict[str, JsonValue]:
     schema: JsonValue = root

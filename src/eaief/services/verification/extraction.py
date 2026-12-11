@@ -121,6 +121,12 @@ async def extract(
 ) -> tuple[Extracted, ...]:
     parsed = parse_answer(answer)
     if not parsed.recognised:
+        if (
+            package is not None
+            and not blank_output(answer)
+            and not answer.lstrip().startswith(("{", "["))
+        ):
+            return await _extract(ctx, parsed.parts[0], answer.encode(), package, plugins)
         return (
             unknown(
                 parsed.parts[0].span,

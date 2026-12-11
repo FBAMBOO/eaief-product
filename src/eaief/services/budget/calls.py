@@ -21,7 +21,12 @@ from eaief.model import (
 from eaief.model.base import Value
 from eaief.model.budget import Basis, Dimension
 from eaief.ports import Embedder, ModelProvider
-from eaief.ports.context_call import ContextBudgetAdmission, ContextProvider
+from eaief.ports.context_call import (
+    CitationProvider,
+    CitationQuestion,
+    ContextBudgetAdmission,
+    ContextProvider,
+)
 
 from .ledger import BudgetLedger
 
@@ -165,6 +170,29 @@ class BudgetedCalls:
             None,
             context_backed=True,
         )
+
+    async def complete_citation(
+        self,
+        ctx: RequestContext,
+        budget: CallBudget,
+        provider: CitationProvider,
+        adapter: Ref,
+        package: Ref,
+        question: CitationQuestion,
+    ) -> ModelChunk:
+        async def start(admit: ContextBudgetAdmission | None) -> ModelChunk:
+            if admit is None:
+                raise ConfigurationError(
+                    "Citation verification requires a transactional budget reservation."
+                )
+            return await provider.complete_citation(
+                ctx, budget.task, budget.stage, adapter, package, question, reserve_budget=admit
+            )
+
+        chunks = await self._charge_completion(
+            ctx, budget, provider, start, None, context_backed=True
+        )
+        return chunks[-1]
 
     async def _charge_completion(
         self,

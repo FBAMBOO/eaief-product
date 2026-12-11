@@ -38,6 +38,9 @@ class Witness:
     final: bool
     source_authorized: bool
     captured: bool
+    format: RecordFormat | None = None
+    location: str = ""
+    standing: tuple[str, ...] = ()
 
     def identity(self, claim: Claim) -> bool:
         subjects = same_subjects(self.subjects, claim.subjects, ordered=self.ordered)
@@ -56,9 +59,14 @@ class Witness:
         )
 
     def cites_value(self, claim: Claim) -> bool:
-        return all(
-            c.pointer == self.pointer for c in claim.source_spans if c.evidence == self.reference
-        )
+        spans = [c for c in claim.source_spans if c.evidence == self.reference]
+        if claim.proposition and claim.proposition.kind in ("numeric", "entailment"):
+            root = tokens(self.pointer)
+            try:
+                return all(tokens(c.pointer)[: len(root)] == root for c in spans)
+            except InvalidValue:
+                return False
+        return all(c.pointer == self.pointer for c in spans)
 
 
 async def read_witnesses(
@@ -133,6 +141,9 @@ async def read_witnesses(
             row.is_final and segments.standing == (row.record_status,),
             authorized(row) and row.authority == member.authority,
             bool(needed) and needed <= included,
+            configured,
+            locator,
+            segments.standing,
         )
     return result
 

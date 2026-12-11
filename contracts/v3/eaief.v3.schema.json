@@ -10746,6 +10746,79 @@
       "title": "ModelRequest",
       "type": "object"
     },
+    "NumericRule": {
+      "additionalProperties": false,
+      "description": "Permitted record operands, unit source and explicit arithmetic convention.",
+      "properties": {
+        "operands": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Operands",
+          "type": "array"
+        },
+        "operations": {
+          "items": {
+            "enum": [
+              "sum",
+              "difference",
+              "product",
+              "quotient",
+              "mean"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Operations",
+          "type": "array"
+        },
+        "places": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Places"
+        },
+        "rounding": {
+          "enum": [
+            "exact",
+            "half_even"
+          ],
+          "title": "Rounding",
+          "type": "string"
+        },
+        "tolerance": {
+          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Tolerance",
+          "type": "string"
+        },
+        "unit": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operations",
+        "operands",
+        "unit",
+        "rounding",
+        "tolerance"
+      ],
+      "title": "NumericRule",
+      "type": "object"
+    },
     "ObservationCost": {
       "additionalProperties": false,
       "description": "Exact configured charge and its token basis for one model call.",
@@ -14837,6 +14910,17 @@
           "pattern": "\\S",
           "title": "Name",
           "type": "string"
+        },
+        "numeric": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "ordered": {
           "title": "Ordered",
@@ -19667,6 +19751,67 @@
         "recorded_at"
       ],
       "title": "Validity",
+      "type": "object"
+    },
+    "VerificationProcedure": {
+      "additionalProperties": false,
+      "description": "An immutable installed method with the parameters named by its certificates.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^prc_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/$defs/StrategyVersion"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Parameters",
+          "type": "object"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "method",
+        "parameters",
+        "digest"
+      ],
+      "title": "VerificationProcedure",
       "type": "object"
     },
     "VerifierResult": {

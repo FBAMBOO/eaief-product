@@ -452,6 +452,34 @@ class Requirements:
             ctx, "gate.evaluate", command.task, fingerprint, SufficiencyReport, apply, replay
         )
 
+    async def verification_gaps(
+        self,
+        unit: SecurityUnit,
+        ctx: RequestContext,
+        task: Ref,
+        matched: tuple[Ref, ...],
+        *,
+        unassigned: bool,
+        supported: frozenset[Ref],
+        report: Ref | None,
+    ) -> tuple[Ref, ...]:
+        """Open evidence gaps on the requirements the stored answer did not resolve."""
+        _, members = await self.verification_profile(unit, task, report)
+        bound = {reference(r): r for r in members}
+        refs = set(matched)
+        if not refs <= bound.keys():
+            raise MissingRecord("The verification requirement does not belong to this task.")
+        if unassigned:
+            # A wholly unassessable answer supplies no finding for the requirements
+            # it was asked to address. Retain the actual profile's requirement references.
+            refs.update(bound.keys() - supported)
+        return tuple(
+            [
+                reference(await self._gap(unit, ctx, task, ref, "unverified"))
+                for ref in sorted(refs, key=lambda r: (r.id, r.revision))
+            ]
+        )
+
     async def report_gap(self, ctx: RequestContext, command: ReportGap, report: Ref) -> Gap:
         require_task(ctx, command.task)
         if command.tenant != ctx.tenant or command.created_by != ctx.principal:

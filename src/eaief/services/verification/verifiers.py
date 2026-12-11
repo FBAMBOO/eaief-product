@@ -21,6 +21,7 @@ from eaief.model import (
     ClaimAssessment,
     ContextPackage,
     Evidence,
+    JsonObject,
     StrategyVersion,
     VerifierResult,
 )
@@ -30,6 +31,8 @@ from eaief.ports.adapters import ClaimVerifier
 from eaief.services.requirements.evidence import has_conclusion
 
 from .answers import parse_answer
+from .entailment import EntailmentModel, EntailmentVerifier
+from .numeric import NumericVerifier
 from .witnesses import Witness
 
 
@@ -41,43 +44,71 @@ def claim_ref(claim: Claim) -> Ref:
     return Ref("other_registered", claim.id, claim.revision, claim.tenant)
 
 
+def declared_claims(
+    ctx: RequestContext, answer: str, package: ContextPackage, kinds: set[str]
+) -> tuple[Claim, ...]:
+    ids = IdGenerator(SystemClock())
+    parsed = parse_answer(answer)
+    result = []
+    for part in parsed.parts:
+        declared = part.declaration
+        if declared is None or declared.kind not in kinds:
+            continue
+        result.append(
+            Claim(
+                id=ids.new("clm"),
+                revision=1,
+                tenant=ctx.tenant,
+                created_by=ctx.principal,
+                created_at=package.created_at,
+                subjects=declared.subjects,
+                predicate=declared.predicate,
+                conclusion=canonical_json(declared.value).decode(),
+                material=True,
+                citations=tuple(dict.fromkeys(c.evidence for c in declared.citations)),
+                span=part.span,
+                proposition=declared.proposition(),
+                cited_gap=declared.gap,
+                source_spans=declared.citations,
+                epistemic_status=EpistemicStatus.ASSERTED,
+                lifecycle_status=LifecycleStatus.RAW,
+            )
+        )
+    return tuple(result)
+
+
+def contribution(
+    claim: Claim, refs: tuple[Ref, ...], outcome: Outcome, code: str, gap: Ref | None = None
+) -> ClaimAssessment:
+    return ClaimAssessment(
+        id=claim.id.replace("clm_", "asm_", 1),
+        tenant=claim.tenant,
+        revision=1,
+        created_at=claim.created_at,
+        created_by=claim.created_by,
+        claim=claim_ref(claim),
+        witnesses=refs,
+        identity_matches=True,
+        authoritative=True,
+        final_in_force=bool(refs),
+        conclusion_supported=outcome == "supported",
+        competing_evidence=(),
+        outcome=outcome,
+        gap_witness=gap,
+        check_reasons=(reason("support", code),),
+    )
+
+
 class StructuredRecordVerifier:
     """Compare a typed conclusion with the values selected by the registered record format."""
 
     def __init__(self, values: Mapping[Ref, JsonValue] | None = None):
         self.values = values
-        self.ids = IdGenerator(SystemClock())
 
     async def extract(
         self, context: RequestContext, answer: str, package: ContextPackage
     ) -> tuple[Claim, ...]:
-        parsed = parse_answer(answer)
-        result = []
-        for part in parsed.parts:
-            declared = part.declaration
-            if declared is None or declared.kind not in ("record", "abstention"):
-                continue
-            result.append(
-                Claim(
-                    id=self.ids.new("clm"),
-                    revision=1,
-                    tenant=context.tenant,
-                    created_by=context.principal,
-                    created_at=package.created_at,
-                    subjects=declared.subjects,
-                    predicate=declared.predicate,
-                    conclusion=canonical_json(declared.value).decode(),
-                    material=True,
-                    citations=tuple(dict.fromkeys(c.evidence for c in declared.citations)),
-                    span=part.span,
-                    proposition=declared.proposition(),
-                    cited_gap=declared.gap,
-                    source_spans=declared.citations,
-                    epistemic_status=EpistemicStatus.ASSERTED,
-                    lifecycle_status=LifecycleStatus.RAW,
-                )
-            )
-        return tuple(result)
+        return declared_claims(context, answer, package, {"record", "abstention"})
 
     async def assess(
         self, context: RequestContext, claim: Claim, evidence: tuple[Evidence, ...]
@@ -109,23 +140,7 @@ class StructuredRecordVerifier:
                 )
             else:
                 outcome = "unsupported"
-        return ClaimAssessment(
-            id=claim.id.replace("clm_", "asm_", 1),
-            tenant=context.tenant,
-            revision=1,
-            created_at=claim.created_at,
-            created_by=context.principal,
-            claim=claim_ref(claim),
-            witnesses=refs,
-            identity_matches=True,
-            authoritative=True,
-            final_in_force=bool(refs),
-            conclusion_supported=outcome == "supported",
-            competing_evidence=(),
-            outcome=outcome,
-            gap_witness=gap,
-            check_reasons=(reason("support", outcome),),
-        )
+        return contribution(claim, refs, outcome, outcome, gap)
 
 
 class _StructuredFactory:
@@ -187,6 +202,10 @@ async def evaluate_plugins(
     plugins: Sequence[InstalledVerifier],
     witnesses: tuple[Witness, ...],
     format_matches: bool,
+    *,
+    package: ContextPackage | None = None,
+    model: EntailmentModel | None = None,
+    traces: dict[str, JsonObject] | None = None,
 ) -> tuple[VerifierResult, ...]:
     kind = claim.proposition.kind if claim.proposition else "opaque"
     # Decide all applicability before calling even the first plugin.
@@ -209,7 +228,11 @@ async def evaluate_plugins(
         relevant = tuple(w for w in witnesses if not configured.needs_format or w.fits)
         evidence = tuple(w.evidence for w in relevant)
         plugin = configured.plugin
-        if type(plugin) is StructuredRecordVerifier:
+        if type(plugin) is NumericVerifier:
+            plugin = NumericVerifier({w.reference: w for w in relevant})
+        elif type(plugin) is EntailmentVerifier:
+            plugin = EntailmentVerifier(model, package, {w.reference: w for w in relevant})
+        elif type(plugin) is StructuredRecordVerifier:
             plugin = StructuredRecordVerifier({w.reference: w.value for w in relevant})
         try:
             with anyio.fail_after(configured.timeout):
@@ -231,6 +254,16 @@ async def evaluate_plugins(
                 raise InvalidValue("Unbound verifier assessment.")
             outcome = proposal.outcome
             reasons = proposal.check_reasons
+            if traces is not None and isinstance(plugin, StructuredRecordVerifier):
+                traces[configured.identity.name] = JsonObject(
+                    {"values": [w.value for w in relevant]}
+                )
+            if (
+                traces is not None
+                and isinstance(plugin, (NumericVerifier, EntailmentVerifier))
+                and plugin.trace is not None
+            ):
+                traces[configured.identity.name] = plugin.trace
         except Exception as error:
             outcome = "not_verifiable"
             # Failure provenance is typed and does not expose exception text or private inputs.

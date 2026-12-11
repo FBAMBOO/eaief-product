@@ -30,6 +30,7 @@ from .catalogue import SQLCatalogueData, reserve_sqlite_snapshot
 from .connection import Scope, connection_errors
 from .context import SQLContextData
 from .coordination import FencedLeases, RequestBindings
+from .delivery import SQLDeliveryData
 from .outbox import EventQueue
 from .records import RevisionRepository
 from .registry import SQLInitialTypes
@@ -85,6 +86,9 @@ class SQLUnit(SecurityUnit):
         from ..index import LexicalProjection
 
         return LexicalProjection(self.scope)
+
+    async def delivery_data(self) -> SQLDeliveryData:
+        return SQLDeliveryData(self.scope)
 
     async def context_data(self) -> SQLContextData:
         return SQLContextData(self.scope)

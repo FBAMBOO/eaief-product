@@ -1,13 +1,14 @@
 """Typed claims, UTF-8 answer spans and provenance shared by verification results."""
 
 from hashlib import sha256
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, JsonValue, TypeAdapter, ValidationError, model_validator
 
 from eaief.kernel.errors import InvalidValue
 
-from .base import Count, Digest, Positive, Text, Value
+from .base import Count, Digest, JsonObject, Positive, Revision, Text, Value
+from .budget import DecimalText
 from .context import StrategyVersion
 from .references import ClaimAssessmentRef, ClaimRef, EvidenceRef
 
@@ -107,6 +108,29 @@ class BlankAnswer(Value):
         return self
 
 
+class NumericRule(Value):
+    """Permitted record operands, unit source and explicit arithmetic convention."""
+
+    operations: tuple[Literal["sum", "difference", "product", "quotient", "mean"], ...] = Field(
+        min_length=1
+    )
+    operands: tuple[Text, ...] = Field(min_length=1)
+    unit: Text
+    rounding: Literal["exact", "half_even"]
+    places: Annotated[int, Field(ge=0, le=100)] | None = None
+    tolerance: DecimalText
+
+    @model_validator(mode="after")
+    def _convention(self) -> Self:
+        if (self.rounding == "half_even") != (self.places is not None):
+            raise InvalidValue("Choose decimal places exactly when rounding.")
+        if len(set(self.operands)) != len(self.operands) or self.unit in self.operands:
+            raise InvalidValue("Numeric sources need distinct operand and unit selectors.")
+        if len(set(self.operations)) != len(self.operations):
+            raise InvalidValue("Register each operation once.")
+        return self
+
+
 class RecordFormat(Value):
     """Data selectors address the original record and its governed authority/validity envelope."""
 
@@ -122,3 +146,12 @@ class RecordFormat(Value):
     authority: str
     validity: str
     ordered: bool
+    numeric: NumericRule | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
+class VerificationProcedure(Revision):
+    """An immutable installed method with the parameters named by its certificates."""
+
+    prefix = "prc"
+    method: StrategyVersion
+    parameters: JsonObject
