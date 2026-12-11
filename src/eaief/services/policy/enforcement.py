@@ -505,6 +505,8 @@ class Enforcement:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
         if publish_governed is not None and action not in {
             "capability.register",
+            "admin.approval.policy.install",
+            "approval.request",
             "plan.profile.install",
             "plan.propose",
             "plan.validate",
@@ -892,6 +894,7 @@ def valid_target(action: str, resource: Ref) -> bool:
     if action in ("admin.recover", "admin.bootstrap"):
         return False
     if action in {
+        "admin.approval.policy.install",
         "admin.policy.activate",
         "admin.policy.install",
         "admin.role.set",
