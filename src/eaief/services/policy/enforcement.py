@@ -46,6 +46,7 @@ from eaief.ports.storage import ModelReservationWrite
 MAX_RETRIEVAL_PREPARATIONS = 2
 
 Operation = Callable[[SecurityUnit], Awaitable[JsonObject]]
+GovernedWrite = Callable[[SecurityUnit, PolicyDecision], Awaitable[JsonObject]]
 RetrievalWrite = Callable[[SecurityUnit, PolicyDecision], Awaitable[JsonObject | None]]
 
 
@@ -498,9 +499,18 @@ class Enforcement:
         retrieval_deadline: float | None = None,
         _change: _ChangePhases | None = None,
         reserve_model: ModelReservationWrite | None = None,
+        publish_governed: GovernedWrite | None = None,
         publish_context: Callable[[SecurityUnit, PolicyDecision], Awaitable[None]] | None = None,
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
+        if publish_governed is not None and action not in {
+            "capability.register",
+            "plan.profile.install",
+            "plan.propose",
+            "plan.validate",
+            "intent.admit",
+        }:
+            raise InvalidValue("Governed publication requires its matching service action.")
         if (store_retrieval is not None and action != "retrieval.query") or (
             prepare_retrieval is not None and store_retrieval is None
         ):
@@ -628,7 +638,16 @@ class Enforcement:
                                 continue
                         times.enter("record")
                         if store_retrieval is None:
-                            await self.record(writer, ctx, decision, result.raw, result.explanation)
+                            if publish_governed is not None and decision.effect == "permit":
+                                details = await publish_governed(writer, decision)
+                            await self.record(
+                                writer,
+                                ctx,
+                                decision,
+                                result.raw,
+                                result.explanation,
+                                details=details,
+                            )
                         else:
                             await self.record(
                                 writer,

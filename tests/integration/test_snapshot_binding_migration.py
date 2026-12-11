@@ -81,7 +81,7 @@ async def test_migrated_snapshot_functions_and_grants_match_fresh(pg_database):
             )
         before = await local_functions(prior)
         assert "eaief_bind_tenant_snapshot" not in before
-        assert "0010" in await migrate(prior, "upgrade")
+        assert "0011" in await migrate(prior, "upgrade")
         upgraded = await local_functions(prior)
         assert {name: upgraded[name] for name in before} == before
         assert upgraded.keys() - before.keys() == {"eaief_bind_tenant_snapshot"}

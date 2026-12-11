@@ -55,7 +55,7 @@ async def test_populated_wp05_upgrades_with_original_source_and_cursor_bytes(dat
                     )
                 )
         assert "0003" in await migrate(engine, "current")
-        assert "0010" in await migrate(engine, "upgrade")
+        assert "0011" in await migrate(engine, "upgrade")
         assert "No new upgrade operations" in await migrate(engine, "check")
         async with engine.begin() as con:
             await bind_admin(con, ctx)

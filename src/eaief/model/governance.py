@@ -17,6 +17,7 @@ from .context import StrategyVersion
 from .information import Classification, EpistemicStatus, LifecycleStatus
 from .references import (
     ActionIntentRef,
+    AdapterRef,
     ApprovalRef,
     ApprovalRequestRef,
     BudgetRef,
@@ -234,6 +235,10 @@ class Capability(Revision):
     permissions: tuple[Text, ...]
     cost_unit: Text
     supports_idempotency: bool
+    adapter: AdapterRef | None = Field(default=None, exclude_if=lambda value: value is None)
+    supported_operations: (
+        tuple[Literal["status", "readback", "cancel", "compensate"], ...] | None
+    ) = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class PlanStep(Value):
@@ -266,6 +271,10 @@ class ActionIntent(Revision):
     parameters: JsonObject
     expected_effect: Digest
     idempotency_key: Text
+    step: Text | None = Field(default=None, exclude_if=lambda value: value is None)
+    data_classification: Text | None = Field(default=None, exclude_if=lambda value: value is None)
+    scope: Text | None = Field(default=None, exclude_if=lambda value: value is None)
+    action_digest: Digest | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class PolicyDecision(Revision):
@@ -298,6 +307,10 @@ class ApprovalRequest(Revision):
     approvers: tuple[Text, ...]
     quorum: Positive
     expires_at: Instant
+    state: ApprovalState | None = Field(default=None, exclude_if=lambda value: value is None)
+    approval_policy_digest: Digest | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @model_validator(mode="after")
     def _quorum(self) -> Self:
@@ -314,6 +327,7 @@ class Approval(Revision):
     binding: ApprovalBinding
     approver: Text
     state: ApprovalState
+    reason: Text | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Execution(Revision):
@@ -327,6 +341,30 @@ class Execution(Revision):
     state: ExecutionState
     idempotency_key: Text
     fence: Positive
+    reason: (
+        Literal[
+            "schema_invalid",
+            "descriptor_mismatch",
+            "approval_invalid",
+            "approval_consumed",
+            "egress_denied",
+            "budget_denied",
+            "secret_unavailable",
+            "stale_fence",
+            "target_refused",
+            "invalid_result",
+            "transport_uncertain",
+            "readback_unavailable",
+            "no_effect_observed",
+            "effect_differs",
+            "compensation_unsupported",
+        ]
+        | None
+    ) = Field(default=None, exclude_if=lambda value: value is None)
+    owner: Text | None = Field(default=None, exclude_if=lambda value: value is None)
+    lease_expires_at: Instant | None = Field(default=None, exclude_if=lambda value: value is None)
+    compensates: ExecutionRef | None = Field(default=None, exclude_if=lambda value: value is None)
+    output: JsonObject | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Receipt(Revision):
@@ -337,6 +375,10 @@ class Receipt(Revision):
     observed_at: Instant
     effect_digest: Digest
     evidence: tuple[EvidenceRef, ...]
+    expected_effect: Digest | None = Field(default=None, exclude_if=lambda value: value is None)
+    comparison: Literal["match", "different", "absent"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class KnowledgeItem(Revision):

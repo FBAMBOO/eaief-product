@@ -46,8 +46,8 @@ async def test_migrated_sqlite_copies_keep_the_schema_and_isolate_writes(migrate
 
 @pytest.mark.anyio
 async def test_upgrade_current_and_metadata_drift(database):
-    assert "0010" in await migrate(database.admin, "current")
-    assert "0010" in await migrate(database.admin, "upgrade")
+    assert "0011" in await migrate(database.admin, "current")
+    assert "0011" in await migrate(database.admin, "upgrade")
     assert "No new upgrade operations" in await migrate(database.admin, "check")
     async with database.admin.begin() as con:
         await con.exec_driver_sql("ALTER TABLE revisions ADD COLUMN unexpected TEXT")
@@ -62,8 +62,8 @@ def test_cli_uses_installed_migrations_and_reports_pending_schema(tmp_path):
     env = {"EAIEF_DATABASE_URL": str(tmp_path / "from-wheel.sqlite")}
     for args, code, text in [
         (["migrate", "check"], 1, "storage-error"),
-        (["migrate", "upgrade"], 0, "0010"),
-        (["migrate", "current"], 0, "0010"),
+        (["migrate", "upgrade"], 0, "0011"),
+        (["migrate", "current"], 0, "0011"),
         (["migrate", "check"], 0, "No new upgrade operations"),
         (["audit", "verify", "--tenant", context().tenant], 0, "Verified 0"),
     ]:
@@ -120,7 +120,7 @@ def test_unopenable_sqlite_file_preserves_driver_error_and_redacts_cli_problem(t
 
     parent.unlink()
     parent.mkdir()
-    assert "0010" in anyio.run(operate, "upgrade", database, None)
+    assert "0011" in anyio.run(operate, "upgrade", database, None)
     assert "No new upgrade operations" in anyio.run(operate, "check", database, None)
 
 

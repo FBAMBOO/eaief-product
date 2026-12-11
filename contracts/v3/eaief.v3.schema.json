@@ -211,6 +211,19 @@
       "additionalProperties": false,
       "description": "Bind the intended target, parameters and expected effect to a plan revision.",
       "properties": {
+        "action_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action Digest"
+        },
         "capability": {
           "$ref": "#/$defs/Ref",
           "properties": {
@@ -232,6 +245,20 @@
           "pattern": "\\S",
           "title": "Created By",
           "type": "string"
+        },
+        "data_classification": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data Classification"
         },
         "digest": {
           "pattern": "^sha256:[0-9a-f]{64}$",
@@ -277,6 +304,34 @@
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step"
         },
         "target": {
           "$ref": "#/$defs/Ref"
@@ -519,6 +574,20 @@
           "title": "Id",
           "type": "string"
         },
+        "reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
         "request": {
           "$ref": "#/$defs/Ref",
           "properties": {
@@ -604,6 +673,19 @@
       "additionalProperties": false,
       "description": "Identify the bound action, eligible approvers, quorum and expiration.",
       "properties": {
+        "approval_policy_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approval Policy Digest"
+        },
         "approvers": {
           "items": {
             "minLength": 1,
@@ -658,6 +740,17 @@
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "tenant": {
           "minLength": 1,
@@ -1379,6 +1472,25 @@
       "additionalProperties": false,
       "description": "Describe a tool's schemas, effects, required permissions and idempotency.",
       "properties": {
+        "adapter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^adp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "adapter"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "cost_unit": {
           "minLength": 1,
           "pattern": "\\S",
@@ -1451,6 +1563,27 @@
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "supported_operations": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "status",
+                  "readback",
+                  "cancel",
+                  "compensate"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Supported Operations"
         },
         "supports_idempotency": {
           "title": "Supports Idempotency",
@@ -8867,6 +9000,25 @@
           "title": "Approvals",
           "type": "array"
         },
+        "compensates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^exe_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "execution"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "created_at": {
           "format": "date-time",
           "title": "Created At",
@@ -8922,6 +9074,48 @@
             }
           }
         },
+        "lease_expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lease Expires At"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner"
+        },
         "plan": {
           "$ref": "#/$defs/Ref",
           "properties": {
@@ -8932,6 +9126,35 @@
               "const": "plan"
             }
           }
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "schema_invalid",
+                "descriptor_mismatch",
+                "approval_invalid",
+                "approval_consumed",
+                "egress_denied",
+                "budget_denied",
+                "secret_unavailable",
+                "stale_fence",
+                "target_refused",
+                "invalid_result",
+                "transport_uncertain",
+                "readback_unavailable",
+                "no_effect_observed",
+                "effect_differs",
+                "compensation_unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
         },
         "revision": {
           "minimum": 1,
@@ -14788,6 +15011,23 @@
       "additionalProperties": false,
       "description": "Describe the effect observed at readback and the evidence for it.",
       "properties": {
+        "comparison": {
+          "anyOf": [
+            {
+              "enum": [
+                "match",
+                "different",
+                "absent"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comparison"
+        },
         "created_at": {
           "format": "date-time",
           "title": "Created At",
@@ -14834,6 +15074,19 @@
               "const": "execution"
             }
           }
+        },
+        "expected_effect": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Effect"
         },
         "id": {
           "minLength": 1,

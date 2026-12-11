@@ -33,6 +33,7 @@ from .domain_examples import (
     BUDGET_EXTENSIONS,
     CATALOGUE_EXTENSIONS,
     CONTEXT_EXTENSIONS,
+    GOVERNED_EXTENSIONS,
     PRESENCE_FLAGS,
     RETRIEVAL_EXTENSIONS,
     VERIFICATION_EXTENSIONS,
@@ -221,6 +222,7 @@ def field_witnesses(model, field):
     elif field in (
         *BUDGET_EXTENSIONS.get(model.__name__, ()),
         *CONTEXT_EXTENSIONS.get(model.__name__, ()),
+        *GOVERNED_EXTENSIONS.get(model.__name__, ()),
         *VERIFICATION_EXTENSIONS.get(model.__name__, ()),
     ):
         values = present_budget_field(model, field)
