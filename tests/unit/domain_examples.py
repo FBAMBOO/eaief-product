@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from functools import cache
+from hashlib import sha256
 from uuid import UUID
 
 from hypothesis import strategies as st
@@ -109,6 +110,26 @@ CONTEXT_EXTENSIONS = {
         "relevant_tokens",
         "cached_tokens",
         "output_schema",
+    ),
+}
+VERIFICATION_EXTENSIONS = {
+    "Claim": ("observation", "span", "proposition", "source_spans", "cited_gap", "requirement"),
+    "ClaimAssessment": ("check_reasons", "verifiers", "as_of", "known_at", "gap_witness"),
+    "ReasoningCertificate": ("method", "replay_inputs"),
+    "Validation": ("assessments", "certificates", "disposition"),
+    "Delivery": (
+        "observation",
+        "input_record",
+        "context",
+        "validation",
+        "decision",
+        "classification",
+        "previous",
+        "edits",
+        "marking_format",
+        "gaps",
+        "check_reasons",
+        "claim_presence",
     ),
 }
 PRESENCE_FLAGS = {
@@ -228,6 +249,37 @@ def field_value(draw, schema, definitions):
 
 def object_value(draw, schema, definitions):
     name = schema["title"]
+    if name == "AnswerSpan":
+        start = draw(st.integers(0, 9))
+        return {"start": start, "end": start + draw(st.integers(0, 9))}
+    if name == "NumericRule":
+        operations = draw(
+            st.lists(
+                st.sampled_from(("sum", "difference", "product", "quotient", "mean")),
+                min_size=1,
+                unique=True,
+            )
+        )
+        operands = draw(
+            st.lists(st.sampled_from(("/first", "/second", "/third")), min_size=1, unique=True)
+        )
+        rounding = draw(st.sampled_from(("exact", "half_even")))
+        return dict(
+            operations=operations,
+            operands=operands,
+            unit="/unit",
+            rounding=rounding,
+            places=draw(st.integers(0, 100)) if rounding == "half_even" else None,
+            tolerance=str(draw(st.decimals(min_value=0, max_value=10, places=3))),
+        )
+    if name == "BlankAnswer":
+        raw = draw(st.sampled_from(("", "   ", "\t", "\r\n", "\u2002")))
+        encoded = raw.encode()
+        return dict(
+            raw_answer=raw,
+            raw_digest="sha256:" + sha256(encoded).hexdigest(),
+            byte_count=len(encoded),
+        )
     if name == "Ref":
         return reference(draw)
     if name == "TypedPayload":
@@ -300,7 +352,10 @@ def object_value(draw, schema, definitions):
             data[key] = {"type": "object", "properties": {"label": {"type": "string"}}}
         else:
             data[key] = field_value(draw, field, definitions)
+    if name == "VerifierResult":
+        data["applies"] = data["outcome"] is not None
     if name == "ClaimAssessment" and data["outcome"] == "supported":
+        data.pop("gap_witness", None)
         witness = {
             "id": identifier(draw, "evd"),
             "kind": "evidence",
@@ -405,6 +460,10 @@ def wire_instance(draw, model):
         wire["position"] = draw(WORDS)
     for field in BUDGET_EXTENSIONS.get(model.__name__, ()):
         wire[field] = draw(present_budget_field(model, field))
+    for field in VERIFICATION_EXTENSIONS.get(model.__name__, ()):
+        wire[field] = draw(present_budget_field(model, field))
+    if model.__name__ == "ClaimAssessment" and wire["outcome"] == "supported":
+        wire.update(witnesses=[], final_in_force=False)
     for field in CONTEXT_EXTENSIONS.get(model.__name__, ()):
         wire[field] = draw(present_budget_field(model, field))
     if model.__name__ == "SufficiencyReport" and wire["decision"] in {"conditional", "ready"}:

@@ -1,5 +1,44 @@
 {
   "$defs": {
+    "AbsentClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "assessment": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^asm_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "claim": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^clm_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "present": {
+          "const": false,
+          "title": "Present",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "assessment",
+        "claim",
+        "present"
+      ],
+      "title": "AbsentClaim",
+      "type": "object"
+    },
     "AcceptHandoff": {
       "additionalProperties": false,
       "description": "Accept the offered handoff.",
@@ -423,6 +462,28 @@
       "title": "Ambiguity",
       "type": "object"
     },
+    "AnswerSpan": {
+      "additionalProperties": false,
+      "description": "A half-open byte interval within the original UTF-8 response.",
+      "properties": {
+        "end": {
+          "minimum": 0,
+          "title": "End",
+          "type": "integer"
+        },
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "AnswerSpan",
+      "type": "object"
+    },
     "Approval": {
       "additionalProperties": false,
       "description": "Record an approver's decision about exactly one binding.",
@@ -768,6 +829,256 @@
         "predicates"
       ],
       "title": "AuthorityScope",
+      "type": "object"
+    },
+    "BlankAnswer": {
+      "additionalProperties": false,
+      "description": "Keep the exact raw string and check both measurements against its UTF-8 bytes.",
+      "properties": {
+        "byte_count": {
+          "minimum": 0,
+          "title": "Byte Count",
+          "type": "integer"
+        },
+        "raw_answer": {
+          "not": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Raw Answer",
+          "type": "string"
+        },
+        "raw_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Raw Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "raw_answer",
+        "byte_count",
+        "raw_digest"
+      ],
+      "title": "BlankAnswer",
+      "type": "object"
+    },
+    "BlankOutputDelivery": {
+      "additionalProperties": false,
+      "description": "A separately addressed decision for a blank terminal observation, in the delivery lineage.",
+      "properties": {
+        "answer_form": {
+          "const": "blank_observation",
+          "title": "Answer Form",
+          "type": "string"
+        },
+        "assessments": {
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^asm_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "other_registered"
+              }
+            }
+          },
+          "minItems": 1,
+          "title": "Assessments",
+          "type": "array"
+        },
+        "check_reason": {
+          "const": "blank_model_output",
+          "title": "Check Reason",
+          "type": "string"
+        },
+        "claim_presence": {
+          "items": {
+            "$ref": "#/$defs/AbsentClaim"
+          },
+          "minItems": 1,
+          "title": "Claim Presence",
+          "type": "array"
+        },
+        "classification": {
+          "enum": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ],
+          "title": "Classification",
+          "type": "string"
+        },
+        "context": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "context"
+            }
+          }
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^pol_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "policy_decision"
+            }
+          }
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "disposition": {
+          "enum": [
+            "withheld",
+            "escalated"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "gaps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^gap_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "gap"
+              }
+            }
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^dlv_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "input_record": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^inp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "observation": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^obs_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "model_observation"
+            }
+          }
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^dlv_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "raw": {
+          "$ref": "#/$defs/BlankAnswer"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "task": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "task"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        },
+        "validation": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^val_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "validation"
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "answer_form",
+        "task",
+        "observation",
+        "input_record",
+        "context",
+        "classification",
+        "validation",
+        "decision",
+        "raw",
+        "disposition",
+        "assessments",
+        "check_reason",
+        "claim_presence",
+        "digest"
+      ],
+      "title": "BlankOutputDelivery",
       "type": "object"
     },
     "Budget": {
@@ -1238,6 +1549,124 @@
       "title": "ChangeCursor",
       "type": "object"
     },
+    "CheckReason": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "enum": [
+            "identity",
+            "authority",
+            "status",
+            "support",
+            "conflict",
+            "citation",
+            "execution",
+            "policy"
+          ],
+          "title": "Check",
+          "type": "string"
+        },
+        "code": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check",
+        "code"
+      ],
+      "title": "CheckReason",
+      "type": "object"
+    },
+    "CitationQuestion": {
+      "additionalProperties": false,
+      "description": "Reproducible coordinates only. The stored observation and package own the text.",
+      "properties": {
+        "observation": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^obs_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "model_observation"
+            }
+          }
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/CitationSegment"
+          },
+          "minItems": 1,
+          "title": "Segments",
+          "type": "array"
+        },
+        "span": {
+          "$ref": "#/$defs/AnswerSpan"
+        }
+      },
+      "required": [
+        "observation",
+        "span",
+        "segments"
+      ],
+      "title": "CitationQuestion",
+      "type": "object"
+    },
+    "CitationSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "evidence"
+            }
+          }
+        },
+        "locator": {
+          "title": "Locator",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence",
+        "locator"
+      ],
+      "title": "CitationSegment",
+      "type": "object"
+    },
+    "CitedValue": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^evd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "evidence"
+            }
+          }
+        },
+        "pointer": {
+          "title": "Pointer",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence",
+        "pointer"
+      ],
+      "title": "CitedValue",
+      "type": "object"
+    },
     "Claim": {
       "additionalProperties": false,
       "description": "An explicit conclusion about one or more subjects with its cited evidence.",
@@ -1256,6 +1685,25 @@
           },
           "title": "Citations",
           "type": "array"
+        },
+        "cited_gap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^gap_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "gap"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "conclusion": {
           "minLength": 1,
@@ -1295,16 +1743,84 @@
           "title": "Material",
           "type": "boolean"
         },
+        "observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^obs_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "model_observation"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "predicate": {
           "minLength": 1,
           "pattern": "\\S",
           "title": "Predicate",
           "type": "string"
         },
+        "proposition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Proposition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "requirement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^rqt_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "revision": {
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "source_spans": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CitedValue"
+          },
+          "title": "Source Spans",
+          "type": "array"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnswerSpan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "subjects": {
           "items": {
@@ -1344,9 +1860,30 @@
       "additionalProperties": false,
       "description": "Record the evidence, identity, authority, finality and support checks on a claim.",
       "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "As Of"
+        },
         "authoritative": {
           "title": "Authoritative",
           "type": "boolean"
+        },
+        "check_reasons": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CheckReason"
+          },
+          "title": "Check Reasons",
+          "type": "array"
         },
         "claim": {
           "$ref": "#/$defs/Ref",
@@ -1398,6 +1935,25 @@
           "title": "Final In Force",
           "type": "boolean"
         },
+        "gap_witness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^gap_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "gap"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "minLength": 1,
           "pattern": "^asm_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
@@ -1407,6 +1963,19 @@
         "identity_matches": {
           "title": "Identity Matches",
           "type": "boolean"
+        },
+        "known_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Known At"
         },
         "outcome": {
           "enum": [
@@ -1428,6 +1997,14 @@
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "verifiers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/VerifierResult"
+          },
+          "title": "Verifiers",
+          "type": "array"
         },
         "witnesses": {
           "items": {
@@ -1462,6 +2039,44 @@
         "digest"
       ],
       "title": "ClaimAssessment",
+      "type": "object"
+    },
+    "ClaimPresence": {
+      "additionalProperties": false,
+      "properties": {
+        "assessment": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^asm_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "claim": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^clm_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "present": {
+          "title": "Present",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "assessment",
+        "claim",
+        "present"
+      ],
+      "title": "ClaimPresence",
       "type": "object"
     },
     "ClarifyTask": {
@@ -2946,6 +3561,59 @@
           "title": "Assessments",
           "type": "array"
         },
+        "check_reasons": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CheckReason"
+          },
+          "title": "Check Reasons",
+          "type": "array"
+        },
+        "claim_presence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ClaimPresence"
+          },
+          "title": "Claim Presence",
+          "type": "array"
+        },
+        "classification": {
+          "anyOf": [
+            {
+              "enum": [
+                "public",
+                "internal",
+                "confidential",
+                "restricted"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classification"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "context"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "created_at": {
           "format": "date-time",
           "title": "Created At",
@@ -2956,6 +3624,25 @@
           "pattern": "\\S",
           "title": "Created By",
           "type": "string"
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^pol_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "policy_decision"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "delivered_answer": {
           "anyOf": [
@@ -2985,11 +3672,103 @@
           "title": "Disposition",
           "type": "string"
         },
+        "edits": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DeliveryEdit"
+          },
+          "title": "Edits",
+          "type": "array"
+        },
+        "gaps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^gap_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "gap"
+              }
+            }
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
         "id": {
           "minLength": 1,
           "pattern": "^dlv_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
           "title": "Id",
           "type": "string"
+        },
+        "input_record": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^inp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "marking_format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StrategyVersion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^obs_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "model_observation"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^dlv_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "raw_answer": {
           "minLength": 1,
@@ -3027,6 +3806,25 @@
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "validation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^val_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "validation"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -3044,6 +3842,64 @@
         "digest"
       ],
       "title": "Delivery",
+      "type": "object"
+    },
+    "DeliveryEdit": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^clm_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "inserted": {
+          "title": "Inserted",
+          "type": "string"
+        },
+        "inserted_at": {
+          "minimum": 0,
+          "title": "Inserted At",
+          "type": "integer"
+        },
+        "raw_span": {
+          "$ref": "#/$defs/AnswerSpan"
+        }
+      },
+      "required": [
+        "claim",
+        "raw_span",
+        "inserted_at",
+        "inserted"
+      ],
+      "title": "DeliveryEdit",
+      "type": "object"
+    },
+    "DeliveryRecord": {
+      "additionalProperties": false,
+      "description": "Decode historical ordinary records and newly stored decisions without trial parsing.",
+      "properties": {
+        "decision": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Delivery"
+            },
+            {
+              "$ref": "#/$defs/BlankOutputDelivery"
+            }
+          ],
+          "title": "Decision"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "title": "DeliveryRecord",
       "type": "object"
     },
     "DirectModelInput": {
@@ -9951,6 +10807,79 @@
       "title": "ModelRequest",
       "type": "object"
     },
+    "NumericRule": {
+      "additionalProperties": false,
+      "description": "Permitted record operands, unit source and explicit arithmetic convention.",
+      "properties": {
+        "operands": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Operands",
+          "type": "array"
+        },
+        "operations": {
+          "items": {
+            "enum": [
+              "sum",
+              "difference",
+              "product",
+              "quotient",
+              "mean"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Operations",
+          "type": "array"
+        },
+        "places": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Places"
+        },
+        "rounding": {
+          "enum": [
+            "exact",
+            "half_even"
+          ],
+          "title": "Rounding",
+          "type": "string"
+        },
+        "tolerance": {
+          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Tolerance",
+          "type": "string"
+        },
+        "unit": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operations",
+        "operands",
+        "unit",
+        "rounding",
+        "tolerance"
+      ],
+      "title": "NumericRule",
+      "type": "object"
+    },
     "ObservationCost": {
       "additionalProperties": false,
       "description": "Exact configured charge and its token basis for one model call.",
@@ -13529,6 +14458,67 @@
       "title": "ProposeRequirements",
       "type": "object"
     },
+    "Proposition": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "record",
+            "abstention",
+            "numeric",
+            "entailment",
+            "opaque"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "operands": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CitedValue"
+          },
+          "title": "Operands",
+          "type": "array"
+        },
+        "operation": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "value": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "title": "Proposition",
+      "type": "object"
+    },
     "Provenance": {
       "additionalProperties": false,
       "description": "Bind a source, snapshot, locator and access decision to the retrieved bytes.",
@@ -13722,6 +14712,17 @@
           "title": "Id",
           "type": "string"
         },
+        "method": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StrategyVersion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "parameters_digest": {
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Parameters Digest",
@@ -13736,6 +14737,21 @@
         },
         "procedure": {
           "$ref": "#/$defs/Ref"
+        },
+        "replay_inputs": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replay Inputs"
         },
         "result": {
           "$ref": "#/$defs/Ref"
@@ -13936,6 +14952,96 @@
         "digest"
       ],
       "title": "ReconcileExecution",
+      "type": "object"
+    },
+    "RecordFormat": {
+      "additionalProperties": false,
+      "description": "Data selectors address the original record and its governed authority/validity envelope.",
+      "properties": {
+        "authority": {
+          "title": "Authority",
+          "type": "string"
+        },
+        "conclusion": {
+          "title": "Conclusion",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "numeric": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ordered": {
+          "title": "Ordered",
+          "type": "boolean"
+        },
+        "predicate": {
+          "title": "Predicate",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "subjects": {
+          "title": "Subjects",
+          "type": "string"
+        },
+        "type_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Type Id",
+          "type": "string"
+        },
+        "type_revision": {
+          "minimum": 1,
+          "title": "Type Revision",
+          "type": "integer"
+        },
+        "type_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Type Version",
+          "type": "string"
+        },
+        "validity": {
+          "title": "Validity",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "type_id",
+        "type_version",
+        "type_revision",
+        "subjects",
+        "predicate",
+        "conclusion",
+        "status",
+        "authority",
+        "validity",
+        "ordered"
+      ],
+      "title": "RecordFormat",
       "type": "object"
     },
     "RecordRefusal": {
@@ -18536,6 +19642,30 @@
       "additionalProperties": false,
       "description": "Describe what was checked, the outcome and its witnesses.",
       "properties": {
+        "assessments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^asm_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "other_registered"
+              }
+            }
+          },
+          "title": "Assessments",
+          "type": "array"
+        },
+        "certificates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "title": "Certificates",
+          "type": "array"
+        },
         "created_at": {
           "format": "date-time",
           "title": "Created At",
@@ -18557,6 +19687,24 @@
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
           "type": "string"
+        },
+        "disposition": {
+          "anyOf": [
+            {
+              "enum": [
+                "released",
+                "qualified",
+                "withheld",
+                "escalated"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Disposition"
         },
         "evidence": {
           "items": {
@@ -18664,6 +19812,112 @@
         "recorded_at"
       ],
       "title": "Validity",
+      "type": "object"
+    },
+    "VerificationProcedure": {
+      "additionalProperties": false,
+      "description": "An immutable installed method with the parameters named by its certificates.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^prc_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/$defs/StrategyVersion"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Parameters",
+          "type": "object"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "method",
+        "parameters",
+        "digest"
+      ],
+      "title": "VerificationProcedure",
+      "type": "object"
+    },
+    "VerifierResult": {
+      "additionalProperties": false,
+      "description": "A configured verifier's applicability and its contribution to specific support.",
+      "properties": {
+        "applies": {
+          "title": "Applies",
+          "type": "boolean"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "enum": [
+                "supported",
+                "unsupported",
+                "contradicted",
+                "not_verifiable"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Outcome"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/CheckReason"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "verifier": {
+          "$ref": "#/$defs/StrategyVersion"
+        }
+      },
+      "required": [
+        "verifier",
+        "applies",
+        "outcome",
+        "reasons"
+      ],
+      "title": "VerifierResult",
       "type": "object"
     },
     "VerifyKnowledge": {

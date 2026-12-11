@@ -180,6 +180,10 @@ class Evidence(Revision):
     locator: Text
     predecessor: EvidenceRef | None = Field(default=None, exclude_if=lambda value: value is None)
 
+    @property
+    def is_final(self) -> bool:
+        return self.record_status == "final"
+
 
 class Conflict(Revision):
     """Competing evidence about the same subject and predicate."""

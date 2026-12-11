@@ -9,7 +9,8 @@ from eaief.services.retrieval.embedding import read_embedding_segments
 from tests.acceptance.test_context_projection import command, service
 from tests.catalog.examples import finding
 from tests.oracles.context import package_digest
-from tests.requirements.examples import gate, register, requirement, source, spec, workshop
+from tests.requirements.examples import gate, reasons, register, requirement, source, spec, workshop
+from tests.requirements.historical import publish_blank_report
 
 pytestmark = [pytest.mark.acceptance, pytest.mark.anyio, pytest.mark.ac("AC-08")]
 
@@ -69,11 +70,15 @@ async def test_blank_witnesses_and_mixed_segments(world, hard):
         member = requirement(
             w, left=subjects[0], right=subjects[1], priority="required" if hard else "optional"
         )
-        await register(w, gates, task, specification, (member,))
+        profile = await register(w, gates, task, specification, (member,))
         await source(catalogue, {"finding": finding(subjects, conclusion)}, subjects)
         catalogue.later()
         g = gate(w, task)
         report = await gates.evaluate(w.request(), g)
+        if conclusion in ("", "    "):
+            assert report.decision == ("blocked" if hard else "not_applicable")
+            assert not report.evidence and await reasons(w, report) == ("unverified",)
+            report = await publish_blank_report(w, catalogue, g, specification, profile, member)
         assert report.decision == ("ready" if hard else "not_applicable")
         (ref,) = report.evidence
         values = conclusion if isinstance(conclusion, list) else [conclusion]

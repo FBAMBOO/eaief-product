@@ -13,6 +13,7 @@ from eaief.adapters.storage.schema import (
     budget_indexes,
     catalogue_indexes,
     context_indexes,
+    delivery_indexes,
     leases,
     metadata,
     retrieval_indexes,
@@ -344,6 +345,37 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
                         parent_revision=1,
                         child_id="example-package",
                         child_revision=1,
+                    )
+                )
+            if table in delivery_indexes:
+                fields = {
+                    "delivery_decisions": dict(
+                        model="Delivery",
+                        wire_digest="sample",
+                        wire=b"{}",
+                        task_id="task",
+                        task_revision=1,
+                        sequence=1,
+                        request_id="request",
+                        observation_id="observation",
+                        observation_revision=2,
+                    ),
+                    "delivery_dependencies": dict(
+                        role="package", parent_id="package", parent_revision=1, claim_id=""
+                    ),
+                    "delivery_claims": dict(
+                        claim_id="claim",
+                        claim_revision=1,
+                        assessment_id="assessment",
+                        assessment_revision=1,
+                        outcome="unsupported",
+                        material=True,
+                        present=False,
+                    ),
+                }[table]
+                await unit.scope.db.execute(
+                    insert(delivery_indexes[table]).values(
+                        tenant=ctx.tenant, identifier=prompt.id, revision=1, **fields
                     )
                 )
             if table in context_indexes:

@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Literal
 
-from eaief.kernel.canonical import digest
+from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
     InvalidValue,
@@ -17,6 +17,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import ModelInputRecord, PolicyDecision
 from eaief.model.context import ContextItemState
 from eaief.model.context_wire import restore_wire
+from eaief.model.verification import CitationQuestion
 from eaief.ports import SecurityUnit, UnitOfWork
 from eaief.ports.context_call import PreparedContext
 from eaief.ports.context_storage import context_data
@@ -141,7 +142,15 @@ async def reproduce(
     await requirements.policy.enforce(ctx, "context.read", task)
     async with requirements.writes.authorised(ctx, "context.read", ref, write=False) as (unit, _):
         record = await (await unit.repository(ModelInputRecord)).get(ref)
-    if record.context is None or record.render_format != FORMAT or record.input_parts is None:
+    from .citation_call import CITATION_FORMAT, render_question
+
+    fmt = record.render_format
+    citation = (
+        fmt is not None
+        and (fmt.name, fmt.version) == (CITATION_FORMAT.name, CITATION_FORMAT.version)
+        and fmt.settings is not None
+    )
+    if record.context is None or (fmt != FORMAT and not citation) or record.input_parts is None:
         raise InvalidValue("The input has no supported context reproduction.")
     package_ref = record.context
 
@@ -161,7 +170,17 @@ async def reproduce(
         if await erased():
             return InputReproduction("erased", None)
         raise
-    wire = restore_wire(record.input_parts, render_package(package))
+    if citation and fmt and fmt.settings:
+        question = CitationQuestion.model_validate_json(canonical_json(fmt.settings.unpack()))
+        async with ContextInspector(requirements).for_assessment(
+            ctx, task, question.observation
+        ) as (_, source):
+            if source.package is None or source.view.reference != package_ref:
+                raise MissingRecord("Verification input unavailable.")
+            rendered = render_question(question, source.package, source.observation)
+    else:
+        rendered = render_package(package)
+    wire = restore_wire(record.input_parts, rendered)
     if byte_address(wire) != record.input_digest:
         raise StorageIntegrity("Reproduced model input does not match the reserved digest.")
     return InputReproduction("available", wire)

@@ -1,6 +1,6 @@
 """Read stored context under the task, package and each source's present permissions."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -14,6 +14,7 @@ from eaief.kernel.errors import DeliveryFailed, MissingRecord, PolicyDenied, Sna
 from eaief.kernel.refs import Ref
 from eaief.model import (
     ContextItem,
+    ContextPackage,
     EmbeddingSegment,
     InformationObject,
     JsonObject,
@@ -122,6 +123,14 @@ async def _locations(
     return locations
 
 
+@dataclass(frozen=True)
+class AssessmentInput:
+    observation: ModelObservation
+    model_input: ModelInputRecord
+    package: ContextPackage | None
+    view: PackageView
+
+
 class ContextInspector:
     """Task-scoped reads. Every response rechecks package and source access."""
 
@@ -188,11 +197,16 @@ class ContextInspector:
         return _ReadCheck(reference, stamp, locations, permits)
 
     async def _finish(
-        self, unit: SecurityUnit, ctx: RequestContext, check: _ReadCheck
+        self,
+        unit: SecurityUnit,
+        ctx: RequestContext,
+        check: _ReadCheck,
+        stored: StoredContext | None = None,
     ) -> PackageView:
         if (await authority(unit, ctx)).stamp != check.stamp:
             raise SnapshotConflict("Reader authority changed during the read.")
-        stored = await (await context_data(unit)).snapshot(check.reference)
+        if stored is None:
+            stored = await (await context_data(unit)).snapshot(check.reference)
         current = await _locations(unit, ctx, stored)
         admitted = {}
         for evidence, loc in current.items():
@@ -214,10 +228,96 @@ class ContextInspector:
         }
         return _project(stored, admitted, capture_decisions, invalidated is not None)
 
+    async def prepare_read(
+        self, ctx: RequestContext, task: Ref, reference: Ref
+    ) -> Callable[[SecurityUnit], Awaitable[tuple[PackageView, StoredContext]]]:
+        """Recheck the same immutable manifest used to resolve the delivery dependencies."""
+        check = await self._prepare(ctx, task, reference)
+
+        async def resolve(unit: SecurityUnit) -> tuple[PackageView, StoredContext]:
+            stored = await (await context_data(unit)).snapshot(reference)
+            return await self._finish(unit, ctx, check, stored), stored
+
+        return resolve
+
     async def reopen(self, ctx: RequestContext, task: Ref, reference: Ref) -> PackageView:
         check = await self._prepare(ctx, task, reference)
         async with self._read(ctx, task, reference) as (unit, _):
             return await self._finish(unit, ctx, check)
+
+    async def prepare_assessment(
+        self, ctx: RequestContext, task: Ref, observation: Ref
+    ) -> Callable[[SecurityUnit], Awaitable[AssessmentInput]]:
+        """Bind access decisions once and recheck stored inputs in each consuming transaction."""
+        if observation.kind != "model_observation" or observation.tenant != ctx.tenant:
+            raise MissingRecord("Assessment input unavailable.")
+        async with self._read(ctx, task, observation) as (unit, _):
+            observed = await (await unit.repository(ModelObservation)).get(observation)
+            record = await (await unit.repository(ModelInputRecord)).get(observed.input_record)
+            if (
+                record.context is None
+                or await (await context_data(unit)).task(record.context) != task
+            ):
+                raise MissingRecord("Assessment input unavailable.")
+        if observed.call is None or record.context is None or observed.call.classification is None:
+            raise MissingRecord("Assessment requires a classified context-backed observation.")
+        assess = await self.requirements.policy.enforce(
+            ctx, "verification.assess", task, bind_identity=True
+        )
+        permit = await self.requirements.policy.enforce(
+            ctx,
+            "observation.read",
+            observation,
+            attributes=JsonObject({"classification": observed.call.classification}),
+            bind_identity=True,
+        )
+        if observed.call.state == "incomplete" or observed.output is None:
+            raise MissingRecord("This observation has no terminal output to assess.")
+        check = await self._prepare(ctx, task, record.context)
+
+        async def resolve(unit: SecurityUnit) -> AssessmentInput:
+            current = await authority(unit, ctx)
+            state = await unit.security()
+            for decision in (assess, permit):
+                binding = await state.get("identity-decision", decision.id)
+                if (
+                    current.address != decision.policy_epoch
+                    or binding is None
+                    or binding.unpack().get("binding") != current.binding
+                ):
+                    raise SnapshotConflict("Assessment read authority changed during the read.")
+            obs = await (await unit.repository(ModelObservation)).get(observation)
+            inp = await (await unit.repository(ModelInputRecord)).get(obs.input_record)
+            view = await self._finish(unit, ctx, check)
+            if (
+                obs != observed
+                or inp != record
+                or view.task != task
+                or view.reference != inp.context
+            ):
+                raise SnapshotConflict("Assessment inputs changed during the read.")
+            package = None
+            if view.verification == "verified":
+                header = view.header.unpack()
+                if obs.call is None or header.get("classification") != obs.call.classification:
+                    raise MissingRecord("Observation and package classifications differ.")
+                # Omission/conflict metadata may be redacted under present authority.
+                header.pop("digest", None)
+                header["items"] = [
+                    i.item.model_dump(mode="json") for i in view.items if isinstance(i, VisibleItem)
+                ]
+                package = ContextPackage.model_validate_json(canonical_json(header))
+            return AssessmentInput(obs, inp, package, view)
+
+        return resolve
+
+    @asynccontextmanager
+    async def for_assessment(
+        self, ctx: RequestContext, task: Ref, observation: Ref
+    ) -> AsyncIterator[tuple[SecurityUnit, AssessmentInput]]:
+        resolve = await self.prepare_assessment(ctx, task, observation)
+        async with self._read(ctx, task, observation) as (unit, _):
+            yield unit, await resolve(unit)
 
     async def versions(self, ctx: RequestContext, task: Ref) -> tuple[Ref, ...]:
         async with self._read(ctx, task, task) as (unit, _):

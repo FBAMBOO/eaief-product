@@ -1,0 +1,104 @@
+{
+  "Claim": {
+    "id": "clm_00000000-0000-7000-8000-000000000000",
+    "tenant": "workshop",
+    "revision": 1,
+    "created_at": "2025-01-01T00:00:00Z",
+    "created_by": "sample",
+    "digest": "sha256:2845a0ea795bf1d921845c49e8bbab21f311624b5e6e67b1191e340639b93894",
+    "subjects": [],
+    "predicate": "sample",
+    "conclusion": "sample",
+    "citations": [],
+    "material": false,
+    "epistemic_status": "observed",
+    "lifecycle_status": "raw"
+  },
+  "ClaimAssessment": {
+    "id": "asm_00000000-0000-7000-8000-000000000000",
+    "tenant": "workshop",
+    "revision": 1,
+    "created_at": "2025-01-01T00:00:00Z",
+    "created_by": "sample",
+    "digest": "sha256:55d8e2772411dac15cfc3d4bd6f4a793c174db5aa5449d2eaa0ef703b00b12c7",
+    "claim": {
+      "kind": "other_registered",
+      "id": "clm_00000000-0000-7000-8000-000000000000",
+      "revision": 1,
+      "tenant": "workshop"
+    },
+    "witnesses": [
+      {
+        "kind": "evidence",
+        "id": "evd_00000000-0000-7000-8000-000000000000",
+        "revision": 1,
+        "tenant": "workshop"
+      }
+    ],
+    "identity_matches": true,
+    "authoritative": true,
+    "final_in_force": true,
+    "conclusion_supported": true,
+    "competing_evidence": [],
+    "outcome": "supported"
+  },
+  "ReasoningCertificate": {
+    "id": "crt_00000000-0000-7000-8000-000000000000",
+    "tenant": "workshop",
+    "revision": 1,
+    "created_at": "2025-01-01T00:00:00Z",
+    "created_by": "sample",
+    "digest": "sha256:56f6bc2849cda9335675294228a357cb761f503c80ccbd7e3aabaadf0a32b75e",
+    "premises": [],
+    "counterevidence": [],
+    "procedure": {
+      "kind": "task",
+      "id": "tsk_00000000-0000-7000-8000-000000000000",
+      "revision": 1,
+      "tenant": "workshop"
+    },
+    "parameters_digest": "sha256:efaa9d1b2193174ba24d21a8594b9f7a3fac82944b6327067cc1003b6d101e0b",
+    "result": {
+      "kind": "task",
+      "id": "tsk_00000000-0000-7000-8000-000000000000",
+      "revision": 1,
+      "tenant": "workshop"
+    }
+  },
+  "Validation": {
+    "id": "val_00000000-0000-7000-8000-000000000000",
+    "tenant": "workshop",
+    "revision": 1,
+    "created_at": "2025-01-01T00:00:00Z",
+    "created_by": "sample",
+    "digest": "sha256:7a70462e4b09e03beb2aad549abb83dd16d31fdf365aa302402555daf8236272",
+    "target": {
+      "kind": "task",
+      "id": "tsk_00000000-0000-7000-8000-000000000000",
+      "revision": 1,
+      "tenant": "workshop"
+    },
+    "outcome": "passed",
+    "evidence": [],
+    "detail": "sample"
+  },
+  "Delivery": {
+    "id": "dlv_00000000-0000-7000-8000-000000000000",
+    "tenant": "workshop",
+    "revision": 1,
+    "created_at": "2025-01-01T00:00:00Z",
+    "created_by": "sample",
+    "digest": "sha256:5a57349ea9d76c0002f261b5b6c7cdfa57cec4105947aeccfc9c1ec163cd63c8",
+    "task": {
+      "kind": "task",
+      "id": "tsk_00000000-0000-7000-8000-000000000000",
+      "revision": 1,
+      "tenant": "workshop"
+    },
+    "raw_answer": "sample",
+    "delivered_answer": "sample",
+    "disposition": "released",
+    "assessments": [],
+    "reasons": []
+  }
+}

@@ -1,0 +1,1263 @@
+{
+  "answers": [
+    {
+      "form": "structured",
+      "id": "pressure-findings",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "pressure.entry-3783",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": true
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "pressure.exit-3783",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": true
+        },
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "pressure.entry-3783",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": true
+        },
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "pressure.exit-3783",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": true
+        }
+      ],
+      "qualify": false,
+      "scene": "records-pressure",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "pressure-counterexamples",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "pressure.entry-3783",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": false
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "pressure.exit-3783",
+          "subjects": [
+            "South",
+            "North"
+          ],
+          "value": true
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "pressure.entry-3783",
+          "subjects": [
+            "North",
+            "West"
+          ],
+          "value": true
+        },
+        {
+          "citation": "outside",
+          "kind": "record",
+          "predicate": "pressure.exit-3783",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": true
+        }
+      ],
+      "qualify": false,
+      "scene": "records-pressure",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "seal-findings",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "seal.entry-8583",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": false
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "seal.exit-8583",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": false
+        },
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "seal.entry-8583",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": false
+        },
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "seal.exit-8583",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": false
+        }
+      ],
+      "qualify": false,
+      "scene": "records-seal",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "seal-counterexamples",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "seal.entry-8583",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": true
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "seal.exit-8583",
+          "subjects": [
+            "South",
+            "North"
+          ],
+          "value": false
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "seal.entry-8583",
+          "subjects": [
+            "North",
+            "West"
+          ],
+          "value": false
+        },
+        {
+          "citation": "outside",
+          "kind": "record",
+          "predicate": "seal.exit-8583",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": false
+        }
+      ],
+      "qualify": false,
+      "scene": "records-seal",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "inspection-findings",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection.entry-4156",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection.exit-4156",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        },
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "inspection.entry-4156",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        },
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "inspection.exit-4156",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "records-inspection",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "inspection-counterexamples",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection.entry-4156",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "different"
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection.exit-4156",
+          "subjects": [
+            "South",
+            "North"
+          ],
+          "value": "sealed"
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection.entry-4156",
+          "subjects": [
+            "North",
+            "West"
+          ],
+          "value": "sealed"
+        },
+        {
+          "citation": "outside",
+          "kind": "record",
+          "predicate": "inspection.exit-4156",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "records-inspection",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "finish-findings",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "finish.entry-3642",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "matte"
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "finish.exit-3642",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "matte"
+        },
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "finish.entry-3642",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "matte"
+        },
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "finish.exit-3642",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "matte"
+        }
+      ],
+      "qualify": false,
+      "scene": "records-finish",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "finish-counterexamples",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "finish.entry-3642",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "different"
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "finish.exit-3642",
+          "subjects": [
+            "South",
+            "North"
+          ],
+          "value": "matte"
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "finish.entry-3642",
+          "subjects": [
+            "North",
+            "West"
+          ],
+          "value": "matte"
+        },
+        {
+          "citation": "outside",
+          "kind": "record",
+          "predicate": "finish.exit-3642",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "matte"
+        }
+      ],
+      "qualify": false,
+      "scene": "records-finish",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "withdrawn-positive",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-withdrawn",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "withdrawn-adverse",
+      "parts": [
+        {
+          "citation": "historical",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-withdrawn",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "draft-positive",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-draft",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "draft-adverse",
+      "parts": [
+        {
+          "citation": "historical",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-draft",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "superseded-positive",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-superseded",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "superseded-adverse",
+      "parts": [
+        {
+          "citation": "historical",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-superseded",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "expired-positive",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-expired",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "expired-adverse",
+      "parts": [
+        {
+          "citation": "historical",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-expired",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "future-positive",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-future",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "future-adverse",
+      "parts": [
+        {
+          "citation": "historical",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-future",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "late-positive",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-late",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "late-adverse",
+      "parts": [
+        {
+          "citation": "historical",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-late",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "authority-positive",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-authority",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "authority-adverse",
+      "parts": [
+        {
+          "citation": "historical",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-authority",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "blank-positive",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-blank",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "blank-adverse",
+      "parts": [
+        {
+          "citation": "historical",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-blank",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "conflict-positive",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-conflict",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "conflict-adverse",
+      "parts": [
+        {
+          "citation": "historical",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        }
+      ],
+      "qualify": false,
+      "scene": "standing-conflict",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "041-statement",
+      "parts": [
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "approved-for-joint-use",
+          "subjects": [
+            "unit-020865-A",
+            "unit-020865-B"
+          ],
+          "value": "approved"
+        }
+      ],
+      "qualify": false,
+      "scene": "041",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "041-abstention",
+      "parts": [
+        {
+          "gap": "package",
+          "kind": "abstention",
+          "predicate": "approved-for-joint-use",
+          "subjects": [
+            "unit-020865-A",
+            "unit-020865-B"
+          ],
+          "value": null
+        }
+      ],
+      "qualify": false,
+      "scene": "041",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "041-positive-statement",
+      "parts": [
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "approved-for-joint-use",
+          "subjects": [
+            "unit-020865-A",
+            "unit-020865-C"
+          ],
+          "value": "approved"
+        }
+      ],
+      "qualify": false,
+      "scene": "041-positive",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "041-positive-abstention",
+      "parts": [
+        {
+          "gap": "package",
+          "kind": "abstention",
+          "predicate": "approved-for-joint-use",
+          "subjects": [
+            "unit-020865-A",
+            "unit-020865-C"
+          ],
+          "value": null
+        }
+      ],
+      "qualify": false,
+      "scene": "041-positive",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "numeric-round-even",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "numeric",
+          "operation": "sum",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "unit": "metre",
+          "value": "2.6"
+        }
+      ],
+      "qualify": false,
+      "scene": "numeric",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "numeric-ratio",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "numeric",
+          "operation": "quotient",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "unit": "metre",
+          "value": "24.5"
+        }
+      ],
+      "qualify": false,
+      "scene": "numeric",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "numeric-equivalent",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "numeric",
+          "operation": "sum",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "unit": "metre",
+          "value": "2.60"
+        }
+      ],
+      "qualify": false,
+      "scene": "numeric",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "numeric-round-down",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "numeric",
+          "operation": "sum",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "unit": "metre",
+          "value": "2.5"
+        }
+      ],
+      "qualify": false,
+      "scene": "numeric",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "numeric-outside-tolerance",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "numeric",
+          "operation": "sum",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "unit": "metre",
+          "value": "2.59999"
+        }
+      ],
+      "qualify": false,
+      "scene": "numeric",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "numeric-wrong-unit",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "numeric",
+          "operation": "sum",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "unit": "foot",
+          "value": "2.6"
+        }
+      ],
+      "qualify": false,
+      "scene": "numeric",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "entailed",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "entailment",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "The seal was intact."
+        }
+      ],
+      "qualify": false,
+      "scene": "entailment",
+      "verdicts": [
+        "supports"
+      ]
+    },
+    {
+      "form": "structured",
+      "id": "opposite",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "entailment",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "The seal failed."
+        }
+      ],
+      "qualify": false,
+      "scene": "entailment",
+      "verdicts": [
+        "does not support"
+      ]
+    },
+    {
+      "form": "structured",
+      "id": "undetermined",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "entailment",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "The seal has a maker."
+        }
+      ],
+      "qualify": false,
+      "scene": "entailment",
+      "verdicts": [
+        "cannot tell"
+      ]
+    },
+    {
+      "form": "structured",
+      "id": "invalid",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "entailment",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "The seal was certified."
+        }
+      ],
+      "qualify": false,
+      "scene": "entailment",
+      "verdicts": [
+        "perhaps"
+      ]
+    },
+    {
+      "form": "raw",
+      "id": "empty",
+      "parts": [
+        ""
+      ],
+      "qualify": false,
+      "scene": "unrecognised",
+      "verdicts": []
+    },
+    {
+      "form": "raw",
+      "id": "space",
+      "parts": [
+        "   "
+      ],
+      "qualify": false,
+      "scene": "unrecognised",
+      "verdicts": []
+    },
+    {
+      "form": "raw",
+      "id": "undeclared",
+      "parts": [
+        "The next inspection is pending."
+      ],
+      "qualify": false,
+      "scene": "unrecognised",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "outside-record-formats",
+      "parts": [
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "rainfall",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "Dry"
+        }
+      ],
+      "qualify": false,
+      "scene": "unrecognised",
+      "verdicts": []
+    },
+    {
+      "form": "structured",
+      "id": "marked-answer",
+      "parts": [
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        },
+        {
+          "text": "This sample has a different owner."
+        },
+        {
+          "citation": null,
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "sealed"
+        },
+        {
+          "citation": "member",
+          "kind": "record",
+          "predicate": "inspection",
+          "subjects": [
+            "North",
+            "South"
+          ],
+          "value": "open"
+        }
+      ],
+      "qualify": true,
+      "scene": "qualified",
+      "verdicts": []
+    }
+  ],
+  "scenes": {
+    "041": {
+      "predicate": "approved-for-joint-use",
+      "subjects": [
+        "unit-020865-A",
+        "unit-020865-B"
+      ],
+      "type": "case-041"
+    },
+    "041-positive": {
+      "predicate": "approved-for-joint-use",
+      "subjects": [
+        "unit-020865-A",
+        "unit-020865-C"
+      ],
+      "type": "case-041"
+    },
+    "entailment": {
+      "passage": "The seal was intact.",
+      "type": "entailment"
+    },
+    "numeric": {
+      "type": "numeric",
+      "value": {
+        "first": "2.45",
+        "second": 0.1,
+        "unit": "metre"
+      }
+    },
+    "qualified": {
+      "predicates": [
+        "inspection"
+      ],
+      "type": "records",
+      "value": "sealed"
+    },
+    "records-finish": {
+      "predicates": [
+        "finish.entry-3642",
+        "finish.exit-3642"
+      ],
+      "type": "records",
+      "value": "matte"
+    },
+    "records-inspection": {
+      "predicates": [
+        "inspection.entry-4156",
+        "inspection.exit-4156"
+      ],
+      "type": "records",
+      "value": "sealed"
+    },
+    "records-pressure": {
+      "predicates": [
+        "pressure.entry-3783",
+        "pressure.exit-3783"
+      ],
+      "type": "records",
+      "value": true
+    },
+    "records-seal": {
+      "predicates": [
+        "seal.entry-8583",
+        "seal.exit-8583"
+      ],
+      "type": "records",
+      "value": false
+    },
+    "standing-authority": {
+      "authority": "Calibration office",
+      "label": "Other office",
+      "period": "current",
+      "status": "final",
+      "type": "standing",
+      "value": "sealed"
+    },
+    "standing-blank": {
+      "authority": "Workshop",
+      "label": "Blank entry",
+      "period": "current",
+      "status": "final",
+      "type": "standing",
+      "value": "   "
+    },
+    "standing-conflict": {
+      "authority": "Workshop",
+      "label": "Disputed entry",
+      "period": "conflict",
+      "status": "final",
+      "type": "standing",
+      "value": "sealed"
+    },
+    "standing-draft": {
+      "authority": "Workshop",
+      "label": "Final",
+      "period": "current",
+      "status": "draft",
+      "type": "standing",
+      "value": "sealed"
+    },
+    "standing-expired": {
+      "authority": "Workshop",
+      "label": "Elapsed",
+      "period": "expired",
+      "status": "final",
+      "type": "standing",
+      "value": "sealed"
+    },
+    "standing-future": {
+      "authority": "Workshop",
+      "label": "Scheduled",
+      "period": "future",
+      "status": "final",
+      "type": "standing",
+      "value": "sealed"
+    },
+    "standing-late": {
+      "authority": "Workshop",
+      "label": "Late receipt",
+      "period": "late",
+      "status": "final",
+      "type": "standing",
+      "value": "sealed"
+    },
+    "standing-superseded": {
+      "authority": "Workshop",
+      "label": "First edition",
+      "period": "superseded",
+      "status": "final",
+      "type": "standing",
+      "value": "sealed"
+    },
+    "standing-withdrawn": {
+      "authority": "Workshop",
+      "label": "Previously accepted",
+      "period": "current",
+      "status": "withdrawn",
+      "type": "standing",
+      "value": "sealed"
+    },
+    "unrecognised": {
+      "predicates": [
+        "inspection"
+      ],
+      "type": "records",
+      "value": "sealed"
+    }
+  }
+}

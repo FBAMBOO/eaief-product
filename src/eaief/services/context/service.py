@@ -26,6 +26,7 @@ from eaief.model import (
     ProjectContext,
 )
 from eaief.model.context_address import context_ref
+from eaief.model.verification import CitationQuestion
 from eaief.ports import SecurityUnit
 from eaief.ports.context_call import PreparedContext
 from eaief.services.policy.destinations import destination_levels
@@ -110,6 +111,29 @@ class ContextService:
             resource,
             model,
         )
+
+    async def prepare_citation(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        adapter: Ref,
+        package: Ref,
+        resource: Ref,
+        model: str,
+        question: CitationQuestion,
+    ) -> PreparedContext:
+        from .citation_call import prepare_citation
+
+        destination = self.destinations.get(adapter)
+        if (
+            adapter.tenant != ctx.tenant
+            or destination is None
+            or destination.resource != resource
+            or destination.model != model
+        ):
+            raise MissingRecord("Verification destination unavailable.")
+        return await prepare_citation(self, ctx, task, stage, package, question)
 
     async def reproduce(self, ctx: RequestContext, task: Ref, record: Ref) -> InputReproduction:
         return await reproduce(self.requirements, ctx, task, record)

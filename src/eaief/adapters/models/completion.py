@@ -36,8 +36,14 @@ from eaief.model import (
 from eaief.model.context import StrategyVersion
 from eaief.model.context_wire import wire_parts
 from eaief.model.references import ContextRef
+from eaief.model.verification import CitationQuestion
 from eaief.ports.adapters import Tokenizer
-from eaief.ports.context_call import ContextBudgetAdmission, ContextInputReader, PreparedContext
+from eaief.ports.context_call import (
+    CitationInputReader,
+    ContextBudgetAdmission,
+    ContextInputReader,
+    PreparedContext,
+)
 from eaief.ports.source_manifest import byte_address
 
 from ._access import JournalAccess
@@ -215,6 +221,37 @@ class JournalledProvider(Generic[Access], ABC):
             output_schema=prepared.output_schema,
         )
         return await self._complete(ctx, request, prepared, reserve_budget)
+
+    async def complete_citation(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        stage: str,
+        adapter: Ref,
+        package: Ref,
+        question: CitationQuestion,
+        *,
+        reserve_budget: ContextBudgetAdmission,
+    ) -> ModelChunk:
+        if not isinstance(self.context_inputs, CitationInputReader) or not callable(reserve_budget):
+            raise ConfigurationError(
+                "Citation verification needs governed input and budget admission."
+            )
+        prepared = await self.context_inputs.prepare_citation(
+            ctx, task, stage, adapter, package, self.transport.destination, self.model, question
+        )
+        request = ModelRequest(
+            model=self.model,
+            messages=(ModelMessage(role="user", content=prepared.text),),
+            stream=False,
+            context=package,
+            classification=prepared.classification,
+            output_schema=prepared.output_schema,
+        )
+        result = await self._complete(ctx, request, prepared, reserve_budget)
+        if not isinstance(result, ModelChunk) or not result.final or result.observation is None:
+            raise DeliveryFailed("A verifier requires a terminal journalled model response.")
+        return result
 
     async def _complete(
         self,

@@ -27,7 +27,7 @@ from eaief.model import (
     SufficiencyReport,
     TaskSpecification,
 )
-from eaief.model.context import ContextCondition
+from eaief.model.context import ContextCondition, ContextGap
 from eaief.model.information import LifecycleStatus
 from eaief.model.tasks import RequirementAssessment, UnevaluatedReason
 from eaief.ports import SecurityUnit
@@ -108,6 +108,33 @@ class Requirements:
         self.writes = Writes(policy)
         self.specifications = Specifications(self.writes, model)
         self.profiles = Profiles(self.writes, model, derive_profiles)
+
+    async def verification_profile(
+        self, unit: SecurityUnit, task: Ref, report: Ref | None
+    ) -> tuple[RequirementProfile | None, tuple[Requirement, ...]]:
+        """Resolve the reviewed profile pinned by this task's stored gate publication."""
+        if report is None:
+            return None, ()
+        stored = await (await unit.repository(SufficiencyReport)).get(report)
+        if stored.task != task:
+            raise MissingRecord("The report does not belong to this task.")
+        if stored.profile is None:
+            return None, ()
+        profile = await (await unit.repository(RequirementProfile)).get(stored.profile)
+        repo = await unit.repository(Requirement)
+        return profile, tuple([await repo.get(ref) for ref in profile.requirements])
+
+    async def confirms_gap(self, unit: SecurityUnit, task: Ref, entry: ContextGap) -> bool:
+        """Verify the package's exact gap revision in the assessment transaction."""
+        try:
+            stored = await (await unit.repository(Gap)).get(entry.gap)
+        except MissingRecord:
+            return False
+        return (
+            stored.task == task
+            and stored.requirement == entry.requirement
+            and stored.reason == entry.reason
+        )
 
     async def _gap(
         self, unit: SecurityUnit, ctx: RequestContext, task: Ref, requirement: Ref, reason: Reason
@@ -423,6 +450,34 @@ class Requirements:
 
         return await self.writes.run(
             ctx, "gate.evaluate", command.task, fingerprint, SufficiencyReport, apply, replay
+        )
+
+    async def verification_gaps(
+        self,
+        unit: SecurityUnit,
+        ctx: RequestContext,
+        task: Ref,
+        matched: tuple[Ref, ...],
+        *,
+        unassigned: bool,
+        supported: frozenset[Ref],
+        report: Ref | None,
+    ) -> tuple[Ref, ...]:
+        """Open evidence gaps on the requirements the stored answer did not resolve."""
+        _, members = await self.verification_profile(unit, task, report)
+        bound = {reference(r): r for r in members}
+        refs = set(matched)
+        if not refs <= bound.keys():
+            raise MissingRecord("The verification requirement does not belong to this task.")
+        if unassigned:
+            # A wholly unassessable answer supplies no finding for the requirements
+            # it was asked to address. Retain the actual profile's requirement references.
+            refs.update(bound.keys() - supported)
+        return tuple(
+            [
+                reference(await self._gap(unit, ctx, task, ref, "unverified"))
+                for ref in sorted(refs, key=lambda r: (r.id, r.revision))
+            ]
         )
 
     async def report_gap(self, ctx: RequestContext, command: ReportGap, report: Ref) -> Gap:

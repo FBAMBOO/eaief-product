@@ -35,6 +35,7 @@ from .domain_examples import (
     CONTEXT_EXTENSIONS,
     PRESENCE_FLAGS,
     RETRIEVAL_EXTENSIONS,
+    VERIFICATION_EXTENSIONS,
     WORDS,
     field_value,
     present_budget_field,
@@ -98,6 +99,8 @@ def example_json(model):
 
 
 def fixed_literal(model, field):
+    if model.__name__ == "BlankOutputDelivery":
+        return field in {"answer_form", "check_reason"}
     return (issubclass(model, Command) and field == "kind") or (
         model is Event and field in {"specversion", "datacontenttype"}
     )
@@ -218,6 +221,7 @@ def field_witnesses(model, field):
     elif field in (
         *BUDGET_EXTENSIONS.get(model.__name__, ()),
         *CONTEXT_EXTENSIONS.get(model.__name__, ()),
+        *VERIFICATION_EXTENSIONS.get(model.__name__, ()),
     ):
         values = present_budget_field(model, field)
     elif field in RETRIEVAL_EXTENSIONS.get(model, ()):

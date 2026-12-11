@@ -4,12 +4,14 @@ from .migrations.budget_schema import budget_tables
 from .migrations.catalogue_schema import catalogue_tables
 from .migrations.context_links import context_links
 from .migrations.context_schema import context_tables
+from .migrations.delivery_schema import delivery_tables
 from .migrations.initial_schema import initial_metadata
 from .migrations.policy_schema import policy_tables
 from .migrations.retrieval_schema import retrieval_tables
 from .migrations.source_schema import source_tables
 
 metadata = initial_metadata()
+delivery_indexes = delivery_tables(metadata)
 context_indexes = context_tables(metadata)
 reference_links = context_links(metadata)
 budget_indexes = budget_tables(metadata)

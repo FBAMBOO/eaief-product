@@ -38,6 +38,7 @@ from tests.policy.examples import permit
 from tests.requirements.examples import (
     gate,
     meta,
+    reasons,
     register,
     requirement,
     revise,
@@ -45,6 +46,7 @@ from tests.requirements.examples import (
     spec,
     workshop,
 )
+from tests.requirements.historical import publish_blank_report
 from tests.storage.examples import bind_admin
 
 pytestmark = [pytest.mark.acceptance, pytest.mark.anyio, pytest.mark.ac("AC-08")]
@@ -482,11 +484,19 @@ async def test_blank_source_segment_is_never_rewritten_and_plain_text_survives(w
         pair = (f"Workshop {position}", "South")
         task = w.target("task", "tsk")
         s = spec(w, kind=f"Covered material {position}", left=pair[0], right=pair[1])
-        await register(w, gates, task, s, (requirement(w, left=pair[0], right=pair[1]),))
+        member = requirement(w, left=pair[0], right=pair[1])
+        profile = await register(w, gates, task, s, (member,))
         origin = await source(cat, {"finding": finding(pair, text)}, pair)
         cat.later()
         g = gate(w, task)
         report = await gates.evaluate(w.request(), g)
+        if text in ("", "    "):
+            assert report.decision == "blocked" and not report.evidence
+            assert await reasons(w, report) == ("unverified",)
+            assert await projection.project(w.request(), command(w, task, g.stage, adapter)) == (
+                ContextBlock(reason="decision", decision="blocked")
+            )
+            report = await publish_blank_report(w, cat, g, s, profile, member)
         assert report.decision == "ready"
         async with transaction(w.database.store, w.ctx, False) as unit:
             witness = await (await unit.repository(Evidence)).get(report.evidence[0])

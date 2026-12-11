@@ -1,0 +1,25 @@
+{
+  "numeric": {
+    "operands": [
+      "/record/conclusion/first",
+      "/record/conclusion/second"
+    ],
+    "operations": [
+      "sum",
+      "quotient"
+    ],
+    "places": 1,
+    "rounding": "half_even",
+    "tolerance": "0",
+    "unit": "/record/conclusion/unit"
+  },
+  "record": {
+    "authority": "/authority",
+    "conclusion": "/record/conclusion",
+    "ordered": true,
+    "predicate": "/record/predicate",
+    "status": "/record/status",
+    "subjects": "/record/subjects",
+    "validity": "/validity"
+  }
+}

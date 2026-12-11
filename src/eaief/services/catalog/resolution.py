@@ -99,7 +99,7 @@ class Answer:
         if not rows:
             return await self.release(Unknown(reason="no_record"), tuple(dependencies))
         eligible = [row for row in rows if authorized(row.evidence)]
-        final = [row for row in eligible if row.evidence.record_status == "final"]
+        final = [row for row in eligible if row.evidence.is_final]
         explaining = final or eligible or rows
         refs = ordered(tuple(row.ref for row in explaining))
         for ref in refs:

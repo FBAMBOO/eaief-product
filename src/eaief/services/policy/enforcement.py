@@ -492,6 +492,7 @@ class Enforcement:
         *,
         attributes: JsonObject | None = None,
         supported: frozenset[str] = frozenset(),
+        bind_identity: bool = False,
         store_retrieval: RetrievalWrite | None = None,
         prepare_retrieval: Callable[[PolicyDecision], Awaitable[None]] | None = None,
         retrieval_deadline: float | None = None,
@@ -603,11 +604,11 @@ class Enforcement:
                             await state.save_bundle(INACTIVE)
                         decision = result.decision
                         if (
-                            action.startswith(
+                            bind_identity
+                            or action.startswith(
                                 ("admin.", "budget.", "requirement.", "gate.", "gap.", "context.")
                             )
-                            and decision.effect != "deny"
-                        ):
+                        ) and decision.effect != "deny":
                             await state.put(
                                 "identity-decision",
                                 identifier,

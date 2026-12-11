@@ -1,11 +1,12 @@
 """Evaluate readable catalogue records and pinned retrieval results in the gate's transaction."""
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal, TypeAlias, cast
 
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.context import RequestContext
@@ -21,6 +22,7 @@ from eaief.model import (
     Source,
     TaskSpecification,
 )
+from eaief.model.base import Text
 from eaief.model.information import LifecycleStatus
 from eaief.ports import SecurityUnit
 from eaief.ports.catalogue_storage import ENTITY_CANDIDATES, catalogue_data
@@ -73,6 +75,23 @@ def freshness(now: datetime, observed: datetime | None, maximum: int | None) -> 
         return "unknown"
     elapsed = (now - observed) // timedelta(microseconds=1)
     return "expired" if elapsed > maximum * 1_000_000 else None
+
+
+_TEXT = TypeAdapter[str](Text)
+
+
+def has_conclusion(value: JsonValue) -> bool:
+    """A registered conclusion needs at least one scalar visible under the wire text contract."""
+    if isinstance(value, dict):
+        return any(has_conclusion(item) for item in value.values())
+    if isinstance(value, list):
+        return any(has_conclusion(item) for item in value)
+    if isinstance(value, str):
+        try:
+            _TEXT.validate_python(value, strict=True)
+        except ValidationError:
+            return False
+    return value is not None
 
 
 @dataclass(frozen=True)
@@ -243,6 +262,7 @@ class EvidenceSearch:
                 continue
             if (
                 not authorized(row)
+                or not has_conclusion(json.loads(row.conclusion))
                 or row.authority.domain != rule.authority.domain
                 or not set(subjects) <= set(rule.authority.subjects)
                 or row.predicate not in rule.authority.predicates
