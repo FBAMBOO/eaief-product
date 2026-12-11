@@ -15,7 +15,7 @@ from eaief.adapters.storage import SQLStore
 from eaief.adapters.storage import sqlite as adapter
 from eaief.adapters.storage.connection import database_engine
 from eaief.kernel.clock import SystemClock
-from eaief.kernel.errors import StorageError
+from eaief.kernel.errors import ConfigurationError, StorageError
 from tests.stall_diagnostics import dump_tasks
 from tests.storage.examples import context
 
@@ -31,6 +31,8 @@ TIMEOUT_MESSAGE = "The SQLite connection open timed out."
         ("withheld-result", 150),
         ("withheld-result", 750),
         ("stop-before-connect", 150),
+        ("stop-after-factory", 150),
+        ("late-ready", 150),
         ("delivery-in-window", 150),
         ("cancel-in-transit", 150),
         ("late-factory", 150),
@@ -118,6 +120,32 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
         caller.cancel()
         deliver()
 
+    def stop_after_factory():
+        (proxy,) = proxies
+        stop = proxy.stop() if hasattr(proxy, "stop") else proxy._stop_running()
+
+        def deliver_after_exit(future):
+            stop_acknowledged.append(future.result() is core._STOP_RUNNING_SENTINEL)
+            proxy._thread.join(1)
+            timings["ended_before_delivery"] = not proxy._thread.is_alive()
+            deliver()
+
+        stop.add_done_callback(deliver_after_exit)
+
+    def deliver_then_hold_loop():
+        timings["delivered"] = loop.time()
+        deliver()
+        # The result callback is ready. Keep the loop inside this callback until
+        # the native result can only become a physical result past the hard stop.
+        resume = threading.Event()
+        timer = threading.Timer(grace * 0.75, resume.set)
+        timer.start()
+        try:
+            assert resume.wait(1)
+        finally:
+            timer.join()
+        timings["resumed"] = loop.time()
+
     def intercept(receiver, callback, *args, **kwargs):
         if (
             schedule == "cancel-in-transit"
@@ -133,13 +161,23 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
             if schedule == "closed-loop-in-transit":
                 timings["native"] = loop.time()
                 assert release_worker.wait(5)
-            elif schedule in {"withheld-result", "delivery-in-window", "cancel-in-transit"}:
+            elif schedule in {
+                "withheld-result",
+                "delivery-in-window",
+                "cancel-in-transit",
+                "stop-after-factory",
+                "late-ready",
+            }:
                 timings["native"] = loop.time()
                 held.append((receiver, callback, args, kwargs))
                 if schedule == "delivery-in-window":
                     post(loop, lambda: loop.call_at(final_window(), deliver))
                 elif schedule == "cancel-in-transit":
                     post(loop, lambda: loop.call_at(final_window(), cancel_and_deliver))
+                elif schedule == "stop-after-factory":
+                    post(loop, stop_after_factory)
+                elif schedule == "late-ready":
+                    post(loop, lambda: loop.call_at(final_window(), deliver_then_hold_loop))
                 return None
         return post(receiver, callback, *args, **kwargs)
 
@@ -182,6 +220,7 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
             timings["returned"] = loop.time()
             pending_at_return = [task.get_coro().__qualname__ for task in asyncio.all_tasks(loop)]
             closes_at_return = len(closed)
+            assigned_at_return = proxies[0]._connection is not None
             if schedule not in {"late-factory", "closed-loop-in-transit"}:
                 deliver()
             loop.run_until_complete(engine.dispose())
@@ -208,6 +247,8 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
         "timeout_ms": timeout_ms,
         "delivered_type": type(outcome).__name__,
         "cause_type": type(cause).__name__,
+        "delivered_detail": str(outcome),
+        "cause_detail": str(cause) if cause is not None else None,
         "elapsed": elapsed,
         "factory_entries": len(entered),
         "native_creations": created,
@@ -215,7 +256,14 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
         "pool_admissions": len(admitted),
         "pending_at_return": pending_at_return,
         "watchdog": bool(guard_fired),
+        "driver_assigned_at_return": assigned_at_return,
+        "closed_at_return": closes_at_return,
     }
+    if schedule == "stop-after-factory":
+        raw["ended_before_delivery"] = timings["ended_before_delivery"]
+    if schedule == "late-ready":
+        raw["delivered_at"] = timings["delivered"] - timings["start"]
+        raw["resumed_at"] = timings["resumed"] - timings["start"]
     print("SQLite open observation", raw)
     assert not guard_fired, raw
     assert len(proxies) == 1 and not proxies[0]._thread.is_alive(), raw
@@ -229,6 +277,8 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
         "cancel-in-transit",
         "withheld-result",
         "closed-loop-in-transit",
+        "stop-after-factory",
+        "late-ready",
     }:
         assert timings["native"] < timings["start"] + timeout_ms / 1000, raw
     if schedule == "factory-during-cleanup":
@@ -248,13 +298,21 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
         assert type(outcome) is TimeoutError and outcome.args == (TIMEOUT_MESSAGE,), raw
         if schedule in {"withheld-result", "closed-loop-in-transit"}:
             assert elapsed >= timeout_ms / 1000 + grace - 0.005, raw
-        else:
+        elif schedule != "stop-after-factory":
             assert elapsed >= timeout_ms / 1000 - 0.005, raw
     assert elapsed < timeout_ms / 1000 + grace + 0.40, raw
     if schedule in {"late-factory", "closed-loop-in-transit"}:
         assert closes_at_return == 0, raw
     if schedule == "stop-before-connect":
         assert stop_acknowledged == [True] and not entered, raw
+    if schedule == "stop-after-factory":
+        assert stop_acknowledged == [True] and timings["ended_before_delivery"], raw
+        assert closes_at_return == 1, raw
+    if schedule in {"stop-after-factory", "late-ready", "cancel-in-transit"}:
+        assert not assigned_at_return, raw
+    if schedule == "late-ready":
+        deadline = timings["start"] + timeout_ms / 1000
+        assert deadline < timings["delivered"] < deadline + grace < timings["resumed"], raw
     if report:
         (snapshot,) = snapshots
         match = re.search(
@@ -273,3 +331,95 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
             snapshot,
         )
         assert str(path) not in snapshot
+
+
+@pytest.mark.parametrize("entry", ["raw", "store"])
+@pytest.mark.parametrize(
+    "layout", ["missing-thread", "read-only-run", "missing-stop", "async-stop", "read-only-native"]
+)
+def test_unsupported_driver_layout_fails_before_open(tmp_path, monkeypatch, entry, layout):
+    path = tmp_path / "private-layout.sqlite"
+    engine = database_engine(URL.create("sqlite", database=str(path)))
+    attempts, admissions = [], []
+    event.listen(engine.sync_engine, "connect", lambda *_: admissions.append(True))
+
+    class ReadOnlyRun(threading.Thread):
+        @property
+        def run(self):
+            return super().run
+
+    class Proxy:
+        _connection = None
+
+        def __await__(self):
+            attempts.append("await")
+            raise AssertionError("unsupported proxy was awaited")
+
+        def stop(self):
+            attempts.append("stop")
+
+    class ReadOnlyNative(Proxy):
+        @property
+        def _connection(self):
+            return None
+
+    proxy = ReadOnlyNative() if layout == "read-only-native" else Proxy()
+    if layout != "missing-thread":
+        proxy._thread = ReadOnlyRun() if layout == "read-only-run" else threading.Thread()
+    if layout == "missing-stop":
+        proxy.stop = None
+    if layout == "async-stop":
+
+        async def async_stop():
+            attempts.append("async stop")
+
+        proxy.stop = async_stop
+    monkeypatch.setattr(adapter.aiosqlite, "connect", lambda *args, **kwargs: proxy)
+
+    async def check():
+        outcome = None
+        try:
+            if entry == "raw":
+                async with engine.connect():
+                    pass
+            else:
+                unit = await SQLStore(engine, SystemClock()).begin(context(), write=False)
+                await unit.rollback()
+        except Exception as error:
+            outcome = error
+        finally:
+            await engine.dispose()
+        pending = [
+            t.get_coro().__qualname__
+            for t in asyncio.all_tasks()
+            if t is not asyncio.current_task()
+        ]
+        thread = getattr(proxy, "_thread", None)
+        raw = dict(
+            layout=layout,
+            entry=entry,
+            delivered_type=type(outcome).__name__,
+            delivered_detail=str(outcome),
+            attempts=attempts,
+            admissions=len(admissions),
+            started=thread is not None and thread.ident is not None,
+            file_created=path.exists(),
+            pending=pending,
+        )
+        print("SQLite layout observation", raw)
+        assert type(outcome) is ConfigurationError, raw
+        assert (
+            outcome.problem_details()
+            == ConfigurationError(
+                "The SQLite driver connection layout is unsupported."
+            ).problem_details()
+        )
+        assert (
+            not attempts
+            and not admissions
+            and not raw["started"]
+            and not path.exists()
+            and not pending
+        ), raw
+
+    asyncio.run(check())

@@ -1,16 +1,21 @@
-"""File-backed WAL transactions on SQLite."""
+"""File-backed WAL transactions on SQLite.
+
+The adapter requires a replaceable worker run method, a writable native slot and a
+synchronous stop method, or raises ConfigurationError before starting the worker.
+"""
 
 import asyncio
 import sqlite3
 from collections.abc import Callable
+from inspect import iscoroutinefunction
 from threading import Event, Lock, Thread, current_thread
 from types import ModuleType
-from typing import Any
+from typing import Any, cast
 
 import aiosqlite
 import anyio
 from sqlalchemy.dialects.sqlite.aiosqlite import AsyncAdapt_aiosqlite_dbapi
-from sqlalchemy.engine import Dialect
+from sqlalchemy.engine import AdaptedConnection, Dialect
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.pool import ConnectionPoolEntry
@@ -20,6 +25,16 @@ from eaief.kernel.errors import ConfigurationError
 
 FAILED_OPEN_WAIT_SECONDS = 1.0
 _OPEN_TIMEOUT = "The SQLite connection open timed out."
+_DRIVER_LAYOUT = "The SQLite driver connection layout is unsupported."
+
+
+def _stop_method(driver: aiosqlite.Connection) -> Callable[[], object]:
+    stop: object = getattr(driver, "stop", None)
+    if stop is None:  # aiosqlite 0.22.0
+        stop = getattr(driver, "_stop_running", None)
+    if not callable(stop) or iscoroutinefunction(stop):
+        raise ConfigurationError(_DRIVER_LAYOUT)
+    return stop
 
 
 class _OpenFile:
@@ -71,9 +86,22 @@ class _OpenFile:
             if handle is not None:
                 handle.close()
 
-    def transfer(self) -> None:
+    def handoff(self) -> bool:
         with self.lock:
+            # The worker's finally block takes this same handle before closing it.
+            if self.handle is None:
+                return False
             self.handle = None
+            return True
+
+    def discard(self, db: DBAPIConnection) -> None:
+        driver: aiosqlite.Connection = cast(AdaptedConnection, db).driver_connection
+        with self.lock:
+            # _connect can install its retained result even after the worker exited.
+            # Detach it before requesting stop. The worker alone owns the native close.
+            driver._connection = None
+            if self.handle is not None:
+                _stop_method(driver)()
 
 
 class _Driver(ModuleType):
@@ -88,15 +116,30 @@ class _Driver(ModuleType):
         if isinstance(factory, _OpenFile):
             # Both supported driver versions construct the thread here and start it
             # only on await. Decorate this one instance before a queue item can run.
-            thread = driver._thread
-            run = thread.run
+            try:
+                thread = driver._thread
+                if (
+                    not isinstance(thread, Thread)
+                    or thread.ident is not None
+                    or not callable(thread.run)
+                    or driver._connection is not None
+                ):
+                    raise ConfigurationError(_DRIVER_LAYOUT)
+                driver._connection = None  # Discard needs a writable native slot.
+                _stop_method(driver)
+                run = thread.run
+                overrides = vars(thread)
 
-            def guarded_run() -> None:
-                # Drop the per-instance override, and its bound thread reference, on entry.
-                del thread.run
-                factory.run_worker(run)
+                def guarded_run() -> None:
+                    # Release the per-instance override and its bound thread reference.
+                    del overrides["run"]
+                    factory.run_worker(run)
 
-            thread.run = guarded_run  # type: ignore[method-assign]
+                thread.run = guarded_run  # type: ignore[method-assign]
+                if overrides.get("run") is not guarded_run or thread.run is not guarded_run:
+                    raise ConfigurationError(_DRIVER_LAYOUT)
+            except (AttributeError, TypeError):
+                raise ConfigurationError(_DRIVER_LAYOUT) from None
         return driver
 
 
@@ -150,7 +193,8 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
         db, ready_at = physical.result()
         if ready_at > hard_stop:
             raise TimeoutError(_OPEN_TIMEOUT)
-        opening.transfer()
+        if not opening.handoff():
+            raise TimeoutError(_OPEN_TIMEOUT)
         return db
     except BaseException as error:
         failure = error
@@ -173,8 +217,7 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
             db, _ = await physical
         except (Exception, asyncio.CancelledError):
             return
-        opening.transfer()
-        await greenlet_spawn(db.close)
+        opening.discard(db)
 
     # Joining the native worker and letting the driver shut down must progress in parallel.
     # Waiting on the group via asyncio.wait leaves it intact when a caller cancels its wait.
@@ -203,11 +246,11 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
                 physical.cancel()
                 loop.call_soon(physical.cancel)
             try:
-                # Give a ready result's owner a turn to queue the real native close.
+                # Give a ready proxy's owner a turn to detach it and request worker exit.
                 await asyncio.wait((owner,), timeout=0)
                 if not owner.done():
-                    # A missing close/stop acknowledgement cannot keep an abandoned
-                    # task attached to the caller's loop. Its worker retains the close.
+                    # A missing physical/stop acknowledgement cannot keep an
+                    # abandoned task attached to the caller's loop.
                     owner.cancel()
                     loop.call_soon(owner.cancel)
                     await asyncio.wait((owner,), timeout=0)
