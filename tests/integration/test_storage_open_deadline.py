@@ -4,6 +4,7 @@ import asyncio
 import re
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from io import StringIO
 
@@ -22,6 +23,25 @@ from tests.storage.examples import context
 pytestmark = [pytest.mark.integration, pytest.mark.ac("WP03-A6"), pytest.mark.case("sqlite-open")]
 
 TIMEOUT_MESSAGE = "The SQLite connection open timed out."
+
+
+class ScheduleClock:
+    """Run at wall speed up to a scripted boundary, then wait for the external event.
+
+    Only the loop thread replaces the segment. The real worker reads the same
+    clock as the deadline timers, including during factory return and cleanup.
+    """
+
+    def __init__(self):
+        now = time.monotonic()
+        self.segment = (now, now, now)
+
+    def time(self):
+        logical, wall, limit = self.segment
+        return min(limit, logical + (time.monotonic() - wall))
+
+    def run(self, limit=float("inf"), *, advance=0.0):
+        self.segment = (self.time() + advance, time.monotonic(), limit)
 
 
 @pytest.mark.parametrize("entry", ["raw", "store"])
@@ -55,6 +75,8 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
     engine = database_engine(URL.create("sqlite", database=str(path)), timeout_ms=timeout_ms)
     store = SQLStore(engine, SystemClock(), timeout_ms=timeout_ms)
     loop = asyncio.new_event_loop()
+    clock = ScheduleClock()
+    monkeypatch.setattr(loop, "time", clock.time)
     # The grace is separate from the two configured values checked above.
     grace = 0.25
     monkeypatch.setattr(adapter, "FAILED_OPEN_WAIT_SECONDS", grace)
@@ -70,25 +92,65 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
     proxies = []
     stop_acknowledged = []
     withheld_stop = []
-    timings = {}
+    timings = dict.fromkeys(
+        (
+            "start",
+            "native",
+            "deadline",
+            "hard_stop",
+            "stop_ack",
+            "delivered",
+            "returned",
+            "ended_before_delivery",
+            "resumed",
+            "physical_name",
+        )
+    )
+    wall_times = {}
+    reached = []
+
+    def mark(point):
+        timings[point] = loop.time()
+        wall_times[point] = time.monotonic()
+        reached.append(point)
+
+    def on_admission(*_):
+        admitted.append(True)
+        if schedule == "delivery-in-window":
+            clock.run()
+
     native_await = core.Connection.__await__
     post = asyncio.BaseEventLoop.call_soon_threadsafe
     native_hook = threading.excepthook
-    event.listen(engine.sync_engine, "connect", lambda *_: admitted.append(True))
+    event.listen(engine.sync_engine, "connect", on_admission)
 
     class TrackedConnection(sqlite3.Connection):
         def __init__(self, *args, **kwargs):
             entered.append(threading.get_ident())
             if schedule in {"late-factory", "factory-during-cleanup"}:
-                if schedule == "factory-during-cleanup":
-                    post(loop, lambda: loop.call_at(final_window(), release_worker.set))
-                assert release_worker.wait(5)
+
+                def factory_entered():
+                    mark("factory_waiting")
+                    if schedule == "factory-during-cleanup":
+                        clock.run(final_window())
+                        loop.call_at(final_window(), release_factory)
+                    else:
+                        clock.run()
+
+                post(loop, factory_entered)
+                release_worker.wait()
             super().__init__(*args, **kwargs)
             created.append((id(self), threading.get_ident()))
 
         def close(self):
             super().close()
             closed.append((id(self), threading.get_ident()))
+            if schedule == "factory-during-cleanup" and not loop.is_closed():
+                post(loop, clock.run)
+
+    def release_factory():
+        mark("release_in_cleanup")
+        release_worker.set()
 
     def observe_proxy(proxy):
         proxies.append(proxy)
@@ -97,13 +159,16 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
             stop = proxy.stop() if hasattr(proxy, "stop") else proxy._stop_running()
 
             def stopped(future):
+                mark("stop_ack")
                 stop_acknowledged.append(future.result() is core._STOP_RUNNING_SENTINEL)
                 if report:
                     # A posted stop can wake the loop before the native thread exits.
-                    proxy._thread.join(1)
+                    proxy._thread.join(5)
                     stream = StringIO()
                     dump_tasks("pending synthetic connect", stream)
                     snapshots.append(stream.getvalue())
+                    mark("snapshot")
+                clock.run()
 
             stop.add_done_callback(stopped)
         return native_await(proxy)
@@ -116,35 +181,49 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
             receiver, callback, args, kwargs = held.pop()
             post(receiver, callback, *args, **kwargs)
 
+    def deliver_scripted():
+        if held:
+            mark("delivered")
+            deliver()
+
     def cancel_and_deliver():
         caller.cancel()
-        deliver()
+        deliver_scripted()
 
     def stop_after_factory():
         (proxy,) = proxies
         stop = proxy.stop() if hasattr(proxy, "stop") else proxy._stop_running()
 
         def deliver_after_exit(future):
+            mark("stop_ack")
             stop_acknowledged.append(future.result() is core._STOP_RUNNING_SENTINEL)
-            proxy._thread.join(1)
+            proxy._thread.join(5)
             timings["ended_before_delivery"] = not proxy._thread.is_alive()
-            deliver()
+            clock.run()
+            deliver_scripted()
 
         stop.add_done_callback(deliver_after_exit)
 
     def deliver_then_hold_loop():
-        timings["delivered"] = loop.time()
-        deliver()
-        # The result callback is ready. Keep the loop inside this callback until
-        # the native result can only become a physical result past the hard stop.
-        resume = threading.Event()
-        timer = threading.Timer(grace * 0.75, resume.set)
-        timer.start()
-        try:
-            assert resume.wait(1)
-        finally:
-            timer.join()
-        timings["resumed"] = loop.time()
+        deliver_scripted()
+        # The real callback is queued but cannot execute until this one returns.
+        # Resume the loop past the hard stop before it can stamp physical readiness.
+        clock.run(advance=grace * 0.75)
+        mark("resumed")
+
+    def native_ready():
+        if schedule == "stop-after-factory":
+            stop_after_factory()
+        elif schedule in {"delivery-in-window", "cancel-in-transit", "late-ready"}:
+            callback = {
+                "delivery-in-window": deliver_scripted,
+                "cancel-in-transit": cancel_and_deliver,
+                "late-ready": deliver_then_hold_loop,
+            }[schedule]
+            clock.run(final_window())
+            loop.call_at(final_window(), callback)
+        else:
+            clock.run()
 
     def intercept(receiver, callback, *args, **kwargs):
         if (
@@ -155,29 +234,19 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
         ):
             # The real worker has finished its close. Also require the cleanup task
             # to settle if the driver's last acknowledgement is never delivered.
+            mark("stop_withheld")
+            if not loop.is_closed():
+                post(loop, clock.run)
             withheld_stop.append(True)
             return None
         if receiver is loop and args and isinstance(args[-1], TrackedConnection):
+            mark("native")
             if schedule == "closed-loop-in-transit":
-                timings["native"] = loop.time()
-                assert release_worker.wait(5)
-            elif schedule in {
-                "withheld-result",
-                "delivery-in-window",
-                "cancel-in-transit",
-                "stop-after-factory",
-                "late-ready",
-            }:
-                timings["native"] = loop.time()
+                post(loop, native_ready)
+                release_worker.wait()
+            else:
                 held.append((receiver, callback, args, kwargs))
-                if schedule == "delivery-in-window":
-                    post(loop, lambda: loop.call_at(final_window(), deliver))
-                elif schedule == "cancel-in-transit":
-                    post(loop, lambda: loop.call_at(final_window(), cancel_and_deliver))
-                elif schedule == "stop-after-factory":
-                    post(loop, stop_after_factory)
-                elif schedule == "late-ready":
-                    post(loop, lambda: loop.call_at(final_window(), deliver_then_hold_loop))
+                post(loop, native_ready)
                 return None
         return post(receiver, callback, *args, **kwargs)
 
@@ -188,7 +257,9 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
         native_hook(details)
 
     async def open_database():
-        timings["start"] = loop.time()
+        mark("start")
+        timings["deadline"] = timings["start"] + timeout_ms / 1000
+        timings["hard_stop"] = timings["deadline"] + grace
         if entry == "raw":
             async with engine.connect() as db:
                 return (await db.exec_driver_sql("SELECT 1")).scalar_one()
@@ -200,6 +271,7 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
 
     def rescue():
         guard_fired.append(True)
+        clock.run()
         release_worker.set()
         caller.cancel()
         deliver()
@@ -212,19 +284,28 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
         caller = loop.create_task(open_database())
         # A red baseline must release its worker and fail within seconds.
         watchdog = loop.call_later(1.8, rescue)
+        # This watchdog also covers a missing initial event while loop time is frozen.
+        wall_watchdog = threading.Timer(8, lambda: post(loop, rescue))
+        wall_watchdog.start()
         try:
             try:
                 outcome = loop.run_until_complete(caller)
             except BaseException as error:
                 outcome = error
-            timings["returned"] = loop.time()
+            mark("returned")
+            # The caller deadline ends here. Disposing an admitted connection
+            # can independently wait for a delayed driver stop acknowledgement.
+            watchdog.cancel()
+            at_return = tuple(reached)
             pending_at_return = [task.get_coro().__qualname__ for task in asyncio.all_tasks(loop)]
             closes_at_return = len(closed)
-            assigned_at_return = proxies[0]._connection is not None
+            assigned_at_return = bool(proxies and proxies[0]._connection is not None)
             if schedule not in {"late-factory", "closed-loop-in-transit"}:
                 deliver()
             loop.run_until_complete(engine.dispose())
         finally:
+            wall_watchdog.cancel()
+            wall_watchdog.join()
             watchdog.cancel()
             # A failing baseline may keep the in-transit consumer until delivery.
             if guard_fired:
@@ -259,12 +340,34 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
         "driver_assigned_at_return": assigned_at_return,
         "closed_at_return": closes_at_return,
     }
-    if schedule == "stop-after-factory":
-        raw["ended_before_delivery"] = timings["ended_before_delivery"]
-    if schedule == "late-ready":
-        raw["delivered_at"] = timings["delivered"] - timings["start"]
-        raw["resumed_at"] = timings["resumed"] - timings["start"]
+    raw.update(
+        timings=timings,
+        wall_monotonic=wall_times,
+        reached_at_return=at_return,
+        stop_acknowledged=stop_acknowledged,
+        thread_errors=thread_errors,
+        workers_alive=[p._thread.is_alive() for p in proxies],
+    )
+    required = {
+        "withheld-result": ("native",),
+        "closed-loop-in-transit": ("native",),
+        "delivery-in-window": ("native", "delivered"),
+        "cancel-in-transit": ("native", "delivered"),
+        "late-ready": ("native", "delivered", "resumed"),
+        "stop-after-factory": ("native", "stop_ack", "delivered"),
+        "stop-before-connect": ("stop_ack",),
+        "factory-during-cleanup": ("factory_waiting", "release_in_cleanup"),
+        "late-factory": ("factory_waiting",),
+    }[schedule]
     print("SQLite open observation", raw)
+    for point in required:
+        assert point in at_return, f"Unreached {schedule} point {point} at caller return: {raw}"
+    if report:
+        assert "snapshot" in at_return, f"Unreached stopped-worker snapshot: {raw}"
+    if schedule == "cancel-in-transit":
+        assert "stop_withheld" in reached, f"Unreached stop acknowledgement interception: {raw}"
+    if schedule == "stop-after-factory":
+        assert timings["ended_before_delivery"], f"Unreached worker exit before delivery: {raw}"
     assert not guard_fired, raw
     assert len(proxies) == 1 and not proxies[0]._thread.is_alive(), raw
     assert not pending_at_return, raw
@@ -284,7 +387,13 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
     if schedule == "factory-during-cleanup":
         assert closes_at_return == 1, raw
     if schedule == "delivery-in-window":
+        assert timings["deadline"] < timings["delivered"] < timings["hard_stop"], raw
         assert outcome == 1 and elapsed >= timeout_ms / 1000, raw
+        # Include real SQL execution after delivery even if the loop clock was capped.
+        after_delivery = wall_times["returned"] - wall_times["delivered"]
+        assert timings["delivered"] - timings["start"] + after_delivery < (
+            timeout_ms / 1000 + grace + 0.40
+        ), raw
     elif schedule == "cancel-in-transit":
         assert type(outcome) is asyncio.CancelledError and withheld_stop == [True], raw
     else:
