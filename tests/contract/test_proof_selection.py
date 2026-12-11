@@ -71,18 +71,27 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 4
+    assert len(parts) == 5
     selections = [shlex.split(part["selection"]) for part in parts]
     (contract,) = [args for args in selections if "tests/contract" in args]
     (acceptance,) = [args for args in selections if "tests/acceptance" in args]
-    modules = (
+    contract_modules = (
         "tests/acceptance/test_context_projection.py",
         "tests/acceptance/test_retrieval_relevance.py",
         "tests/acceptance/test_catalogue_identity.py",
     )
-    assert sorted(contract) == sorted(("tests/contract", *modules))
+    verification_modules = {
+        "tests/acceptance/test_s1_verification.py",
+        "tests/acceptance/test_generated_verification.py",
+        "tests/acceptance/test_verification_lifecycle.py",
+        "tests/acceptance/test_verification_gate_conditions.py",
+    }
+    (verification,) = [args for args in selections if verification_modules.intersection(args)]
+    assert sorted(contract) == sorted(("tests/contract", *contract_modules))
+    assert sorted(verification) == sorted(verification_modules)
+    excluded = (*contract_modules, *verification_modules)
     assert sorted(acceptance) == sorted(
-        ("tests/acceptance", *(f"--ignore={path}" for path in modules))
+        ("tests/acceptance", *(f"--ignore={path}" for path in excluded))
     )
     (command,) = [step["run"] for step in job["steps"] if "pytest" in step.get("run", "")]
 
