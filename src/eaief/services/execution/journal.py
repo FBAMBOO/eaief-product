@@ -22,6 +22,7 @@ from eaief.model.events import StateChange
 from eaief.model.state_machines import ExecutionState, transition
 from eaief.ports import SecurityUnit
 from eaief.ports.action_storage import ActionLink, action_data
+from eaief.ports.storage import require_lease
 from eaief.services.policy import Enforcement
 
 
@@ -219,4 +220,4 @@ def advance(
 async def require_fence(unit: SecurityUnit, row: Execution, lease: Lease, now: datetime) -> None:
     if row.owner != lease.holder or row.fence != lease.fence or now >= lease.expires_at:
         raise StorageConflict("The execution fence is stale.")
-    await (await unit.leases()).require(lease)
+    await require_lease(unit, lease)

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Protocol, TypeVar, runtime_checkable
 
 from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import ConfigurationError
 from eaief.kernel.refs import Ref
 from eaief.model.base import Revision
 from eaief.model.commands import Command
@@ -94,10 +95,6 @@ class Leases(Protocol):
         """Issue a fresh fence or fail on competing ownership or invalid duration."""
         ...
 
-    async def require(self, lease: Lease) -> None:
-        """Require the exact currently live fence."""
-        ...
-
     async def release(self, lease: Lease) -> None:
         """Release the matching lease or fail on a stale fence."""
         ...
@@ -164,6 +161,21 @@ class UnitOfWork(Protocol):
 
 
 ModelReservationWrite = Callable[[UnitOfWork, PolicyDecision], Awaitable[None]]
+
+
+@runtime_checkable
+class _LeaseCheck(Protocol):
+    async def require(self, lease: Lease) -> None: ...
+
+
+async def require_lease(
+    unit: UnitOfWork, lease: Lease, *, unsupported: str = "This operation requires fenced leases."
+) -> None:
+    """Verify a live store fence for operations that require one."""
+    leases = await unit.leases()
+    if not isinstance(leases, _LeaseCheck):
+        raise ConfigurationError(unsupported)
+    await leases.require(lease)
 
 
 @runtime_checkable
