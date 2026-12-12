@@ -166,6 +166,7 @@ class ExecutionBroker:
         *,
         compensates: Ref | None = None,
         compensation_permit: PolicyDecision | None = None,
+        parent_lease: Lease | None = None,
     ) -> Execution:
         try:
             admitted = await self.admission.admit(ctx, command)
@@ -195,11 +196,19 @@ class ExecutionBroker:
             if prior is not None:
                 # Re-enter the independent read boundary after commit.
                 row = await current_execution(unit, prior.target)
+                if compensates is not None and row.compensates != compensates:
+                    conflict = StorageConflict("The key belongs to a different compensation.")
+                    return JsonObject({"operation_outcome": "refused", "reason": conflict.code})
                 return JsonObject({"replayed": True})
+            original = None
             if compensates:
                 await require_current(unit, ctx, (compensation_permit, original_read))
                 original = await current_execution(unit, compensates)
                 await self._receipt(unit, original)
+                if original.state in (State.EFFECT_MISMATCH, State.MANUAL):
+                    if parent_lease is None:
+                        raise StorageConflict("Linking a mutable original requires its fence.")
+                    await require_fence(unit, original, parent_lease, self.policy.clock.now())
             if compensates and await data.compensation(compensates.id) is not None:
                 conflict = StorageConflict("The original already has a live compensation.")
                 return JsonObject(
@@ -265,6 +274,19 @@ class ExecutionBroker:
                         execution_ref(row),
                         JsonObject({}),
                     ),
+                )
+            if original is not None and original.state in (State.EFFECT_MISMATCH, State.MANUAL):
+                assert compensation_permit is not None
+                parent = advance(original, ctx, now, State.COMPENSATING)
+                await append_point(
+                    self.policy,
+                    unit,
+                    ctx,
+                    compensation_permit,
+                    Point.COMPENSATION_LINKED,
+                    parent,
+                    previous=original,
+                    detail=JsonObject({"child": asdict(execution_ref(row))}),
                 )
             await data.append(
                 "execution-session",
@@ -532,6 +554,15 @@ class ExecutionBroker:
                 row = await self.read(ctx, target)
                 if row.state != State.QUEUED:
                     return row
+                async with transaction(self.policy.store, ctx) as unit:
+                    await require_current(unit, ctx, (permit,))
+                    await bind_operation(
+                        unit,
+                        ctx,
+                        "execution.submit",
+                        target,
+                        JsonObject({"approval": asdict(approval) if approval else None}),
+                    )
                 row, lease = await self._lease(ctx, row, subject, permit)
                 try:
                     if denied is not None:
@@ -1381,29 +1412,41 @@ class ExecutionBroker:
             **command.model_dump(exclude={"kind", "digest", "execution", "compensation", "reason"}),
             intent=command.compensation,
         )
-        child = await self._queue(
-            ctx, execution, compensates=command.execution, compensation_permit=decision
-        )
+        if original.state in (State.EFFECT_MISMATCH, State.MANUAL):
+            async with self.claims.target_claim(subject.claim):
+                head = await self.read(ctx, command.execution)
+                if head.state in (State.EFFECT_MISMATCH, State.MANUAL):
+                    head, lease = await self._lease(ctx, head, subject, decision)
+                    try:
+                        child = await self._queue(
+                            ctx,
+                            execution,
+                            compensates=command.execution,
+                            compensation_permit=decision,
+                            parent_lease=lease,
+                        )
+                    finally:
+                        with anyio.CancelScope(shield=True):
+                            await self._release(ctx, lease)
+                else:
+                    child = await self._queue(
+                        ctx, execution, compensates=command.execution, compensation_permit=decision
+                    )
+        else:
+            child = await self._queue(
+                ctx, execution, compensates=command.execution, compensation_permit=decision
+            )
         if not submit:
             return child
         child = await self.submit(ctx, execution_ref(child), approval)
         if original.state in (State.EFFECT_MISMATCH, State.MANUAL, State.COMPENSATING):
             async with self.claims.target_claim(subject.claim):
                 head = await self.read(ctx, command.execution)
-                if head.state in (State.EFFECT_MISMATCH, State.MANUAL, State.COMPENSATING):
+                if head.state == State.COMPENSATING:
                     head, lease = await self._lease(ctx, head, subject, decision)
                     try:
-                        if head.state != State.COMPENSATING:
-                            head = await self._record(
-                                ctx,
-                                decision,
-                                head,
-                                lease,
-                                Point.COMPENSATION_LINKED,
-                                State.COMPENSATING,
-                                JsonObject({"child": asdict(execution_ref(child))}),
-                            )
                         await self._complete_compensation(ctx, head, lease, decision)
                     finally:
-                        await self._release(ctx, lease)
+                        with anyio.CancelScope(shield=True):
+                            await self._release(ctx, lease)
         return child

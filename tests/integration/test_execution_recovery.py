@@ -173,3 +173,20 @@ async def test_broker_recovery_lookup_is_tenant_isolated_and_indexed(world, tmp_
     assert (
         await second.broker.read(other.request(), execution_ref(right))
     ).state == "unknown_effect"
+
+
+async def test_request_identifier_cannot_submit_two_queued_executions(world, tmp_path):
+    s = await scenario(world, tmp_path / "requests", approval=False)
+    second = await s.broker.queue(
+        world.request(),
+        s.case.execution(
+            changed(s.intent, id=s.case.ex.ids.new("act"), idempotency_key="separate observation")
+        ),
+    )
+    ctx = world.request()
+    first = await s.broker.submit(ctx, execution_ref(s.queued))
+    assert first.state == "verified"
+    with pytest.raises(StorageConflict):
+        await s.broker.submit(ctx, execution_ref(second))
+    assert not s.instrument.calls(second.id)
+    assert (await s.broker.submit(world.request(), execution_ref(second))).state == "verified"

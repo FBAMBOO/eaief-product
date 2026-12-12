@@ -248,3 +248,31 @@ async def test_uncertain_compensation_holds_claim_until_its_own_readback(world, 
     assert await s.broker.disposition(world.request(), ref) == "compensated"
     assert await s.broker.read(world.request(), ref) == original
     assert s.instrument.calls(child.id) == [("compensate",), ("status",), ("readback",)]
+
+
+async def test_mismatch_original_enters_recovery_as_soon_as_child_is_linked(world, tmp_path):
+    s = await scenario(world, tmp_path / "instrument", approval=False)
+    measured = changed(
+        s.intent,
+        id=s.case.ex.ids.new("act"),
+        idempotency_key="compare measurement",
+        expected_effect=digest("expected a different reading"),
+    )
+    original = await s.broker.request(world.request(), s.case.execution(measured))
+    assert original.state == "effect_mismatch"
+    ref = execution_ref(original)
+    intent = changed(s.intent, id=s.case.ex.ids.new("act"), idempotency_key="repair measurement")
+    command = s.case.command(
+        RequestCompensation,
+        execution=ref,
+        compensation=intent,
+        reason="Correct the recorded measurement",
+    )
+    child = await s.broker.compensation(world.request(), command, submit=False)
+    assert (await restart(s).read(world.request(), ref)).state == "compensating"
+    assert not s.instrument.calls(child.id)
+    assert (await s.broker.submit(world.request(), execution_ref(child))).state == "verified"
+    world.database.clock.advance(timedelta(seconds=61))
+    settled = await restart(s).recover(world.request(), 8)
+    assert [(item.id, item.state) for item in settled] == [(original.id, "compensated")]
+    assert s.instrument.calls(child.id) == [("compensate",), ("readback",)]
