@@ -189,7 +189,9 @@ class ApprovalDecisions:
                 if vote.state.value != command.decision:
                     raise StorageConflict("The approver already made a different decision.")
                 previous = prior.target
-            elif request.state != ApprovalState.PENDING:
+            elif request.state != ApprovalState.PENDING and not (
+                request.state == ApprovalState.APPROVED and command.decision == "approved"
+            ):
                 raise InvalidValue("The request is closed to new decisions.")
 
         async def write(unit: SecurityUnit, decision: PolicyDecision) -> Ref:
@@ -231,6 +233,9 @@ class ApprovalDecisions:
                 request.id,
                 ActionLink(total, target, JsonObject({"approved": approved})),
             )
+            if request.state == ApprovalState.APPROVED:
+                # A further affirmative vote preserves the existing request head.
+                return target
             if approved >= request.quorum:
                 await change_request(unit, request, ApprovalState.APPROVED, ctx, row.created_at)
             elif (

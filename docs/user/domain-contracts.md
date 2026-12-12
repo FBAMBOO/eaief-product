@@ -105,3 +105,9 @@ Import the protocols from `eaief.ports` and the kits from `eaief.ports.testing`.
 Call `await tokenizer_kit.run(adapter, positive_case, refusal_case)` with async functions that take the adapter. Each kit checks async methods and their calling signatures, then runs the supplied cases in order and propagates failures. `check_surface(adapter)` performs the structural check alone. The skeletons require only the installed product. The adapter work packages supply behavioral fixtures and tests for their implementations.
 
 The policy and event-sink kits include runnable behaviour cases under `eaief.ports.testing`. The `PolicyAuditRecord` aggregate extends the original audit shape with decision evidence. [Policy](policy.md) · [Event sinks](event-sinks.md) · [Identity](identity.md)
+
+## Governed plans and approval requests
+
+A proposal requires current read access to the proposed plan revision and its task, permission to use each capability, and the permissions declared by each capability. Replaying a successful proposal applies the same checks. A validator who can invoke validation but cannot read the plan or use its capabilities records a failed validation. That failure withdraws the current head's ability to authorize new intents until a validation succeeds for that head again.
+
+An approval policy names eligible principal identifiers. The authenticated requester is excluded from the electorate. Distinct affirmative votes on the exact binding count toward quorum. Another eligible principal can add an affirmative vote before consumption and expiry after quorum has been reached. Each vote has its own record. Revocation requires a current permit for `approval.revoke` and read access to the approval. A permitted pre-consumption revocation closes the request even if the other votes still reach quorum. Their individual records retain their approved state.
