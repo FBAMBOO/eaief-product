@@ -75,7 +75,11 @@ class Instrument:
             await self.after(hand)
         if self.mode == "refuse" and hand.phase == "submit":
             raise ToolTargetRefused(JsonObject({"refusal": "instrument closed"}))
-        if self.mode in ("lost_reply", "replay_needed") and hand.phase in ("submit", "replay"):
+        if self.mode in ("lost_reply", "replay_needed") and hand.phase in (
+            "submit",
+            "replay",
+            "compensate",
+        ):
             raise ToolOutcomeUnknown()
         if hand.phase == "readback" and self.mode == "replay_needed":
             raise ToolOutcomeUnknown()

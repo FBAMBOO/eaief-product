@@ -33,9 +33,14 @@ async def scenario(
     mode="normal",
     operations=("status", "readback", "cancel", "compensate"),
     cap_unit="calls",
+    effect="reversible_write",
 ):
     c = await validated(
-        world, cost_unit=cap_unit, supported_operations=operations, supports_idempotency=idempotent
+        world,
+        cost_unit=cap_unit,
+        supported_operations=operations,
+        supports_idempotency=idempotent,
+        effect=effect,
     )
     destination = world.target(prefix="dst")
     intent = c.intent(scope="single")

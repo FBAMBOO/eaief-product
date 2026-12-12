@@ -22,9 +22,16 @@ async def target_claim(engine: AsyncEngine, key: str) -> AsyncIterator[None]:
         number = int.from_bytes(address[:8], signed=True)
         async with engine.connect() as connection:
             await connection.execution_options(isolation_level="AUTOCOMMIT")
-            acquired = await connection.scalar(
-                text("SELECT pg_try_advisory_lock(:k)"), {"k": number}
-            )
+            try:
+                acquired = await connection.scalar(
+                    text("SELECT pg_try_advisory_lock(:k)"), {"k": number}
+                )
+            except BaseException:
+                # The server may have acquired the lock before the reply was lost.
+                # A connection with uncertain session state must never be pooled.
+                with anyio.CancelScope(shield=True):
+                    await connection.invalidate()
+                raise
             if not acquired:
                 raise TargetClaimBusy("The target has an active dispatch claim.")
             try:

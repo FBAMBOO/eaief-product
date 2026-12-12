@@ -153,8 +153,17 @@ async def test_no_observed_effect_cannot_be_compensated(world, tmp_path):
     assert s.instrument.calls(original.id) == [("submit",)]
 
 
-async def test_unsupported_compensation_is_manual_and_has_no_child_effect(world, tmp_path):
-    s = await scenario(world, tmp_path / "instrument", operations=("readback",), approval=False)
+@pytest.mark.parametrize("irreversible", [False, True])
+async def test_unsupported_compensation_is_manual_and_has_no_child_effect(
+    world, tmp_path, irreversible
+):
+    s = await scenario(
+        world,
+        tmp_path / "instrument",
+        approval=False,
+        operations=("readback", "compensate") if irreversible else ("readback",),
+        effect="irreversible_write" if irreversible else "reversible_write",
+    )
     original = await s.submit()
     assert original.state == "verified"
     cmd = s.case.command(
@@ -208,3 +217,34 @@ async def test_concurrent_compensations_and_later_duplicate_are_refused_and_audi
             )
             == 2
         )
+
+
+async def test_uncertain_compensation_holds_claim_until_its_own_readback(world, tmp_path):
+    from eaief.kernel.errors import StorageConflict
+
+    s = await scenario(world, tmp_path / "instrument", approval=False)
+    original = await s.submit()
+    ref = execution_ref(original)
+
+    def correct(key):
+        return s.case.command(
+            RequestCompensation,
+            execution=ref,
+            compensation=changed(s.intent, id=s.case.ex.ids.new("act"), idempotency_key=key),
+            reason="Correct a measured sample",
+        )
+
+    s.instrument.mode = "lost_reply"
+    child = await s.broker.compensation(world.request(), correct("correct sample"))
+    assert (
+        child.state == "unknown_effect"
+        and await s.broker.disposition(world.request(), ref) == "unknown_effect"
+    )
+    with pytest.raises(StorageConflict):
+        await s.broker.compensation(world.request(), correct("second correction"))
+    world.database.clock.advance(timedelta(seconds=61))
+    recovered = await restart(s).recover(world.request(), 5)
+    assert [row.id for row in recovered] == [child.id] and recovered[0].state == "verified"
+    assert await s.broker.disposition(world.request(), ref) == "compensated"
+    assert await s.broker.read(world.request(), ref) == original
+    assert s.instrument.calls(child.id) == [("compensate",), ("status",), ("readback",)]
