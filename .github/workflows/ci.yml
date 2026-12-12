@@ -55,7 +55,7 @@ jobs:
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         part:
           - name: contract-resilience
-            selection: tests/contract tests/resilience
+            selection: tests/contract tests/resilience --ignore=tests/contract/test_workflow_engine.py
           - name: selected-acceptance
             selection: >-
               tests/acceptance/test_s1_verification.py
@@ -81,8 +81,25 @@ jobs:
               --ignore=tests/acceptance/test_context_witnesses.py
               --ignore=tests/acceptance/test_verification_gap_and_publication.py
               --ignore=tests/acceptance/test_context_calls.py
+          - name: workflow-kit
+            selection: >-
+              tests/contract/test_workflow_engine.py
+              tests/integration/test_workflow_authority.py
+              tests/integration/test_workflow_indexes.py
+          - name: workflow-resume
+            selection: >-
+              tests/integration/test_workflow_processes.py
+          - name: workflow-scenarios
+            selection: >-
+              tests/integration/test_workflow_limits.py
+              tests/integration/test_workflow_recovery.py
           - name: other-tests
             selection: >-
+              --ignore=tests/integration/test_workflow_authority.py
+              --ignore=tests/integration/test_workflow_indexes.py
+              --ignore=tests/integration/test_workflow_processes.py
+              --ignore=tests/integration/test_workflow_limits.py
+              --ignore=tests/integration/test_workflow_recovery.py
               --ignore=tests/acceptance --ignore=tests/contract --ignore=tests/resilience
               --ignore=tests/integration/test_catalogue_generated.py
               --ignore=tests/integration/test_catalogue_oracle.py
@@ -159,9 +176,17 @@ jobs:
         with:
           pattern: core-${{ matrix.python }}-*
           merge-multiple: true
+      - name: Check all core test reports
+        run: >-
+          python -c 'import sys, xml.etree.ElementTree as ET;
+          sys.exit(any(ET.parse(path).find(".//testcase") is None for path in sys.argv[1:]))'
+          core-contract-resilience.xml core-selected-acceptance.xml core-remaining-acceptance.xml
+          core-other-tests.xml core-pinned.xml
+          core-workflow-kit.xml core-workflow-resume.xml core-workflow-scenarios.xml
       - run: >-
           python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
           coverage.remaining-acceptance coverage.other-tests coverage.pinned
+          coverage.workflow-kit coverage.workflow-resume coverage.workflow-scenarios
       - run: python -m coverage report --fail-under=85
       - name: Enforce coverage of each implemented package
         shell: bash
@@ -255,6 +280,7 @@ jobs:
         part:
           - name: contract-and-selected-acceptance
             selection: >-
+              --ignore=tests/contract/test_workflow_engine.py
               tests/contract tests/acceptance/test_context_projection.py
               tests/acceptance/test_retrieval_relevance.py tests/acceptance/test_catalogue_identity.py
           - name: selected-verification-acceptance
@@ -287,8 +313,25 @@ jobs:
               tests/integration/test_execution_preparation.py
               tests/integration/test_approval_decisions.py
               tests/integration/test_governed_replay.py
+          - name: workflow-kit
+            selection: >-
+              tests/contract/test_workflow_engine.py
+              tests/integration/test_workflow_authority.py
+              tests/integration/test_workflow_indexes.py
+          - name: workflow-resume
+            selection: >-
+              tests/integration/test_workflow_processes.py
+          - name: workflow-scenarios
+            selection: >-
+              tests/integration/test_workflow_limits.py
+              tests/integration/test_workflow_recovery.py
           - name: other-tests
             selection: >-
+              --ignore=tests/integration/test_workflow_authority.py
+              --ignore=tests/integration/test_workflow_indexes.py
+              --ignore=tests/integration/test_workflow_processes.py
+              --ignore=tests/integration/test_workflow_limits.py
+              --ignore=tests/integration/test_workflow_recovery.py
               --ignore=tests/acceptance --ignore=tests/contract
               --ignore=tests/perf --ignore=tests/resilience --ignore=tests/security --ignore=tests/unit
               --ignore=tests/integration/test_budget_ledger.py --ignore=tests/integration/test_default_requirements.py
@@ -388,10 +431,12 @@ jobs:
           uv run --no-sync python tools/check_postgres_run.py
           postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
           postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
+          postgres-workflow-kit.xml postgres-workflow-resume.xml postgres-workflow-scenarios.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
           coverage.suites-and-requirements coverage.governed-integration coverage.other-tests coverage.pinned
+          coverage.workflow-kit coverage.workflow-resume coverage.workflow-scenarios
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
