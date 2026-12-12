@@ -162,3 +162,71 @@ async def handoff(
             pass
         # Raise outside the handler so transport text does not survive in __context__.
         raise ToolOutcomeUnknown()
+
+
+@final
+class DiscoveryGrant:
+    """A distinct identity handle, accepted only by the active metadata gate."""
+
+    __slots__ = ()
+
+
+@dataclass(frozen=True, slots=True)
+class DiscoveryHandoff:
+    """Give one listing the deadline and an immutable mapping of read credentials."""
+
+    deadline: Instant
+    credentials: Mapping[str, SecretStr] = field(repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "credentials", MappingProxyType(dict(self.credentials)))
+
+
+@dataclass(frozen=True, slots=True)
+class Listing:
+    """One complete bounded listing, or a fixed refusal without server text."""
+
+    outcome: Literal["found", "absent", "oversize", "pagination", "ambiguous"]
+    schemas: JsonObject | None = None
+
+
+@runtime_checkable
+class Discoverable(Protocol):
+    """Offer optional schema discovery under a separate broker-issued grant."""
+
+    async def discover(self, context: RequestContext, grant: DiscoveryGrant | None) -> Listing: ...
+
+
+class DiscoveryGate(Protocol):
+    """Redeem only the active read grant or raise ToolAuthorityError."""
+
+    def redeem(self, grant: DiscoveryGrant, context: RequestContext) -> DiscoveryHandoff: ...
+
+
+_discovery: ContextVar[DiscoveryGate | None] = ContextVar("eaief_discovery", default=None)
+
+
+@contextmanager
+def _discovery_scope(gate: DiscoveryGate) -> Iterator[None]:
+    token = _discovery.set(gate)
+    try:
+        yield
+    finally:
+        _discovery.reset(token)
+
+
+async def discover_with(
+    grant: DiscoveryGrant | None,
+    context: RequestContext,
+    transfer: Callable[[DiscoveryHandoff], Awaitable[Listing]],
+) -> Listing:
+    """Redeem read authority once and translate transport errors to unavailable observations."""
+    gate = _discovery.get()
+    if gate is None or grant is None:
+        raise ToolAuthorityError()
+    payload = gate.redeem(grant, context)
+    try:
+        return await transfer(payload)
+    except Exception:
+        pass
+    raise ToolObservationUnavailable()

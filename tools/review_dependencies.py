@@ -43,6 +43,10 @@ REVIEWED = {
 PERMITTED = {"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "PSF-2.0", "Python-2.0"}
 
 
+# Exact release spellings of permissive licences, reviewed against the upstream notices.
+REVIEWED_PERMISSIVE = {("cffi", "2.1.1", "MIT-0"), ("pywin32", "312", "PSF")}
+
+
 def permitted(expression: str) -> bool:
     """Accept a simple SPDX alternative only when all its conjuncts are permitted."""
     if "(" in expression or ")" in expression:
@@ -216,7 +220,9 @@ def main(root: Path = ROOT) -> int:
             decision = approvals.get(key) if public else None
             if decision:
                 applied.add(key)
-            elif name in scoped_names or not permitted(expression):
+            elif name in scoped_names or not (
+                permitted(expression) or (name, version, expression) in REVIEWED_PERMISSIVE
+            ):
                 problems.append(
                     f"{name} {version}: {expression} requires licence review ({SCOPE_LABELS[scope]})."
                 )

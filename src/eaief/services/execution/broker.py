@@ -45,6 +45,7 @@ from eaief.ports import SecurityUnit, transaction
 from eaief.ports.action_storage import ActionClaims, ActionLink, TargetClaimBusy, action_data
 from eaief.ports.tool_dispatch import (
     BindableTool,
+    Discoverable,
     ToolAuthorityError,
     ToolOutcomeUnknown,
     ToolPhase,
@@ -60,6 +61,7 @@ from eaief.services.planning.intents import ExecutionAppeared, validation_profil
 from eaief.services.planning.service import current_plan, profile_document
 from eaief.services.policy.risk import SubmissionRisk
 
+from .discovery import DiscoveryFailure, SchemaGate
 from .dispatch import ToolRoute, TransferGate
 from .journal import (
     Point,
@@ -103,6 +105,11 @@ class PreparedCall:
     secrets: Mapping[str, SecretStr]
     holds: tuple[Reservation, ...]
     egress: PolicyDecision
+    discovery: JsonObject | None = None
+
+    def detail(self, **values: JsonValue) -> JsonObject:
+        """Attach only the redacted discovery outcome to this journal detail."""
+        return JsonObject((self.discovery.unpack() if self.discovery else {}) | values)
 
 
 class ExecutionBroker:
@@ -471,15 +478,25 @@ class ExecutionBroker:
             else subject.route.credentials
         )
         credentials = None
+        read_secrets: dict[str, SecretStr] = {}
         try:
             with anyio.fail_after(subject.route.timeout_seconds):
                 resolved = {
                     name: await resolve_secret(ref, self.secrets)
                     for name, ref in references.items()
                 }
+                if isinstance(tool, Discoverable):
+                    read_secrets = (
+                        resolved
+                        if phase in ("status", "readback")
+                        else {
+                            name: await resolve_secret(ref, self.secrets)
+                            for name, ref in subject.route.read_credentials.items()
+                        }
+                    )
                 if all(
                     isinstance(value, SecretStr) and value.get_secret_value()
-                    for value in resolved.values()
+                    for value in (*resolved.values(), *read_secrets.values())
                 ):
                     credentials = resolved
         except Exception:
@@ -492,15 +509,29 @@ class ExecutionBroker:
         call_ctx = replace(
             ctx, request_id=digest({"execution": row.id, "revision": row.revision, "phase": phase})
         )
+        expires = self.policy.clock.now() + timedelta(seconds=subject.route.timeout_seconds)
         holds = await self.budgets.reserve(
             call_ctx,
             subject.intent.task,
             subject.route.stage,
             (charge,),
-            self.policy.clock.now() + timedelta(seconds=subject.route.timeout_seconds),
+            expires,
             consumes=frozenset({charge.dimension}),
         )
-        return PreparedCall(tool, credentials, holds, egress)
+        prepared = PreparedCall(tool, credentials, holds, egress)
+        if not isinstance(tool, Discoverable):
+            return prepared
+        try:
+            if row.lease_expires_at is None:
+                raise ToolAuthorityError()
+            gate = SchemaGate(
+                self.policy.clock, ctx, min(expires, row.lease_expires_at), read_secrets
+            )
+            return replace(prepared, discovery=await gate.check(tool, subject.cap))
+        except BaseException:
+            with anyio.CancelScope(shield=True):
+                await self._settle(ctx, subject, prepared, dispatched=False)
+            raise
 
     async def _settle(
         self, ctx: RequestContext, subject: Subject, call: PreparedCall, *, dispatched: bool
@@ -608,6 +639,21 @@ class ExecutionBroker:
             )
         try:
             prepared = await self._prepare(ctx, row, subject, phase)
+        except DiscoveryFailure as failure:
+            if row.compensates is not None:
+                return await self._record(
+                    ctx, permit, row, lease, Point.PRE_SUBMIT_STOPPED, row.state, failure.detail
+                )
+            return await self._record(
+                ctx,
+                permit,
+                row,
+                lease,
+                Point.PRE_SUBMIT_STOPPED,
+                State.FAILED_PRE_SUBMIT,
+                failure.detail,
+                reason="descriptor_mismatch",
+            )
         except (BudgetRefused, PolicyDenied, SecretUnavailable, ToolUnsupported) as error:
             reason = (
                 "budget_denied"
@@ -639,7 +685,7 @@ class ExecutionBroker:
                 raise StorageConflict("The queued execution has changed.")
             now = self.policy.clock.now()
             await require_fence(unit, head, lease, now)
-            detail = JsonObject({"deadline": deadline.isoformat()})
+            detail = prepared.detail(deadline=deadline.isoformat())
             refusal_reason = "egress_denied"
             try:
                 await require_current(unit, ctx, (prepared.egress,))
@@ -717,7 +763,7 @@ class ExecutionBroker:
                 lease,
                 Point.PRE_SUBMIT_STOPPED,
                 State.FAILED_PRE_SUBMIT,
-                JsonObject({"error": denied.code, "decision": denied.decision}),
+                prepared.detail(error=denied.code, decision=denied.decision),
             )
         if next_row is None:
             raise StorageIntegrity("The submission transaction returned no execution.")
@@ -879,6 +925,10 @@ class ExecutionBroker:
     ) -> Execution:
         try:
             call = await self._prepare(ctx, row, subject, "readback")
+        except DiscoveryFailure as failure:
+            return await self._record(
+                ctx, decision, row, lease, Point.READBACK_OBSERVED, row.state, failure.detail
+            )
         except (EAIEFError, TimeoutError) as error:
             row = await self._record(
                 ctx,
@@ -900,6 +950,7 @@ class ExecutionBroker:
             lease,
             Point.READBACK_AUTHORIZED,
             row.state,
+            call.detail(),
             authorize_egress=call.egress,
         )
         end = self.policy.clock.now() + timedelta(seconds=subject.route.timeout_seconds)
@@ -1059,6 +1110,10 @@ class ExecutionBroker:
             return row
         try:
             call = await self._prepare(ctx, row, subject, "status")
+        except DiscoveryFailure as failure:
+            return await self._record(
+                ctx, permit, row, lease, Point.STATUS_OBSERVED, row.state, failure.detail
+            )
         except (EAIEFError, TimeoutError):
             return await self._record(
                 ctx,
@@ -1076,6 +1131,7 @@ class ExecutionBroker:
             lease,
             Point.STATUS_AUTHORIZED,
             row.state,
+            call.detail(),
             authorize_egress=call.egress,
         )
         gate = TransferGate(
@@ -1195,7 +1251,12 @@ class ExecutionBroker:
             original.obligations,
         ):
             raise PolicyDenied()
-        call = await self._prepare(ctx, row, subject, "replay")
+        try:
+            call = await self._prepare(ctx, row, subject, "replay")
+        except DiscoveryFailure as failure:
+            return await self._record(
+                ctx, decision, row, lease, Point.REPLAY_OBSERVED, row.state, failure.detail
+            )
         deadline = self.policy.clock.now() + timedelta(seconds=subject.route.timeout_seconds)
         authorized = await self._record(
             ctx,
@@ -1204,7 +1265,7 @@ class ExecutionBroker:
             lease,
             Point.REPLAY_AUTHORIZED,
             row.state,
-            JsonObject({"deadline": deadline.isoformat()}),
+            call.detail(deadline=deadline.isoformat()),
             authorize_egress=call.egress,
         )
         return await self._send(ctx, subject, authorized, lease, decision, "replay", call, deadline)
@@ -1285,11 +1346,16 @@ class ExecutionBroker:
                         Point.CANCEL_OBSERVED,
                         State.CANCELLED_BEFORE_SUBMIT,
                     )
+                try:
+                    call = await self._prepare(ctx, row, subject, "cancel")
+                except DiscoveryFailure as failure:
+                    return await self._record(
+                        ctx, decision, row, lease, Point.CANCEL_OBSERVED, row.state, failure.detail
+                    )
                 if row.state == State.UNKNOWN_EFFECT:
                     row = await self._record(
                         ctx, decision, row, lease, Point.RECONCILE_STARTED, State.RECONCILING
                     )
-                call = await self._prepare(ctx, row, subject, "cancel")
                 row = await self._record(
                     ctx,
                     decision,
@@ -1297,6 +1363,7 @@ class ExecutionBroker:
                     lease,
                     Point.CANCEL_AUTHORIZED,
                     row.state,
+                    call.detail(),
                     authorize_egress=call.egress,
                 )
                 deadline = self.policy.clock.now() + timedelta(
