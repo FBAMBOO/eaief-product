@@ -1,5 +1,6 @@
 """SQLAlchemy Core implementation of the transactional storage ports."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue
+from eaief.kernel.errors import InvalidValue, StorageBusy
 from eaief.model import CONTRACT_MODELS, PayloadRegistry, Revision
 from eaief.ports.index_storage import IndexData, managed_snapshot
 from eaief.ports.storage import (
@@ -130,6 +131,7 @@ class SQLStore(SecurityStore):
         self.clock = clock
         self.timeout_ms = timeout_ms
         self.registry = registry
+        self._sqlite_writer_turn = asyncio.Lock()
 
     @asynccontextmanager
     async def target_claim(self, key: str) -> AsyncIterator[None]:
@@ -170,6 +172,14 @@ class SQLStore(SecurityStore):
                     from .postgres import bind_context
 
                     await bind_context(connection, context.tenant, write, snapshot=snapshot)
+                elif write:
+                    # SQLite's busy handler backs off independently on each connection.
+                    # Queue local contenders only until BEGIN IMMEDIATE has succeeded.
+                    with anyio.move_on_after(self.timeout_ms / 1000) as wait:
+                        async with self._sqlite_writer_turn:
+                            await sqlite.bind_context(connection, True, self.timeout_ms)
+                    if wait.cancel_called:
+                        raise StorageBusy("The writer wait expired. Retry the transaction.")
                 else:
                     await sqlite.bind_context(connection, write, self.timeout_ms)
             except BaseException:
