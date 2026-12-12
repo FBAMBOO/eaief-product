@@ -73,8 +73,47 @@ jobs:
               --ignore=tests/acceptance/test_generated_verification.py
               --ignore=tests/acceptance/test_catalogue_identity.py
               --ignore=tests/acceptance/test_verification_lifecycle.py
+              --ignore=tests/acceptance/test_verification_verifiers.py
+              --ignore=tests/acceptance/test_context_lifecycle.py
+              --ignore=tests/acceptance/test_verification_delivery.py
+              --ignore=tests/acceptance/test_context_planning.py
+              --ignore=tests/acceptance/test_context_dependencies.py
+              --ignore=tests/acceptance/test_context_witnesses.py
+              --ignore=tests/acceptance/test_verification_gap_and_publication.py
+              --ignore=tests/acceptance/test_context_calls.py
           - name: other-tests
-            selection: --ignore=tests/acceptance --ignore=tests/contract --ignore=tests/resilience
+            selection: >-
+              --ignore=tests/acceptance --ignore=tests/contract --ignore=tests/resilience
+              --ignore=tests/integration/test_catalogue_generated.py
+              --ignore=tests/integration/test_catalogue_oracle.py
+              --ignore=tests/integration/test_type_registry.py
+              --ignore=tests/integration/test_entity_candidates.py
+              --ignore=tests/integration/test_catalogue_history.py
+              --ignore=tests/integration/test_catalogue_governance.py
+              --ignore=tests/integration/test_retrieval_sources.py
+              --ignore=tests/integration/test_requirement_evidence.py
+              --ignore=tests/integration/test_requirement_proposals.py
+              --ignore=tests/integration/test_retrieval_maintenance.py
+          - name: pinned
+            selection: >-
+              tests/integration/test_catalogue_generated.py
+              tests/integration/test_catalogue_oracle.py
+              tests/integration/test_type_registry.py
+              tests/integration/test_entity_candidates.py
+              tests/integration/test_catalogue_history.py
+              tests/integration/test_catalogue_governance.py
+              tests/integration/test_retrieval_sources.py
+              tests/integration/test_requirement_evidence.py
+              tests/integration/test_requirement_proposals.py
+              tests/integration/test_retrieval_maintenance.py
+              tests/acceptance/test_verification_verifiers.py
+              tests/acceptance/test_context_lifecycle.py
+              tests/acceptance/test_verification_delivery.py
+              tests/acceptance/test_context_planning.py
+              tests/acceptance/test_context_dependencies.py
+              tests/acceptance/test_context_witnesses.py
+              tests/acceptance/test_verification_gap_and_publication.py
+              tests/acceptance/test_context_calls.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,11 +127,14 @@ jobs:
           COVERAGE_FILE: coverage.${{ matrix.part.name }}
         run: >-
           pytest -n 2 --dist=worksteal --max-worker-restart=0 --cov-fail-under=0
-          ${{ matrix.part.selection }}
+          --junitxml=core-${{ matrix.part.name }}.xml ${{ matrix.part.selection }}
+      - run: test -s core-${{ matrix.part.name }}.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: core-${{ matrix.python }}-${{ matrix.part.name }}
-          path: coverage.${{ matrix.part.name }}
+          path: |
+            coverage.${{ matrix.part.name }}
+            core-${{ matrix.part.name }}.xml
           if-no-files-found: error
 
   tests:
@@ -119,7 +161,7 @@ jobs:
           merge-multiple: true
       - run: >-
           python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
-          coverage.remaining-acceptance coverage.other-tests
+          coverage.remaining-acceptance coverage.other-tests coverage.pinned
       - run: python -m coverage report --fail-under=85
       - name: Enforce coverage of each implemented package
         shell: bash
@@ -225,17 +267,57 @@ jobs:
               --ignore=tests/acceptance/test_retrieval_relevance.py --ignore=tests/acceptance/test_catalogue_identity.py
               --ignore=tests/acceptance/test_s1_verification.py --ignore=tests/acceptance/test_generated_verification.py
               --ignore=tests/acceptance/test_verification_lifecycle.py --ignore=tests/acceptance/test_verification_gate_conditions.py
+              --ignore=tests/acceptance/test_verification_verifiers.py
+              --ignore=tests/acceptance/test_context_lifecycle.py
+              --ignore=tests/acceptance/test_verification_delivery.py
+              --ignore=tests/acceptance/test_context_planning.py
+              --ignore=tests/acceptance/test_context_dependencies.py
+              --ignore=tests/acceptance/test_context_witnesses.py
+              --ignore=tests/acceptance/test_verification_gap_and_publication.py
+              --ignore=tests/acceptance/test_context_calls.py
           - name: suites-and-requirements
             selection: >-
               tests/perf tests/resilience tests/security tests/unit
-              tests/integration/test_budget_ledger.py tests/integration/test_default_requirements.py
-              tests/integration/test_enrichment.py tests/integration/test_requirement_gates.py
+              tests/integration/test_budget_ledger.py
           - name: other-tests
             selection: >-
               --ignore=tests/acceptance --ignore=tests/contract
               --ignore=tests/perf --ignore=tests/resilience --ignore=tests/security --ignore=tests/unit
               --ignore=tests/integration/test_budget_ledger.py --ignore=tests/integration/test_default_requirements.py
               --ignore=tests/integration/test_enrichment.py --ignore=tests/integration/test_requirement_gates.py
+              --ignore=tests/integration/test_catalogue_generated.py
+              --ignore=tests/integration/test_catalogue_oracle.py
+              --ignore=tests/integration/test_type_registry.py
+              --ignore=tests/integration/test_entity_candidates.py
+              --ignore=tests/integration/test_catalogue_history.py
+              --ignore=tests/integration/test_catalogue_governance.py
+              --ignore=tests/integration/test_retrieval_sources.py
+              --ignore=tests/integration/test_requirement_evidence.py
+              --ignore=tests/integration/test_requirement_proposals.py
+              --ignore=tests/integration/test_retrieval_maintenance.py
+          - name: pinned
+            selection: >-
+              tests/integration/test_catalogue_generated.py
+              tests/integration/test_catalogue_oracle.py
+              tests/integration/test_type_registry.py
+              tests/integration/test_entity_candidates.py
+              tests/integration/test_catalogue_history.py
+              tests/integration/test_catalogue_governance.py
+              tests/integration/test_retrieval_sources.py
+              tests/integration/test_requirement_evidence.py
+              tests/integration/test_requirement_proposals.py
+              tests/integration/test_retrieval_maintenance.py
+              tests/integration/test_enrichment.py
+              tests/integration/test_requirement_gates.py
+              tests/integration/test_default_requirements.py
+              tests/acceptance/test_verification_verifiers.py
+              tests/acceptance/test_context_lifecycle.py
+              tests/acceptance/test_verification_delivery.py
+              tests/acceptance/test_context_planning.py
+              tests/acceptance/test_context_dependencies.py
+              tests/acceptance/test_context_witnesses.py
+              tests/acceptance/test_verification_gap_and_publication.py
+              tests/acceptance/test_context_calls.py
     env:
       EAIEF_TEST_VECTOR: ${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}
       EAIEF_TEST_PG_MAJOR: ${{ matrix.database }}
@@ -291,11 +373,11 @@ jobs:
       - run: >-
           uv run --no-sync python tools/check_postgres_run.py
           postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
-          postgres-suites-and-requirements.xml postgres-other-tests.xml
+          postgres-suites-and-requirements.xml postgres-other-tests.xml postgres-pinned.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
-          coverage.suites-and-requirements coverage.other-tests
+          coverage.suites-and-requirements coverage.other-tests coverage.pinned
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
