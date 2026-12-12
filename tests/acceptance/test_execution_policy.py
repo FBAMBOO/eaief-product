@@ -259,3 +259,25 @@ async def test_one_approving_set_cannot_submit_distinct_actions(world, tmp_path)
         (),
     )
     assert s.instrument.effect_count(valid.id) == 1 and not s.instrument.calls(other.id)
+
+
+@pytest.mark.case("queued-execution-loses-submission-permission")
+async def test_denial_after_queue_is_audited_without_egress_or_dispatch(world, tmp_path):
+    from eaief.model import PolicyAuditRecord
+    from eaief.ports.action_storage import action_data
+
+    s = await scenario(world, tmp_path / "instrument", approval=False)
+    await world.install(
+        permit("*"),
+        {"id": "closed", "action": "tool.submit", "effect": "forbid"},
+        destinations={s.route.destination.id: "internal"},
+    )
+    row = await s.submit()
+    assert row.state == "failed_pre_submit" and not s.instrument.calls(row.id)
+    async with transaction(world.database.store, world.ctx, write=False) as unit:
+        data = await action_data(unit)
+        stopped = await data.latest("execution-point-pre_submit_stopped", row.id)
+        details = stopped.document.unpack()
+        assert details["error"] == "policy-denied"
+        audits = await (await unit.repository(PolicyAuditRecord)).list()
+        assert any(a.decision.id == details["decision"] and a.outcome == "deny" for a in audits)

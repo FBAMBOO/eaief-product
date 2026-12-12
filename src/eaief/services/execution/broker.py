@@ -515,7 +515,18 @@ class ExecutionBroker:
         if row.state != State.QUEUED:
             return row
         subject = await self._subject(ctx, row.intent)
-        permit = await self.policy.enforce(ctx, "execution.journal", target, bind_identity=True)
+        denied: PolicyDenied | None = None
+        try:
+            permit = await self.policy.enforce(
+                ctx, "tool.submit", row.intent, submission=subject.risk, bind_identity=True
+            )
+        except PolicyDenied as refusal:
+            if ctx.principal != subject.intent.created_by:
+                raise
+            # Record the original requester's lost permission on the existing
+            # queue entry. A reader cannot stop somebody else's queued execution.
+            denied = refusal
+            permit = await self.policy.enforce(ctx, "execution.read", target, bind_identity=True)
         try:
             async with self.claims.target_claim(subject.claim):
                 row = await self.read(ctx, target)
@@ -523,6 +534,16 @@ class ExecutionBroker:
                     return row
                 row, lease = await self._lease(ctx, row, subject, permit)
                 try:
+                    if denied is not None:
+                        return await self._record(
+                            ctx,
+                            permit,
+                            row,
+                            lease,
+                            Point.PRE_SUBMIT_STOPPED,
+                            State.FAILED_PRE_SUBMIT,
+                            JsonObject({"error": denied.code, "decision": denied.decision}),
+                        )
                     return await self._submit_owned(ctx, row, subject, lease, permit, approval)
                 finally:
                     with anyio.CancelScope(shield=True):
