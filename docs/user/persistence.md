@@ -124,3 +124,12 @@ Revision `0009` indexes task versions, package inputs and input observations in 
 Complete any writes from the previous application version before this migration. Resume writes with the upgraded application, which records each reference in the same transaction as its parent or child record.
 
 Revision `0011` adds the immutable `action_links` index for governed revisions and the `action_recovery` projection. On a fresh PostgreSQL installation, grant the application role SELECT and INSERT on `action_links`, and SELECT, INSERT and UPDATE on `action_recovery`. On upgrade the migration copies these privileges from `delivery_decisions` and `leases`, respectively. Both tables use forced tenant row-level security. A unique tenant and compensation claim prevents two executions from holding the same claim.
+
+## Local workflow recovery
+
+Revision `0012` adds `workflow_steps` for immutable checkpoint positions and
+`workflow_work` for the run head and next due time. On PostgreSQL grant SELECT
+and INSERT on both tables and UPDATE on `workflow_work`. Both tables enforce
+tenant isolation. Recovery scans only the tenants in the host's tuple of
+authenticated coordinator contexts. A due run outside that tuple stays due
+until the host is configured for its tenant.

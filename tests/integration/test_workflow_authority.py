@@ -126,3 +126,27 @@ async def test_revoked_coordinator_cannot_starve_a_second_tenant(world):
     assert (await adapter.query(ctx, runs[0])).status == "pending"
     await adapter.resume(ctx, runs[0], lease)
     assert len(calls) == 2
+
+
+@pytest.mark.case("configured-tenants-only")
+async def test_unconfigured_tenant_is_never_scanned_and_stays_due(world, monkeypatch):
+    other = await make_world(world.database)
+    first, _ = await setup(world)
+    second, user = await setup(other)
+    calls = []
+    outside = engine(other, second, pipeline(calls))
+    run = (await outside.start(user, await intake(other, user), "due")).run
+    scanned = []
+    begin = world.database.store.begin
+
+    async def observe(context, *args, **kwargs):
+        scanned.append(context.tenant)
+        return await begin(context, *args, **kwargs)
+
+    monkeypatch.setattr(world.database.store, "begin", observe)
+    tick = await engine(world, first, pipeline(calls)).tick("limited")
+    assert not tick.processed and not tick.failed and not calls
+    assert set(scanned) == {first.tenant}
+    assert (await outside.query(user, run)).status == "pending"
+    assert (await outside.tick("configured")).processed == (run,)
+    assert [name for name, _ in calls] == ["scope"]
