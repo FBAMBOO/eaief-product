@@ -5,12 +5,13 @@ from dataclasses import replace
 
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict
+from eaief.kernel.errors import InvalidPlugin, InvalidValue, MissingRecord, StorageConflict
 from eaief.kernel.plugins import Plugin, discover_plugins
 from eaief.kernel.refs import Ref
 from eaief.model import AdapterManifest, Capability, JsonObject, PolicyDecision, RegisterCapability
 from eaief.ports import SecurityUnit, transaction
 from eaief.ports.action_storage import ActionLink, action_data
+from eaief.ports.tool_dispatch import BindableTool, ToolGrant, ToolUnsupported
 from eaief.services.policy import Enforcement
 
 from .requests import governed_write, permission, require_current
@@ -29,9 +30,33 @@ async def registered(unit: SecurityUnit, target: Ref) -> Capability:
 class CapabilityRegistry:
     """Admit descriptors for installed Tool manifests and resolve them under current policy."""
 
-    def __init__(self, policy: Enforcement, installed: Mapping[str, Plugin] | None = None) -> None:
+    def __init__(
+        self,
+        policy: Enforcement,
+        installed: Mapping[str, Plugin] | None = None,
+        *,
+        configured: Mapping[Ref, object] | None = None,
+    ) -> None:
         self.policy = policy
+        self.configured = dict(configured or {})
         self.installed = dict(discover_plugins("eaief.tools") if installed is None else installed)
+
+    def tool(self, adapter: Ref) -> BindableTool:
+        """Resolve a trusted, configured installation by its exact tenant-local revision."""
+        instance = self.configured.get(adapter)
+        if not isinstance(instance, BindableTool) or not callable(instance.bind):
+            raise ToolUnsupported()
+        try:
+            # This grant has no issuing gate. A local binding probe cannot dispatch.
+            probe = instance.bind(ToolGrant())
+            if probe is not instance and all(
+                callable(getattr(probe, method, None))
+                for method in ("describe", "submit", "cancel", "compensate", "readback", "status")
+            ):
+                return instance
+        except Exception:
+            pass
+        raise ToolUnsupported()
 
     async def register(self, ctx: RequestContext, command: RegisterCapability) -> Ref:
         """Register one immutable revision or raise a typed schema, adapter, access or predecessor refusal."""
@@ -43,6 +68,12 @@ class CapabilityRegistry:
             await require_current(unit, ctx, (access,))
             manifest = await (await unit.repository(AdapterManifest)).get(command.adapter)
             validate_registration(command, manifest, self.installed)
+            try:
+                self.tool(command.adapter)
+            except ToolUnsupported:
+                raise InvalidPlugin(
+                    "The installed Tool does not support governed binding."
+                ) from None
             if capability.adapter is not None and capability.adapter != command.adapter:
                 raise InvalidValue("The descriptor and command name different adapter revisions.")
 

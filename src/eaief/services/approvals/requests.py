@@ -9,7 +9,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import ActionIntent, ApprovalRequest, JsonObject, PolicyDecision, RequestApproval
 from eaief.model.state_machines import ApprovalState
 from eaief.ports import SecurityUnit, transaction
-from eaief.ports.action_storage import action_data
+from eaief.ports.action_storage import ActionLink, action_data
 from eaief.services.capabilities.requests import governed_write, permission, require_current
 from eaief.services.planning.intents import action_digest
 from eaief.services.planning.service import current_plan
@@ -90,7 +90,19 @@ class ApprovalRequests:
         async def write(unit: SecurityUnit, decision: PolicyDecision) -> Ref:
             assert pending is not None
             await (await unit.repository(ApprovalRequest)).append(pending, 0)
-            return Ref("approval_request", pending.id, 1, ctx.tenant)
+            target = Ref("approval_request", pending.id, 1, ctx.tenant)
+            data = await action_data(unit)
+            previous = await data.latest("intent-approval", intent.id)
+            sequence = previous.sequence + 1 if previous else 1
+            await data.append(
+                "intent-approval", intent.id, ActionLink(sequence, target, JsonObject({}))
+            )
+            await data.append(
+                "approval-position",
+                target.id,
+                ActionLink(1, intent, JsonObject({"sequence": sequence})),
+            )
+            return target
 
         return await governed_write(
             self.policy,

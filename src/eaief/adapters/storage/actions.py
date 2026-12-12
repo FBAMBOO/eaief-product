@@ -2,8 +2,9 @@
 
 import json
 from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import RowMapping, insert, select
+from sqlalchemy import RowMapping, insert, select, update
 
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.errors import EAIEFError, InvalidValue, StorageIntegrity
@@ -84,3 +85,47 @@ class SQLActionData:
                     digest=link_digest(relation, owner, link),
                 )
             )
+
+    async def track(
+        self, execution: str, state: str, expires: datetime, compensation_claim: str | None
+    ) -> None:
+        recovery = action_indexes["action_recovery"]
+        with self.scope.operation(write=True):
+            key = {"tenant": self.scope.tenant, "execution": execution}
+            prior = await self.scope.db.scalar(select(recovery.c.execution).filter_by(**key))
+            query = update(recovery).filter_by(**key) if prior else insert(recovery).values(**key)
+            await self.scope.db.execute(
+                query.values(
+                    state=state,
+                    lease_expires=_ticks(expires),
+                    compensation_claim=compensation_claim,
+                )
+            )
+
+    async def due(self, state: str, now: datetime, limit: int) -> tuple[str, ...]:
+        if limit < 1:
+            raise InvalidValue("Recovery requires a positive page size.")
+        recovery = action_indexes["action_recovery"]
+        with self.scope.operation():
+            query = (
+                select(recovery.c.execution)
+                .filter_by(tenant=self.scope.tenant, state=state)
+                .where(recovery.c.lease_expires <= _ticks(now))
+                .order_by(recovery.c.lease_expires, recovery.c.execution)
+                .limit(limit)
+            )
+            return tuple((await self.scope.db.scalars(query)).all())
+
+    async def compensation(self, original: str) -> str | None:
+        recovery = action_indexes["action_recovery"]
+        with self.scope.operation():
+            result: str | None = await self.scope.db.scalar(
+                select(recovery.c.execution).filter_by(
+                    tenant=self.scope.tenant, compensation_claim=original
+                )
+            )
+            return result
+
+
+def _ticks(value: datetime) -> int:
+    return (value - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(microseconds=1)

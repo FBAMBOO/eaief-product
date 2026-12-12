@@ -20,6 +20,7 @@ from eaief.ports import transaction
 from eaief.services.capabilities import CapabilityRegistry
 from eaief.services.planning import IntentAdmission, Planning
 from tests.policy.examples import permit
+from tests.simulators.actions import SimulatedTool
 from tests.storage.examples import Examples
 from tests.unit.test_governed_action_validation import adapter, descriptor, installed
 
@@ -76,7 +77,7 @@ class Case:
         return Ref(kind, record.id, record.revision, record.tenant)
 
 
-async def setup(world):
+async def setup(world, **capability_fields):
     await world.install(permit("*"))
     ex = Examples(world.database.clock, world.ctx)
     manifest = adapter(ex)
@@ -94,6 +95,7 @@ async def setup(world):
     cap = descriptor(
         ex,
         permissions=("observations.record",),
+        **capability_fields,
         input_schema=JsonObject(
             {
                 "type": "object",
@@ -102,6 +104,7 @@ async def setup(world):
             }
         ),
     )
+    registry.configured[Case.ref("adapter", manifest)] = SimulatedTool(cap)
     cap_ref = Case.ref("capability", cap)
     task = Case.ref("task", target)
     plan = Plan(
@@ -133,8 +136,8 @@ async def setup(world):
     return case
 
 
-async def validated(world):
-    case = await setup(world)
+async def validated(world, **capability_fields):
+    case = await setup(world, **capability_fields)
     await case.planning.install_profile(
         world.request(), case.profile, JsonObject({"checks": ["step_criteria"]})
     )

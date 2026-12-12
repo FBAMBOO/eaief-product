@@ -93,6 +93,7 @@ async def plan_notice(
     plan: Ref,
     decision: PolicyDecision,
     *evidence: Ref,
+    source: str = "urn:eaief:planning",
 ) -> None:
     """Enqueue the published plan revision notice with the exact decision and evidence."""
     now = policy.clock.now()
@@ -104,7 +105,7 @@ async def plan_notice(
             createdat=now,
             createdby=ctx.principal,
             time=now,
-            source="urn:eaief:planning",
+            source=source,
             type=event_type,
             subject=plan.id,
             data=RevisionNotice(
@@ -129,6 +130,7 @@ async def governed_write(
     *,
     failed: Failed | None = None,
     deliver: Deliver | None = None,
+    audit_cause: Callable[[], JsonObject | None] | None = None,
 ) -> Ref:
     """Recheck present access even for replay. Persist domain refusals before raising them."""
     fingerprint = digest(
@@ -180,9 +182,14 @@ async def governed_write(
                 error_type = next((typ for typ in REFUSALS if typ.code == code), InvalidValue)
                 refusal = error_type(message)
         if refusal is None and deliver is not None:
-            response = await deliver(unit, response)
+            try:
+                response = await deliver(unit, response)
+            except REFUSALS as error:
+                refusal = error
+        cause = audit_cause() if audit_cause is not None else None
         return JsonObject(
             {
+                **({"cause": cause.unpack()} if cause is not None else {}),
                 "operation_outcome": "refused" if refusal else "accepted",
                 "reason": str(refusal) if refusal else None,
                 "result": asdict(response),

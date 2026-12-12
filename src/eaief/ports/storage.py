@@ -94,6 +94,10 @@ class Leases(Protocol):
         """Issue a fresh fence or fail on competing ownership or invalid duration."""
         ...
 
+    async def require(self, lease: Lease) -> None:
+        """Require the exact currently live fence."""
+        ...
+
     async def release(self, lease: Lease) -> None:
         """Release the matching lease or fail on a stale fence."""
         ...

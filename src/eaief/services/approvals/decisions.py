@@ -1,5 +1,6 @@
 """Durable distinct votes, quorum transitions and revocation under the tenant writer."""
 
+from dataclasses import asdict
 from datetime import datetime
 
 from eaief.kernel.canonical import canonical_json, digest
@@ -13,6 +14,7 @@ from eaief.kernel.errors import (
 )
 from eaief.kernel.refs import Ref
 from eaief.model import (
+    ActionIntent,
     Approval,
     ApprovalRequest,
     DecideApproval,
@@ -56,6 +58,8 @@ async def change_request(
     state: ApprovalState,
     ctx: RequestContext,
     now: datetime,
+    *,
+    cause: JsonObject | None = None,
 ) -> ApprovalRequest:
     if request.state is None:
         raise InvalidValue("A historical request without governed state cannot change.")
@@ -75,7 +79,7 @@ async def change_request(
         ActionLink(
             updated.revision,
             Ref("approval_request", updated.id, updated.revision, ctx.tenant),
-            JsonObject({}),
+            cause or JsonObject({}),
         ),
     )
 
@@ -169,6 +173,7 @@ class ApprovalDecisions:
         permit = await permission(self.policy, ctx, "approval.request.read", command.request)
         request: ApprovalRequest
         previous: Ref | None = None
+        cause: JsonObject | None = None
 
         async def check(unit: SecurityUnit) -> None:
             nonlocal request, previous
@@ -181,6 +186,12 @@ class ApprovalDecisions:
                 raise InvalidValue("The caller is not eligible to decide this request.")
             if command.binding_digest != digest(request.binding.model_dump(mode="json")):
                 raise InvalidValue("The decision does not match the requested binding.")
+            if request.state in (
+                ApprovalState.CONSUMED,
+                ApprovalState.REVOKED,
+                ApprovalState.EXPIRED,
+            ):
+                raise InvalidValue("The request is closed to new decisions.")
             prior = await (await action_data(unit)).get(
                 "approval-vote", vote_slot(request, ctx.principal), 1
             )
@@ -189,12 +200,11 @@ class ApprovalDecisions:
                 if vote.state.value != command.decision:
                     raise StorageConflict("The approver already made a different decision.")
                 previous = prior.target
-            elif request.state != ApprovalState.PENDING and not (
-                request.state == ApprovalState.APPROVED and command.decision == "approved"
-            ):
+            elif request.state not in (ApprovalState.PENDING, ApprovalState.APPROVED):
                 raise InvalidValue("The request is closed to new decisions.")
 
         async def write(unit: SecurityUnit, decision: PolicyDecision) -> Ref:
+            nonlocal cause
             if previous is not None:
                 return previous
             if request.approval_policy_digest is None:
@@ -234,7 +244,16 @@ class ApprovalDecisions:
                 ActionLink(total, target, JsonObject({"approved": approved})),
             )
             if request.state == ApprovalState.APPROVED:
-                # A further affirmative vote preserves the existing request head.
+                if row.state == ApprovalState.REJECTED and rules.rejection_ends_request:
+                    cause = JsonObject(
+                        {
+                            "vote": asdict(target),
+                            "approval_policy_digest": request.approval_policy_digest,
+                        }
+                    )
+                    await change_request(
+                        unit, request, ApprovalState.REVOKED, ctx, now, cause=cause
+                    )
                 return target
             if approved >= request.quorum:
                 await change_request(unit, request, ApprovalState.APPROVED, ctx, row.created_at)
@@ -253,7 +272,90 @@ class ApprovalDecisions:
             JsonObject(command.model_dump(mode="json")),
             check,
             write,
+            audit_cause=lambda: cause,
         )
+
+    async def consume(
+        self,
+        unit: SecurityUnit,
+        ctx: RequestContext,
+        target: Ref,
+        intent: ActionIntent,
+        decision: PolicyDecision,
+        *,
+        cutoff: int = 0,
+    ) -> tuple[Ref, ...]:
+        """Consume the open request and all affirmative votes in the broker's submission writer."""
+        request = await request_head(unit, target)
+        await require_unexpired(unit, ctx, request, self.policy.clock.now())
+        if request.state != ApprovalState.APPROVED or request.requester != ctx.principal:
+            raise InvalidValue("The approval request cannot authorize submission.")
+        from .requests import approval_policy_address
+
+        address = approval_policy_address(decision)
+        if (
+            request.binding.intent_digest != intent.action_digest
+            or request.binding.plan != intent.plan
+            or request.approval_policy_digest != address
+        ):
+            raise InvalidValue("The approving set belongs to another binding.")
+        rules = await stored_policy(unit, address)
+        if rules.reapprove_on_resume and cutoff:
+            position = await (await action_data(unit)).get("approval-position", request.id, 1)
+            sequence = position.document.unpack().get("sequence") if position else None
+            if type(sequence) is not int or sequence <= cutoff:
+                raise InvalidValue("Resumption requires a fresh approval request.")
+        bound = await (await unit.repository(PolicyDecision)).get(request.binding.policy_decision)
+        if (
+            bound.principal,
+            bound.resource,
+            bound.action,
+            bound.effect,
+            bound.rules,
+            bound.obligations,
+        ) != (
+            decision.principal,
+            decision.resource,
+            decision.action,
+            decision.effect,
+            decision.rules,
+            decision.obligations,
+        ):
+            raise InvalidValue("The submission decision has changed.")
+        data = await action_data(unit)
+        approving: list[Approval] = []
+        for person in request.approvers:
+            slot = await data.get("approval-vote", vote_slot(request, person), 1)
+            if slot is None:
+                continue
+            vote = await approval_head(unit, slot.target)
+            if (
+                vote.request.id != request.id
+                or vote.approver != person
+                or vote.binding != request.binding
+                or vote.state not in (ApprovalState.APPROVED, ApprovalState.REJECTED)
+            ):
+                raise InvalidValue("A vote is no longer valid for this submission.")
+            if vote.state == ApprovalState.APPROVED:
+                approving.append(vote)
+        if len(approving) < request.quorum:
+            raise InvalidValue("The approving set does not meet quorum.")
+        now = self.policy.clock.now()
+        await require_unexpired(unit, ctx, request, now)
+        consumed = []
+        async with unit.savepoint():
+            for vote in approving:
+                fields = vote.model_dump(mode="json", exclude={"digest"})
+                fields.update(
+                    state=ApprovalState.CONSUMED,
+                    revision=vote.revision + 1,
+                    created_at=now.isoformat(),
+                    created_by=ctx.principal,
+                )
+                row = Approval.model_validate_json(canonical_json(fields))
+                consumed.append(await self._save(unit, ctx, row, ApprovalState.APPROVED))
+            await change_request(unit, request, ApprovalState.CONSUMED, ctx, now)
+        return tuple(consumed)
 
     async def revoke(self, ctx: RequestContext, command: RevokeApproval) -> Ref:
         permit = await permission(self.policy, ctx, "approval.read", command.approval)

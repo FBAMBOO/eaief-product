@@ -24,6 +24,7 @@ from eaief.ports.storage import (
 )
 
 from . import sqlite
+from .action_claims import target_claim
 from .actions import SQLActionData
 from .audit import AuditChain
 from .budget import SQLBudgetData
@@ -129,6 +130,11 @@ class SQLStore(SecurityStore):
         self.clock = clock
         self.timeout_ms = timeout_ms
         self.registry = registry
+
+    @asynccontextmanager
+    async def target_claim(self, key: str) -> AsyncIterator[None]:
+        async with target_claim(self.engine, key):
+            yield
 
     @asynccontextmanager
     async def catalogue_snapshot(self, ctx: RequestContext) -> AsyncIterator[SQLUnit]:

@@ -63,6 +63,10 @@ async def validation_profile(unit: SecurityUnit, plan: Ref) -> Ref:
         raise StorageIntegrity("The recorded validation profile is invalid.") from None
 
 
+class ExecutionAppeared(MissingRecord):
+    """The execution became visible after the reader collected related permissions."""
+
+
 class IntentAdmission:
     """Bind exact action content and policy inputs to the tenant action key."""
 
@@ -187,7 +191,7 @@ class IntentAdmission:
             if execution is None:
                 return admitted
             if execution.target != prior_execution:
-                raise MissingRecord("The execution changed before its access check.")
+                raise ExecutionAppeared("The execution changed before its access check.")
             row = await (await unit.repository(Execution)).get(execution.target)
             if (
                 row.intent != admitted
