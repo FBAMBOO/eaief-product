@@ -112,6 +112,7 @@ class Planning:
         plan = command.plan
         target = Ref("plan", plan.id, plan.revision, plan.tenant)
         permits = await self._plan_permissions(ctx, plan)
+        permits.append(await permission(self.policy, ctx, "plan.read", target))
 
         async def check(unit: SecurityUnit) -> None:
             if command.tenant != ctx.tenant or plan.tenant != ctx.tenant:

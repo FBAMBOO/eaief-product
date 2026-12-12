@@ -165,3 +165,26 @@ The parallel failure and containment searches used `class PreparedKey` and `Auth
 On `045863e` the first vote arrived on time. During the second vote, the injected clock advanced exactly to expiry while loading the bound approval policy. The vote should have been refused using its recording time. It returned an approval reference, and the regression failed with `DID NOT RAISE InvalidValue`. An expiry check at entry had allowed a vote to be constructed later at the deadline. The correction checks the same clock instant that supplies the new vote's creation time, after the awaited lookup. The earlier check still covers replays. The corrected regression observes the earlier vote in storage, a recorded expired request and a refusal to the second caller. The on-time two-person quorum remains a separate positive control.
 
 Parallel searches used `expires_at clock` at the point of failure and `stale claim` at containment. The repository-search results were empty. The pinned budget service evaluates a supplied expiry with the service clock and records expiration as a transition. Its tests cover an on-time reservation and expiration at observation. These techniques cover time comparison and durable closure. They do not exercise a clock change across a vote's asynchronous policy lookup. The new regression does. [Time comparison](https://github.com/FBAMBOO/eaief-product/blob/33b47c4ac1f3fb795d7aedf98b0b31b7b26024cf/src/eaief/services/budget/accounting.py#L144-L155) · [Recorded expiration](https://github.com/FBAMBOO/eaief-product/blob/33b47c4ac1f3fb795d7aedf98b0b31b7b26024cf/src/eaief/services/budget/accounting.py#L208-L221) · [Budget controls](https://github.com/FBAMBOO/eaief-product/blob/33b47c4ac1f3fb795d7aedf98b0b31b7b26024cf/tests/integration/test_budget_ledger.py#L145-L161)
+
+### Plan visibility on proposal and replay (160.3b)
+
+On the local approvals head based on checkpoint 1, a successful proposal still returned its reference when the caller lost only `plan.read`. Ruling 160.3(b) requires a refusal for both a fresh command and a replay. On CPython 3.15.2 the seven focused cases gave one failure and six passes on SQLite (22.92 s) and the same on PostgreSQL 14 (26.42 s). The raw failure was a missing expected `MissingRecord`. Intent admission refused under each withdrawn permission and delivered its stored reference after restoration.
+
+Parallel GitHub searches for `"plan.read" repo:FBAMBOO/eaief-product` at the failure and `"governed_write" repo:FBAMBOO/eaief-product` at delivery returned no indexed matches. I read the pinned implementation and controls from the checkout. Intent admission asks for an identity-bound decision on the exact plan, then verifies it in the writer. The shared writer already rechecks related decisions before selecting a stored response. Its protection depends on the caller supplying every required decision. The old proposal control removed a capability-declared permission. It did not remove plan visibility. [Intent admission](https://github.com/FBAMBOO/eaief-product/blob/ad7fcdb37d5775f242268bdb03c1b2aed824061b/src/eaief/services/planning/intents.py#L73-L86) · [Delivery check](https://github.com/FBAMBOO/eaief-product/blob/ad7fcdb37d5775f242268bdb03c1b2aed824061b/src/eaief/services/capabilities/requests.py#L147-L170) · [Previous control](https://github.com/FBAMBOO/eaief-product/blob/ad7fcdb37d5775f242268bdb03c1b2aed824061b/tests/acceptance/test_governed_planning.py#L51-L62)
+
+The proposal now obtains the read decision for the exact revision it would return and verifies it in the writer. The same command and a fresh command both return the typed refusal when access is withdrawn. The positive control restores access and receives the original reference. The seven controls on both stores passed together (14 passed in 56.30 s).
+
+#### 144.47 mutation evidence for ruling 160.3
+
+Each row used an independent edit to the local source in a disposable Linux checkout and the named test in `tests/integration/test_governed_replay.py`. The unchanged pre-edit control passed all 14 cases in 56.30 s. After restoring all original files the control again passed all 14 in 56.10 s. The PostgreSQL application connection used a restricted role.
+
+| 160.3 | Edit | Detecting test | SQLite failures | PostgreSQL failures |
+| --- | --- | --- | ---: | ---: |
+| a | Omit the successor's predecessor comparison | `test_successor_names_exact_predecessor` | 1 | 1 |
+| b | Check related permissions only on a fresh write | `test_replay_rechecks_related_permissions` (proposal and admission) | 2 | 2 |
+| c | Omit the stored-execution read decision | `test_stored_execution_requires_both_read_permissions` | 1 | 1 |
+| d | Load the named plan without checking the task head | `test_validate_superseded_head_preserves_current_validation_and_events` | 1 | 1 |
+| e | Return a decoded link without verifying its digest | `test_invalid_action_link_withholds_admission` | 1 | 1 |
+| f | Install only the SQLite deletion trigger | `test_application_cannot_mutate_action_links` | 1 | 0 (PostgreSQL grant control passed) |
+
+Every mutant exited 1 through its intended assertion. There were no setup errors. The unchanged cases checked the resulting head, admission, access, event set or immutable contents separately from the caller's return or refusal.
