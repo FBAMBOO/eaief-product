@@ -30,6 +30,38 @@ CORE_PINNED_ACCEPTANCE = (
     "tests/acceptance/test_catalogue_identity.py",
     "tests/acceptance/test_verification_lifecycle.py",
 )
+# Ruling 166 closes the new parts to these paths, even if a swap preserves the union.
+PINNED_INTEGRATION = (
+    "tests/integration/test_catalogue_generated.py",
+    "tests/integration/test_catalogue_oracle.py",
+    "tests/integration/test_type_registry.py",
+    "tests/integration/test_entity_candidates.py",
+    "tests/integration/test_catalogue_history.py",
+    "tests/integration/test_catalogue_governance.py",
+    "tests/integration/test_retrieval_sources.py",
+    "tests/integration/test_requirement_evidence.py",
+    "tests/integration/test_requirement_proposals.py",
+    "tests/integration/test_retrieval_maintenance.py",
+)
+POSTGRES_ONLY_PINS = (
+    "tests/integration/test_enrichment.py",
+    "tests/integration/test_requirement_gates.py",
+    "tests/integration/test_default_requirements.py",
+)
+PINNED_ACCEPTANCE = (
+    "tests/acceptance/test_verification_verifiers.py",
+    "tests/acceptance/test_context_lifecycle.py",
+    "tests/acceptance/test_verification_delivery.py",
+    "tests/acceptance/test_context_planning.py",
+    "tests/acceptance/test_context_dependencies.py",
+    "tests/acceptance/test_context_witnesses.py",
+    "tests/acceptance/test_verification_gap_and_publication.py",
+    "tests/acceptance/test_context_calls.py",
+)
+
+
+def ignores(*paths: str) -> list[str]:
+    return [f"--ignore={path}" for path in paths]
 
 
 def collected(*selection: str) -> set[str]:
@@ -80,10 +112,8 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 5
+    assert len(parts) == 6
     selections = [shlex.split(part["selection"]) for part in parts]
-    (contract,) = [args for args in selections if "tests/contract" in args]
-    (acceptance,) = [args for args in selections if "tests/acceptance" in args]
     contract_modules = (
         "tests/acceptance/test_context_projection.py",
         "tests/acceptance/test_retrieval_relevance.py",
@@ -95,13 +125,27 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         "tests/acceptance/test_verification_lifecycle.py",
         "tests/acceptance/test_verification_gate_conditions.py",
     }
-    (verification,) = [args for args in selections if verification_modules.intersection(args)]
-    assert sorted(contract) == sorted(("tests/contract", *contract_modules))
-    assert sorted(verification) == sorted(verification_modules)
-    excluded = (*contract_modules, *verification_modules)
-    assert sorted(acceptance) == sorted(
-        ("tests/acceptance", *(f"--ignore={path}" for path in excluded))
+    excluded = (*contract_modules, *verification_modules, *PINNED_ACCEPTANCE)
+    suites = [
+        "tests/perf",
+        "tests/resilience",
+        "tests/security",
+        "tests/unit",
+        "tests/integration/test_budget_ledger.py",
+    ]
+    pinned = [*PINNED_INTEGRATION, *POSTGRES_ONLY_PINS, *PINNED_ACCEPTANCE]
+    other = ignores(
+        "tests/contract", "tests/acceptance", *suites, *PINNED_INTEGRATION, *POSTGRES_ONLY_PINS
     )
+    expected_selections = [
+        ["tests/contract", *contract_modules],
+        list(verification_modules),
+        ["tests/acceptance", *ignores(*excluded)],
+        suites,
+        pinned,
+        other,
+    ]
+    assert sorted(map(sorted, selections)) == sorted(map(sorted, expected_selections))
     (command,) = [step["run"] for step in job["steps"] if "pytest" in step.get("run", "")]
 
     assigned: set[str] = set()
@@ -127,26 +171,30 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
             assert {"if", "continue-on-error"}.isdisjoint(block), block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 4
+    assert len(parts) == len({part["name"] for part in parts}) == 5
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
         path = (ROOT / directory).resolve()
         assert path.is_dir() and path.parent == (ROOT / "tests").resolve(), path
-    for module in CORE_PINNED_ACCEPTANCE:
+    for module in (*CORE_PINNED_ACCEPTANCE, *PINNED_ACCEPTANCE):
         path = (ROOT / module).resolve()
         assert path.is_file() and path.parent == (ROOT / acceptance).resolve(), path
+    for module in PINNED_INTEGRATION:
+        path = (ROOT / module).resolve()
+        assert path.is_file() and path.parent == (ROOT / "tests/integration").resolve(), path
 
     # Match whole selections independently of part names or matrix ordering.
     # In particular, a coordinated exchange can partition every node but move a pinned module.
     expected_selections = [
         [contract, resilience],
         list(CORE_PINNED_ACCEPTANCE),
-        [acceptance, *(f"--ignore={module}" for module in CORE_PINNED_ACCEPTANCE)],
-        [f"--ignore={directory}" for directory in directories],
+        [acceptance, *ignores(*CORE_PINNED_ACCEPTANCE, *PINNED_ACCEPTANCE)],
+        ignores(*directories, *PINNED_INTEGRATION),
+        [*PINNED_INTEGRATION, *PINNED_ACCEPTANCE],
     ]
-    actual_selections = [sorted(shlex.split(part["selection"])) for part in parts]
-    assert sorted(actual_selections) == sorted(sorted(tokens) for tokens in expected_selections)
+    selections = [shlex.split(part["selection"]) for part in parts]
+    assert sorted(map(sorted, selections)) == sorted(map(sorted, expected_selections))
 
     needs = consumer["needs"]
     assert "core-parts" in ([needs] if isinstance(needs, str) else needs)
@@ -155,15 +203,20 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     workflow_env = workflow.get("env", {})
     test_env = workflow_env | producer.get("env", {}) | test.get("env", {})
     assert set(test_env) == {"EAIEF_TEST_VECTOR", "COVERAGE_FILE"}
-    assert shlex.split(test["run"].replace("${{ matrix.part.selection }}", "SELECTION")) == [
-        "pytest",
-        "-n",
-        "2",
-        "--dist=worksteal",
-        "--max-worker-restart=0",
-        "--cov-fail-under=0",
-        "SELECTION",
-    ]
+    part_name = "${{ matrix.part.name }}"
+    junit = f"core-{part_name}.xml"
+    run = test["run"].replace("${{ matrix.part.selection }}", "SELECTION")
+    for part in parts:
+        assert shlex.split(run.replace(part_name, part["name"])) == [
+            "pytest",
+            "-n",
+            "2",
+            "--dist=worksteal",
+            "--max-worker-restart=0",
+            "--cov-fail-under=0",
+            f"--junitxml=core-{part['name']}.xml",
+            "SELECTION",
+        ]
 
     (upload,) = [
         step["with"]
@@ -177,9 +230,9 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     ]
     assert set(upload) == {"name", "path", "if-no-files-found"}
     assert set(download) - {"path"} == {"pattern", "merge-multiple"}
-    part_name = "${{ matrix.part.name }}"
     coverage_file = test_env["COVERAGE_FILE"]
-    assert part_name in coverage_file and upload["path"] == coverage_file
+    assert part_name in coverage_file
+    assert sorted(upload["path"].splitlines()) == sorted([coverage_file, junit])
     assert upload["if-no-files-found"] == "error"
     assert part_name in upload["name"] and "${{ matrix.python }}" in upload["name"]
     assert download["pattern"] == upload["name"].replace(part_name, "*")
@@ -265,7 +318,9 @@ def assert_core_partition(default: set[str]) -> None:
             for node, path in modules.items()
             if (not include or include & ancestors[path]) and exclude.isdisjoint(ancestors[path])
         }
-        assert selected and seen.isdisjoint(selected), part["name"]
+        assert selected, part["name"]
+        overlap = seen & selected
+        assert not overlap, (part["name"], overlap)
         seen.update(selected)
     assert seen == default
 
