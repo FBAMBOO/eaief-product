@@ -345,6 +345,7 @@ class Execution(Revision):
         Literal[
             "schema_invalid",
             "descriptor_mismatch",
+            "discovery_failed",
             "approval_invalid",
             "approval_consumed",
             "egress_denied",

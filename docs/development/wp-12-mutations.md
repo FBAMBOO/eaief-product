@@ -1,8 +1,8 @@
 # WP-12 mutation evidence
 
-The first 35 rows follow issue 69 section 144.47 in order. The last four cover 166.4 and 166.6.9. The tests run on Linux with the installed optional SDK and a local synthetic target. Each fault was made in a fresh source copy. The broker and simulator in the working tree were never edited to introduce the faults.
+The first 35 rows follow issue 69 section 144.47 in order. Rows 36–39 cover 166.4 and 166.6.9. Rows 40–42 cover 169.2.1 and 169.2.3. The tests run on Linux with the installed optional SDK and a local synthetic target. Each fault was made in a fresh source copy. The broker and simulator in the working tree were never edited to introduce the faults.
 
-A single unchanged run before the edits passed 61 distinct cases in 180.53 s. The restored run passed the same 61 in 153.04 s. Some rows use the same test with different edits. Row 26 also had a separate eight-case control after adding the egress assertion. Rows 16, 17 and 19 were repeated between fresh controls with the independent snapshot reader described below.
+For rows 1–39, a single unchanged run before the edits passed 61 distinct cases in 180.53 s. The restored run passed the same 61 in 153.04 s. Some rows use the same test with different edits. Row 26 also had a separate eight-case control after adding the egress assertion. Rows 16, 17 and 19 were repeated between fresh controls with the independent snapshot reader described below.
 
 The counts are **passing before / failing with the edit / passing after**. Two means SQLite and PostgreSQL. Each edited run exited 1. Row 31 is a source check. Row 36 is SQLite only and has two parameters. Its timely case also passed with the edit. The last column separates the faulty observation from the delivered control. Pytest paths are relative to the repository. The store prefix in parameter IDs is omitted.
 
@@ -47,6 +47,9 @@ The counts are **passing before / failing with the edit / passing after**. Two m
 | 37 | Skip schema comparison | `tests/integration/test_mcp_discovery.py::test_discovery_precedes_approval[mismatch]` | 2 / 2 / 2 | Schema drift reached manual with a call / no call, votes still usable |
 | 38 | Discover before egress | `tests/integration/test_mcp_discovery.py::test_discovery_precedes_approval[egress]` | 2 / 2 / 2 | A handshake preceded egress approval / no handshake |
 | 39 | Discover after consuming approvals | `tests/integration/test_mcp_discovery.py::test_discovery_precedes_approval[mismatch]` | 2 / 2 / 2 | Mismatch left a submitted execution / failed_pre_submit with the votes intact |
+| 40 | Omit discovery context comparison | `tests/integration/test_mcp_discovery.py::test_metadata_grant_is_distinct_single_use` | 2 / 2 / 2 | Another request opened discovery / refused without credentials, original request succeeds once |
+| 41 | Skip the limit check on discovery failure | `tests/integration/test_mcp_discovery.py::test_readback_discovery_counts_once[outage,mixed]` | 4 / 4 / 4 | Still reconciling after observation 3 / manual at 3 with zero or one actual readback |
+| 42 | Escalate on first discovery failure | `tests/integration/test_mcp_discovery.py::test_readback_discovery_counts_once[outage,recovery,mixed]` | 6 / 6 / 6 | Manual after one listing / bounded escalation at 3 or verified recovery at 2 |
 
 ## What was changed
 
@@ -57,6 +60,7 @@ The counts are **passing before / failing with the edit / passing after**. Two m
 - **24–30.** Bypass description comparison, substitute the installed description for the registered risk source, ignore the initial denial, accept an unknown obligation, substitute an ordinary read for the egress decision, return empty holds without reserving, or copy the synthetic credential into the submission detail. A subsequent writer still enforces policy in row 26. The extra egress decision is itself the observable defect.
 - **31–35.** Insert a direct compensation call in a scratch adapter. Remove both checks for an observed parent receipt. Treat an unknown child as completed. Inject an additional non-idempotent transfer before recovery checks status. Bypass the comparison with the caller-supplied digest even though the admission service still computes its own.
 - **36–39.** Substitute `cancelled_caught` for `cancel_called`. Force discovery to match. Insert discovery ahead of egress. Defer the comparison until after the transaction consumes approval and commits the submission.
+- **40–42.** Remove only the request context comparison in `SchemaGate.redeem`. Return the recorded observation before checking the limit on discovery failure. Treat a failed listing as unsupported readback. The context selection passed twice before and after its edit. Both readback controls passed all six cases before and after the edits. The two recovery cases also passed with row 41's edit. All three trials used the locked SDK on both stores.
 
 ## Redundant checks under 163.3
 

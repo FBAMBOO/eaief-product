@@ -22,8 +22,9 @@ from eaief.ports.tool_dispatch import (
 class DiscoveryFailure(Exception):
     """Internal flow control. Every broker phase translates this to a durable observation."""
 
-    def __init__(self, detail: JsonObject) -> None:
+    def __init__(self, outcome: str, detail: JsonObject) -> None:
         super().__init__()
+        self.outcome = outcome
         self.detail = detail
 
 
@@ -94,5 +95,5 @@ class SchemaGate:
         }
         detail = JsonObject({"discovery": info})
         if reason != "matched":
-            raise DiscoveryFailure(detail)
+            raise DiscoveryFailure(reason, detail)
         return detail

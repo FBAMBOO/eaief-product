@@ -12,6 +12,7 @@ from sqlalchemy import select
 from eaief.adapters.storage.schema import action_indexes, audit_entries, outbox, revisions
 from eaief.adapters.tools.mcp import MCPTool
 from eaief.kernel.secrets import SecretReference
+from eaief.model import Receipt
 from eaief.ports import transaction
 from eaief.ports.tool_dispatch import (
     DiscoveryGrant,
@@ -20,7 +21,9 @@ from eaief.ports.tool_dispatch import (
     _discovery_scope,
 )
 from eaief.services.execution.discovery import SchemaGate
+from eaief.services.execution.journal import execution_ref
 from tests.acceptance.test_governed_execution_controls import assert_charges
+from tests.integration.test_execution_recovery import reconcile
 from tests.integration.test_governed_replay import latest
 from tests.simulators.actions.remote import Remote
 from tests.simulators.actions.scenario import scenario
@@ -104,7 +107,7 @@ async def test_discovery_precedes_approval(world, tmp_path, mode, caplog, monkey
             assert row.reason == mode + "_denied"
             await assert_charges(world, [])
             return
-        assert row.reason == "descriptor_mismatch"
+        assert row.reason == ("descriptor_mismatch" if mode == "mismatch" else "discovery_failed")
         assert remote.sessions == [(READ,)]
         assert remote.listings == ([None, "more"] if mode == "pagination" else [None])
         await assert_charges(world, [0])
@@ -123,7 +126,7 @@ async def test_discovery_precedes_approval(world, tmp_path, mode, caplog, monkey
                 assert value not in repr(rows) + caplog.text + repr(row)
 
 
-async def test_metadata_grant_is_distinct_single_use(world, tmp_path, monkeypatch):
+async def test_metadata_grant_is_distinct_single_use(world, tmp_path, monkeypatch, caplog):
     s = await scenario(world, tmp_path / "local", approval=False, operations=())
     cap = s.case.registry.tool(s.case.ref("adapter", s.case.manifest)).capability
     remote = Remote(monkeypatch, cap, world.database.clock)
@@ -152,7 +155,11 @@ async def test_metadata_grant_is_distinct_single_use(world, tmp_path, monkeypatc
                 await adapter.discover(ctx, grant)
         with pytest.raises(ToolAuthorityError):
             await adapter.bind(gate.grant).submit(ctx, s.intent, 1)
-        assert not remote.sessions
+        other = replace(ctx, request_id=ctx.request_id + "-other")
+        with pytest.raises(ToolAuthorityError) as refused:
+            await adapter.discover(other, gate.grant)
+        assert READ not in repr(refused.value) + caplog.text
+        assert not remote.sessions and not remote.listings and not gate.spent
         assert (await adapter.discover(ctx, gate.grant)).outcome == "found"
         with pytest.raises(ToolAuthorityError):
             await adapter.discover(ctx, gate.grant)
@@ -162,8 +169,6 @@ async def test_metadata_grant_is_distinct_single_use(world, tmp_path, monkeypatc
 @pytest.mark.parametrize("phase", ["readback", "cancel", "reconcile", "compensate"])
 async def test_discovery_failure_does_not_settle(world, tmp_path, phase, monkeypatch):
     from eaief.model import RequestCompensation
-    from eaief.services.execution.journal import execution_ref
-    from tests.integration.test_execution_recovery import reconcile
     from tests.storage.examples import changed
 
     s = await scenario(
@@ -193,7 +198,8 @@ async def test_discovery_failure_does_not_settle(world, tmp_path, phase, monkeyp
         remote.reply = lose_schema
         s.case.registry.configured[ref] = tool
         result = await s.submit()
-        assert result.state == "business_completed" and len(remote.calls) == 1
+        assert result.state == "reconciling" and len(remote.calls) == 1
+        assert await latest(world, "execution-point-reconcile_started", result.id)
         points = ["readback_observed"]
     else:
         row = await s.submit()
@@ -223,3 +229,60 @@ async def test_discovery_failure_does_not_settle(world, tmp_path, phase, monkeyp
         link = await latest(world, "execution-point-" + point, result.id)
         assert link.document.unpack()["discovery"]["reason"] == "mismatch"
     assert not await latest(world, "execution-receipt", result.id)
+
+
+@pytest.mark.parametrize("sequence", ["outage", "recovery", "mixed"])
+async def test_readback_discovery_counts_once(world, tmp_path, monkeypatch, sequence):
+    s = await scenario(
+        world, tmp_path / "record", approval=False, mode="lost_reply", operations=("readback",)
+    )
+    route = replace(s.route, observation_limit=3)
+    s.broker.routes[s.case.cap, s.intent.target] = route
+    row = await s.submit()
+    assert row.state == "unknown_effect"
+    ref = s.case.ref("adapter", s.case.manifest)
+    cap = s.case.registry.tool(ref).capability
+    clock = world.database.clock
+
+    def reply(name, params, metadata):
+        if sequence != "recovery":
+            return None
+        return Receipt(
+            **s.case.ex.envelope("rcp"),
+            execution=replace(execution_ref(row), revision=metadata["revision"]),
+            observed_at=clock.now(),
+            effect_digest=s.intent.expected_effect,
+            evidence=(s.instrument.evidence,),
+        ).model_dump(mode="json")
+
+    remote = Remote(monkeypatch, cap, clock, "unavailable", reply)
+    s.case.registry.configured[ref] = MCPTool(
+        descriptor=cap,
+        connect=remote.connect,
+        names={"submit": "observe", "readback": "readback"},
+        byte_limit=4096,
+        page_limit=2,
+    )
+    count = 2 if sequence == "recovery" else route.observation_limit
+    states = []
+    for attempt in range(1, count + 1):
+        available = sequence != "outage" and attempt == 2
+        remote.mode = "matched" if available else "unavailable"
+        row = await s.broker.reconcile(world.request(), reconcile(s, row))
+        item = await latest(world, "execution-point-readback_observed", row.id)
+        states.append((row.state.value, item.sequence, len(remote.calls)))
+        assert item.sequence == attempt and len(remote.listings) == attempt
+        if not available:
+            assert item.document.unpack()["discovery"]["reason"] == "unavailable"
+        if attempt < count:
+            assert row.state == "reconciling", states
+            assert not await latest(world, "execution-receipt", row.id)
+    assert [call[0] for call in remote.calls] == ([] if sequence == "outage" else ["readback"])
+    receipt = await latest(world, "execution-receipt", row.id)
+    if sequence == "recovery":
+        assert row.state == "verified" and receipt is not None, states
+    else:
+        assert (row.state, row.reason) == ("manual", "readback_unavailable"), states
+        assert receipt is None
+    assert await s.broker.reconcile(world.request(), reconcile(s, row)) == row
+    assert len(remote.listings) == count

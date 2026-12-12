@@ -64,7 +64,16 @@ HTTP and SQL receive the execution identity, revision, key, fence and parameters
 
 Only the shipped MCP adapter implements optional `Discoverable`. After local description, egress permission, credential resolution and budget reservation, the broker issues a distinct single-use `DiscoveryGrant`. The adapter calls `discover_with`. Its handoff contains the deadline and read credentials only. The timeout covers setup, pagination, validation and cleanup and is limited by the remaining lease. Discovery uses the existing reservation, with zero charge for a refusal. It runs outside a store write transaction.
 
-The complete listing must contain one unambiguous configured submit name with both schemas matching. The adapter limits cumulative encoded page bytes and the number of pages. Configure the connector to limit incoming frames too. The journal stores the comparison outcome and digests. A submit refusal uses `descriptor_mismatch` and the specific reason under `detail.discovery.reason`. No approval is consumed. A failed discovery during observation or correction cannot prove an effect. This checks configuration drift. A hostile server can describe one schema and act differently, so output validation always applies.
+Only the tool named for `submit` is compared, including during discovery for later operations. The complete listing must contain that name exactly once and both schemas must match. The adapter limits cumulative encoded page bytes and the number of pages. Configure the connector to limit incoming frames too. This checks configuration drift. A hostile server can describe one schema and act differently, so output validation always applies.
+
+A discovery refusal before submission leaves the approval usable, records `failed_pre_submit` and makes no tool call. The journal retains the schema digests and the specific outcome in `detail.discovery.reason`.
+
+| Execution reason | Discovery outcome | What to check |
+|---|---|---|
+| `descriptor_mismatch` | `mismatch` | Compare the listed input and output schemas with the registered descriptor. |
+| `discovery_failed` | `absent`, `ambiguous`, `oversize`, `pagination`, `unavailable` or `late` | Check the configured name, uniqueness, page and byte bounds, availability and deadline. |
+
+During readback, each failed discovery counts as one unavailable observation even though it sends no `tools/call`. Failed listings and unavailable readbacks share the same `observation_limit`. Before the limit, reconciliation can still verify a matching receipt. At the limit the execution enters `manual` with `readback_unavailable`. Investigate the effect independently. Escalation does not establish whether an effect occurred. Failed discovery during status, cancellation, replay or compensation does not settle the execution or use a readback attempt.
 
 ### Run the kit
 

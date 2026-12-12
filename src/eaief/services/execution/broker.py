@@ -652,7 +652,9 @@ class ExecutionBroker:
                 Point.PRE_SUBMIT_STOPPED,
                 State.FAILED_PRE_SUBMIT,
                 failure.detail,
-                reason="descriptor_mismatch",
+                reason="descriptor_mismatch"
+                if failure.outcome == "mismatch"
+                else "discovery_failed",
             )
         except (BudgetRefused, PolicyDenied, SecretUnavailable, ToolUnsupported) as error:
             reason = (
@@ -925,11 +927,7 @@ class ExecutionBroker:
     ) -> Execution:
         try:
             call = await self._prepare(ctx, row, subject, "readback")
-        except DiscoveryFailure as failure:
-            return await self._record(
-                ctx, decision, row, lease, Point.READBACK_OBSERVED, row.state, failure.detail
-            )
-        except (EAIEFError, TimeoutError) as error:
+        except (DiscoveryFailure, EAIEFError, TimeoutError) as error:
             row = await self._record(
                 ctx,
                 decision,
@@ -937,7 +935,9 @@ class ExecutionBroker:
                 lease,
                 Point.READBACK_OBSERVED,
                 row.state,
-                JsonObject({"available": False}),
+                error.detail
+                if isinstance(error, DiscoveryFailure)
+                else JsonObject({"available": False}),
                 reason="readback_unavailable",
             )
             return await self._unresolved(
