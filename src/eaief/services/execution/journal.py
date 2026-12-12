@@ -136,6 +136,21 @@ async def queue_fence(
     return lease.fence
 
 
+def _compensation_claim(row: Execution) -> str | None:
+    """Keep the original reserved unless this attempt definitively had no effect."""
+    if row.compensates is None or row.state in (
+        ExecutionState.FAILED_PRE_SUBMIT,
+        ExecutionState.CANCELLED_BEFORE_SUBMIT,
+    ):
+        return None
+    if row.state == ExecutionState.EFFECT_MISMATCH and row.reason in (
+        "target_refused",
+        "no_effect_observed",
+    ):
+        return None
+    return row.compensates.id
+
+
 async def append_point(
     policy: Enforcement,
     unit: SecurityUnit,
@@ -194,11 +209,7 @@ async def append_point(
         row.id,
         row.state.value,
         row.lease_expires_at or row.created_at,
-        row.compensates.id
-        if row.compensates
-        and row.state
-        not in (ExecutionState.FAILED_PRE_SUBMIT, ExecutionState.CANCELLED_BEFORE_SUBMIT)
-        else None,
+        _compensation_claim(row),
     )
     await policy.change_record(unit, ctx, decision, record)
 

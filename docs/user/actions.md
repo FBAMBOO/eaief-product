@@ -37,7 +37,17 @@ Use `ExecutionBroker.read` for the durable state and `disposition` for the curre
 | `manual` | Freeze automated action. Ask the target operator for independent evidence, retain it and investigate before any new request. A write without readback support and exhausted observation attempts both require manual handling. |
 | `compensating`, `compensated` | Follow the child execution and its own receipt. An uncertain child remains unresolved. |
 
-A cancel after submission invokes the configured tool and needs readback. Request a correction with `RequestCompensation` only when a receipt shows an effect. Use a separate intent, digest, key, decision and any required approvals. Only one live compensation may claim an original. A verified original stays immutable. Its disposition becomes compensated only with a verified child and matching receipt. An irreversible or unsupported correction has manual disposition.
+A cancel after submission invokes the configured tool and needs readback. Request a correction with `RequestCompensation` only when a receipt shows an effect. An irreversible or unsupported correction has manual disposition.
+
+### Request another compensation
+
+Check the latest linked child before requesting another correction of the same original.
+
+- A child in `failed_pre_submit` or `cancelled_before_submit` releases the original. After submission, only `effect_mismatch` with `target_refused` or `no_effect_observed` releases it. The first means a definite refusal. The second requires fresh, authoritative evidence of absence after the deadline.
+- The broker keeps the original reserved while the child is unresolved, including during reconciliation and in `manual`. A verified child also blocks another correction of the original. For `effect_differs`, the child itself caused an effect. Investigate its receipt and direct any warranted correction at that child. Every other mismatch keeps the reservation.
+- Once released, send a new request with its own intent, digest, idempotency keys, decision and any approvals required by policy. Repeating the old request returns its settled child unchanged. Concurrent new requests can admit only one correction.
+
+The original's disposition follows the latest linked child. Earlier children, journals and receipts remain available. A verified original stays immutable. A mutable original may move from `manual` back to `compensating` under its own fence. Only a verified child with a matching receipt establishes `compensated`.
 
 For review, follow the receipt's execution revision to its journal, decision, votes, request and binding. Resolve the intent, plan revision, step, capability and task. Verify the tenant audit chain and compare the independent target record. A definite refusal has no absence receipt. A fresh, authoritative readback after the deadline is required to establish absence.
 

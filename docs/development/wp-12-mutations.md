@@ -1,6 +1,6 @@
 # WP-12 mutation evidence
 
-The first 35 rows follow issue 69 section 144.47 in order. Rows 36–39 cover 166.4 and 166.6.9. Rows 40–42 cover 169.2.1 and 169.2.3. The tests run on Linux with the installed optional SDK and a local synthetic target. Each fault was made in a fresh source copy. The broker and simulator in the working tree were never edited to introduce the faults.
+The first 35 rows follow issue 69 section 144.47 in order. Rows 36–39 cover 166.4 and 166.6.9. Rows 40–42 cover 169.2.1 and 169.2.3. Rows 43–45 cover 171.3. The tests run on Linux with a local synthetic target and, for the discovery trials, the optional SDK. Each fault was made in a fresh source copy. The broker and simulator in the working tree were never edited to introduce the faults.
 
 For rows 1–39, a single unchanged run before the edits passed 61 distinct cases in 180.53 s. The restored run passed the same 61 in 153.04 s. Some rows use the same test with different edits. Row 26 also had a separate eight-case control after adding the egress assertion. Rows 16, 17 and 19 were repeated between fresh controls with the independent snapshot reader described below.
 
@@ -50,6 +50,9 @@ The counts are **passing before / failing with the edit / passing after**. Two m
 | 40 | Omit discovery context comparison | `tests/integration/test_mcp_discovery.py::test_metadata_grant_is_distinct_single_use` | 2 / 2 / 2 | Another request opened discovery / refused without credentials, original request succeeds once |
 | 41 | Skip the limit check on discovery failure | `tests/integration/test_mcp_discovery.py::test_readback_discovery_counts_once[outage,mixed]` | 4 / 4 / 4 | Still reconciling after observation 3 / manual at 3 with zero or one actual readback |
 | 42 | Escalate on first discovery failure | `tests/integration/test_mcp_discovery.py::test_readback_discovery_counts_once[outage,recovery,mixed]` | 6 / 6 / 6 | Manual after one listing / bounded escalation at 3 or verified recovery at 2 |
+| 43 | Never release after a definite no-effect outcome | `tests/resilience/test_compensation_claim.py::test_new_correction_after_no_effect` and `test_one_fresh_correction_wins` | 10 / 10 / 10 | Zero effects but every fresh request refused / one new verified child and one compensation effect |
+| 44 | Release on `effect_differs` | `tests/resilience/test_compensation_claim.py::test_retain_claim[effect_differs]` | 2 / 2 / 2 | A different effect was observed yet a second correction ran / conflict audited and the child retained |
+| 45 | Release on `manual` | `tests/resilience/test_compensation_claim.py::test_retain_claim[readback_unavailable]` | 2 / 2 / 2 | Two unavailable readbacks allowed a second correction / conflict audited and the child retained |
 
 ## What was changed
 
@@ -61,6 +64,8 @@ The counts are **passing before / failing with the edit / passing after**. Two m
 - **31–35.** Insert a direct compensation call in a scratch adapter. Remove both checks for an observed parent receipt. Treat an unknown child as completed. Inject an additional non-idempotent transfer before recovery checks status. Bypass the comparison with the caller-supplied digest even though the admission service still computes its own.
 - **36–39.** Substitute `cancelled_caught` for `cancel_called`. Force discovery to match. Insert discovery ahead of egress. Defer the comparison until after the transaction consumes approval and commits the submission.
 - **40–42.** Remove only the request context comparison in `SchemaGate.redeem`. Return the recorded observation before checking the limit on discovery failure. Treat a failed listing as unsupported readback. The context selection passed twice before and after its edit. Both readback controls passed all six cases before and after the edits. The two recovery cases also passed with row 41's edit. All three trials used the locked SDK on both stores.
+
+- **43–45.** In `journal._compensation_claim` remove the no-effect branch, add `effect_differs` to its reason list, or return no claim for `manual`. Each edit was isolated. The same 14 SQLite and PostgreSQL cases passed before the edits in 127.55 s and after restoration in 122.47 s. The three fault selections failed in 72.79 s, 13.92 s and 16.81 s respectively.
 
 ## Redundant checks under 163.3
 
