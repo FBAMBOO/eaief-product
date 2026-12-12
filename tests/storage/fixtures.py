@@ -216,6 +216,7 @@ async def postgres_database(addresses, clock):
                 "context_packages",
                 "context_reference_links",
                 *delivery_indexes,
+                "action_links",
             )
             projections = [
                 name for name in (*source_indexes, *catalogue_indexes) if name not in append_only
@@ -225,6 +226,7 @@ async def postgres_database(addresses, clock):
                 "outbox",
                 "audit_heads",
                 "security_state",
+                "action_recovery",
                 *projections,
                 *budget_indexes,
                 *[name for name in context_indexes if name not in append_only],

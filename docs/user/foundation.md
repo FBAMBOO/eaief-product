@@ -148,3 +148,13 @@ JSON Schema Draft 2020-12, including boolean schemas. Invalid manifests, unknown
 The port conformance kits start in WP-02. WP-01 verifies registration and the built-in secret adapters.
 The integration extras in the [architecture](../architecture/architecture.md) reserve their names
 until their work packages add the corresponding adapters.
+
+### Governed Tool dispatch
+
+A trusted application constructs the Tool from the installed manifest and configuration and registers that instance under the exact adapter revision in `CapabilityRegistry(configured=...)`. The unbound instance supplies a local, side-effect-free `describe`. Registration and submission both check the binding convention. `BindableTool.bind(grant, /)` returns a fresh instance for one call. Keep the published signatures of `submit`, `status`, `readback`, `cancel` and `compensate`.
+
+Each method passes its actual arguments to `eaief.ports.tool_dispatch.handoff` and supplies one transport callback. Only that callback receives the action digest, intent, execution, stable idempotency key, store-issued fence, deadline and read-only credentials for the operation. An adapter sends the key and fence, disables transport retries, honors the deadline and returns an untrusted report or a candidate receipt. Keep credentials within the call. Only the broker records approvals, journal entries, attempts and receipts. A local plugin runs as trusted application code. The grant protects against request data and adapter mistakes. Python cannot isolate hostile code installed in the same process.
+
+The broker installs its own gate in the current task during the invocation. The gate compares object identity and actual method arguments, rereads the committed journal point and live store fence, and permits one exchange while the target claim is held. Separate broker instances cannot redeem one another's grants. A fixed-detail dispatch error distinguishes missing authority, a stale fence, an elapsed deadline, unsupported operations, uncertain outcomes and unavailable observations. When the target explicitly refuses an operation, the configured adapter must identify valid evidence of definitive refusal. Avoid transport error text in public exceptions.
+
+The standalone workshop example under `tests/fixtures/workshop_tool/` exercises the published signatures with an injected instrument. Plugin authors can run the authority and credential checks in `eaief.ports.testing.tools` using an independent target call counter.

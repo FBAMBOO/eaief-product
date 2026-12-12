@@ -33,6 +33,17 @@ from eaief.kernel.source_errors import (
     SourceRule,
 )
 from eaief.model import JsonObject
+from eaief.ports.action_storage import TargetClaimBusy
+from eaief.ports.tool_dispatch import (
+    ToolAuthorityError,
+    ToolDeadlineExceeded,
+    ToolFenceMismatch,
+    ToolObservationUnavailable,
+    ToolOutcomeUnknown,
+    ToolTargetRefused,
+    ToolUnsupported,
+)
+from eaief.services.planning.intents import ExecutionAppeared
 
 pytestmark = pytest.mark.unit
 
@@ -46,6 +57,8 @@ CASES = [
     (MissingRecord, "record-not-found", "Record unavailable", 404),
     (StorageBusy, "storage-busy", "Storage temporarily busy", 503),
     (StorageConflict, "storage-conflict", "Storage conflict", 409),
+    (TargetClaimBusy, "storage-conflict", "Storage conflict", 409),
+    (ExecutionAppeared, "record-not-found", "Record unavailable", 404),
     (SnapshotConflict, "storage-conflict", "Storage conflict", 409),
     (StorageIntegrity, "storage-integrity", "Stored data failed verification", 500),
     (IllegalTransition, "illegal-transition", "Illegal state transition", 409),
@@ -56,6 +69,41 @@ CASES = [
     (SecretUnavailable, "secret-unavailable", "Secret unavailable", 503),
     (InvalidPlugin, "invalid-plugin", "Invalid plugin", 422),
 ]
+
+
+TOOL_CASES = [
+    (ToolAuthorityError, "tool-authority", "No current tool authority", 500),
+    (ToolFenceMismatch, "tool-fence-mismatch", "The tool fence is stale or mismatched", 500),
+    (ToolDeadlineExceeded, "tool-deadline", "The tool call deadline has passed", 504),
+    (
+        ToolUnsupported,
+        "tool-unsupported",
+        "The installed tool does not support this operation",
+        500,
+    ),
+    (ToolOutcomeUnknown, "tool-outcome-unknown", "The external outcome is uncertain", 500),
+    (
+        ToolObservationUnavailable,
+        "tool-observation-unavailable",
+        "The tool observation is unavailable",
+        500,
+    ),
+    (ToolTargetRefused, "tool-target-refused", "The external system refused the operation", 500),
+]
+
+
+@pytest.mark.parametrize(("cls", "code", "title", "status"), TOOL_CASES)
+def test_tool_problem_details_use_fixed_public_text(cls, code, title, status):
+    error = (
+        cls(JsonObject({"observation": "Synthetic sample"})) if cls is ToolTargetRefused else cls()
+    )
+    assert error.problem_details(instance="urn:request:sample") == {
+        "type": f"urn:eaief:problem:{code}",
+        "title": title,
+        "status": status,
+        "detail": title,
+        "instance": "urn:request:sample",
+    }
 
 
 SOURCE_CASES = [
@@ -107,7 +155,7 @@ def test_every_error_class_has_a_problem_contract():
         ObservationUnconfirmed,
         TranslatorUnavailable,
     }
-    assert {cls for cls, *_ in (*CASES, *SOURCE_CASES)} | special == {
+    assert {cls for cls, *_ in (*CASES, *SOURCE_CASES, *TOOL_CASES)} | special == {
         EAIEFError,
         *subclasses(EAIEFError),
     }

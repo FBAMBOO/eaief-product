@@ -15,7 +15,7 @@ from typing import Any, cast
 import aiosqlite
 import anyio
 from sqlalchemy.dialects.sqlite.aiosqlite import AsyncAdapt_aiosqlite_dbapi
-from sqlalchemy.engine import AdaptedConnection, Dialect
+from sqlalchemy.engine import AdaptedConnection, CursorResult, Dialect
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.pool import ConnectionPoolEntry
@@ -269,11 +269,23 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
 
 async def bind_context(connection: AsyncConnection, write: bool, timeout_ms: int) -> None:
     """Configure each physical connection before beginning a read snapshot or bounded writer."""
+
+    async def configure(sql: str) -> CursorResult[Any]:
+        # An interrupted driver operation can leave a close task waiting on a
+        # stopped worker. Finish this statement, then honor the writer deadline
+        # before sending another statement or starting a transaction.
+        with anyio.CancelScope(shield=write):
+            result = await connection.exec_driver_sql(sql)
+        if write:
+            await anyio.lowlevel.checkpoint_if_cancelled()
+        return result
+
     # PRAGMA does not accept bind placeholders. SQLAlchemy passes the validated timeout to sqlite3
     # at connect time. Verify the effective value without interpolating any configuration into SQL.
-    if (await connection.exec_driver_sql("PRAGMA busy_timeout")).scalar_one() != timeout_ms:
+    if (await configure("PRAGMA busy_timeout")).scalar_one() != timeout_ms:
         raise ConfigurationError("The SQLite busy timeout differs from the configured value.")
-    await connection.exec_driver_sql("PRAGMA foreign_keys=ON")
-    if (await connection.exec_driver_sql("PRAGMA journal_mode")).scalar_one() != "wal":
+    await configure("PRAGMA foreign_keys=ON")
+    if (await configure("PRAGMA journal_mode")).scalar_one() != "wal":
         raise ConfigurationError("Migrate a file-backed SQLite database with WAL before use.")
-    await connection.exec_driver_sql("BEGIN IMMEDIATE" if write else "BEGIN")
+    with anyio.CancelScope(shield=write):
+        await connection.exec_driver_sql("BEGIN IMMEDIATE" if write else "BEGIN")

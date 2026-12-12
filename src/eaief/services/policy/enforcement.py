@@ -42,10 +42,12 @@ from eaief.model.policy import INACTIVE, Bundle, compiled_bundle, epoch, policy_
 from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, Telemetry, transaction
 from eaief.ports.security import SecurityState
 from eaief.ports.storage import ModelReservationWrite
+from eaief.services.policy.risk import SubmissionRisk
 
 MAX_RETRIEVAL_PREPARATIONS = 2
 
 Operation = Callable[[SecurityUnit], Awaitable[JsonObject]]
+GovernedWrite = Callable[[SecurityUnit, PolicyDecision], Awaitable[JsonObject]]
 RetrievalWrite = Callable[[SecurityUnit, PolicyDecision], Awaitable[JsonObject | None]]
 
 
@@ -390,6 +392,7 @@ class Enforcement:
         supported: frozenset[str],
         deadline: float,
         identifier: str,
+        submission: SubmissionRisk | None = None,
     ) -> Evaluation:
         caller = snapshot.caller
         address = snapshot.address or epoch(INACTIVE)
@@ -409,6 +412,12 @@ class Enforcement:
                 with anyio.fail_after(max(0, (deadline - anyio.current_time()) / 3)) as evaluation:
                     revision = await self._prepare(caller, address, document)
                     engine = revision.adapter.engine
+                    risk_permitted = True
+                    if submission is not None:
+                        attrs, risk_permitted = submission.evaluate(revision.policy.lattice)
+                        request = PolicyRequest(
+                            action=request.action, resource=request.resource, attributes=attrs
+                        )
                     raw = await engine.decide(caller, request)
                     explanation = await engine.explain(caller, raw)
                     await anyio.lowlevel.checkpoint()
@@ -426,9 +435,13 @@ class Enforcement:
                     request.action == "egress" or request.action.startswith("egress.")
                 ) and not revision.policy.destination_allows(request):
                     reason = "Destination classification is not permitted."
-                elif (raw.effect == "permit_with_obligations") != bool(raw.obligations) or not set(
-                    raw.obligations
-                ) <= supported:
+                elif not risk_permitted:
+                    reason = "Unknown or insufficient classification or scope."
+                elif submission is not None and not submission.supports(raw.obligations):
+                    reason = "Unsupported submission obligations."
+                elif (raw.effect == "permit_with_obligations") != bool(raw.obligations) or (
+                    submission is None and not set(raw.obligations) <= supported
+                ):
                     reason = "Unsupported or inconsistent obligations."
                 else:
                     reason = ""
@@ -498,9 +511,31 @@ class Enforcement:
         retrieval_deadline: float | None = None,
         _change: _ChangePhases | None = None,
         reserve_model: ModelReservationWrite | None = None,
+        publish_governed: GovernedWrite | None = None,
+        submission: SubmissionRisk | None = None,
         publish_context: Callable[[SecurityUnit, PolicyDecision], Awaitable[None]] | None = None,
     ) -> PolicyDecision:
         """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
+        if submission is not None and action != "tool.submit":
+            raise InvalidValue("Submission risk requires a tool submission decision.")
+        if publish_governed is not None and action not in {
+            "capability.register",
+            "admin.approval.policy.install",
+            "approval.request",
+            "approval.request.read",
+            "approval.decide",
+            "approval.revoke",
+            "plan.profile.install",
+            "plan.propose",
+            "plan.validate",
+            "intent.admit",
+            "tool.submit",
+            "execution.journal",
+            "execution.reconcile",
+            "execution.cancel",
+            "execution.compensate",
+        }:
+            raise InvalidValue("Governed publication requires its matching service action.")
         if (store_retrieval is not None and action != "retrieval.query") or (
             prepare_retrieval is not None and store_retrieval is None
         ):
@@ -545,6 +580,7 @@ class Enforcement:
                         supported,
                         budget.deadline,
                         identifier,
+                        **({"submission": submission} if submission is not None else {}),
                     )
                     if prepare_retrieval is not None and result.decision.effect != "deny":
                         await checkpoint(budget.deadline)
@@ -628,7 +664,22 @@ class Enforcement:
                                 continue
                         times.enter("record")
                         if store_retrieval is None:
-                            await self.record(writer, ctx, decision, result.raw, result.explanation)
+                            if publish_governed is not None and (
+                                decision.effect == "permit"
+                                or (
+                                    submission is not None
+                                    and decision.effect == "permit_with_obligations"
+                                )
+                            ):
+                                details = await publish_governed(writer, decision)
+                            await self.record(
+                                writer,
+                                ctx,
+                                decision,
+                                result.raw,
+                                result.explanation,
+                                details=details,
+                            )
                         else:
                             await self.record(
                                 writer,
@@ -873,6 +924,7 @@ def valid_target(action: str, resource: Ref) -> bool:
     if action in ("admin.recover", "admin.bootstrap"):
         return False
     if action in {
+        "admin.approval.policy.install",
         "admin.policy.activate",
         "admin.policy.install",
         "admin.role.set",
