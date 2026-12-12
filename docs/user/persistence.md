@@ -4,7 +4,18 @@ Install the core distribution for SQLite or the `postgres` extra for PostgreSQL 
 
 SQLite supports `aiosqlite>=0.22,<1`. The engine’s `timeout_ms` bounds the adapter’s initial wait for a physical connection and SQLite’s wait for a writer lock. It defaults to 5,000 milliseconds. If the native handle has already been created at the open deadline, the adapter allows up to one further second for handoff. Cleanup shares that same final window. An expired raw open raises `TimeoutError`. The store reports `storage-error` with the detail “The database connection is unavailable.” The adapter makes one attempt. Cancellation propagates to the caller, and an ordinary SQLite open failure retains the original driver exception in its cause chain.
 
-Connections on one SQLite engine take turns starting their workers. The turn ends when the worker enters its target, so native opens can overlap. Time in the queue counts against the existing open timeout. If the thread exits before reaching its target, the caller receives `StorageWorkerUnavailable` (503, `storage-worker-unavailable`). No native connection is admitted. A worker that reached its target and then stopped is still subject to the open and handoff deadlines.
+The startup turn orders workers of one SQLite engine only. Other engines and unrelated threads can still start at the same time. The turn ends when the worker enters its target, so native opens can overlap. Time in the queue counts against the existing open timeout. If the thread exits before reaching its target, the adapter raises `StorageWorkerUnavailable`. No native connection is admitted. At the [policy boundary](policy.md), a reader loss returns 503 (`storage-worker-unavailable`) and a writer loss returns the usual 403 refusal. A worker that reached its target and then stopped is still subject to the open and handoff deadlines.
+
+## Cost of the startup turn
+
+These local timings compare the parent (`8568f94`) and the ordered adapter on Linux with CPython 3.11.18, aiosqlite 0.22.1 and SQLAlchemy 2.1.9. Each sample measures one caller from requesting a connection to receiving it. Each group used a fresh pool on the same engine and an existing SQLite file. In a burst, all eight connections stayed open until the last caller received one. Pool disposal and ten warm-up groups per schedule were excluded. The 99th percentile uses nearest rank. Timing varies with host load.
+
+| Schedule | Median before | Median after | 99th percentile before | 99th percentile after |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000 sequential opens | 1.593 ms | 1.706 ms | 5.477 ms | 2.918 ms |
+| 1,000 bursts of eight (8,000 opens) | 8.132 ms | 9.773 ms | 12.742 ms | 13.524 ms |
+
+## Handoff and cleanup
 
 A handle refused at handoff is closed once on its creating thread, even if the caller’s event loop has closed. If the worker finishes before handoff, the adapter refuses its handle. Once handoff succeeds, the pool owns the connection, including subsequent SQLAlchemy setup. A native call that never returns cannot be interrupted. While the event loop can run, the adapter ends its wait for physical handoff within the configured timeout and the shared cleanup window. An incompatible driver raises `ConfigurationError` before open if it lacks a per-connection thread with a replaceable run method, a writable native connection slot or a synchronous stop method. Opening a new database can leave an empty file. The driver can report `RuntimeError: Event loop is closed` when its final notification outlives the caller. [Open deadline](https://github.com/FBAMBOO/eaief-product/issues/70#issuecomment-7618716553) · [Handoff decision](https://github.com/FBAMBOO/eaief-product/pull/72#issuecomment-7623968357)
 

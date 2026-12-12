@@ -5,6 +5,7 @@ import json
 import sqlite3
 import sys
 import threading
+from contextlib import asynccontextmanager
 from time import monotonic
 
 import anyio
@@ -14,9 +15,10 @@ from sqlalchemy import URL, event
 
 from eaief.adapters.storage import sqlite
 from eaief.adapters.storage.connection import database_engine
-from eaief.kernel.errors import EAIEFError, StorageError
+from eaief.kernel.errors import EAIEFError, PolicyDenied, StorageWorkerUnavailable
 from eaief.model import RetrievalPlan, RetrievalResult
 from eaief.ports import transaction
+from eaief.services.policy import enforcement
 from tests.acceptance.test_retrieval_findings import plan_for
 from tests.integration.test_retrieval_publication import collection
 
@@ -24,8 +26,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
 @pytest.mark.parametrize("database", ["sqlite"], indirect=True)
-@pytest.mark.parametrize("fail", [True, False], ids=["bootstrap-error", "normal"])
-async def test_reader_worker_start(database, monkeypatch, request, fail, caplog):
+@pytest.mark.parametrize("loss", ["reader", "writer", "normal"])
+async def test_worker_start(database, monkeypatch, request, loss, caplog):
     world, retrieval, entry, source = await collection(database)
     plan = plan_for(world, (source,), "amber", ("lexical",))
     before = await world.chain()
@@ -48,8 +50,20 @@ async def test_reader_worker_start(database, monkeypatch, request, fail, caplog)
         entered.append(threading.current_thread())
         target(*args)
 
+    inject = loss == "reader"
+
+    @asynccontextmanager
+    async def open_for_enforcement(store, context, write=True):
+        nonlocal inject
+        if write and loss == "writer":
+            # Discard the reader's pooled connection. Lose a fresh worker at audit open.
+            await engine.dispose()
+            inject = True
+        async with transaction(store, context, write) as unit:
+            yield unit
+
     def trace(hook):
-        if fail and hook is threading.gettrace() and threading.current_thread() in threads:
+        if inject and hook is threading.gettrace() and threading.current_thread() in threads:
             raise injected
         install(hook)
 
@@ -68,6 +82,7 @@ async def test_reader_worker_start(database, monkeypatch, request, fail, caplog)
     start = monotonic()
     try:
         with monkeypatch.context() as patch:
+            patch.setattr(enforcement, "transaction", open_for_enforcement)
             patch.setattr(core.Connection, "__await__", observe)
             patch.setattr(core, "_connection_worker_thread", run)
             patch.setattr(sys, "unraisablehook", capture)
@@ -88,6 +103,7 @@ async def test_reader_worker_start(database, monkeypatch, request, fail, caplog)
         and "eaief.policy.enforcement.failure" in record.getMessage()
     ]
     raw = dict(
+        failures=[(signal["phase"], signal["exception_type"]) for signal in failures],
         starts=len(threads),
         targets=len(entered),
         bootstrap=errors,
@@ -109,20 +125,41 @@ async def test_reader_worker_start(database, monkeypatch, request, fail, caplog)
     request.node.user_properties.extend(
         [("raw", json.dumps(raw)), ("delivered", json.dumps(delivered))]
     )
-    if fail:
-        (signal,) = failures
-        assert (signal["phase"], signal["exception_type"]) == ("reader", "StorageWorkerUnavailable")
-        assert raw == dict(starts=1, targets=0, bootstrap=[str(injected)], admissions=0, pending=0)
-        assert not threads[0].is_alive()
+    if loss != "normal":
+        readers = int(loss == "writer")
+        assert raw == dict(
+            failures=[(loss, "StorageWorkerUnavailable")],
+            starts=readers + 1,
+            targets=readers,
+            bootstrap=[str(injected)],
+            admissions=readers,
+            pending=0,
+        )
+        assert not threads[-1].is_alive()
         assert not results and counts == [0, 0] and delivered["audits"] == 0
-        assert isinstance(problem, StorageError), delivered
-        assert problem.code == "storage-worker-unavailable" and problem.status == 503
-        assert problem.problem_details()["detail"] == "The storage worker could not start."
-        assert problem.__cause__ is problem.__context__ is None
-        assert "decision" not in problem.problem_details() and elapsed < 2
+        assert elapsed < 2, delivered
+        if loss == "writer":
+            assert isinstance(problem, PolicyDenied), delivered
+            assert problem.decision
+            assert delivered["problem"] == {
+                "type": "urn:eaief:problem:policy-denied",
+                "title": "Access denied",
+                "status": 403,
+                "detail": "The action is not authorised.",
+                "decision": problem.decision,
+            }
+        else:
+            assert isinstance(problem, StorageWorkerUnavailable), delivered
+            assert problem.__cause__ is problem.__context__ is None
+            # The entire public body is fixed. No decision, thread name or path.
+            assert delivered["problem"] == {
+                "type": "urn:eaief:problem:storage-worker-unavailable",
+                "title": "Storage worker unavailable",
+                "status": 503,
+                "detail": "The storage worker could not start.",
+            }
     else:
-        assert not failures
-        assert raw == dict(starts=1, targets=1, bootstrap=[], admissions=1, pending=0)
+        assert raw == dict(failures=[], starts=1, targets=1, bootstrap=[], admissions=1, pending=0)
         assert problem is None and counts == [1, 1] and delivered["audits"] == 1
         assert [row.object_ref for row in results] == [entry.revision_ref]
 
@@ -208,5 +245,67 @@ async def test_expired_bootstrap_turn_never_starts_a_worker(tmp_path, monkeypatc
                 await asyncio.create_task(query())
             assert not path.exists() and startup.statistics().tasks_waiting == 0
         assert await query() == 1
+    finally:
+        await engine.dispose()
+
+
+def observe_turn(tmp_path, monkeypatch):
+    """Capture the actual turn without replacing it or binding it to this loop."""
+    connect = sqlite.connect
+    turns = []
+
+    def observe(turn, *args):
+        turns.append(turn)
+        return connect(turn, *args)
+
+    monkeypatch.setattr(sqlite, "connect", observe)
+    engine = database_engine(URL.create("sqlite", database=str(tmp_path / "turn.sqlite")))
+    return engine, turns
+
+
+async def read_one(engine):
+    async with engine.connect() as db:
+        return (await db.exec_driver_sql("SELECT 1")).scalar_one()
+
+
+def test_one_engine_contends_in_two_successive_event_loops(tmp_path, monkeypatch):
+    engine, turns = observe_turn(tmp_path, monkeypatch)
+
+    async def contend():
+        try:
+            assert await read_one(engine) == 1
+            await engine.dispose()
+            turn = turns[0]
+            async with turn:
+                pending = asyncio.create_task(read_one(engine))
+                await asyncio.sleep(0)  # Let the physical open queue behind this owner.
+                assert turns[-1] is turn and turn.statistics().tasks_waiting == 1
+            assert await pending == 1
+        finally:
+            await engine.dispose()
+
+    asyncio.run(contend())
+    asyncio.run(contend())
+    assert len(turns) == 4 and all(turn is turns[0] for turn in turns)
+
+
+async def test_cancelled_waiter_leaves_next_open_intact(tmp_path, monkeypatch):
+    engine, turns = observe_turn(tmp_path, monkeypatch)
+    try:
+        assert await read_one(engine) == 1
+        await engine.dispose()
+        turn = turns[0]
+        async with turn:
+            cancelled = asyncio.create_task(read_one(engine))
+            following = asyncio.create_task(read_one(engine))
+            await asyncio.sleep(0)
+            assert turn.statistics().tasks_waiting == 2
+            cancelled.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await cancelled
+            assert turn.statistics().tasks_waiting == 1
+        assert await following == 1
+        assert turn.statistics().tasks_waiting == 0 and not turn.locked()
+        assert len(turns) == 3 and all(seen is turn for seen in turns)
     finally:
         await engine.dispose()
