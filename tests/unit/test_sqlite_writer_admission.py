@@ -3,6 +3,7 @@
 import asyncio
 from unittest.mock import AsyncMock, Mock
 
+import anyio
 import pytest
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -71,3 +72,40 @@ async def test_expired_writer_start_releases_its_turn(monkeypatch):
     unit = await database.begin(context())
     await unit.rollback()
     assert len(attempts) == 2
+
+
+@pytest.mark.parametrize("late", [True, False], ids=["late", "in-time"])
+async def test_shielded_writer_start_obeys_deadline(monkeypatch, late, request):
+    database = store(timeout_ms=200)
+    completed = []
+
+    async def bind(connection, write, timeout_ms):
+        assert write and timeout_ms == 200
+        with anyio.CancelScope(shield=True):
+            if late:
+                await anyio.sleep(0.4)
+            completed.append(connection)
+
+    monkeypatch.setattr(sqlite, "bind_context", bind)
+    try:
+        unit = await database.begin(context())
+    except StorageBusy:
+        unit = None
+
+    assert len(completed) == 1
+    connection = completed[0]
+    request.node.user_properties.extend(
+        [
+            ("native_completed", len(completed)),
+            ("close_count_at_return", connection.close.await_count),
+            ("delivered", "admitted" if unit is not None else "storage-busy"),
+        ]
+    )
+    if late:
+        assert unit is None
+        connection.close.assert_awaited_once()
+    else:
+        assert unit is not None
+        connection.close.assert_not_awaited()
+        await unit.rollback()
+        connection.close.assert_awaited_once()

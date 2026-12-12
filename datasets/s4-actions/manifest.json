@@ -1,0 +1,12 @@
+{
+  "content_digest": "sha256:92069e3ae896d82f7036b23b97966c8cecfc81412050fd9102b2f1d34624f3ec",
+  "files": {
+    "answer-key.json": "4a2857583069296e267d1c665daadf4860abdff0eb25b91a067ec4990be104f0",
+    "cases.json": "f4a9a5c16bd695cb17f1e6b2addaf6543887856a658dd802859cd9acf9ca36c0"
+  },
+  "generator": "datasets/generate.py",
+  "id": "S4",
+  "scope": "English synthetic refund and record change scenarios",
+  "seed": 41,
+  "version": 1
+}

@@ -174,6 +174,9 @@ async def exercise(world, tmp_path, point, *, native):
     after = instrument.calls(ref.id)
     assert after.count(("submit",)) <= 1 and after.count(("compensate",)) <= 1
     assert instrument.effect_count(ref.id) == int(final.state == "verified")
+    from tests.oracles.actions import effect_count
+
+    assert effect_count(instrument.path, ref.id) == int(final.state == "verified")
     # A second restart of a terminal execution has no effect.
     assert not await restart(s).recover(world.request(), 5)
     assert after == instrument.calls(ref.id)

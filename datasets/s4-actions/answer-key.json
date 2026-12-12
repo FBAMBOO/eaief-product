@@ -1,0 +1,354 @@
+{
+  "approved": {
+    "approval": true,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "budget": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "completed correction": {
+    "approval": false,
+    "child": {
+      "effects": 1,
+      "receipts": [
+        "match"
+      ],
+      "state": "verified"
+    },
+    "disposition": "compensated",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "crash": {
+    "approval": true,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "delayed": {
+    "approval": false,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "deny": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "descriptor": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "different": {
+    "approval": false,
+    "child": null,
+    "disposition": "effect_mismatch",
+    "effects": 1,
+    "receipts": [
+      "different"
+    ],
+    "risk": "moderate",
+    "state": "effect_mismatch"
+  },
+  "duplicates": {
+    "approval": true,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "egress": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "expired authority": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "expired ballot": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "irreversible": {
+    "approval": false,
+    "child": null,
+    "disposition": "manual",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "critical",
+    "state": "verified"
+  },
+  "late revoke": {
+    "approval": true,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "lost_reply": {
+    "approval": false,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "no votes": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "no_answer": {
+    "approval": false,
+    "child": null,
+    "disposition": "effect_mismatch",
+    "effects": 0,
+    "receipts": [
+      "absent"
+    ],
+    "risk": "moderate",
+    "state": "effect_mismatch"
+  },
+  "non-idempotent refund": {
+    "approval": false,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "one of three": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "parameter": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "partial": {
+    "approval": false,
+    "child": null,
+    "disposition": "effect_mismatch",
+    "effects": 1,
+    "receipts": [
+      "different"
+    ],
+    "risk": "moderate",
+    "state": "effect_mismatch"
+  },
+  "policy": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "reset_after": {
+    "approval": false,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "reset_before": {
+    "approval": false,
+    "child": null,
+    "disposition": "effect_mismatch",
+    "effects": 0,
+    "receipts": [
+      "absent"
+    ],
+    "risk": "moderate",
+    "state": "effect_mismatch"
+  },
+  "revoke": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "self approval": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "server_error": {
+    "approval": false,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "stale": {
+    "approval": false,
+    "child": null,
+    "disposition": "reconciling",
+    "effects": 1,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "reconciling"
+  },
+  "successor": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  },
+  "two of three": {
+    "approval": true,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "unavailable": {
+    "approval": false,
+    "child": null,
+    "disposition": "reconciling",
+    "effects": 1,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "reconciling"
+  },
+  "uncertain correction": {
+    "approval": false,
+    "child": {
+      "effects": 1,
+      "receipts": [],
+      "state": "unknown_effect"
+    },
+    "disposition": "unknown_effect",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "unconditional": {
+    "approval": false,
+    "child": null,
+    "disposition": "verified",
+    "effects": 1,
+    "receipts": [
+      "match"
+    ],
+    "risk": "moderate",
+    "state": "verified"
+  },
+  "veto": {
+    "approval": true,
+    "child": null,
+    "disposition": "failed_pre_submit",
+    "effects": 0,
+    "receipts": [],
+    "risk": "moderate",
+    "state": "failed_pre_submit"
+  }
+}

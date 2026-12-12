@@ -281,3 +281,4 @@ async def test_denial_after_queue_is_audited_without_egress_or_dispatch(world, t
         assert details["error"] == "policy-denied"
         audits = await (await unit.repository(PolicyAuditRecord)).list()
         assert any(a.decision.id == details["decision"] and a.outcome == "deny" for a in audits)
+        assert not any(a.action == "egress.tool" for a in audits)

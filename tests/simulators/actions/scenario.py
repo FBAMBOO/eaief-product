@@ -26,6 +26,7 @@ async def scenario(
     world,
     path,
     *,
+    action=None,
     veto=True,
     approval=True,
     reapprove=False,
@@ -43,7 +44,16 @@ async def scenario(
         effect=effect,
     )
     destination = world.target(prefix="dst")
-    intent = c.intent(scope="single")
+    if action is None:
+        intent = c.intent(scope="single")
+    else:
+        fields = {"operation": action["operation"], "reading": action["reading"]}
+        intent = c.intent(
+            scope="single",
+            parameters=JsonObject(fields),
+            expected_effect=digest({action["operation"]: action["reading"]}),
+            idempotency_key=action["id"],
+        )
     people = []
     policy = None
     obligation = []
