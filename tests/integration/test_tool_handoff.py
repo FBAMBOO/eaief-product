@@ -168,6 +168,10 @@ async def test_unbindable_installation_precedes_approval_consumption(world, tmp_
         )
     outcome = await s.submit()
     assert (outcome.state, outcome.reason) == ("failed_pre_submit", "descriptor_mismatch")
+    from tests.integration.test_governed_replay import latest
+
+    stopped = await latest(world, "execution-point-pre_submit_stopped", outcome.id)
+    assert stopped.document.unpack()["error"] == "tool-unsupported"
     assert (
         await s.broker.approvals.current_request(world.request(), s.request)
     ).state == "approved"

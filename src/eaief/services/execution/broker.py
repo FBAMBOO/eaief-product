@@ -456,7 +456,8 @@ class ExecutionBroker:
             subject.cap.supported_operations or ()
         ):
             raise ToolUnsupported()
-        validate_instance(subject.cap.input_schema, subject.intent.parameters.unpack())
+        if phase not in ("submit", "compensate"):
+            validate_instance(subject.cap.input_schema, subject.intent.parameters.unpack())
         egress = await self.policy.enforce(
             ctx,
             "egress.tool",
@@ -593,18 +594,29 @@ class ExecutionBroker:
     ) -> Execution:
         phase: ToolPhase = "compensate" if row.compensates else "submit"
         try:
+            validate_instance(subject.cap.input_schema, subject.intent.parameters.unpack())
+        except InvalidValue as error:
+            return await self._record(
+                ctx,
+                permit,
+                row,
+                lease,
+                Point.PRE_SUBMIT_STOPPED,
+                State.FAILED_PRE_SUBMIT,
+                JsonObject({"error": error.code}),
+                reason="schema_invalid",
+            )
+        try:
             prepared = await self._prepare(ctx, row, subject, phase)
-        except (EAIEFError, TimeoutError) as error:
+        except (BudgetRefused, PolicyDenied, SecretUnavailable, ToolUnsupported) as error:
             reason = (
                 "budget_denied"
                 if isinstance(error, BudgetRefused)
                 else "egress_denied"
                 if isinstance(error, PolicyDenied)
                 else "secret_unavailable"
-                if isinstance(error, (SecretUnavailable, TimeoutError))
+                if isinstance(error, SecretUnavailable)
                 else "descriptor_mismatch"
-                if isinstance(error, ToolUnsupported)
-                else "schema_invalid"
             )
             return await self._record(
                 ctx,
@@ -613,7 +625,7 @@ class ExecutionBroker:
                 lease,
                 Point.PRE_SUBMIT_STOPPED,
                 State.FAILED_PRE_SUBMIT,
-                JsonObject({"error": type(error).__name__}),
+                JsonObject({"error": error.code}),
                 reason=reason,
             )
         submit_point = Point.COMPENSATE_AUTHORIZED if row.compensates else Point.SUBMIT_AUTHORIZED

@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import anyio
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from eaief.kernel.errors import ConfigurationError
@@ -21,7 +21,10 @@ async def target_claim(engine: AsyncEngine, key: str) -> AsyncIterator[None]:
     if engine.dialect.name == "postgresql":
         number = int.from_bytes(address[:8], signed=True)
         async with engine.connect() as connection:
+            # Keep the authenticated session for the advisory lock, but return
+            # the pool slot before any store operation or external exchange.
             await connection.execution_options(isolation_level="AUTOCOMMIT")
+            await connection.run_sync(Connection.detach)
             try:
                 acquired = await connection.scalar(
                     text("SELECT pg_try_advisory_lock(:k)"), {"k": number}

@@ -1,6 +1,5 @@
 """SQLAlchemy Core implementation of the transactional storage ports."""
 
-import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -11,6 +10,7 @@ from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue, StorageBusy
 from eaief.model import CONTRACT_MODELS, PayloadRegistry, Revision
+from eaief.ports.action_storage import TargetClaimBusy
 from eaief.ports.index_storage import IndexData, managed_snapshot
 from eaief.ports.storage import (
     AuditLog,
@@ -124,6 +124,7 @@ class SQLStore(SecurityStore):
         clock: Clock,
         *,
         timeout_ms: int = 5000,
+        claim_capacity: int = 15,
         registry: PayloadRegistry | None = None,
     ) -> None:
         self.blobs = SQLBlobStore(self)
@@ -131,12 +132,24 @@ class SQLStore(SecurityStore):
         self.clock = clock
         self.timeout_ms = timeout_ms
         self.registry = registry
-        self._sqlite_writer_turn = asyncio.Lock()
+        self._sqlite_writer_turn = anyio.Lock()
+        # Bound the detached PostgreSQL sessions independently of transaction checkouts.
+        self._claim_slots = anyio.Semaphore(claim_capacity)
 
     @asynccontextmanager
     async def target_claim(self, key: str) -> AsyncIterator[None]:
-        async with target_claim(self.engine, key):
-            yield
+        postgres = self.engine.dialect.name == "postgresql"
+        if postgres:
+            try:
+                self._claim_slots.acquire_nowait()
+            except anyio.WouldBlock:
+                raise TargetClaimBusy("The target claim capacity is in use.") from None
+        try:
+            async with target_claim(self.engine, key):
+                yield
+        finally:
+            if postgres:
+                self._claim_slots.release()
 
     @asynccontextmanager
     async def catalogue_snapshot(self, ctx: RequestContext) -> AsyncIterator[SQLUnit]:

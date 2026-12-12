@@ -276,4 +276,7 @@ async def bind_context(connection: AsyncConnection, write: bool, timeout_ms: int
     await connection.exec_driver_sql("PRAGMA foreign_keys=ON")
     if (await connection.exec_driver_sql("PRAGMA journal_mode")).scalar_one() != "wal":
         raise ConfigurationError("Migrate a file-backed SQLite database with WAL before use.")
-    await connection.exec_driver_sql("BEGIN IMMEDIATE" if write else "BEGIN")
+    # The native busy handler has its own bound. Interrupting it at the
+    # outer deadline can leave the driver closing a connection in another task.
+    with anyio.CancelScope(shield=write):
+        await connection.exec_driver_sql("BEGIN IMMEDIATE" if write else "BEGIN")
