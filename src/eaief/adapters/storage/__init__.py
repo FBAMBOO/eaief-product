@@ -8,8 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue
+from eaief.kernel.errors import InvalidValue, StorageBusy
 from eaief.model import CONTRACT_MODELS, PayloadRegistry, Revision
+from eaief.ports.action_storage import TargetClaimBusy
 from eaief.ports.index_storage import IndexData, managed_snapshot
 from eaief.ports.storage import (
     AuditLog,
@@ -24,6 +25,8 @@ from eaief.ports.storage import (
 )
 
 from . import sqlite
+from .action_claims import target_claim
+from .actions import SQLActionData
 from .audit import AuditChain
 from .budget import SQLBudgetData
 from .catalogue import SQLCatalogueData, reserve_sqlite_snapshot
@@ -87,6 +90,9 @@ class SQLUnit(SecurityUnit):
 
         return LexicalProjection(self.scope)
 
+    async def action_data(self) -> SQLActionData:
+        return SQLActionData(self.scope)
+
     async def delivery_data(self) -> SQLDeliveryData:
         return SQLDeliveryData(self.scope)
 
@@ -118,6 +124,7 @@ class SQLStore(SecurityStore):
         clock: Clock,
         *,
         timeout_ms: int = 5000,
+        claim_capacity: int = 15,
         registry: PayloadRegistry | None = None,
     ) -> None:
         self.blobs = SQLBlobStore(self)
@@ -125,6 +132,24 @@ class SQLStore(SecurityStore):
         self.clock = clock
         self.timeout_ms = timeout_ms
         self.registry = registry
+        self._sqlite_writer_turn = anyio.Lock()
+        # Bound the detached PostgreSQL sessions independently of transaction checkouts.
+        self._claim_slots = anyio.Semaphore(claim_capacity)
+
+    @asynccontextmanager
+    async def target_claim(self, key: str) -> AsyncIterator[None]:
+        postgres = self.engine.dialect.name == "postgresql"
+        if postgres:
+            try:
+                self._claim_slots.acquire_nowait()
+            except anyio.WouldBlock:
+                raise TargetClaimBusy("The target claim capacity is in use.") from None
+        try:
+            async with target_claim(self.engine, key):
+                yield
+        finally:
+            if postgres:
+                self._claim_slots.release()
 
     @asynccontextmanager
     async def catalogue_snapshot(self, ctx: RequestContext) -> AsyncIterator[SQLUnit]:
@@ -160,6 +185,14 @@ class SQLStore(SecurityStore):
                     from .postgres import bind_context
 
                     await bind_context(connection, context.tenant, write, snapshot=snapshot)
+                elif write:
+                    # SQLite's busy handler backs off independently on each connection.
+                    # Queue local contenders only until BEGIN IMMEDIATE has succeeded.
+                    with anyio.move_on_after(self.timeout_ms / 1000) as wait:
+                        async with self._sqlite_writer_turn:
+                            await sqlite.bind_context(connection, True, self.timeout_ms)
+                    if wait.cancel_called:
+                        raise StorageBusy("The writer wait expired. Retry the transaction.")
                 else:
                     await sqlite.bind_context(connection, write, self.timeout_ms)
             except BaseException:

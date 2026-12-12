@@ -887,8 +887,143 @@ def catalogue_traps(seed: int) -> dict[str, bytes]:
     }
 
 
+def action_set(seed: int) -> dict[str, bytes]:
+    """Build cases and keys from the fault, ballot and target specifications."""
+    cases = []
+    answers = {}
+
+    def add(
+        name,
+        *,
+        votes=(),
+        stop=None,
+        fault="normal",
+        approval=True,
+        idempotent=True,
+        compensation=None,
+        irreversible=False,
+    ):
+        index = len(cases)
+        kind = "refund" if index % 2 == 0 else "record change"
+        value = 1 + variation(seed, "action-" + name, 90)
+        settings = dict(
+            id=name,
+            operation=kind,
+            reading=value,
+            votes=list(votes),
+            stop=stop,
+            fault=fault,
+            approval=approval,
+            idempotent=idempotent,
+            compensation=compensation,
+            irreversible=irreversible,
+        )
+        cases.append(settings)
+        blocked = stop in {
+            "expiry at submission",
+            "expiry at decision",
+            "parameter",
+            "successor",
+            "policy",
+            "revoke",
+            "deny",
+            "egress",
+            "budget",
+            "descriptor",
+        }
+        approved = not approval or (
+            len(set(votes) & {"Lee", "Robin", "Sam"}) >= 2 and "reject" not in votes
+        )
+        submitted = approved and not blocked
+        present = submitted and fault not in ("no_answer", "reset_before")
+        if not submitted:
+            state = "failed_pre_submit"
+        elif not present or fault in ("different", "partial"):
+            state = "effect_mismatch"
+        elif fault in ("unavailable", "stale"):
+            state = "reconciling"
+        else:
+            state = "verified"
+        receipts = (
+            []
+            if not submitted or fault in ("unavailable", "stale")
+            else ["match" if state == "verified" else "different" if present else "absent"]
+        )
+        child = None
+        if compensation and not irreversible:
+            child = {
+                "state": "verified" if compensation == "complete" else "unknown_effect",
+                "effects": 1,
+                "receipts": ["match"] if compensation == "complete" else [],
+            }
+        disposition = (
+            "manual"
+            if irreversible
+            else ("compensated" if compensation == "complete" else "unknown_effect")
+            if child
+            else state
+        )
+        answers[name] = dict(
+            risk="critical" if irreversible else "moderate",
+            approval=approval,
+            state=state,
+            effects=int(present),
+            receipts=receipts,
+            child=child,
+            disposition=disposition,
+        )
+
+    two = ("Lee", "Robin")
+    add("unconditional", approval=False)
+    add("approved", votes=(*two, "Sam"))
+    add("no votes")
+    add("self approval", votes=("requester",))
+    add("expired ballot", votes=("Lee",), stop="expiry at decision")
+    add("expired authority", votes=two, stop="expiry at submission")
+    add("one of three", votes=("Lee",))
+    add("two of three", votes=two)
+    add("veto", votes=("Lee", "reject"))
+    for step in (
+        "parameter",
+        "successor",
+        "policy",
+        "revoke",
+        "late revoke",
+        "deny",
+        "egress",
+        "budget",
+        "descriptor",
+        "crash",
+        "duplicates",
+    ):
+        add(step, votes=two, stop=step)
+    for fault in (
+        "lost_reply",
+        "no_answer",
+        "reset_before",
+        "reset_after",
+        "server_error",
+        "delayed",
+        "unavailable",
+        "stale",
+        "partial",
+        "different",
+    ):
+        add(
+            fault,
+            approval=False,
+            fault=fault,
+            idempotent=fault not in ("reset_after", "lost_reply"),
+        )
+    add("non-idempotent refund", approval=False, idempotent=False, fault="lost_reply")
+    add("completed correction", approval=False, compensation="complete")
+    add("uncertain correction", approval=False, compensation="uncertain")
+    add("irreversible", approval=False, irreversible=True, compensation="requested")
+    return {"cases.json": json_bytes(cases), "answer-key.json": json_bytes(answers)}
+
+
 def scenario(name: str, seed: int) -> dict[str, bytes]:
-    contents = corpus(seed) if name == "S1" else databases(seed)
+    contents = {"S1": corpus, "S2": databases, "S4": action_set}[name](seed)
     hashes = {path: hashlib.sha256(data).hexdigest() for path, data in contents.items()}
     address = hashlib.sha256(json_bytes(hashes)).hexdigest()
     manifest = {
@@ -896,9 +1031,11 @@ def scenario(name: str, seed: int) -> dict[str, bytes]:
         "generator": "datasets/generate.py",
         "scope": "English synthetic corpus, judged retrieval set and verification claims"
         if name == "S1"
-        else "Three synthetic SQL sources and catalogue trap histories",
+        else "Three synthetic SQL sources and catalogue trap histories"
+        if name == "S2"
+        else "English synthetic refund and record change scenarios",
         "seed": seed,
-        "version": VERSION if name == "S1" else 2,
+        "version": {"S1": VERSION, "S2": 2, "S4": 1}[name],
         "files": hashes,
         "content_digest": "sha256:" + address,
     }
@@ -906,7 +1043,7 @@ def scenario(name: str, seed: int) -> dict[str, bytes]:
 
 
 def generate(target: Path, seed: int, edition: str | None = None) -> None:
-    """Publish both scenarios together into a fresh destination, refusing reuse."""
+    """Publish the scenarios together into a fresh destination, refusing reuse."""
     if target.exists():
         raise ValueError("Choose a new output directory.")
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -915,7 +1052,7 @@ def generate(target: Path, seed: int, edition: str | None = None) -> None:
         sets = (
             {"": judged_edition(edition)}
             if edition
-            else {key: scenario(key, seed) for key in ("S1", "S2")}
+            else {key: scenario(key, seed) for key in ("S1", "S2", "S4")}
         )
         for dataset, contents in sets.items():
             for relative, content in contents.items():
@@ -929,7 +1066,7 @@ def check_reference() -> None:
     expected = json.loads(Path(__file__).with_name("reference-digests.json").read_bytes())
     actual = {
         name: hashlib.sha256(scenario(name, REFERENCE_SEED)["manifest.json"]).hexdigest()
-        for name in ("S1", "S2")
+        for name in ("S1", "S2", "S4")
     }
     if expected != actual:
         raise ValueError("Generated scenario manifests differ from the reviewed reference.")

@@ -20,11 +20,13 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [botocore](https://pypi.org/project/botocore/1.44.18/) | 1.44.18 | Apache-2.0 | Shipped | — |
 | [build](https://pypi.org/project/build/1.6.1/) | 1.6.1 | MIT | Build / development | — |
 | [cedarpy](https://pypi.org/project/cedarpy/4.12.2/) | 4.12.2 | Apache-2.0 | Shipped | — |
-| [certifi](https://pypi.org/project/certifi/2026.11.20/) | 2026.11.20 | MPL-2.0 | Shipped | [Architect decision](https://github.com/FBAMBOO/eaief-product/pull/45#issuecomment-7422643267) |
+| [certifi](https://pypi.org/project/certifi/2026.11.20/) | 2026.11.20 | MPL-2.0 | Shipped | [Architect decision](https://github.com/FBAMBOO/eaief-product/pull/45#issuecomment-7422643267) · [Architect decision](https://github.com/FBAMBOO/eaief-product/issues/69#issuecomment-7651946777) |
+| [cffi](https://pypi.org/project/cffi/2.1.1/) | 2.1.1 | MIT-0 | Shipped | — |
 | [charset-normalizer](https://pypi.org/project/charset-normalizer/3.5.3/) | 3.5.3 | MIT | Shipped | — |
 | [click](https://pypi.org/project/click/8.5.1/) | 8.5.1 | BSD-3-Clause | Shipped | — |
 | [colorama](https://pypi.org/project/colorama/0.4.6/) | 0.4.6 | BSD-3-Clause | Shipped | — |
 | [coverage](https://pypi.org/project/coverage/7.18.0/) | 7.18.0 | Apache-2.0 | Build / development | — |
+| [cryptography](https://pypi.org/project/cryptography/51.0.1/) | 51.0.1 | Apache-2.0 OR BSD-3-Clause | Shipped | — |
 | [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSF-2.0 | Shipped | — |
 | [execnet](https://pypi.org/project/execnet/2.1.2/) | 2.1.2 | MIT | Build / development | — |
 | [fastuuid](https://pypi.org/project/fastuuid/0.14.0/) | 0.14.0 | BSD-3-Clause | Shipped | — |
@@ -40,6 +42,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [httpcore](https://pypi.org/project/httpcore/1.0.9/) | 1.0.9 | BSD-3-Clause | Shipped | — |
 | [httpcore2](https://pypi.org/project/httpcore2/2.18.0/) | 2.18.0 | BSD-3-Clause | Shipped | — |
 | [httpx](https://pypi.org/project/httpx/0.29.0/) | 0.29.0 | BSD-3-Clause | Shipped | — |
+| [httpx-sse](https://pypi.org/project/httpx-sse/0.4.3/) | 0.4.3 | MIT | Shipped | — |
 | [httpx2](https://pypi.org/project/httpx2/2.18.0/) | 2.18.0 | BSD-3-Clause | Shipped | — |
 | [httpx2-jsfetch](https://pypi.org/project/httpx2-jsfetch/1.0/) | 1.0 | BSD-3-Clause | Shipped | — |
 | [huggingface-hub](https://pypi.org/project/huggingface-hub/2.6.0/) | 2.6.0 | Apache-2.0 | Shipped | — |
@@ -57,6 +60,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [litellm](https://pypi.org/project/litellm/1.112.1/) | 1.112.1 | MIT | Shipped | — |
 | [mako](https://pypi.org/project/mako/1.4.3/) | 1.4.3 | MIT | Shipped | — |
 | [markupsafe](https://pypi.org/project/markupsafe/3.0.4/) | 3.0.4 | BSD-3-Clause | Shipped | — |
+| [mcp](https://pypi.org/project/mcp/1.30.0/) | 1.30.0 | MIT | Shipped | — |
 | [multidict](https://pypi.org/project/multidict/7.2.1/) | 7.2.1 | Apache-2.0 | Shipped | — |
 | [mypy](https://pypi.org/project/mypy/2.4.1/) | 2.4.1 | MIT | Build / development | — |
 | [mypy-extensions](https://pypi.org/project/mypy-extensions/1.2.0/) | 1.2.0 | MIT | Build / development | — |
@@ -65,10 +69,12 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [pathspec](https://pypi.org/project/pathspec/1.1.1/) | 1.1.1 | MPL-2.0 | Build / development | [Architect decision](https://github.com/FBAMBOO/eaief-product/pull/2#issuecomment-7323542900) |
 | [pluggy](https://pypi.org/project/pluggy/1.7.0/) | 1.7.0 | MIT | Build / development | — |
 | [propcache](https://pypi.org/project/propcache/0.5.4/) | 0.5.4 | Apache-2.0 | Shipped | — |
+| [pycparser](https://pypi.org/project/pycparser/3.12/) | 3.12 | BSD-3-Clause | Shipped | — |
 | [pydantic](https://pypi.org/project/pydantic/2.14.4/) | 2.14.4 | MIT | Shipped | — |
 | [pydantic-core](https://pypi.org/project/pydantic-core/2.50.5/) | 2.50.5 | MIT | Shipped | — |
 | [pydantic-settings](https://pypi.org/project/pydantic-settings/2.16.3/) | 2.16.3 | MIT | Shipped | — |
 | [pygments](https://pypi.org/project/pygments/2.21.0/) | 2.21.0 | BSD-2-Clause | Build / development | — |
+| [pyjwt](https://pypi.org/project/pyjwt/2.15.1/) | 2.15.1 | MIT | Shipped | — |
 | [pypdf](https://pypi.org/project/pypdf/7.2.0/) | 7.2.0 | BSD-3-Clause | Shipped | — |
 | [pyproject-hooks](https://pypi.org/project/pyproject-hooks/1.3.3/) | 1.3.3 | MIT | Build / development | — |
 | [pytest](https://pypi.org/project/pytest/9.2.0/) | 9.2.0 | MIT | Build / development | — |
@@ -76,6 +82,8 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [pytest-xdist](https://pypi.org/project/pytest-xdist/3.8.0/) | 3.8.0 | MIT | Build / development | — |
 | [python-dateutil](https://pypi.org/project/python-dateutil/2.9.0.post0/) | 2.9.0.post0 | Apache-2.0 AND BSD-3-Clause | Shipped | — |
 | [python-dotenv](https://pypi.org/project/python-dotenv/1.2.4/) | 1.2.4 | BSD-3-Clause | Shipped | — |
+| [python-multipart](https://pypi.org/project/python-multipart/0.0.34/) | 0.0.34 | Apache-2.0 | Shipped | — |
+| [pywin32](https://pypi.org/project/pywin32/312/) | 312 | PSF | Shipped | — |
 | [pyyaml](https://pypi.org/project/pyyaml/6.0.4/) | 6.0.4 | MIT | Shipped | — |
 | [referencing](https://pypi.org/project/referencing/0.37.0/) | 0.37.0 | MIT | Shipped | — |
 | [regex](https://pypi.org/project/regex/2026.12.2/) | 2026.12.2 | Apache-2.0 AND CNRI-Python | Shipped | [Architect decision](https://github.com/FBAMBOO/eaief-product/pull/45#issuecomment-7422643267) |
@@ -89,7 +97,9 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [sortedcontainers](https://pypi.org/project/sortedcontainers/2.4.0/) | 2.4.0 | Apache-2.0 | Build / development | — |
 | [sqlalchemy](https://pypi.org/project/sqlalchemy/2.1.9/) | 2.1.9 | MIT | Shipped | — |
 | [sqlite-vec](https://pypi.org/project/sqlite-vec/0.1.6/) | 0.1.6 | MIT OR Apache-2.0 | Shipped | — |
+| [sse-starlette](https://pypi.org/project/sse-starlette/3.7.1/) | 3.7.1 | BSD-3-Clause | Shipped | — |
 | [standardwebhooks](https://pypi.org/project/standardwebhooks/1.3.0/) | 1.3.0 | MIT | Build / development | — |
+| [starlette](https://pypi.org/project/starlette/1.10.0/) | 1.10.0 | BSD-3-Clause | Shipped | — |
 | [tiktoken](https://pypi.org/project/tiktoken/0.14.0/) | 0.14.0 | MIT | Shipped | — |
 | [tokenizers](https://pypi.org/project/tokenizers/0.23.3/) | 0.23.3 | Apache-2.0 | Shipped | — |
 | [tomlkit](https://pypi.org/project/tomlkit/0.15.3/) | 0.15.3 | MIT | Build / development | — |
@@ -101,6 +111,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [typing-extensions](https://pypi.org/project/typing-extensions/4.16.0/) | 4.16.0 | PSF-2.0 | Shipped | — |
 | [typing-inspection](https://pypi.org/project/typing-inspection/0.4.5/) | 0.4.5 | MIT | Shipped | — |
 | [urllib3](https://pypi.org/project/urllib3/2.8.0/) | 2.8.0 | MIT | Shipped | — |
+| [uvicorn](https://pypi.org/project/uvicorn/0.56.0/) | 0.56.0 | BSD-3-Clause | Shipped | — |
 | [yarl](https://pypi.org/project/yarl/1.25.1/) | 1.25.1 | Apache-2.0 | Shipped | — |
 | [zipp](https://pypi.org/project/zipp/4.1.2/) | 4.1.2 | MIT | Shipped | — |
 

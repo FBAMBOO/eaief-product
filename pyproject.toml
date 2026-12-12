@@ -28,6 +28,12 @@ dependencies = [
 [project.scripts]
 eaief = "eaief.cli:main"
 
+[project.entry-points."eaief.tools"]
+http = "eaief.adapters.tools.plugins:http"
+sql = "eaief.adapters.tools.plugins:sql"
+python = "eaief.adapters.tools.plugins:python"
+mcp = "eaief.adapters.tools.plugins:mcp"
+
 [project.entry-points."eaief.sources"]
 filesystem = "eaief.adapters.sources.plugins:filesystem"
 git = "eaief.adapters.sources.plugins:git"
@@ -85,7 +91,7 @@ whole-segments = "eaief.services.context.strategies:whole_segments"
 server = []
 postgres = ["asyncpg>=0.30,<1"]
 vector = ["sqlite-vec==0.1.6"]
-mcp = []
+mcp = ["mcp>=1.25,<2"]
 sql = []
 otel = []
 crypto = []

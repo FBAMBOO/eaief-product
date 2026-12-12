@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from pydantic import SecretStr
+from pydantic import SecretStr as SecretStr
 
 from .errors import InvalidValue, SecretUnavailable
 

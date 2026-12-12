@@ -10,6 +10,7 @@ from sqlalchemy.exc import DBAPIError
 from eaief.adapters.storage import SQLStore
 from eaief.adapters.storage.records import wire
 from eaief.adapters.storage.schema import (
+    action_indexes,
     budget_indexes,
     catalogue_indexes,
     context_indexes,
@@ -345,6 +346,14 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
                         parent_revision=1,
                         child_id="example-package",
                         child_revision=1,
+                    )
+                )
+            if table in action_indexes:
+                from tests.storage.action_examples import action_fields
+
+                await unit.scope.db.execute(
+                    insert(action_indexes[table]).values(
+                        tenant=ctx.tenant, **action_fields(table, 1)
                     )
                 )
             if table in delivery_indexes:

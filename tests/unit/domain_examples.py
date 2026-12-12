@@ -132,6 +132,14 @@ VERIFICATION_EXTENSIONS = {
         "claim_presence",
     ),
 }
+GOVERNED_EXTENSIONS = {
+    "Capability": ("adapter", "supported_operations"),
+    "ActionIntent": ("step", "data_classification", "scope", "action_digest"),
+    "ApprovalRequest": ("state", "approval_policy_digest"),
+    "Approval": ("reason",),
+    "Execution": ("reason", "owner", "lease_expires_at", "compensates", "output"),
+    "Receipt": ("expected_effect", "comparison"),
+}
 PRESENCE_FLAGS = {
     ("Budget", "unlimited"),
     ("Reservation", "late"),
@@ -460,7 +468,10 @@ def wire_instance(draw, model):
         wire["position"] = draw(WORDS)
     for field in BUDGET_EXTENSIONS.get(model.__name__, ()):
         wire[field] = draw(present_budget_field(model, field))
-    for field in VERIFICATION_EXTENSIONS.get(model.__name__, ()):
+    for field in (
+        *VERIFICATION_EXTENSIONS.get(model.__name__, ()),
+        *GOVERNED_EXTENSIONS.get(model.__name__, ()),
+    ):
         wire[field] = draw(present_budget_field(model, field))
     if model.__name__ == "ClaimAssessment" and wire["outcome"] == "supported":
         wire.update(witnesses=[], final_in_force=False)

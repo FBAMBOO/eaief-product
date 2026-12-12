@@ -1,0 +1,462 @@
+[
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "normal",
+    "id": "unconditional",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 4,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "approved",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 86,
+    "stop": null,
+    "votes": [
+      "Lee",
+      "Robin",
+      "Sam"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "no votes",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 36,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "self approval",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 66,
+    "stop": null,
+    "votes": [
+      "requester"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "expired ballot",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 40,
+    "stop": "expiry at decision",
+    "votes": [
+      "Lee"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "expired authority",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 61,
+    "stop": "expiry at submission",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "one of three",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 81,
+    "stop": null,
+    "votes": [
+      "Lee"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "two of three",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 60,
+    "stop": null,
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "veto",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 47,
+    "stop": null,
+    "votes": [
+      "Lee",
+      "reject"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "parameter",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 74,
+    "stop": "parameter",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "successor",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 41,
+    "stop": "successor",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "policy",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 24,
+    "stop": "policy",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "revoke",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 24,
+    "stop": "revoke",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "late revoke",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 79,
+    "stop": "late revoke",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "deny",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 24,
+    "stop": "deny",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "egress",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 82,
+    "stop": "egress",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "budget",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 39,
+    "stop": "budget",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "descriptor",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 32,
+    "stop": "descriptor",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "crash",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 23,
+    "stop": "crash",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": true,
+    "compensation": null,
+    "fault": "normal",
+    "id": "duplicates",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 17,
+    "stop": "duplicates",
+    "votes": [
+      "Lee",
+      "Robin"
+    ]
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "lost_reply",
+    "id": "lost_reply",
+    "idempotent": false,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 44,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "no_answer",
+    "id": "no_answer",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 54,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "reset_before",
+    "id": "reset_before",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 12,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "reset_after",
+    "id": "reset_after",
+    "idempotent": false,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 66,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "server_error",
+    "id": "server_error",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 14,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "delayed",
+    "id": "delayed",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 52,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "unavailable",
+    "id": "unavailable",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 76,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "stale",
+    "id": "stale",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 32,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "partial",
+    "id": "partial",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 85,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "different",
+    "id": "different",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 51,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": null,
+    "fault": "lost_reply",
+    "id": "non-idempotent refund",
+    "idempotent": false,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 52,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": "complete",
+    "fault": "normal",
+    "id": "completed correction",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "record change",
+    "reading": 83,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": "uncertain",
+    "fault": "normal",
+    "id": "uncertain correction",
+    "idempotent": true,
+    "irreversible": false,
+    "operation": "refund",
+    "reading": 56,
+    "stop": null,
+    "votes": []
+  },
+  {
+    "approval": false,
+    "compensation": "requested",
+    "fault": "normal",
+    "id": "irreversible",
+    "idempotent": true,
+    "irreversible": true,
+    "operation": "record change",
+    "reading": 62,
+    "stop": null,
+    "votes": []
+  }
+]

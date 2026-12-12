@@ -1,10 +1,7 @@
 """Immutable tenant- and source-scoped manifests, stored independently of record bytes."""
 
-from typing import Protocol, runtime_checkable
-
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import (
-    ConfigurationError,
     InvalidValue,
     MissingRecord,
     StorageConflict,
@@ -15,18 +12,11 @@ from eaief.model import JsonObject, Lease, Snapshot
 from eaief.ports import BlobStore, SecurityStore, SecurityUnit, transaction
 from eaief.ports.source_manifest import Capture, ManifestEntry, Section
 from eaief.ports.source_storage import SourceData, source_data
-
-
-@runtime_checkable
-class _Fenced(Protocol):
-    async def require(self, lease: Lease) -> None: ...
+from eaief.ports.storage import require_lease as check_lease
 
 
 async def require_lease(unit: SecurityUnit, lease: Lease) -> None:
-    leases = await unit.leases()
-    if not isinstance(leases, _Fenced):
-        raise ConfigurationError("Ingestion requires a store with fenced leases.")
-    await leases.require(lease)
+    await check_lease(unit, lease, unsupported="Ingestion requires a store with fenced leases.")
 
 
 class StoredArchive:

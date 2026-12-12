@@ -1,5 +1,6 @@
 """Current logical SQLAlchemy Core model used by the adapters and Alembic check."""
 
+from .migrations.action_schema import action_tables
 from .migrations.budget_schema import budget_tables
 from .migrations.catalogue_schema import catalogue_tables
 from .migrations.context_links import context_links
@@ -11,6 +12,7 @@ from .migrations.retrieval_schema import retrieval_tables
 from .migrations.source_schema import source_tables
 
 metadata = initial_metadata()
+action_indexes = action_tables(metadata)
 delivery_indexes = delivery_tables(metadata)
 context_indexes = context_tables(metadata)
 reference_links = context_links(metadata)
