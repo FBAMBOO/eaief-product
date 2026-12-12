@@ -22,8 +22,9 @@ licence = "MPL-2.0"
 scope = "shipped"
 approved_by = "Architect"
 decision = "https://github.com/FBAMBOO/eaief-product/pull/45#issuecomment-7422643267"
-date = "2026-12-04"
-reason = "Unmodified PyPI release reached only through the litellm extra. This approval covers MPL-2.0 alone. The extra pins the public base LiteLLM distribution whose wheel excludes separately licensed enterprise material."
+additional_decision = "https://github.com/FBAMBOO/eaief-product/issues/69#issuecomment-7651946777"
+date = "2026-12-12"
+reason = "Unmodified transitive PyPI distribution under MPL-2.0 only. Ruling 69 covers the litellm extra. Ruling 167.1 also covers the mcp extra through httpx and httpcore. Core and all other extras are excluded."
 
 [[exception]]
 distribution = "tqdm"

@@ -57,7 +57,7 @@ def permitted(expression: str) -> bool:
     )
 
 
-def load_exceptions(path: Path) -> dict[ExceptionKey, str]:
+def load_exceptions(path: Path) -> dict[ExceptionKey, tuple[str, ...]]:
     """Load exact approval keys and their decisions, rejecting malformed or ambiguous entries."""
     with path.open("rb") as stream:
         policy = tomllib.load(stream)
@@ -68,6 +68,11 @@ def load_exceptions(path: Path) -> dict[ExceptionKey, str]:
     for number, entry in enumerate(policy["exception"], start=1):
         if not isinstance(entry, dict):
             raise ValueError(f"exception {number}: expected a table")
+        extension = (
+            entry.pop("additional_decision", None)
+            if entry.get("distribution") == "certifi"
+            else None
+        )
         if set(entry) != fields:
             missing = sorted(fields - entry.keys())
             unknown = sorted(entry.keys() - fields)
@@ -86,26 +91,42 @@ def load_exceptions(path: Path) -> dict[ExceptionKey, str]:
         key = (entry["distribution"], entry["licence"], entry["scope"])
         if key in approvals:
             raise ValueError(f"exception {number}: duplicate approval {key}")
-        approvals[key] = entry["decision"]
+        decisions = (entry["decision"],)
+        if extension is not None:
+            if (
+                key != ("certifi", "MPL-2.0", "shipped")
+                or not isinstance(extension, str)
+                or not re.fullmatch(
+                    r"https://github\.com/[\w.-]+/[\w.-]+/issues/\d+#issuecomment-\d+", extension
+                )
+            ):
+                raise ValueError(f"exception {number}: invalid additional decision")
+            decisions += (extension,)
+        approvals[key] = decisions
     return approvals
 
 
-def scoped_dependencies(packages: list[dict]) -> list[tuple[dict, str]]:
+def scoped_dependencies(packages: list[dict]) -> list[tuple[dict, str, set[str]]]:
     """Classify locked releases across platforms, following the extras selected on each edge."""
     by_name: dict[str, list[int]] = defaultdict(list)
     for index, package in enumerate(packages):
         by_name[package["name"]].append(index)
     root = next(i for i, p in enumerate(packages) if p["source"].get("editable") == ".")
-    pending: list[tuple[int, str | None]] = [(root, None)]
+    # A shared client can be installed by several extras. Preserve each origin
+    # through nested features, version forks and cycles, including development.
+    pending: list[tuple[int, str | None, str]] = [(root, None, "core")]
     pending.extend(
-        (root, extra) for extra in packages[root].get("optional-dependencies", {}) if extra != "dev"
+        (root, extra, extra) for extra in packages[root].get("optional-dependencies", {})
     )
-    expanded: set[tuple[int, str | None]] = set()
+    expanded: set[tuple[int, str | None, str]] = set()
+    origins: dict[int, set[str]] = defaultdict(set)
     while pending:
-        index, extra = pending.pop()
-        if (index, extra) in expanded:
+        state = pending.pop()
+        if state in expanded:
             continue
-        expanded.add((index, extra))
+        expanded.add(state)
+        index, extra, origin = state
+        origins[index].add(origin)
         package = packages[index]
         dependencies = (
             package.get("dependencies", [])
@@ -120,11 +141,10 @@ def scoped_dependencies(packages: list[dict]) -> list[tuple[dict, str]]:
                     for key in ("version", "source")
                 ):
                     continue
-                pending.append((target, None))
-                pending.extend((target, feature) for feature in edge.get("extra", []))
-    shipped = {index for index, _ in expanded}
+                pending.append((target, None, origin))
+                pending.extend((target, feature, origin) for feature in edge.get("extra", []))
     return [
-        (p, "shipped" if i in shipped else "build-development")
+        (p, "shipped" if origins[i] - {"dev"} else "build-development", origins[i])
         for i, p in enumerate(packages)
         if i != root
     ]
@@ -190,6 +210,15 @@ def main(root: Path = ROOT) -> int:
     """Write the observed inventory and return a failure for any unresolved review item."""
     with (root / "uv.lock").open("rb") as stream:
         packages = tomllib.load(stream)["package"]
+    project = next(p for p in packages if p["source"].get("editable") == ".")
+    direct = {
+        edge["name"]
+        for edges in (
+            project.get("dependencies", []),
+            *project.get("optional-dependencies", {}).values(),
+        )
+        for edge in edges
+    }
     dependencies = scoped_dependencies(sorted(packages, key=lambda p: (p["name"], p["version"])))
     problems = []
     try:
@@ -210,15 +239,27 @@ def main(root: Path = ROOT) -> int:
         "|---|---|---|---|---|",
     ]
     with ThreadPoolExecutor(max_workers=6) as pool:
-        results = pool.map(release, (package for package, _ in dependencies))
-        for (package, scope), (name, version, expression, advisories) in zip(
+        results = pool.map(release, (package for package, _, _ in dependencies))
+        for (package, scope, origins), (name, version, expression, advisories) in zip(
             dependencies, results, strict=True
         ):
             public = is_public_release(package)
             label = f"[{name}](https://pypi.org/project/{name}/{version}/)" if public else name
             key = (name, expression, scope)
-            decision = approvals.get(key) if public else None
-            if decision:
+            decisions = approvals.get(key) if public else None
+            if decisions and name in {"certifi", "tqdm", "regex"}:
+                allowed = {"litellm"}
+                if name == "certifi" and len(decisions) == 2:
+                    allowed.add("mcp")
+                unexpected = origins - allowed
+                if name in direct:
+                    problems.append(f"{name} requires a transitive dependency.")
+                    decisions = None
+                if unexpected or not origins:
+                    for route in sorted(unexpected):
+                        problems.append(f"{name} via {route} requires a separate licence decision.")
+                    decisions = None
+            if decisions:
                 applied.add(key)
             elif name in scoped_names or not (
                 permitted(expression) or (name, version, expression) in REVIEWED_PERMISSIVE
@@ -226,7 +267,11 @@ def main(root: Path = ROOT) -> int:
                 problems.append(
                     f"{name} {version}: {expression} requires licence review ({SCOPE_LABELS[scope]})."
                 )
-            approval = f"[Architect decision]({decision})" if decision else "—"
+            approval = (
+                " · ".join(f"[Architect decision]({url})" for url in decisions)
+                if decisions
+                else "—"
+            )
             lines.append(
                 f"| {label} | {version} | {expression} | {SCOPE_LABELS[scope]} | {approval} |"
             )
@@ -254,7 +299,7 @@ def main(root: Path = ROOT) -> int:
             f"Unused licence exception: {name}, {expression}, {scope} matched no locked release."
         )
     for key in sorted(applied):
-        print(f"Applied licence exception: {', '.join(key)} — {approvals[key]}")
+        print(f"Applied licence exception: {', '.join(key)} — {', '.join(approvals[key])}")
     path = root / "docs/development/third-party.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"Wrote {len(dependencies)} locked dependencies to docs/development/third-party.md.")

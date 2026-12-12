@@ -20,7 +20,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [botocore](https://pypi.org/project/botocore/1.44.18/) | 1.44.18 | Apache-2.0 | Shipped | — |
 | [build](https://pypi.org/project/build/1.6.1/) | 1.6.1 | MIT | Build / development | — |
 | [cedarpy](https://pypi.org/project/cedarpy/4.12.2/) | 4.12.2 | Apache-2.0 | Shipped | — |
-| [certifi](https://pypi.org/project/certifi/2026.11.20/) | 2026.11.20 | MPL-2.0 | Shipped | [Architect decision](https://github.com/FBAMBOO/eaief-product/pull/45#issuecomment-7422643267) |
+| [certifi](https://pypi.org/project/certifi/2026.11.20/) | 2026.11.20 | MPL-2.0 | Shipped | [Architect decision](https://github.com/FBAMBOO/eaief-product/pull/45#issuecomment-7422643267) · [Architect decision](https://github.com/FBAMBOO/eaief-product/issues/69#issuecomment-7651946777) |
 | [cffi](https://pypi.org/project/cffi/2.1.1/) | 2.1.1 | MIT-0 | Shipped | — |
 | [charset-normalizer](https://pypi.org/project/charset-normalizer/3.5.3/) | 3.5.3 | MIT | Shipped | — |
 | [click](https://pypi.org/project/click/8.5.1/) | 8.5.1 | BSD-3-Clause | Shipped | — |
