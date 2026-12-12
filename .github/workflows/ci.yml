@@ -279,12 +279,26 @@ jobs:
             selection: >-
               tests/perf tests/resilience tests/security tests/unit
               tests/integration/test_budget_ledger.py
+          - name: governed-integration
+            selection: >-
+              tests/integration/test_mcp_discovery.py
+              tests/integration/test_execution_observations.py
+              tests/integration/test_execution_recovery.py
+              tests/integration/test_execution_preparation.py
+              tests/integration/test_approval_decisions.py
+              tests/integration/test_governed_replay.py
           - name: other-tests
             selection: >-
               --ignore=tests/acceptance --ignore=tests/contract
               --ignore=tests/perf --ignore=tests/resilience --ignore=tests/security --ignore=tests/unit
               --ignore=tests/integration/test_budget_ledger.py --ignore=tests/integration/test_default_requirements.py
               --ignore=tests/integration/test_enrichment.py --ignore=tests/integration/test_requirement_gates.py
+              --ignore=tests/integration/test_mcp_discovery.py
+              --ignore=tests/integration/test_execution_observations.py
+              --ignore=tests/integration/test_execution_recovery.py
+              --ignore=tests/integration/test_execution_preparation.py
+              --ignore=tests/integration/test_approval_decisions.py
+              --ignore=tests/integration/test_governed_replay.py
               --ignore=tests/integration/test_catalogue_generated.py
               --ignore=tests/integration/test_catalogue_oracle.py
               --ignore=tests/integration/test_type_registry.py
@@ -373,11 +387,11 @@ jobs:
       - run: >-
           uv run --no-sync python tools/check_postgres_run.py
           postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
-          postgres-suites-and-requirements.xml postgres-other-tests.xml postgres-pinned.xml
+          postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
-          coverage.suites-and-requirements coverage.other-tests coverage.pinned
+          coverage.suites-and-requirements coverage.governed-integration coverage.other-tests coverage.pinned
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
