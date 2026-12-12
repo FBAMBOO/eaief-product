@@ -1,0 +1,130 @@
+# WP-13 investigations
+
+## Before the design ruling, 2026-12-12
+
+Baseline `2f8a7b6` has the workflow protocol and no local implementation.
+The five cases below are design hazards. These are source readings, with no upstream test execution,
+product fault trial or adoption verdict yet. No upstream code is copied. Search terms for each pair
+are in order of failure and containment. Both searches started in parallel.
+
+### Search log
+
+1. `DBOS Transact py github record_operation_result recovery workflow outputs test` and `DBOS python github workflow recovery check_operation_execution tests`.
+2. `github apache airflow scheduler job heartbeat zombie task test` and `github temporal server matching task queue RangeID lease conditional update tests`.
+3. `github dbos transact py durable sleep end_time test` and `github temporal server user timer stale process user timer test`.
+4. `github dbos transact py send recv notifications workflow test` and `github temporal server signal workflow request deduplication test`.
+5. `github temporal sdk python activity retry heartbeat idempotency tests` and `github dbos transact py step recovery existing output external effects vs transaction test`.
+
+Follow-up terms were `github kubernetes client-go leaderelection tryAcquireOrRenew TestTryAcquireOrRenew lease`,
+`github temporal server user timer already fired duplicate test timer queue active task`,
+`github dbos test_commit_hiccup lost step checkpoint dedup` and
+`github dbos singleexec stale owner idempotency_key sleep timing unchanged replay tests`.
+I searched the pinned checkouts for the implementation and test names below. The applicability
+judgments refer only to these readings.
+
+### Findings and planned controls
+
+1. **Database checkpoint.** A worker dies after committing a result and before acknowledging it.
+   DBOS [looks up a result before running and records afterwards](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L6778-L6813).
+   Its [recovery control](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_dbos.py#L621-L657) resets status to pending and counts
+   two workflow executions but only one step execution. To contain wrong replay it
+   [reads status and step together and rejects a different function name](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4453-L4490).
+   Name equality alone cannot distinguish changed inputs. Bind the stage, iteration and input digest,
+   return only matching committed work and refuse conflicts. Test both commit boundaries and a clean run.
+2. **Lost lease.** A paused holder can write after takeover. Kubernetes client-go
+   [renews within a deadline and cancels on failure](https://github.com/kubernetes/client-go/blob/212e3fc11e88fa03855ef259187a7b0004c04c45/tools/leaderelection/leaderelection.go#L382-L409).
+   Its [occupied and renewal cases](https://github.com/kubernetes/client-go/blob/212e3fc11e88fa03855ef259187a7b0004c04c45/tools/leaderelection/leaderelection_test.go#L228-L262) check
+   [success and holder identity](https://github.com/kubernetes/client-go/blob/212e3fc11e88fa03855ef259187a7b0004c04c45/tools/leaderelection/leaderelection_test.go#L313-L337).
+   It [explicitly lacks fencing](https://github.com/kubernetes/client-go/blob/212e3fc11e88fa03855ef259187a7b0004c04c45/tools/leaderelection/leaderelection.go#L17-L25). DBOS
+   [checks ownership under a writer lock](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4098-L4124) and
+   [refuses an outcome after owner replacement](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L985-L1027).
+   Use a store-issued increasing fence as well as expiry. Race separate processes, then exercise
+   the superseded and current writer against the same run.
+3. **Durable timer.** Restarting a relative wait extends it. DBOS persists a
+   [wake time and reuses the remaining duration](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L5261-L5311).
+   [Replay retains both timestamps](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_workflow_introspection.py#L1396-L1417).
+   Temporal checks [ordered active timers and whether anything fired](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/timer_queue_active_task_executor.go#L167-L202).
+   Its [fire control](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/timer_queue_active_task_executor_test.go#L267-L285) removes the timer,
+   and the [already fired case](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/timer_queue_active_task_executor_test.go#L335-L355) gets no new firing.
+   Neither test proves our transactional effect. Test early, due while down and duplicate dispatch
+   against one transition with the injected clock.
+4. **Signals.** A lost reply can cause redelivery. DBOS derives a
+   [destination-specific message ID and ignores insert conflicts](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4756-L4790).
+   It [consumes and records on the same connection](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4925-L4971).
+   Its [duplicate and distinct keys](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_dbos.py#L1171-L1208) show a changed payload is
+   silently suppressed. That is insufficient here. Compare authenticated arguments as well as key,
+   replay the identical result, refuse conflict, expiry and changed target, and accept a live answer.
+5. **Lost call result.** A send and the [subsequent result write](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L6784-L6813)
+   have a crash window. A DBOS [commit fault test](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L291-L318)
+   checks the returned value only. It cannot prove one external effect. Reuse EAIEF's
+   [incomplete observation and input](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/src/eaief/adapters/models/observations.py#L97-L138) and
+   [terminal append with uncertainty](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/src/eaief/adapters/models/observations.py#L247-L266).
+   The [call controls](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/tests/acceptance/test_context_calls.py#L402-L444) distinguish success,
+   refusal and incomplete state before and after contact. For tools the broker
+   [reconciles submitted work by status and observation](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/src/eaief/services/execution/broker.py#L1209-L1227).
+   [Lost reply and repeat request](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/tests/integration/test_execution_recovery.py#L30-L44)
+   count a single submission. Test interrupted and completed calls separately, including an allowed
+   new model reservation and a refused one. Keep the simulator and raw observations separate from
+   returned results. These unit boundaries still require a real engine kill test.
+
+### Behavioural reference
+
+The legacy [ShortWorkflow](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/legacy/src/eaief/workflow/__init__.py#L14-L71) ties a checkpoint to
+an authorised identity and checks replay bindings. Keep those behaviours. Replace the single marker
+and PostgreSQL session/advisory lock assumptions with a per-run sequence and store port covering both
+back ends. Drop trusted worker authority in favour of policy evaluated for each principal.
+
+## Checkpoint 1 decisions and observations
+
+The public kit drives three short synthetic stages. These are store transactions.
+It supplies a clock and observes actual stage entries, independently of reading
+the operation and the timer. The process controls use a callable installed by
+the child. No environment setting or installation option can select a barrier.
+
+| Trigger and expected protection | Raw observation | Delivered result and decision |
+|---|---|---|
+| Stop immediately before commit or immediately after it. Resume only uncommitted work. | SIGKILL before publication left zero checkpoints and task revision 1. SIGKILL after publication left one checkpoint and revision 2. | A fresh worker entered scope in the first case and assessment in the second. Keep the database cursor and a single publication transaction. |
+| Competing workers and an obsolete lease. Admit at most one worker. | Two processes presented the same lease at every step. The losing worker recorded no entry. Expiry injected just before release rolled back the checkpoint. | One publication per stage. A fresh holder got a higher fence and reused the original logical request ID. Keep both expiry and exact store fencing. |
+| Validation cancellation interrupted between two edges. Never publish a half transition. | The interrupted transaction left the task validating. | The successful command produced blocked and cancelled, each with the cancellation reason, in one commit. |
+| Downtime straddles a due time. Do not restart a relative delay. | The early scan was empty. The restarted worker found the due run. The timer ended at revision 2. | One firing and one successor, then an empty scan on completion. Keep absolute due times. |
+| Signal redelivery or changed arguments. Accept only the live target and the exact replay. | The same authenticated key and payload arrived twice. A changed payload, unknown name, late signal and closed target were also tried. | One receipt, one cancelled wake timer and no second transition. Reject conflicts instead of ignoring them. |
+| Missing external result. Never infer a second send is safe. | No external call in this checkpoint. | No adoption claim yet. The model and broker controls belong to the later service integration checkpoints. |
+
+### Start permit without a binding
+
+A first SQLite start obtained a permit but stopped with `SnapshotConflict` before publishing
+a run. The workflow action was outside the list that records the current identity binding.
+The expected result was a pending operation for this unchanged principal. The writer correctly
+refused to trust a permit it could not recheck. Keep the check and bind workflow decisions
+in the existing policy writer. The retained control substitutes a permit ID with no binding.
+It observes no run, then a pending operation for the same task and key with the valid binding.
+
+Parallel searches covered `kubernetes/client-go RetryOnConflict latest version fetch update`
+and `kubernetes/kubernetes storage preconditions UID resourceVersion Check`.
+The client-go v0.33.0 [update procedure](https://github.com/kubernetes/client-go/blob/v0.33.0/util/retry/util.go#L73-L105)
+fetches current state for a new attempt. Its [conflict and success controls](https://github.com/kubernetes/client-go/blob/v0.33.0/util/retry/util_test.go#L28-L60)
+cover the retry contract. We reuse current-state comparison only. Repeating an
+unauthorised operation could change its meaning. Kubernetes v1.33.0
+[checks UID and version at the write](https://github.com/kubernetes/kubernetes/blob/v1.33.0/staging/src/k8s.io/apiserver/pkg/storage/interfaces.go#L137-L163).
+Its [nil object test](https://github.com/kubernetes/kubernetes/blob/v1.33.0/staging/src/k8s.io/apiserver/pkg/storage/interfaces_test.go#L27-L41)
+only establishes refusal when inspection is impossible. Neither upstream test covers EAIEF policy.
+
+### Authority test inputs
+
+Two parallel searches used `pydantic strict dataclass_exact_type json python tests` and
+`pydantic literal_error strict validators invalid type`. In pydantic-core v2.33.2 the
+[dataclass validator](https://github.com/pydantic/pydantic-core/blob/v2.33.2/src/validators/dataclass.rs#L563-L575)
+distinguishes strict Python input from JSON.
+[Python rejection](https://github.com/pydantic/pydantic-core/blob/v2.33.2/tests/validators/test_dataclasses.py#L217-L229)
+and [JSON success](https://github.com/pydantic/pydantic-core/blob/v2.33.2/tests/validators/test_dataclasses.py#L1527-L1530)
+demonstrate the distinction. The [literal lookup](https://github.com/pydantic/pydantic-core/blob/v2.33.2/src/validators/literal.rs#L281-L297)
+and [string controls](https://github.com/pydantic/pydantic-core/blob/v2.33.2/tests/validators/test_literal.py#L78-L84)
+show rejection of unknown values. They do not define the EAIEF policy vocabulary.
+
+The initial fixtures supplied a decision effect (`deny`) as a rule, reconstructed strict
+references from Python dictionaries and later tried dataclass replacement on a Lease value.
+They failed before reaching the intended policy or tenant check. Use the declared rule
+`forbid` and validate changed wire examples through the JSON reader. Production validation
+stays unchanged. A disabled user and a policy change both yield a recorded denial and a
+failed operation without a second stage entry. The valid principal and run resolve current
+claims. A substituted principal or tenant yields no derived context.

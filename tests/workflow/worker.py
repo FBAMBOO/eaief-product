@@ -1,0 +1,71 @@
+"""Subprocess-only kill points. No adapter option or process variable controls a barrier."""
+
+import asyncio
+import json
+import os
+import signal
+import sys
+from datetime import datetime
+
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from eaief.adapters.policy.builtin import BuiltinEngine
+from eaief.adapters.storage import SQLStore
+from eaief.adapters.storage.connection import database_engine
+from eaief.kernel.clock import ControllableClock
+from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import StorageConflict
+from eaief.kernel.plugins import discover_plugins
+from eaief.kernel.refs import Ref
+from eaief.model import Lease
+from eaief.services.policy import Enforcement
+from eaief.services.workflow import WorkflowAccess
+from tests.workflow.examples import OPTIONS, pipeline
+
+
+async def main():
+    data = json.loads(sys.stdin.buffer.readline())
+    service = RequestContext(**data["service"])
+    clock = ControllableClock(datetime.fromisoformat(data["now"]))
+    db = (
+        create_async_engine(
+            data["url"],
+            hide_parameters=True,
+            connect_args={"server_settings": {"search_path": data["schema"]}},
+        )
+        if data["schema"]
+        else database_engine(data["url"])
+    )
+    try:
+        store = SQLStore(db, clock)
+        policy = Enforcement(store, clock, lambda: BuiltinEngine(clock))
+
+        def stop(point, ref):
+            if point == data["point"]:
+                print(point, flush=True)
+                os.kill(os.getpid(), signal.SIGKILL)
+
+        calls = []
+        options = discover_plugins("eaief.workflow")["local"].factory(OPTIONS)
+        adapter = options.bind(
+            WorkflowAccess(policy, (service,)), pipeline(calls, wait=None), barrier=stop
+        )
+        run = Ref(**data["run"])
+        print("ready", flush=True)
+        if sys.stdin.buffer.readline() != b"go\n":
+            raise ValueError("No start signal.")
+        try:
+            if data["point"] == "intermediate" and data["lease"] is None:
+                op = await adapter.cancel(service, run, "Withdraw the count")
+            else:
+                lease = Lease.model_validate_json(json.dumps(data["lease"]))
+                op = await adapter.resume(service, run, lease)
+            print(op.status, [name for name, _ in calls])
+        except StorageConflict:
+            print("stale", [name for name, _ in calls])
+    finally:
+        await db.dispose()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -57,6 +57,20 @@ def _logging_telemetry() -> Telemetry:
     return cast(Telemetry, factory({}))
 
 
+@dataclass(frozen=True, slots=True)
+class Continuation(RequestContext):
+    """A governed workflow continuation, distinguishable from caller-supplied claims."""
+
+    run_id: str
+    coordinator: str
+
+
+def continuation_marker(ctx: RequestContext) -> dict[str, JsonValue]:
+    if isinstance(ctx, Continuation):
+        return {"workflow_run": ctx.run_id, "workflow_coordinator": ctx.coordinator}
+    return {}
+
+
 async def identity(unit: SecurityUnit, ctx: RequestContext) -> RequestContext | None:
     """Resolve enabled tenant, principal and roles from storage, ignoring caller-supplied claims."""
     state = await unit.security()
@@ -75,7 +89,11 @@ async def identity(unit: SecurityUnit, ctx: RequestContext) -> RequestContext | 
         role = await state.get("role", name)
         if role is not None and role.unpack().get("enabled") is True:
             roles.add(name)
-    return replace(ctx, roles=frozenset(roles), attributes=record.attributes.unpack())
+    return replace(
+        ctx,
+        roles=frozenset(roles),
+        attributes=record.attributes.unpack() | continuation_marker(ctx),
+    )
 
 
 async def active_address(state: SecurityState) -> str | None:
@@ -318,6 +336,7 @@ class Enforcement:
             previous_digest=previous,
             details=JsonObject(
                 (details.unpack() if details is not None else {})
+                | continuation_marker(ctx)
                 | {
                     "policy_epoch": decision.policy_epoch,
                     "rules": list(decision.rules),
@@ -642,7 +661,15 @@ class Enforcement:
                         if (
                             bind_identity
                             or action.startswith(
-                                ("admin.", "budget.", "requirement.", "gate.", "gap.", "context.")
+                                (
+                                    "admin.",
+                                    "budget.",
+                                    "requirement.",
+                                    "gate.",
+                                    "gap.",
+                                    "context.",
+                                    "workflow.",
+                                )
                             )
                         ) and decision.effect != "deny":
                             await state.put(
@@ -907,7 +934,7 @@ class Enforcement:
                 outcome="committed",
                 decision=reference(decision),
                 previous_digest=previous,
-                details=outcome,
+                details=JsonObject(outcome.unpack() | continuation_marker(ctx)),
             )
         )
 

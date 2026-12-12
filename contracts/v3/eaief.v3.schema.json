@@ -3675,6 +3675,126 @@
       "title": "DecideApproval",
       "type": "object"
     },
+    "DecideReview": {
+      "additionalProperties": false,
+      "description": "Decide on exactly the escalated delivery the reviewer read.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "release",
+            "withhold"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "delivery": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^dlv_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "delivery_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Delivery Digest",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "decide_review",
+          "default": "decide_review",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "step": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^hst_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "task": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "task"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "task",
+        "step",
+        "delivery",
+        "delivery_digest",
+        "decision",
+        "reason",
+        "digest"
+      ],
+      "title": "DecideReview",
+      "type": "object"
+    },
     "Delivery": {
       "additionalProperties": false,
       "description": "Preserve the raw answer and the independently observable delivered answer.",
@@ -9729,6 +9849,156 @@
       "title": "Hold",
       "type": "object"
     },
+    "HumanStep": {
+      "additionalProperties": false,
+      "description": "A time-limited request for an authorized person to act.",
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "asked_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Asked Digest",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "eligibility": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^pol_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "policy_decision"
+            }
+          }
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^hst_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "clarification",
+            "approval",
+            "review"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "on_expiry": {
+          "enum": [
+            "block",
+            "replan",
+            "withhold"
+          ],
+          "title": "On Expiry",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^wfr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "stage": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Stage",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "answered",
+            "expired",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "task": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "task"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "task",
+        "run",
+        "stage",
+        "kind",
+        "target",
+        "asked_digest",
+        "eligibility",
+        "expires_at",
+        "on_expiry",
+        "state",
+        "digest"
+      ],
+      "title": "HumanStep",
+      "type": "object"
+    },
     "IdempotencyEntry": {
       "additionalProperties": false,
       "description": "A request fingerprint and the resulting revision for an idempotent operation.",
@@ -10335,6 +10605,143 @@
       ],
       "title": "LifecycleStatus",
       "type": "string"
+    },
+    "ModeDecision": {
+      "additionalProperties": false,
+      "description": "Record one mode comparison and link to the preceding decision for this task.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "declared": {
+          "items": {
+            "$ref": "#/$defs/ControlMode"
+          },
+          "title": "Declared",
+          "type": "array"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ControlMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^deg_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "manifest": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^adp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "adapter"
+            }
+          }
+        },
+        "minimum": {
+          "$ref": "#/$defs/ControlMode"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^deg_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reason": {
+          "enum": [
+            "requested",
+            "degraded",
+            "below_minimum",
+            "unsupported"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "requested": {
+          "$ref": "#/$defs/ControlMode"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "stage": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Stage",
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "task"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "task",
+        "requested",
+        "minimum",
+        "declared",
+        "effective",
+        "stage",
+        "reason",
+        "manifest",
+        "digest"
+      ],
+      "title": "ModeDecision",
+      "type": "object"
     },
     "ModelCallDetails": {
       "additionalProperties": false,
@@ -11233,6 +11640,25 @@
           "title": "Revision",
           "type": "integer"
         },
+        "run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^wfr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "status": {
           "enum": [
             "pending",
@@ -11243,6 +11669,25 @@
           ],
           "title": "Status",
           "type": "string"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "task"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "tenant": {
           "minLength": 1,
@@ -17438,6 +17883,125 @@
       "title": "RetrievalResult",
       "type": "object"
     },
+    "ReviewDecision": {
+      "additionalProperties": false,
+      "description": "Keep the review separate from the gate's assessment.",
+      "properties": {
+        "command": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "release",
+            "withhold"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "delivery": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^dlv_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "delivery_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Delivery Digest",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^rvd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^pol_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "policy_decision"
+            }
+          }
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "step": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^hst_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "command",
+        "step",
+        "delivery",
+        "delivery_digest",
+        "decision",
+        "reason",
+        "policy",
+        "digest"
+      ],
+      "title": "ReviewDecision",
+      "type": "object"
+    },
     "RevisionNotice": {
       "additionalProperties": false,
       "description": "Point to the produced revision and its supporting records.",
@@ -17716,6 +18280,80 @@
       "title": "RevokeSource",
       "type": "object"
     },
+    "RunTask": {
+      "additionalProperties": false,
+      "description": "Advance a task to its next suspension or terminal state.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "run_task",
+          "default": "run_task",
+          "title": "Kind",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "task": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "task"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "task",
+        "digest"
+      ],
+      "title": "RunTask",
+      "type": "object"
+    },
     "SearchInformation": {
       "additionalProperties": false,
       "description": "Search named sources under a bounded result limit.",
@@ -17920,6 +18558,95 @@
         "limit"
       ],
       "title": "SearchQuery",
+      "type": "object"
+    },
+    "SignalReceipt": {
+      "additionalProperties": false,
+      "description": "Record the immutable result of one authenticated signal.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "fingerprint": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^wsg_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Key",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/Ref"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^wfr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "step": {
+          "$ref": "#/$defs/Ref"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "run",
+        "step",
+        "name",
+        "key",
+        "fingerprint",
+        "result",
+        "digest"
+      ],
+      "title": "SignalReceipt",
       "type": "object"
     },
     "Snapshot": {
@@ -18295,6 +19022,171 @@
       "title": "SourceState",
       "type": "string"
     },
+    "StageCheckpoint": {
+      "additionalProperties": false,
+      "description": "Address one committed attempt and its ordered input, output and event evidence.",
+      "properties": {
+        "attempt": {
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "fence": {
+          "minimum": 1,
+          "title": "Fence",
+          "type": "integer"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^wcp_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/Ref"
+              },
+              {
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "iteration": {
+          "minimum": 0,
+          "title": "Iteration",
+          "type": "integer"
+        },
+        "next_stage": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Stage"
+        },
+        "outcome": {
+          "enum": [
+            "advanced",
+            "waiting",
+            "retry",
+            "completed",
+            "failed",
+            "cancelled"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "outputs": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/Ref"
+              },
+              {
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Outputs",
+          "type": "array"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^wfr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "stage": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Stage",
+          "type": "string"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "run",
+        "stage",
+        "iteration",
+        "attempt",
+        "sequence",
+        "fence",
+        "inputs",
+        "outputs",
+        "events",
+        "outcome",
+        "digest"
+      ],
+      "title": "StageCheckpoint",
+      "type": "object"
+    },
     "StateChange": {
       "additionalProperties": false,
       "description": "Record the prior state, destination and reason for one aggregate change.",
@@ -18653,16 +19545,87 @@
           "title": "Created By",
           "type": "string"
         },
+        "delivery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^dlv_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "digest": {
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
           "type": "string"
+        },
+        "effective_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ControlMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "minLength": 1,
           "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
           "title": "Id",
           "type": "string"
+        },
+        "mode_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^deg_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "enum": [
+                "released",
+                "conditional",
+                "qualified",
+                "withheld",
+                "released_by_review",
+                "withheld_by_review",
+                "review_expired",
+                "ungated"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outcome"
         },
         "request": {
           "$ref": "#/$defs/Ref",
@@ -18675,10 +19638,48 @@
             }
           }
         },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^rvd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "revision": {
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^wfr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "other_registered"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "specification": {
           "$ref": "#/$defs/Ref",
@@ -18699,6 +19700,25 @@
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "transition_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "cancellation",
+                "deadline",
+                "retry_exhausted",
+                "stage_failure",
+                "unassessed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transition Reason"
         }
       },
       "required": [
@@ -20252,6 +21272,139 @@
       "title": "VerifyKnowledge",
       "type": "object"
     },
+    "WorkflowRun": {
+      "additionalProperties": false,
+      "description": "Anchor a cursor and its current operation to one task and requester.",
+      "properties": {
+        "attempt": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Attempt",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "cursor": {
+          "minimum": 0,
+          "title": "Cursor",
+          "type": "integer"
+        },
+        "deadline": {
+          "format": "date-time",
+          "title": "Deadline",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^wfr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "operation": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^opr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "operation"
+            }
+          }
+        },
+        "pipeline_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Pipeline Digest",
+          "type": "string"
+        },
+        "principal": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Principal",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "task": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "task"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        },
+        "timer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trace_id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Trace Id",
+          "type": "string"
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "task",
+        "principal",
+        "trace_id",
+        "pipeline_digest",
+        "deadline",
+        "cursor",
+        "operation",
+        "digest"
+      ],
+      "title": "WorkflowRun",
+      "type": "object"
+    },
     "WorkflowSignal": {
       "additionalProperties": false,
       "description": "A named, idempotent signal for a workflow run.",
@@ -20282,6 +21435,104 @@
         "arguments"
       ],
       "title": "WorkflowSignal",
+      "type": "object"
+    },
+    "WorkflowTimer": {
+      "additionalProperties": false,
+      "description": "A clock deadline bound to one generation of a waiting step.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "due": {
+          "format": "date-time",
+          "title": "Due",
+          "type": "string"
+        },
+        "generation": {
+          "minimum": 1,
+          "title": "Generation",
+          "type": "integer"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^tmr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "retry",
+            "human",
+            "deadline",
+            "wake"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "run": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^wfr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "fired",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "run",
+        "target",
+        "due",
+        "generation",
+        "kind",
+        "state",
+        "digest"
+      ],
+      "title": "WorkflowTimer",
       "type": "object"
     }
   },

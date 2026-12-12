@@ -1,0 +1,128 @@
+"""Only a live service permit can derive the stored requester. Every stage rechecks policy."""
+
+import json
+from dataclasses import asdict, replace
+from datetime import timedelta
+
+import pytest
+
+from eaief.kernel.errors import SnapshotConflict, StorageConflict
+from eaief.kernel.plugins import discover_plugins
+from eaief.kernel.refs import Ref
+from eaief.model import PolicyAuditRecord, StageCheckpoint, Task, WorkflowRun
+from eaief.services.workflow import WorkflowAccess
+from tests.policy.examples import make_world, permit
+from tests.workflow.examples import OPTIONS, drive, engine, intake, pipeline, rows, setup
+
+pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+
+
+@pytest.mark.case("requester-recheck")
+@pytest.mark.parametrize("change", ["disabled", "policy"])
+async def test_requester_is_checked_again_after_suspension(world, change):
+    w = world
+    service, ctx = await setup(w)
+    calls = []
+    local = engine(w, service, pipeline(calls))
+    run = (await local.start(ctx, await intake(w, ctx), "count")).run
+    await drive(local, ctx, run)
+    if change == "disabled":
+        await w.identity.set_enabled(
+            w.request(), Ref("other_registered", ctx.principal, 1, ctx.tenant), False
+        )
+    else:
+        await w.install(
+            permit("workflow.*"), {"id": "stop", "effect": "forbid", "action": "workflow.stage"}
+        )
+    w.database.clock.advance(timedelta(seconds=11))
+    op = await drive(local, service, run)
+    assert (op.status, op.problem_code) == ("failed", "policy-denied")
+    assert [name for name, _ in calls] == ["scope"]
+    (current,) = await rows(w, Task)
+    assert current.state == "failed" and current.created_by == service.principal
+    assert {r.outcome for r in await rows(w, StageCheckpoint)} == {"waiting", "failed"}
+    assert any(
+        r.action == "workflow.stage"
+        and r.outcome == "deny"
+        and r.details.unpack()["workflow_run"] == run.id
+        for r in await rows(w, PolicyAuditRecord)
+    )
+
+
+@pytest.mark.case("requester-bound-to-stored-run")
+async def test_service_cannot_derive_a_different_requester_or_tenant(world):
+    w = world
+    service, ctx = await setup(w)
+    local = engine(w, service, pipeline([]))
+    run = (await local.start(ctx, await intake(w, ctx), "count")).run
+    lease = await local.acquire(run, "worker")
+    (position,) = await rows(w, WorkflowRun)
+    wrong = WorkflowRun.model_validate_json(
+        json.dumps(
+            position.model_dump(mode="json", exclude={"digest"}) | {"principal": w.ctx.principal}
+        )
+    )
+    with pytest.raises(StorageConflict):
+        await local.access.requester(run, lease, wrong, "key")
+    foreign = replace(run, tenant=w.service.ids.new("ten"))
+    with pytest.raises(StorageConflict):
+        await local.access.requester(
+            foreign,
+            type(lease).model_validate_json(
+                json.dumps(lease.model_dump(mode="json") | {"resource": asdict(foreign)})
+            ),
+            position,
+            "key",
+        )
+    derived = await local.access.requester(run, lease, position, "key")
+    assert derived.principal == ctx.principal and derived.trace_id == ctx.trace_id
+    assert derived.attributes["workflow_run"] == run.id and derived.roles == frozenset()
+
+
+@pytest.mark.case("permit-without-binding")
+async def test_writer_refuses_an_unbound_permit_before_start(world, monkeypatch):
+    w = world
+    service, ctx = await setup(w)
+    local = engine(w, service, pipeline([]))
+    task = await intake(w, ctx)
+    enforce = w.service.enforce
+
+    async def unbound(caller, action, resource, **kwargs):
+        decision = await enforce(caller, action, resource, **kwargs)
+        assert decision.effect == "permit"
+        return type(decision).model_validate_json(
+            json.dumps(decision.model_dump(mode="json") | {"id": w.service.ids.new("pol")})
+        )
+
+    with monkeypatch.context() as patch:
+        patch.setattr(w.service, "enforce", unbound)
+        with pytest.raises(SnapshotConflict):
+            await local.start(ctx, task, "unbound")
+    assert not await rows(w, WorkflowRun)
+    assert (await local.start(ctx, task, "unbound")).status == "pending"
+
+
+@pytest.mark.case("bounded-tenant-recovery")
+async def test_revoked_coordinator_cannot_starve_a_second_tenant(world):
+    w = world
+    service, _ = await setup(w)
+    other = await make_world(w.database)
+    live, ctx = await setup(other)
+    await w.identity.set_enabled(
+        w.request(), Ref("other_registered", service.principal, 1, service.tenant), False
+    )
+    calls = []
+    adapter = (
+        discover_plugins("eaief.workflow")["local"]
+        .factory(OPTIONS | {"tenant_limit": 1, "tick_limit": 2})
+        .bind(WorkflowAccess(w.service, (service, live)), pipeline(calls, wait=None))
+    )
+    runs = [(await adapter.start(ctx, await intake(other, ctx), str(i))).run for i in range(2)]
+    lease = await adapter.acquire(runs[0], "busy")
+    tick = await adapter.tick("other")
+    assert tick.processed == (runs[1],) and len(tick.failed) == 1
+    assert tick.failed[0][0].tenant == w.ctx.tenant and tick.failed[0][1] == "policy-denied"
+    assert len(calls) == 1 and calls[0][1].principal == ctx.principal
+    assert (await adapter.query(ctx, runs[0])).status == "pending"
+    await adapter.resume(ctx, runs[0], lease)
+    assert len(calls) == 2

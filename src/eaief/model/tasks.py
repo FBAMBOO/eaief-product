@@ -26,19 +26,23 @@ from .references import (
     BudgetRef,
     CommandRef,
     ContextRef,
+    DeliveryRef,
     EvidenceRef,
     GapRef,
     GateRef,
     InformationRef,
+    ModeDecisionRef,
     PolicyRef,
     ProfileRef,
     PromptRef,
     RequestRef,
     RequirementRef,
     RetrievalPlanRef,
+    ReviewDecisionRef,
     SourceRef,
     SpecificationRef,
     TaskRef,
+    WorkflowRunRef,
 )
 from .state_machines import TaskState
 
@@ -107,6 +111,27 @@ class Task(Revision):
     request: RequestRef
     specification: SpecificationRef
     state: TaskState
+    run: WorkflowRunRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    effective_mode: ControlMode | None = Field(default=None, exclude_if=lambda v: v is None)
+    mode_decision: ModeDecisionRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    delivery: DeliveryRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    review: ReviewDecisionRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    outcome: (
+        Literal[
+            "released",
+            "conditional",
+            "qualified",
+            "withheld",
+            "released_by_review",
+            "withheld_by_review",
+            "review_expired",
+            "ungated",
+        ]
+        | None
+    ) = Field(default=None, exclude_if=lambda v: v is None)
+    transition_reason: (
+        Literal["cancellation", "deadline", "retry_exhausted", "stage_failure", "unassessed"] | None
+    ) = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Operation(Revision):
@@ -117,6 +142,8 @@ class Operation(Revision):
     status: Literal["pending", "running", "completed", "failed", "cancelled"]
     result: Ref | None = None
     problem_code: Text | None = None
+    task: TaskRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    run: WorkflowRunRef | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class EvidenceRule(Value):

@@ -1,0 +1,127 @@
+"""Injected-clock boundaries and recovery of interrupted store-only work."""
+
+from datetime import timedelta
+
+import pytest
+
+from eaief.kernel.errors import EAIEFError, StorageConflict
+from eaief.model import StageCheckpoint, Task, WorkflowTimer
+from eaief.ports import transaction
+from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
+
+pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+
+
+class TemporaryFailure(EAIEFError):
+    code = "temporary-workshop-problem"
+
+    def problem_details(self, *, instance=None):
+        return super().problem_details(instance=instance) | {"retryable": True}
+
+
+@pytest.mark.case("expiry-at-publication")
+async def test_renewal_requires_the_exact_unexpired_fence_and_rollback_on_loss(world):
+    w = world
+    service, ctx = await setup(w)
+    calls = []
+    stages = pipeline(calls, wait=None)
+    clock = w.database.clock
+
+    def expire(point, record):
+        if point == "publishing":
+            clock.advance(timedelta(seconds=61))
+
+    local = engine(w, service, stages, barrier=expire)
+    run = (await local.start(ctx, await intake(w, ctx), "renew")).run
+    lease = await local.acquire(run, "first")
+    clock.advance(timedelta(seconds=14))
+    assert await local.renew(lease) == lease
+    clock.advance(timedelta(seconds=1))
+    fresh = await local.renew(lease)
+    assert fresh.fence == lease.fence and fresh.expires_at == lease.expires_at + timedelta(
+        seconds=15
+    )
+    with pytest.raises(StorageConflict):
+        await local.resume(ctx, run, lease)
+    assert calls == []
+    with pytest.raises(StorageConflict):
+        await local.resume(ctx, run, fresh)
+    assert len(calls) == 1 and not await rows(w, StageCheckpoint)
+    assert (await local.query(ctx, run)).task.revision == 1
+    with pytest.raises(StorageConflict):
+        await local.renew(fresh)
+    recovered = engine(w, service, stages)
+    assert (await recovered.tick("second")).processed == (run,)
+    (step,) = await rows(w, StageCheckpoint)
+    assert step.fence > fresh.fence
+    assert len(calls) == 2 and calls[0][1].request_id == calls[1][1].request_id
+
+
+@pytest.mark.case("bounded-retry")
+@pytest.mark.parametrize("recover", [True, False])
+async def test_retry_only_on_explicit_problem_and_within_configured_bound(world, recover):
+    w = world
+    service, ctx = await setup(w)
+    calls = []
+
+    async def work(step):
+        if not recover or step.run.attempt == 1:
+            raise TemporaryFailure("Unavailable")
+
+    local = engine(w, service, pipeline(calls, wait=None, work=work), retries=1)
+    run = (await local.start(ctx, await intake(w, ctx), "retry")).run
+    for _ in range(3):
+        op = await drive(local, ctx, run)
+    assert op.status == "running" and op.problem_code == TemporaryFailure.code
+    (task,) = await rows(w, Task)
+    assert task.state == "retry_wait"
+    with pytest.raises(StorageConflict):
+        await local.acquire(run, "early")
+    w.database.clock.advance(timedelta(seconds=5))
+    result = await drive(local, ctx, run)
+    assert result.status == ("completed" if recover else "failed")
+    (timer,) = await rows(w, WorkflowTimer)
+    assert timer.state == "fired" and timer.created_by == service.principal
+    assert calls[-1][1].request_id == calls[-2][1].request_id
+    assert sorted(r.attempt for r in await rows(w, StageCheckpoint) if r.stage == "finish") == [
+        1,
+        2,
+    ]
+    (end,) = await rows(w, Task)
+    assert end.transition_reason == (None if recover else "retry_exhausted")
+
+
+@pytest.mark.case("deadline-or-fault")
+@pytest.mark.parametrize("fault", ["task", "stage", "programming"])
+async def test_deadlines_and_programming_errors_end_without_a_retry(world, fault):
+    w = world
+    service, ctx = await setup(w)
+    calls = []
+
+    async def work(step):
+        if fault == "programming":
+            raise RuntimeError("Private detail")
+        w.database.clock.advance(timedelta(seconds=30))
+
+    local = engine(
+        w,
+        service,
+        pipeline(calls, wait=10 if fault == "task" else None, work=work),
+        task_seconds=3 if fault == "task" else 90,
+    )
+    run = (await local.start(ctx, await intake(w, ctx), "bound")).run
+    await drive(local, ctx, run)
+    if fault == "task":
+        w.database.clock.advance(timedelta(seconds=3))
+    else:
+        await drive(local, ctx, run)
+    op = await drive(local, ctx, run)
+    assert op.status == "failed"
+    assert op.problem_code == ("internal-error" if fault == "programming" else "operation-timeout")
+    assert "Private detail" not in op.model_dump_json()
+    assert len(calls) == (1 if fault == "task" else 3)
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        history = await (await unit.repository(Task)).history(op.task.id)
+    assert history[-1].state == "failed" and all(t.state != "retry_wait" for t in history)
+    if fault == "task":
+        assert history[-2].state == "blocked" and history[-2].transition_reason == "deadline"

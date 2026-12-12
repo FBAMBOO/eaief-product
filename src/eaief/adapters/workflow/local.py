@@ -1,0 +1,501 @@
+"""Local, store-backed workflow engine. One fenced transaction closes one stage."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Literal, Self
+
+import anyio
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from eaief.kernel.canonical import digest
+from eaief.kernel.context import RequestContext
+from eaief.kernel.errors import (
+    ConfigurationError,
+    EAIEFError,
+    InvalidValue,
+    MissingRecord,
+    OperationTimeout,
+    PolicyDenied,
+    StorageConflict,
+    StorageError,
+)
+from eaief.kernel.refs import Ref
+from eaief.model import (
+    IdempotencyEntry,
+    Lease,
+    Operation,
+    RequestEnvelope,
+    RunTask,
+    SignalReceipt,
+    StageCheckpoint,
+    Task,
+    TaskState,
+    WorkflowRun,
+    WorkflowSignal,
+    WorkflowTimer,
+    transition,
+)
+from eaief.ports.storage import Idempotency, require_lease
+from eaief.ports.workflow import Access, Advance, Barrier, Stage, Step
+from eaief.ports.workflow_storage import WorkflowStore, workflow_data
+
+from .records import CLOSED, Changes, Position, anchor, read, ref
+
+
+def _noop(point: str, record: Ref) -> None:
+    pass
+
+
+class Options(BaseModel):
+    """No dynamic stage, hook, credential or store location is taken from a signal."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    lease_seconds: int = Field(gt=0)
+    renew_seconds: int = Field(gt=0)
+    stage_seconds: int = Field(gt=0)
+    task_seconds: int = Field(gt=0)
+    retry_seconds: int = Field(gt=0)
+    retries: int = Field(ge=0)
+    tick_seconds: int = Field(gt=0)
+    tenant_limit: int = Field(gt=0)
+    tick_limit: int = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _bounds(self) -> Self:
+        if self.renew_seconds + self.stage_seconds >= self.lease_seconds:
+            raise ValueError("Renewal and store-only stage bounds must fit inside a lease.")
+        return self
+
+    def bind(
+        self, access: Access, stages: tuple[Stage, ...], *, barrier: Barrier = _noop
+    ) -> "Local":
+        """Bind trusted host capabilities after validating the installation."""
+        return Local(self, access, stages, barrier)
+
+
+@dataclass(frozen=True)
+class Tick:
+    """A bounded scan reports each failure without exposing stage content."""
+
+    processed: tuple[Ref, ...]
+    failed: tuple[tuple[Ref, str], ...]
+
+
+async def _replay(bindings: Idempotency, key: str, fingerprint: str) -> Ref | None:
+    entry = await bindings.lookup(key)
+    if entry is None:
+        return None
+    if entry.fingerprint != fingerprint:
+        raise StorageConflict("The request key has different arguments.")
+    return entry.result
+
+
+class Local:
+    """Coordinate short store-only stages through the configured service for each tenant."""
+
+    def __init__(
+        self, options: Options, access: Access, stages: tuple[Stage, ...], barrier: Barrier
+    ) -> None:
+        if not isinstance(access.store, WorkflowStore) or not access.store.supports_workflow():
+            raise ConfigurationError("Workflow scheduling requires indexed work and lease renewal.")
+        if (
+            not stages
+            or len({(s.name, s.iteration) for s in stages}) != len(stages)
+            or any(not s.name.strip() or not s.version.strip() or s.iteration < 0 for s in stages)
+        ):
+            raise ConfigurationError("Configure unique, versioned workflow stages.")
+        self.options = options
+        self.access = access
+        self.stages = stages
+        self.barrier = barrier
+        self.pipeline = digest(
+            [
+                options.model_dump(mode="json"),
+                [[s.name, s.version, s.iteration, s.signal] for s in stages],
+            ]
+        )
+        self._services = {c.tenant: c for c in access.coordinators}
+        self._rotation = 0
+
+    def _service(self, run: Ref) -> RequestContext:
+        if run.tenant not in self._services:
+            raise MissingRecord("No coordinator for this tenant.")
+        return self._services[run.tenant]
+
+    @asynccontextmanager
+    async def _write(self, ctx: RequestContext, action: str, target: Ref) -> AsyncIterator[Changes]:
+        async with self.access.open(ctx, action, target, write=True) as (unit, decision):
+            yield Changes(self.access, unit, ctx, decision, self.barrier)
+
+    async def start(self, context: RequestContext, task: Task, idempotency_key: str) -> Operation:
+        target = ref(task)
+        if self._service(target).principal == context.principal:
+            raise InvalidValue("The coordinator cannot request a task.")
+        key = digest([context.principal, idempotency_key])
+        fingerprint = digest([task.model_dump(mode="json"), self.pipeline])
+        async with self._write(context, "start", target) as change:
+            unit = change.unit
+            bindings = await unit.idempotency("workflow.start")
+            prior = await _replay(bindings, key, fingerprint)
+            if prior:
+                return await (await unit.repository(Operation)).get(prior)
+            stored = await (await unit.repository(Task)).get(target)
+            request = await (await unit.repository(RequestEnvelope)).get(stored.request)
+            if (
+                stored != task
+                or task.state != TaskState.RECEIVED
+                or task.run is not None
+                or task.revision != 1
+                or not await (await workflow_data(unit)).current_task(target)
+                or request.principal != context.principal
+            ):
+                raise StorageConflict("A workflow requires its requester's initial task.")
+            if await (await unit.idempotency("workflow.task")).lookup(task.id):
+                raise StorageConflict("The task already has a run.")
+            command = await change.save(
+                RunTask(**change.metadata(RunTask), idempotency_key=idempotency_key, task=target)
+            )
+            meta = change.metadata(WorkflowRun)
+            run = Ref("other_registered", meta["id"], 1, context.tenant)
+            op = await change.save(
+                Operation(
+                    **change.metadata(Operation),
+                    command=ref(command),
+                    status="pending",
+                    task=target,
+                    run=run,
+                )
+            )
+            now = self.access.clock.now()
+            row = await change.save(
+                WorkflowRun(
+                    **meta,
+                    task=target,
+                    principal=request.principal,
+                    trace_id=request.trace_id,
+                    pipeline_digest=self.pipeline,
+                    deadline=now + timedelta(seconds=self.options.task_seconds),
+                    cursor=0,
+                    operation=ref(op),
+                )
+            )
+            await (await workflow_data(unit)).track(row, now)
+            await bindings.bind(IdempotencyEntry(key=key, fingerprint=fingerprint, result=ref(op)))
+            await (await unit.idempotency("workflow.task")).bind(
+                IdempotencyEntry(key=task.id, fingerprint=fingerprint, result=run)
+            )
+            await change.audit()
+            return op
+
+    async def query(self, context: RequestContext, run: Ref) -> Operation:
+        async with self.access.open(context, "query", run, write=False) as (unit, _):
+            return (await read(unit, run)).operation
+
+    async def cancel(self, context: RequestContext, run: Ref, reason: str) -> Operation:
+        if not reason.strip():
+            raise InvalidValue("Cancellation requires a reason.")
+        async with self._write(context, "cancel", run) as change:
+            key = digest([context.principal, context.request_id])
+            fingerprint = digest([run.id, reason])
+            bindings = await change.unit.idempotency("workflow.cancel")
+            prior = await _replay(bindings, key, fingerprint)
+            if prior:
+                return await (await change.unit.repository(Operation)).get(prior)
+            pos = await read(change.unit, run)
+            if pos.operation.status in CLOSED:
+                raise StorageConflict("The run has ended.")
+            await (await workflow_data(change.unit)).withdraw(run)
+            await change.timer(pos.run, "cancelled")
+            if pos.task.state == TaskState.EXECUTING:
+                task = await change.move(pos.task, run, TaskState.CANCEL_REQUESTED, "cancellation")
+            else:
+                task = await change.stop(pos.task, run, "cancellation")
+            op = await change.publish(
+                pos, task, self.access.clock.now(), waiting=None, timer=None, problem="cancelled"
+            )
+            await bindings.bind(IdempotencyEntry(key=key, fingerprint=fingerprint, result=ref(op)))
+            return op
+
+    async def signal(self, context: RequestContext, run: Ref, signal: WorkflowSignal) -> None:
+        key = digest([context.principal, signal.idempotency_key])
+        fingerprint = digest([run.id, signal.model_dump(mode="json")])
+        async with self._write(context, "signal", run) as change:
+            bindings = await change.unit.idempotency("workflow.signal")
+            if await _replay(bindings, key, fingerprint):
+                return
+            pos = await read(change.unit, run)
+            row = pos.run
+            if (
+                pos.operation.status in CLOSED
+                or row.pipeline_digest != self.pipeline
+                or row.timer is None
+                or row.waiting is None
+                or row.cursor == 0
+                or self.stages[row.cursor - 1].signal != signal.name
+                or signal.arguments.unpack() != {"step": row.waiting.id}
+            ):
+                raise InvalidValue("The signal does not address an open step.")
+            timer = await (await change.unit.repository(WorkflowTimer)).get(row.timer)
+            now = self.access.clock.now()
+            if timer.kind != "wake" or now >= min(timer.due, row.deadline):
+                raise StorageConflict("The waiting step has expired.")
+            closed = await change.timer(row, "cancelled")
+            if closed is None:
+                raise StorageConflict("Missing timer.")
+            receipt = await change.save(
+                SignalReceipt(
+                    **change.metadata(SignalReceipt),
+                    run=run,
+                    step=row.waiting,
+                    name=signal.name,
+                    key=key,
+                    fingerprint=fingerprint,
+                    result=ref(closed),
+                )
+            )
+            await bindings.bind(
+                IdempotencyEntry(key=key, fingerprint=fingerprint, result=ref(receipt))
+            )
+            await change.publish(pos, pos.task, now, waiting=None, timer=None)
+
+    async def acquire(self, run: Ref, holder: str) -> Lease:
+        """Acquire a new generation at the immutable run anchor."""
+        async with self._write(self._service(run), "acquire", run) as change:
+            pos = await read(change.unit, run)
+            if pos.operation.status in CLOSED:
+                raise StorageConflict("The run has ended.")
+            if pos.run.timer:
+                timer = await (await change.unit.repository(WorkflowTimer)).get(pos.run.timer)
+                if self.access.clock.now() < min(timer.due, pos.run.deadline):
+                    raise StorageConflict("The run is still suspended.")
+            if pos.run.pipeline_digest != self.pipeline:
+                raise StorageConflict("Incompatible pipeline.")
+            lease = await (await change.unit.leases()).acquire(
+                run, holder, self.options.lease_seconds
+            )
+            await (await workflow_data(change.unit)).leased_until(run, lease.expires_at)
+            change.records.append(ref(pos.run))
+            await change.audit()
+            return lease
+
+    async def renew(self, lease: Lease) -> Lease:
+        """An expired or superseded holder cannot renew, even inside the refresh interval."""
+        run = lease.resource
+        async with self._write(self._service(run), "renew", run) as change:
+            await require_lease(change.unit, lease)
+            age = (
+                self.options.lease_seconds
+                - (lease.expires_at - self.access.clock.now()).total_seconds()
+            )
+            if age < self.options.renew_seconds:
+                return lease
+            updated = await (await workflow_data(change.unit)).renew(
+                lease, self.options.lease_seconds
+            )
+            await (await workflow_data(change.unit)).leased_until(run, updated.expires_at)
+            change.records.append(run)
+            await change.audit()
+            return updated
+
+    async def _admit(self, context: RequestContext, run: Ref, lease: Lease) -> Position:
+        if lease.resource != run:
+            raise StorageConflict("Wrong run lease.")
+        async with self.access.open(context, "resume", run, write=False) as (unit, _):
+            await require_lease(unit, lease)
+            pos = await read(unit, run)
+            if pos.operation.status in CLOSED or pos.run.pipeline_digest != self.pipeline:
+                raise StorageConflict("Closed run or incompatible pipeline.")
+            if pos.run.timer is not None:
+                timer = await (await unit.repository(WorkflowTimer)).get(pos.run.timer)
+                if self.access.clock.now() < min(timer.due, pos.run.deadline):
+                    raise StorageConflict("The run is still suspended.")
+            return pos
+
+    async def resume(self, context: RequestContext, run: Ref, lease: Lease) -> Operation:
+        pos = await self._admit(context, run, lease)
+        stage = self.stages[pos.run.cursor]
+        key = digest([run.tenant, run.id, stage.name, stage.iteration])
+        service = self._service(run)
+        lease = await self.renew(lease)
+        ctx = await self.access.requester(run, lease, pos.run, key)
+        try:
+            async with self._write(ctx, "stage", run) as change:
+                op = await self._step(change, pos, lease, stage, None)
+        except PolicyDenied as exc:
+            # A revoked requester cannot author a revision. Record the stop as coordinator.
+            async with self._write(service, "stop", run) as change:
+                op = await self._step(change, pos, lease, stage, exc)
+        self.barrier("committed", ref(op))
+        return op
+
+    async def _step(
+        self, change: Changes, pos: Position, lease: Lease, stage: Stage, failure: EAIEFError | None
+    ) -> Operation:
+        unit = change.unit
+        row = pos.run
+        run = anchor(row)
+        await require_lease(unit, lease)
+        if await read(unit, run) != pos:
+            raise StorageConflict("Run changed after admission.")
+        clock = self.access.clock
+        task = pos.task
+        now = clock.now()
+        if now >= row.deadline:
+            failure = OperationTimeout("Task deadline expired.")
+        if row.timer:
+            await change.timer(row, "fired" if failure is None else "cancelled")
+        if task.state == TaskState.RETRY_WAIT and failure is None:
+            task = await change.move(task, run, TaskState.ENRICHING)
+        result = Advance()
+        if failure is None:
+            try:
+                async with unit.savepoint():
+                    await require_lease(unit, lease)
+                    with anyio.fail_after(self.options.stage_seconds):
+                        result = await stage.apply(
+                            Step(unit, change.context, task, row, lease.fence)
+                        )
+                    if clock.now() >= min(
+                        row.deadline, now + timedelta(seconds=self.options.stage_seconds)
+                    ):
+                        raise OperationTimeout("Stage deadline expired.")
+                    self._validate(row, result)
+                    if result.state is not None:
+                        transition("task", task.state, result.state)
+                        if task.state == "blocked" and result.state == "partial":
+                            raise InvalidValue("A blocked run must first be resumed.")
+            except StorageError:
+                raise
+            except EAIEFError as exc:
+                failure = exc
+            except TimeoutError:
+                failure = OperationTimeout("Stage deadline expired.")
+            except Exception:
+                failure = EAIEFError("Stage failed.")
+        await require_lease(unit, lease)
+        due = clock.now()
+        cursor = row.cursor + 1
+        attempt = 1
+        outcome: Literal["retry", "waiting", "failed", "completed", "advanced"]
+        wait = None
+        if failure is not None:
+            result = Advance()
+            retryable = failure.problem_details().get("retryable") is True
+            if retryable and task.state == "enriching" and row.attempt <= self.options.retries:
+                task = await change.move(task, run, TaskState.RETRY_WAIT)
+                cursor, attempt = row.cursor, row.attempt + 1
+                wait = self.options.retry_seconds
+                outcome = "retry"
+            else:
+                reason = (
+                    "deadline"
+                    if isinstance(failure, OperationTimeout)
+                    else ("retry_exhausted" if retryable else "stage_failure")
+                )
+                task = await change.stop(task, run, reason)
+                outcome = "failed"
+        else:
+            if result.state is not None:
+                task = await change.move(task, run, result.state, outcome=result.outcome)
+            wait = result.wait_seconds
+            outcome = "waiting" if wait else "completed" if result.outcome else "advanced"
+        step = await change.save(
+            StageCheckpoint(
+                **change.metadata(StageCheckpoint),
+                run=run,
+                stage=stage.name,
+                iteration=stage.iteration,
+                attempt=row.attempt,
+                sequence=row.revision,
+                fence=lease.fence,
+                inputs=((ref(pos.task), pos.task.digest),),
+                outputs=((ref(task), task.digest), *result.outputs),
+                events=(*change.events, *result.events),
+                outcome=outcome,
+                next_stage=self.stages[cursor].name
+                if outcome not in ("failed", "completed")
+                else None,
+            )
+        )
+        await (await workflow_data(unit)).checkpoint(step)
+        timer = None
+        if wait:
+            due = min(row.deadline, due + timedelta(seconds=wait))
+            timer = await change.save(
+                WorkflowTimer(
+                    **change.metadata(WorkflowTimer),
+                    run=run,
+                    target=ref(step),
+                    due=due,
+                    generation=row.revision,
+                    kind="retry" if outcome == "retry" else "wake",
+                    state="pending",
+                )
+            )
+        if task.state == TaskState.BLOCKED:
+            due = row.deadline
+        op = await change.publish(
+            pos,
+            task,
+            due,
+            cursor=cursor,
+            attempt=attempt,
+            waiting=ref(step) if timer else None,
+            timer=ref(timer) if timer else None,
+            problem=failure.code if failure else None,
+        )
+        self.barrier("publishing", ref(step))
+        await (await unit.leases()).release(lease)
+        return op
+
+    def _validate(self, row: WorkflowRun, result: Advance) -> None:
+        last = row.cursor + 1 == len(self.stages)
+        if (
+            last != (result.state in ("completed", "partial"))
+            or last != (result.outcome is not None)
+            or (result.state == "completed") != (result.outcome == "released")
+            or result.state in ("cancelled", "failed", "archived", "retry_wait")
+            or (result.wait_seconds is not None and (last or result.wait_seconds <= 0))
+        ):
+            raise InvalidValue("Invalid workflow stage result.")
+
+    async def tick(self, holder: str) -> Tick:
+        """Rotate tenants and cap attempts, including lost claims, on every recovery pass."""
+        processed = []
+        failed = []
+        remaining = self.options.tick_limit
+        services = self.access.coordinators
+        start = self._rotation
+        for offset, ctx in enumerate(services[start:] + services[:start]):
+            target = Ref("other_registered", ctx.tenant, 1, ctx.tenant)
+            self._rotation = (start + offset + 1) % len(services)
+            try:
+                async with self.access.open(ctx, "recover", target, write=False) as (unit, _):
+                    runs = await (await workflow_data(unit)).due(
+                        self.access.clock.now(), min(remaining, self.options.tenant_limit)
+                    )
+            except EAIEFError as exc:
+                failed.append((target, exc.code))
+                runs = ()
+            if not runs:
+                remaining -= 1
+            for run in runs:
+                remaining -= 1
+                try:
+                    lease = await self.acquire(run, holder)
+                    await self.resume(ctx, run, lease)
+                    processed.append(run)
+                except EAIEFError as exc:
+                    failed.append((run, exc.code))
+            if not remaining:
+                break
+        return Tick(tuple(processed), tuple(failed))
+
+    async def serve(self, holder: str, stop: anyio.Event) -> None:
+        """Recover on startup and then at bounded intervals until shutdown."""
+        while not stop.is_set():
+            await self.tick(holder)
+            with anyio.move_on_after(self.options.tick_seconds):
+                await stop.wait()

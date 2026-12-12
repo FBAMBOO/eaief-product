@@ -28,6 +28,9 @@ dependencies = [
 [project.scripts]
 eaief = "eaief.cli:main"
 
+[project.entry-points."eaief.workflow"]
+local = "eaief.adapters.workflow:local"
+
 [project.entry-points."eaief.tools"]
 http = "eaief.adapters.tools.plugins:http"
 sql = "eaief.adapters.tools.plugins:sql"

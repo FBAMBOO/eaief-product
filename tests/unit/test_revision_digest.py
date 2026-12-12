@@ -38,6 +38,7 @@ from .domain_examples import (
     RETRIEVAL_EXTENSIONS,
     VERIFICATION_EXTENSIONS,
     WORDS,
+    WORKFLOW_EXTENSIONS,
     field_value,
     present_budget_field,
     present_catalogue_field,
@@ -223,6 +224,7 @@ def field_witnesses(model, field):
         *BUDGET_EXTENSIONS.get(model.__name__, ()),
         *CONTEXT_EXTENSIONS.get(model.__name__, ()),
         *GOVERNED_EXTENSIONS.get(model.__name__, ()),
+        *WORKFLOW_EXTENSIONS.get(model.__name__, ()),
         *VERIFICATION_EXTENSIONS.get(model.__name__, ()),
     ):
         values = present_budget_field(model, field)
