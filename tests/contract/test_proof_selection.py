@@ -48,6 +48,14 @@ POSTGRES_ONLY_PINS = (
     "tests/integration/test_requirement_gates.py",
     "tests/integration/test_default_requirements.py",
 )
+GOVERNED_INTEGRATION = (
+    "tests/integration/test_mcp_discovery.py",
+    "tests/integration/test_execution_observations.py",
+    "tests/integration/test_execution_recovery.py",
+    "tests/integration/test_execution_preparation.py",
+    "tests/integration/test_approval_decisions.py",
+    "tests/integration/test_governed_replay.py",
+)
 PINNED_ACCEPTANCE = (
     "tests/acceptance/test_verification_verifiers.py",
     "tests/acceptance/test_context_lifecycle.py",
@@ -112,7 +120,9 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 6
+    assert len(parts) == 7
+    governed = next(part for part in parts if part["name"] == "governed-integration")
+    assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
     selections = [shlex.split(part["selection"]) for part in parts]
     contract_modules = (
         "tests/acceptance/test_context_projection.py",
@@ -135,7 +145,12 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
     ]
     pinned = [*PINNED_INTEGRATION, *POSTGRES_ONLY_PINS, *PINNED_ACCEPTANCE]
     other = ignores(
-        "tests/contract", "tests/acceptance", *suites, *PINNED_INTEGRATION, *POSTGRES_ONLY_PINS
+        "tests/contract",
+        "tests/acceptance",
+        *suites,
+        *PINNED_INTEGRATION,
+        *POSTGRES_ONLY_PINS,
+        *GOVERNED_INTEGRATION,
     )
     expected_selections = [
         ["tests/contract", *contract_modules],
@@ -143,6 +158,7 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         ["tests/acceptance", *ignores(*excluded)],
         suites,
         pinned,
+        list(GOVERNED_INTEGRATION),
         other,
     ]
     assert sorted(map(sorted, selections)) == sorted(map(sorted, expected_selections))
