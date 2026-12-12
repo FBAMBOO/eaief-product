@@ -139,3 +139,55 @@ async def test_real_wal_writer_turns(tmp_path, expire, request):
             assert list(result.scalars()) == expected
     finally:
         await engine.dispose()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "statement", ["PRAGMA busy_timeout", "PRAGMA foreign_keys=ON", "PRAGMA journal_mode"]
+)
+async def test_deadline_during_writer_setup_drains_native_operation(tmp_path, statement):
+    """Expire a writer inside a real driver call, before the reservation."""
+    from threading import Event
+
+    loop = asyncio.get_running_loop()
+    release = Event()
+    completed = Event()
+    seen = []
+
+    def trace(sql):
+        seen.append(sql)
+        if sql == statement and not completed.is_set():
+            # The driver thread is still executing at the 200 ms deadline.
+            loop.call_soon_threadsafe(loop.call_later, 0.35, release.set)
+            if release.wait(2):
+                completed.set()
+
+    url = URL.create("sqlite", database=str(tmp_path / "setup.db"))
+    engine = database_engine(url, timeout_ms=200)
+    store = SQLStore(engine, SystemClock(), timeout_ms=200)
+    try:
+        async with engine.begin() as db:
+            assert (await db.exec_driver_sql("PRAGMA journal_mode=WAL")).scalar_one() == "wal"
+            driver = (await db.get_raw_connection()).driver_connection
+            await driver.set_trace_callback(trace)
+        before = asyncio.all_tasks()
+        with pytest.raises(StorageBusy, match="The writer wait expired"):
+            await store.begin(context())
+        pending = asyncio.all_tasks() - before
+        # A broken adapter can leave a driver close waiting on a stopped thread.
+        # Preserve the observation at return and avoid hanging the test runner.
+        for task in pending:
+            task.cancel()
+            loop.call_soon(task.cancel)
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        assert not pending
+        assert statement in seen and "BEGIN IMMEDIATE" not in seen
+        assert completed.is_set()
+        assert engine.sync_engine.pool.checkedout() == 0
+        unit = await store.begin(context())
+        await unit.commit()
+        assert "BEGIN IMMEDIATE" in seen
+    finally:
+        release.set()
+        await engine.dispose()
