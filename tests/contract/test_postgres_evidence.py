@@ -23,7 +23,7 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     postgres = jobs["postgres"]
     parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
-    assert len(parts) == len(set(parts)) == 7
+    assert len(parts) == len(set(parts)) == 10
     assert "governed-integration" in parts
 
     steps = postgres["steps"]
@@ -57,6 +57,41 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     (combine,) = [args for args in commands if ("coverage", "combine") in pairwise(args)]
     assert Counter(check[check.index(checker) + 1 :]) == Counter(expected_reports)
     assert Counter(combine[combine.index("combine") + 1 :]) == Counter(expected_coverage)
+
+
+@pytest.mark.parametrize(
+    "family,consumer,prefix",
+    [("core-parts", "tests", "core"), ("postgres", "postgres-evidence", "postgres")],
+)
+def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    parts = {
+        part["name"]: shlex.split(part["selection"])
+        for part in jobs[family]["strategy"]["matrix"]["part"]
+    }
+    dedicated = ("workflow-kit", "workflow-resume", "workflow-scenarios")
+    sources = [p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("test_workflow_*.py")]
+    assert Counter(path for name in dedicated for path in parts[name]) == Counter(sources)
+    for path in sources:
+        module = Path(path)
+        owners = []
+        for name, selection in parts.items():
+            include = [arg for arg in selection if not arg.startswith("--")]
+            ignore = [arg.split("=", 1)[1] for arg in selection if arg.startswith("--ignore=")]
+            if (not include or any(module.is_relative_to(root) for root in include)) and not any(
+                module.is_relative_to(root) for root in ignore
+            ):
+                owners.append(name)
+        assert len(owners) == 1 and owners[0] in dedicated
+    commands = [shlex.split(step["run"]) for step in jobs[consumer]["steps"] if "run" in step]
+    (reports,) = [c for c in commands if any(arg.endswith(".xml") for arg in c)]
+    (coverage,) = [c for c in commands if ("coverage", "combine") in pairwise(c)]
+    assert Counter(a for a in reports if a.endswith(".xml")) == Counter(
+        f"{prefix}-{p}.xml" for p in parts
+    )
+    assert Counter(coverage[coverage.index("combine") + 1 :]) == Counter(
+        "coverage." + p for p in parts
+    )
 
 
 def _postgres_suite(names: Iterable[str]) -> ElementTree.Element:

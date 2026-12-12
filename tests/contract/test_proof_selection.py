@@ -43,6 +43,21 @@ PINNED_INTEGRATION = (
     "tests/integration/test_requirement_proposals.py",
     "tests/integration/test_retrieval_maintenance.py",
 )
+WORKFLOW_PARTS = {
+    "workflow-kit": (
+        "tests/contract/test_workflow_engine.py",
+        "tests/integration/test_workflow_authority.py",
+        "tests/integration/test_workflow_indexes.py",
+    ),
+    "workflow-resume": ("tests/integration/test_workflow_processes.py",),
+    "workflow-scenarios": (
+        "tests/integration/test_workflow_limits.py",
+        "tests/integration/test_workflow_recovery.py",
+    ),
+}
+WORKFLOW_CONTRACT, *WORKFLOW_INTEGRATION = (
+    path for group in WORKFLOW_PARTS.values() for path in group
+)
 POSTGRES_ONLY_PINS = (
     "tests/integration/test_enrichment.py",
     "tests/integration/test_requirement_gates.py",
@@ -96,7 +111,39 @@ def collected(*selection: str) -> set[str]:
     return set(node_ids)
 
 
-def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None:
+@pytest.mark.parametrize("family", ["core-parts", "postgres"])
+def test_all_workflow_modules_are_explicitly_assigned(family):
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    parts = jobs[family]["strategy"]["matrix"]["part"]
+    assigned = {
+        p["name"]: tuple(shlex.split(p["selection"]))
+        for p in parts
+        if p["name"].startswith("workflow-")
+    }
+    assert assigned == WORKFLOW_PARTS
+    modules = {p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("test_workflow_*.py")}
+    assert modules == {WORKFLOW_CONTRACT, *WORKFLOW_INTEGRATION}
+    for part in parts:
+        args = shlex.split(part["selection"])
+        if "tests/contract" in args:
+            assert "--ignore=" + WORKFLOW_CONTRACT in args
+        if part["name"] == "other-tests":
+            assert set(ignores(*WORKFLOW_INTEGRATION)) <= set(args)
+    consumer = jobs["tests" if family == "core-parts" else "postgres-evidence"]
+    prefix = "core" if family == "core-parts" else "postgres"
+    commands = [shlex.split(s["run"]) for s in consumer["steps"] if "run" in s]
+    (reports,) = [
+        a for a in commands if "tools/check_postgres_run.py" in a or a[:2] == ["python", "-c"]
+    ]
+    start = 3 if prefix == "core" else reports.index("tools/check_postgres_run.py") + 1
+    assert sorted(reports[start:]) == sorted(f"{prefix}-{p['name']}.xml" for p in parts)
+    (coverage,) = [a for a in commands if "combine" in a]
+    assert sorted(coverage[coverage.index("combine") + 1 :]) == sorted(
+        "coverage." + p["name"] for p in parts
+    )
+
+
+def test_postgres_parts_partition_the_default_collection() -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     job = jobs["postgres"]
     parts = job["strategy"]["matrix"]["part"]
@@ -120,7 +167,7 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 7
+    assert len(parts) == 10
     governed = next(part for part in parts if part["name"] == "governed-integration")
     assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
     selections = [shlex.split(part["selection"]) for part in parts]
@@ -151,9 +198,11 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         *PINNED_INTEGRATION,
         *POSTGRES_ONLY_PINS,
         *GOVERNED_INTEGRATION,
+        *WORKFLOW_INTEGRATION,
     )
     expected_selections = [
-        ["tests/contract", *contract_modules],
+        ["tests/contract", *contract_modules, *ignores(WORKFLOW_CONTRACT)],
+        *WORKFLOW_PARTS.values(),
         list(verification_modules),
         ["tests/acceptance", *ignores(*excluded)],
         suites,
@@ -162,20 +211,28 @@ def test_postgres_parts_partition_the_default_collection(tmp_path: Path) -> None
         other,
     ]
     assert sorted(map(sorted, selections)) == sorted(map(sorted, expected_selections))
-    (command,) = [step["run"] for step in job["steps"] if "pytest" in step.get("run", "")]
+    assert_partition(collected(), parts)
 
-    assigned: set[str] = set()
-    for part in parts:
-        run = command.replace("${{ matrix.part.name }}", part["name"])
-        args = shlex.split(run.replace("${{ matrix.part.selection }}", part["selection"]))
-        assert args[:4] == ["uv", "run", "--no-sync", "pytest"]
-        report = tmp_path / f"{part['name']}.xml"
-        selected = collected(*args[4:], f"--junitxml={report}")
-        assert selected, part["name"]
-        overlap = assigned & selected
-        assert not overlap, (part["name"], overlap)
-        assigned.update(selected)
-    assert assigned == collected()
+
+@pytest.fixture(scope="module")
+def default_collection():
+    return collected()
+
+
+@pytest.mark.parametrize("index", range(10))
+def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
+    """Run each real part separately to keep the item deadline independent of part count."""
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    job = jobs["postgres"]
+    part = job["strategy"]["matrix"]["part"][index]
+    (command,) = [step["run"] for step in job["steps"] if "pytest" in step.get("run", "")]
+    run = command.replace("${{ matrix.part.name }}", part["name"])
+    args = shlex.split(run.replace("${{ matrix.part.selection }}", part["selection"]))
+    assert args[:4] == ["uv", "run", "--no-sync", "pytest"]
+    report = tmp_path / f"{part['name']}.xml"
+    selected = collected(*args[4:], f"--junitxml={report}")
+    assert selected, part["name"]
+    assert selected == selected_nodes(default_collection, part)
 
 
 def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
@@ -187,7 +244,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
             assert {"if", "continue-on-error"}.isdisjoint(block), block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 5
+    assert len(parts) == len({part["name"] for part in parts}) == 8
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
@@ -203,10 +260,11 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     # Match whole selections independently of part names or matrix ordering.
     # In particular, a coordinated exchange can partition every node but move a pinned module.
     expected_selections = [
-        [contract, resilience],
+        [contract, resilience, *ignores(WORKFLOW_CONTRACT)],
+        *WORKFLOW_PARTS.values(),
         list(CORE_PINNED_ACCEPTANCE),
         [acceptance, *ignores(*CORE_PINNED_ACCEPTANCE, *PINNED_ACCEPTANCE)],
-        ignores(*directories, *PINNED_INTEGRATION),
+        ignores(*directories, *PINNED_INTEGRATION, *WORKFLOW_INTEGRATION),
         [*PINNED_INTEGRATION, *PINNED_ACCEPTANCE],
     ]
     selections = [shlex.split(part["selection"]) for part in parts]
@@ -316,24 +374,23 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     assert reports_at_floor(body, package=True)
 
 
-def assert_core_partition(default: set[str]) -> None:
-    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-    parts = workflow["jobs"]["core-parts"]["strategy"]["matrix"]["part"]
-    # Reuse the default collection below. A node belongs to its module and all enclosing paths.
+def selected_nodes(default, part):
+    args = shlex.split(part["selection"])
+    include = {Path(arg) for arg in args if not arg.startswith("--")}
+    exclude = {Path(arg.removeprefix("--ignore=")) for arg in args if arg.startswith("--ignore=")}
     modules = {node: Path(node.split("::", 1)[0]) for node in default}
     ancestors = {path: {path, *path.parents} for path in set(modules.values())}
+    return {
+        node
+        for node, path in modules.items()
+        if (not include or include & ancestors[path]) and exclude.isdisjoint(ancestors[path])
+    }
+
+
+def assert_partition(default, parts):
     seen: set[str] = set()
     for part in parts:
-        args = shlex.split(part["selection"])
-        include = {Path(arg) for arg in args if not arg.startswith("--")}
-        exclude = {
-            Path(arg.removeprefix("--ignore=")) for arg in args if arg.startswith("--ignore=")
-        }
-        selected = {
-            node
-            for node, path in modules.items()
-            if (not include or include & ancestors[path]) and exclude.isdisjoint(ancestors[path])
-        }
+        selected = selected_nodes(default, part)
         assert selected, part["name"]
         overlap = seen & selected
         assert not overlap, (part["name"], overlap)
@@ -343,7 +400,8 @@ def assert_core_partition(default: set[str]) -> None:
 
 def test_default_and_proof_partition_the_whole_suite():
     default = collected()
-    assert_core_partition(default)
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    assert_partition(default, jobs["core-parts"]["strategy"]["matrix"]["part"])
     proof = collected("-m", "proof")
     whole = collected("-m", "")
     assert default.isdisjoint(proof)
