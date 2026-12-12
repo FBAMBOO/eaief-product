@@ -7,7 +7,6 @@ import sqlite3
 from contextlib import asynccontextmanager, closing
 from dataclasses import replace
 from datetime import timedelta
-from importlib.util import find_spec
 
 import anyio
 import pytest
@@ -148,7 +147,7 @@ async def authority(tool, context, hand, counter, cap):
         "http",
         "sql",
         "sample",
-        pytest.param("mcp", marks=pytest.mark.skipif(find_spec("mcp") is None, reason="MCP extra")),
+        "mcp",
     ],
 )
 async def test_installed_tool_kit(world, tmp_path, monkeypatch, caplog, name):
@@ -287,7 +286,7 @@ async def test_installed_tool_kit(world, tmp_path, monkeypatch, caplog, name):
             with pytest.raises(ConfigurationError):
                 plugins[name].factory(settings | bad)
     else:
-        remote = Remote(cap, clock, reply=reply)
+        remote = Remote(monkeypatch, cap, clock, reply=reply)
         tool = MCPTool(
             descriptor=cap,
             connect=remote.connect,

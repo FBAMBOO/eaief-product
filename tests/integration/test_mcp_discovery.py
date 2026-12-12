@@ -4,7 +4,6 @@ import copy
 import pickle
 from dataclasses import replace
 from datetime import timedelta
-from importlib.util import find_spec
 
 import pytest
 from pydantic import SecretStr
@@ -29,7 +28,6 @@ from tests.simulators.actions.scenario import scenario
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.anyio,
-    pytest.mark.skipif(find_spec("mcp") is None, reason="Requires the optional mcp distribution"),
 ]
 READ = "synthetic read canary"
 WRITE = "synthetic effect canary"
@@ -55,13 +53,13 @@ class Secrets:
         "budget",
     ],
 )
-async def test_discovery_precedes_approval(world, tmp_path, mode, caplog):
+async def test_discovery_precedes_approval(world, tmp_path, mode, caplog, monkeypatch):
     s = await scenario(world, tmp_path / "record", operations=())
     for person in s.people[:2]:
         await s.cast_vote(person)
     ref = s.case.ref("adapter", s.case.manifest)
     cap = s.case.registry.tool(ref).capability
-    remote = Remote(cap, world.database.clock, mode)
+    remote = Remote(monkeypatch, cap, world.database.clock, mode)
     adapter = MCPTool(
         descriptor=cap,
         connect=remote.connect,
@@ -125,10 +123,10 @@ async def test_discovery_precedes_approval(world, tmp_path, mode, caplog):
                 assert value not in repr(rows) + caplog.text + repr(row)
 
 
-async def test_metadata_grant_is_distinct_single_use(world, tmp_path):
+async def test_metadata_grant_is_distinct_single_use(world, tmp_path, monkeypatch):
     s = await scenario(world, tmp_path / "local", approval=False, operations=())
     cap = s.case.registry.tool(s.case.ref("adapter", s.case.manifest)).capability
-    remote = Remote(cap, world.database.clock)
+    remote = Remote(monkeypatch, cap, world.database.clock)
     adapter = MCPTool(
         descriptor=cap,
         connect=remote.connect,
@@ -162,7 +160,7 @@ async def test_metadata_grant_is_distinct_single_use(world, tmp_path):
 
 
 @pytest.mark.parametrize("phase", ["readback", "cancel", "reconcile", "compensate"])
-async def test_discovery_failure_does_not_settle(world, tmp_path, phase):
+async def test_discovery_failure_does_not_settle(world, tmp_path, phase, monkeypatch):
     from eaief.model import RequestCompensation
     from eaief.services.execution.journal import execution_ref
     from tests.integration.test_execution_recovery import reconcile
@@ -177,7 +175,7 @@ async def test_discovery_failure_does_not_settle(world, tmp_path, phase):
     )
     ref = s.case.ref("adapter", s.case.manifest)
     cap = s.case.registry.tool(ref).capability
-    remote = Remote(cap, world.database.clock, "mismatch")
+    remote = Remote(monkeypatch, cap, world.database.clock, "mismatch")
     tool = MCPTool(
         descriptor=cap,
         connect=remote.connect,

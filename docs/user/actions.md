@@ -68,11 +68,11 @@ The complete listing must contain one unambiguous configured submit name with bo
 
 ### Run the kit
 
-Use the sample at `tests/fixtures/workshop_tool/workshop_tool.py` and the local host in `tests/integration/test_tool_kit.py`. Call `eaief.ports.testing.tools.check_tool` with a fresh target, expected descriptor, authorised fixture calls, an independent key/fence log, effect counter and a synthetic secret canary. Supply the named submit, repeat, readback, ambiguity, unknown status, unknown readback, deadline and unsupported-operation cases. Invoke `check_tool_authority` separately for every method and `check_tool_redaction` for handoff and error representations. Run the server and kit checks locally with the optional SDK installed.
+Use the sample at `tests/fixtures/workshop_tool/workshop_tool.py` and the local host in `tests/integration/test_tool_kit.py`. Call `eaief.ports.testing.tools.check_tool` with a fresh target, expected descriptor, authorised fixture calls, an independent key/fence log, effect counter and a synthetic secret canary. Supply the named submit, repeat, readback, ambiguity, unknown status, unknown readback, deadline and unsupported-operation cases. Invoke `check_tool_authority` separately for every method and `check_tool_redaction` for handoff and error representations. The standard storage suites use an in-process client double when the SDK is absent. The same cases run over real SDK memory streams when installed. Require the SDK explicitly for an adapter conformance run so a missing installation fails the checks.
 
 ```sh
 uv sync --locked --extra dev --extra mcp
-uv run --no-sync pytest --no-cov tests/contract/test_tool_plugins.py tests/integration/test_tool_kit.py tests/integration/test_mcp_discovery.py
+EAIEF_TEST_REQUIRE_MCP=1 uv run --no-sync pytest --no-cov tests/contract/test_tool_plugins.py tests/integration/test_tool_kit.py tests/integration/test_mcp_discovery.py
 uv run --no-sync mypy --strict tests/fixtures/workshop_tool/workshop_tool.py
 ```
 
