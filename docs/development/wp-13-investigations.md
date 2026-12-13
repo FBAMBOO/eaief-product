@@ -302,3 +302,51 @@ old binding instead of a conflict. A repeat with the original ID did work.
   specification and pipeline. A changed specification ID now conflicts,
   while an identical repeat returns the first intake. The five SQLite
   intake cases preserve one prompt with its original spaces and line breaks.
+
+## Checking the person before reading a review target
+
+In the SQLite withheld-answer probe, the requester reached the raw reader
+before the reviewer exclusion. The observed exception was `InvalidValue`
+about disposition. The caller should receive `PolicyDenied` without a
+content read. The reader did not return an answer to the caller.
+
+* Failure search, permission checks before dispatch in
+  [django-guardian](https://github.com/django-guardian/django-guardian/blob/54bdaf59b67ba547e3d2318d15dfd683123d2ce9/guardian/mixins.py#L332-L344)
+  and [its list control](https://github.com/django-guardian/django-guardian/blob/54bdaf59b67ba547e3d2318d15dfd683123d2ce9/guardian/testapp/tests/test_mixins.py#L576-L589).
+  Stop an ineligible actor before dispatch. A general permission alone
+  does not establish independence from a task's requester.
+* Containment search, object permission in
+  [Django REST framework](https://github.com/encode/django-rest-framework/blob/4edaac7e2ea55bc57578a2753fc3bd401eea2777/rest_framework/generics.py#L98-L105)
+  and [its read-only and write controls](https://github.com/encode/django-rest-framework/blob/4edaac7e2ea55bc57578a2753fc3bd401eea2777/tests/test_permissions.py#L383-L410).
+  Resolve the exact object and check it again before returning it.
+  These checks alone give no protection against a change of revision.
+
+The kept control counts zero raw-reader calls for the requester and the
+coordinator. A designated reviewer still needs the existing audited raw
+read and a current decision permit. The stored gate row stays escalated
+and its delivered answer stays absent. A permitted release gives the
+requester the original bytes through a separate view. Withhold, adverse
+material assessments, expiry and loss of raw access cannot grant release.
+
+## Stale package in the supersession control
+
+The first supersession fixture attempted a second model call after a
+policy change. The context service correctly refused the old package
+with `PolicyDenied`. No second observation reached the gate, so the
+fixture could not exercise the expected conflict on a stale decision.
+
+* Failure search, `refresh_from_db` in
+  [Django 5.2](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/db/models/base.py#L697-L747)
+  and [the refresh test](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/basic/tests.py#L1009-L1028).
+  Reload when the source changes. A policy-bound package is immutable,
+  so an in-place refresh would be wrong here.
+* Containment search, `incr_version` in
+  [Django 5.2](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/core/cache/backends/base.py#L346-L360)
+  and [its old/new key test](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/cache/tests.py#L1014-L1026).
+  Distinguish a current version from its predecessor even when content
+  is equal. Retain the earlier revision here for audit.
+
+Prepare both observations while the package is valid, then publish the
+second only after opening the first review. The stored successor points
+to the original delivery. The earlier decision now raises
+`StorageConflict` and the unchanged-target release control succeeds.

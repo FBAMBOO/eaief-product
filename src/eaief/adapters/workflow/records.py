@@ -109,12 +109,21 @@ class Changes:
         target: TaskState,
         reason: str | None = None,
         outcome: str | None = None,
+        *,
+        delivery: Ref | None = None,
+        review: Ref | None = None,
     ) -> Task:
         if (task.state, target) == ("blocked", "partial"):
             raise IllegalTransition("A blocked run must first be resumed.")
         transition("task", task.state, target)
         changed = await self.revise(
-            task, state=target, run=run, transition_reason=reason, outcome=outcome
+            task,
+            state=target,
+            run=run,
+            transition_reason=reason,
+            outcome=outcome,
+            delivery=delivery,
+            review=review,
         )
         event = Event(
             **self.metadata(Event),

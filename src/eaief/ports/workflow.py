@@ -9,7 +9,7 @@ from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
 from eaief.kernel.ids import IdGenerator
 from eaief.kernel.refs import Ref
-from eaief.model import Lease, PolicyDecision, Task, TaskState, WorkflowRun
+from eaief.model import HumanStep, Lease, PolicyDecision, Task, TaskState, WorkflowRun
 from eaief.model.tasks import TaskOutcome
 
 from .storage import SecurityStore, SecurityUnit
@@ -68,6 +68,9 @@ class Advance:
     wait_seconds: int | None = None
     outcome: TaskOutcome | None = None
     reason: Literal["unassessed"] | None = None
+    human: HumanStep | None = None
+    delivery: Ref | None = None
+    review: Ref | None = None
 
 
 @dataclass(frozen=True)

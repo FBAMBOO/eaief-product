@@ -127,3 +127,142 @@ async def test_cancellation_withdraws_worker_and_replays_only_the_same_reason(wo
         with pytest.raises(StorageConflict):
             await require_lease(unit, lease)
     assert not await rows(w, StageCheckpoint)
+
+
+@pytest.mark.case("bound-human-review")
+@pytest.mark.parametrize(
+    "case", ["release", "withhold", "expire", "adverse", "withheld", "superseded", "no-raw"]
+)
+async def test_review_requires_live_raw_access_and_exact_current_escalation(
+    world, case, monkeypatch
+):
+    from eaief.kernel.errors import InvalidValue, MissingRecord, PolicyDenied, StorageConflict
+    from eaief.model import DecideReview, HumanStep, OriginalPrompt, RequestEnvelope, TaskState
+    from eaief.ports import transaction
+    from eaief.ports.workflow import Advance, Stage
+    from eaief.services.requirements.store import reference
+    from eaief.services.task_review import Reviews, close_review
+    from tests.acceptance.test_verification_delivery import part, publish, raw, release, scene
+    from tests.acceptance.test_verification_witnesses import observe
+    from tests.integration.test_workflow_processes import validation
+    from tests.policy.examples import permit
+    from tests.requirements.examples import meta, revise
+
+    w = world
+    t = await scene(w)
+    service, reviewer = await setup(w)
+    ctx = w.request()
+    text = raw(part(t, value="Invalid" if case in ("withheld", "adverse") else "X"))
+    await w.install(
+        permit("*"), destinations={t.ctx.destinations[t.adapter].resource.id: "restricted"}
+    )
+    observation = await observe(w, t.ctx, t.adapter, t.package, text)
+    if case == "superseded":
+        next_observation = await observe(w, t.ctx, t.adapter, t.package, text)
+    rules = [permit("*")]
+    if case != "withheld":
+        rules.append(permit("delivery.disposition", id="review", obligations=["escalate"]))
+    if case == "no-raw":
+        rules.append({"id": "restrict", "action": "delivery.raw.read", "effect": "forbid"})
+    await w.install(*rules, destinations={t.ctx.destinations[t.adapter].resource.id: "restricted"})
+    target, row, _, _ = await publish(t, release(t, observation))
+    assert row.raw_answer == text and row.delivered_answer is None
+    assert row.disposition == ("withheld" if case == "withheld" else "escalated")
+    prompt = OriginalPrompt(**meta(w, "prm"), text="Read the stored inspection.")
+    envelope = RequestEnvelope(
+        **meta(w, "req"),
+        prompt=reference(prompt),
+        principal=ctx.principal,
+        purpose=ctx.purpose,
+        trace_id=ctx.trace_id,
+        control_mode=ctx.control_mode,
+    )
+    task = Task(
+        **(meta(w, "tsk") | {"id": t.task.id}),
+        request=reference(envelope),
+        specification=reference(t.s),
+        state=TaskState.RECEIVED,
+    )
+    async with transaction(w.database.store, ctx) as unit:
+        for item in (prompt, envelope, task):
+            await (await unit.repository(type(item))).append(item, 0)
+
+    async def wait(step):
+        return Advance(human=question)
+
+    stages = (*validation()[:-1], Stage("RUN-20", "1", wait), Stage("RUN-21", "1", close_review))
+    local = engine(w, service, stages)
+    run = (await local.start(ctx, task, "review")).run
+    reviews = Reviews(local.access, t.gate.reader)
+    attempts = []
+    read = t.gate.reader.read
+
+    async def traced(*args, **kwargs):
+        attempts.append((args[0].principal, kwargs.get("raw")))
+        return await read(*args, **kwargs)
+
+    monkeypatch.setattr(t.gate.reader, "read", traced)
+    for actor in (ctx, service):
+        with pytest.raises(PolicyDenied):
+            await reviews.prepare(actor, run, t.task, target, row.digest, 120)
+    assert attempts == []
+    if case in ("withheld", "no-raw"):
+        with pytest.raises((PolicyDenied, InvalidValue, MissingRecord)):
+            await reviews.prepare(reviewer, run, t.task, target, row.digest, 120)
+        assert not await rows(w, HumanStep)
+        return
+    question = await reviews.prepare(reviewer, run, t.task, target, row.digest, 120)
+    for _ in range(5):
+        op = await drive(local, ctx, run)
+    assert op.status == "running"
+    assert (await reviews.read(reviewer, reference(question))).raw_answer == text
+    with pytest.raises(PolicyDenied):
+        await reviews.read(ctx, reference(question))
+    command = DecideReview(
+        **(meta(w, "cmd") | {"created_by": reviewer.principal}),
+        task=t.task,
+        step=reference(question),
+        delivery=target,
+        delivery_digest=row.digest,
+        decision="withhold" if case == "withhold" else "release",
+        reason="Check the stored inspection.",
+        idempotency_key="review",
+    )
+    if case == "superseded":
+        newer, revision, _, _ = await publish(t, release(t, next_observation))
+        assert newer.revision == target.revision + 1 and revision.previous == target
+        with pytest.raises(StorageConflict):
+            await reviews.decide(reviewer, command)
+        return
+    if case == "expire":
+        w.database.clock.advance(timedelta(seconds=120))
+        with pytest.raises(StorageConflict):
+            await reviews.decide(reviewer, command)
+    else:
+        if case == "adverse":
+            with pytest.raises(PolicyDenied):
+                await reviews.decide(reviewer, command)
+            command = revise(command, decision="withhold")
+        decision = await reviews.decide(reviewer, command)
+        assert await reviews.decide(reviewer, command) == decision
+        with pytest.raises(StorageConflict):
+            await reviews.decide(reviewer, revise(command, reason="Changed answer"))
+    result = await drive(local, service, run)
+    assert result.status == "completed"
+    (finished,) = await rows(w, Task)
+    (step,) = await rows(w, HumanStep)
+    assert step.state == ("expired" if case == "expire" else "answered")
+    assert finished.state == "partial" and finished.delivery == target
+    assert (await t.gate.reader.read(ctx, t.task, target)).delivered_answer is None
+    if case == "release":
+        view = await reviews.released(ctx, reference(decision))
+        assert view.original.raw_answer.encode() == text.encode()
+        assert view.original.disposition == "escalated" and view.reviewer == reviewer.principal
+        assert finished.outcome == "released_by_review"
+    elif case == "expire":
+        assert finished.outcome == "review_expired" and finished.review is None
+    else:
+        assert finished.outcome == "withheld_by_review"
+        with pytest.raises(MissingRecord):
+            await reviews.released(ctx, reference(decision))
+    await w.chain()

@@ -25,6 +25,7 @@ from eaief.kernel.errors import (
 )
 from eaief.kernel.refs import Ref
 from eaief.model import (
+    HumanStep,
     IdempotencyEntry,
     Lease,
     Operation,
@@ -39,11 +40,19 @@ from eaief.model import (
     WorkflowTimer,
     transition,
 )
-from eaief.ports.storage import Idempotency, require_lease
+from eaief.ports.storage import Idempotency, SecurityUnit, require_lease
 from eaief.ports.workflow import Access, Advance, Barrier, Stage, Step
 from eaief.ports.workflow_storage import WorkflowStore, workflow_data
 
 from .records import CLOSED, Changes, Position, anchor, read, ref
+
+
+async def _suspended(unit: SecurityUnit, timer: WorkflowTimer) -> bool:
+    if timer.kind != "human":
+        return True
+    step = await (await unit.repository(HumanStep)).get(timer.target)
+    answers = await unit.idempotency("workflow." + step.kind)
+    return await answers.lookup(step.id) is None
 
 
 def _noop(point: str, record: Ref) -> None:
@@ -209,7 +218,10 @@ class Local:
             if pos.operation.status in CLOSED:
                 raise StorageConflict("The run has ended.")
             await (await workflow_data(change.unit)).withdraw(run)
-            await change.timer(pos.run, "cancelled")
+            closed_timer = await change.timer(pos.run, "cancelled")
+            if closed_timer and closed_timer.kind == "human":
+                question = await (await change.unit.repository(HumanStep)).get(closed_timer.target)
+                await change.revise(question, state="cancelled")
             if pos.task.state == TaskState.EXECUTING:
                 task = await change.move(pos.task, run, TaskState.CANCEL_REQUESTED, "cancellation")
             else:
@@ -270,7 +282,9 @@ class Local:
                 raise StorageConflict("The run has ended.")
             if pos.run.timer:
                 timer = await (await change.unit.repository(WorkflowTimer)).get(pos.run.timer)
-                if self.access.clock.now() < min(timer.due, pos.run.deadline):
+                if self.access.clock.now() < min(timer.due, pos.run.deadline) and await _suspended(
+                    change.unit, timer
+                ):
                     raise StorageConflict("The run is still suspended.")
             if pos.run.pipeline_digest != self.pipeline:
                 raise StorageConflict("Incompatible pipeline.")
@@ -311,7 +325,9 @@ class Local:
                 raise StorageConflict("Closed run or incompatible pipeline.")
             if pos.run.timer is not None:
                 timer = await (await unit.repository(WorkflowTimer)).get(pos.run.timer)
-                if self.access.clock.now() < min(timer.due, pos.run.deadline):
+                if self.access.clock.now() < min(timer.due, pos.run.deadline) and await _suspended(
+                    unit, timer
+                ):
                     raise StorageConflict("The run is still suspended.")
             return pos
 
@@ -347,7 +363,17 @@ class Local:
         if now >= row.deadline:
             failure = OperationTimeout("Task deadline expired.")
         if row.timer:
-            await change.timer(row, "fired" if failure is None else "cancelled")
+            old_timer = await change.timer(row, "fired" if failure is None else "cancelled")
+            if old_timer and old_timer.kind == "human":
+                question = await (await unit.repository(HumanStep)).get(old_timer.target)
+                answer = await (await unit.idempotency("workflow." + question.kind)).lookup(
+                    question.id
+                )
+                await change.revise(
+                    question,
+                    state="answered" if answer else "expired",
+                    answer=answer.result if answer else None,
+                )
         if task.state == TaskState.RETRY_WAIT and failure is None:
             task = await change.move(task, run, TaskState.ENRICHING)
         result = Advance()
@@ -417,9 +443,21 @@ class Local:
                 outcome = "failed"
         else:
             if result.state is not None:
-                task = await change.move(task, run, result.state, result.reason, result.outcome)
+                task = await change.move(
+                    task,
+                    run,
+                    result.state,
+                    result.reason,
+                    result.outcome,
+                    delivery=result.delivery,
+                    review=result.review,
+                )
             wait = result.wait_seconds
-            outcome = "waiting" if wait else "completed" if result.outcome else "advanced"
+            if result.human:
+                await change.save(result.human)
+            outcome = (
+                "waiting" if wait or result.human else "completed" if result.outcome else "advanced"
+            )
         step = await change.save(
             StageCheckpoint(
                 **change.metadata(StageCheckpoint),
@@ -440,16 +478,20 @@ class Local:
         )
         await (await workflow_data(unit)).checkpoint(step)
         timer = None
-        if wait:
-            due = min(row.deadline, due + timedelta(seconds=wait))
+        if wait or result.human:
+            due = (
+                result.human.expires_at
+                if result.human
+                else min(row.deadline, due + timedelta(seconds=wait or 0))
+            )
             timer = await change.save(
                 WorkflowTimer(
                     **change.metadata(WorkflowTimer),
                     run=run,
-                    target=ref(step),
+                    target=ref(result.human) if result.human else ref(step),
                     due=due,
                     generation=row.revision,
-                    kind="retry" if outcome == "retry" else "wake",
+                    kind="human" if result.human else "retry" if outcome == "retry" else "wake",
                     state="pending",
                 )
             )
@@ -461,7 +503,7 @@ class Local:
             due,
             cursor=cursor,
             attempt=attempt,
-            waiting=ref(step) if timer else None,
+            waiting=timer.target if timer else None,
             timer=ref(timer) if timer else None,
             problem=failure.code if failure else None,
         )
@@ -473,6 +515,18 @@ class Local:
         last = row.cursor + 1 == len(self.stages)
         if (
             last != (result.state in ("completed", "partial"))
+            or (
+                result.human is not None
+                and (
+                    last
+                    or result.wait_seconds is not None
+                    or result.human.run != anchor(row)
+                    or result.human.task.id != row.task.id
+                    or result.human.state != "open"
+                    or result.human.expires_at <= self.access.clock.now()
+                    or result.human.expires_at > row.deadline
+                )
+            )
             or (result.reason is not None and result.state != TaskState.BLOCKED)
             or last != (result.outcome is not None)
             or (result.state == "completed") != (result.outcome == "released")
