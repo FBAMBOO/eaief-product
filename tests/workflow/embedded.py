@@ -136,6 +136,10 @@ async def embedded_analysis(world, case, tmp_path):
         with pytest.raises(ConfigurationError):
             Engine(invalid)
     engine = Engine(runtime)
+    if case == "unassessed":
+        from tests.requirements.examples import revise
+
+        t.s = revise(t.s, task_type="Unregistered inspection")
     prompt = OriginalPrompt(
         **meta(w, "prm"),
         text=QUESTION
@@ -168,6 +172,21 @@ async def embedded_analysis(world, case, tmp_path):
     with pytest.raises(ConfigurationError):
         engine.sync(engine.tasks.read, ctx, op.task)
     if case == "cancelled":
+        from eaief.kernel.errors import MissingRecord
+
+        operation = Ref("operation", op.id, op.revision, ctx.tenant)
+        assert (await engine.tasks.read(ctx, op.task)).operation == op
+        assert await engine.operations.read(ctx, operation) == op
+        assert reviewer.tenant == ctx.tenant and reviewer.principal != ctx.principal
+        for read, target in ((engine.tasks.read, op.task), (engine.operations.read, operation)):
+            absent = replace(
+                target, id=w.service.ids.new("tsk" if target.kind == "task" else "opr")
+            )
+            with pytest.raises(MissingRecord) as missing:
+                await read(reviewer, absent)
+            with pytest.raises(MissingRecord) as private:
+                await read(reviewer, target)
+            assert private.value.problem_details() == missing.value.problem_details()
         command = CancelTask(
             **meta(w, "cmd"), task=op.task, idempotency_key="withdraw", reason="Changed scope"
         )
@@ -237,6 +256,18 @@ async def embedded_analysis(world, case, tmp_path):
 
         t.ctx.project = invalidate_first
     finished = await engine.tasks.run(ctx, command)
+    if case in ("unassessed", "s2-missing"):
+        from eaief.model import SufficiencyReport
+
+        report = (await rows(w, SufficiencyReport))[-1]
+        view = await engine.tasks.read(ctx, op.task)
+        assert view.task.state == "blocked" and view.task.outcome is None and not sent
+        if case == "unassessed":
+            assert report.decision == "not_evaluated"
+            assert view.task.transition_reason == "unassessed"
+            return
+        assert report.decision == "blocked"
+        assert view.task.transition_reason is None
     if case == "still-invalid":
         assert len(projections) == 2 and projections[0] == projections[1]
         assert (await engine.tasks.read(ctx, op.task)).task.state == "blocked"
@@ -261,6 +292,10 @@ async def embedded_analysis(world, case, tmp_path):
             ),
         )
         engine = Engine(runtime)
+    if case == "unassessed":
+        from tests.requirements.examples import revise
+
+        t.s = revise(t.s, task_type="Unregistered inspection")
         finished = await engine.tasks.resume(
             ctx,
             ResumeTask(

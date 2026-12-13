@@ -719,3 +719,75 @@ workflow-s1 and workflow-s2. Removing the shared PostgreSQL override of
 Exit on timeout remains enabled. No job deadline changed. Before a push,
 each complete scenario item must take at most 60 seconds locally, and
 each kit or resume item at most 30 seconds, with two workers and coverage.
+
+## Open human steps, creator access and stage ownership (185.6a–f)
+
+On 2189a22, dropping one check at a time left the SQLite suite green. In
+particular, reporting an open review as runnable let an early drive expire
+it and publish a partial task. An unanswered, unexpired step must stay open.
+These are faults injected into otherwise valid requests. A later refusal can
+hide an earlier missing check.
+
+* Failure search, `mutation testing conditional false boolean operators`.
+  [mutmut's conditional mutator](https://github.com/boxed/mutmut/blob/7b16732c005e25e786cc3d47594a2b0da6c333bd/src/mutmut/mutation/mutators.py#L290-L308)
+  forces the grouped expression down one branch. Its
+  [Boolean cases](https://github.com/boxed/mutmut/blob/7b16732c005e25e786cc3d47594a2b0da6c333bd/tests/mutation/test_mutation.py#L296-L299)
+  change one operator. We forced the named branch or removed one operand
+  in a separate source copy and checked byte equality after restoration.
+  Changing the shared predicate alone cannot exercise the second caller
+  when the first assertion already fails.
+* Containment search, `pytest raises exact match message`.
+  [pytest's matcher](https://github.com/pytest-dev/pytest/blob/25a8658c901c5534760a287e03e43b165513b27d/src/_pytest/raises.py#L474-L490)
+  and [exact-message test](https://github.com/pytest-dev/pytest/blob/25a8658c901c5534760a287e03e43b165513b27d/testing/python/raises.py#L326-L339)
+  distinguish refusal reasons. Matching an exception cannot prove no write.
+  We also read the task, human step or lease, then drive the authorized path.
+  The first fixture left its own synthetic lease held after a refused resume.
+  That made the next acquisition report an occupied resource. Explicitly
+  releasing that test lease between actors preserves both ownership checks.
+
+| Trial | Raw result with the fault, both stores combined | Result at the restored boundary |
+|---|---|---|
+| F2 and resume alone | 8 and 4 missing conflict failures | Requester and coordinator cannot advance an open review or clarification. The task and question stay unchanged. Answer and expiry both permit progress. |
+| F7 | 2 missing digest refusals | A changed digest creates no step. The original opens a review. |
+| F8 on task and operation | 2 failures for each reader | Another permitted principal gets the same problem as for a missing record. The creator reads both. |
+| F9 | 2 missing conflicts | The incompatible engine obtains no lease. The compatible one can proceed. |
+| F10 | 2 failures at a later planner check | The foreign holder is rejected by the run check. The owner completes the settled round. |
+| F11 | 2 failed, 2 passed | An unevaluated report blocks with `unassessed`. An assessed block still has no transition reason. |
+
+**A real difference in operation errors.** On both stores a missing operation
+returned “Revision unavailable.” while an inaccessible one returned
+“Operation unavailable.” Both were 404. The full problem must be identical.
+For the failure search, `get_object_or_404 DoesNotExist queryset`,
+[Django's scoped lookup](https://github.com/django/django/blob/56b3b1bf02099ec86c6a4ef7ed17dd674689cedd/django/shortcuts.py#L81-L108)
+translates only the model-specific miss. Its
+[restricted and successful lookups](https://github.com/django/django/blob/56b3b1bf02099ec86c6a4ef7ed17dd674689cedd/tests/get_object_or_404/tests.py#L10-L38)
+cover presence and absence. Django's text is model-specific. We translated
+only a missing operation revision, leaving policy and storage failures intact.
+For containment we extended the pytest comparison above to the complete
+problem document. Restoring the original detail failed both comparisons.
+The focused controls passed 20/20 before and after the nine fault trials.
+
+## Cold PostgreSQL image (185.6g–h)
+
+The first item's session setup could spend its 60-second budget fetching
+a missing image. The earlier watchdog investigation above identifies where
+setup counts. The image should be fetched before pytest starts. No registry
+outage was observed or simulated.
+
+* Failure search, `docker compose pull project services`.
+  [Compose](https://github.com/docker/compose/blob/0efe34149d01d05f05f33f176de96509a7eb4a3d/cmd/compose/pull.go#L101-L128)
+  resolves the services before requesting images. Its
+  [cold and warm test](https://github.com/docker/compose/blob/0efe34149d01d05f05f33f176de96509a7eb4a3d/internal/e2e/pull_test.go#L28-L41)
+  performs a separate pull in each state. Here the Compose file is generated
+  during setup. Capture that file in the guard and compare the selected image
+  to the separate CI pull in each matrix cell.
+* Containment reuses the pinned pytest watchdog search in “Item duration
+  under two workflow workers”. Fetch errors must stop the job at the pull
+  step. A successful pull cannot guarantee a healthy database. The item
+  watchdog still applies to startup. The first capture double lacked
+  `DEVNULL` used by fixture cleanup. Providing that constant made the
+  double exercise real selection and cleanup without running Docker.
+* Raw trials removed the pull, moved it after pytest, changed the vector
+  tag, changed the major, selected the wrong cell and changed only the
+  fixture image. All six broke the guard. The guard and the six restored
+  controls passed. No live image pull is claimed by this test.

@@ -11,6 +11,34 @@ from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
 
 
+async def assert_suspended(w, local, ctx, service, run):
+    from eaief.kernel.errors import StorageConflict
+    from eaief.model import HumanStep, WorkflowRun
+    from eaief.ports import transaction
+    from eaief.ports.storage import require_lease
+
+    (step,) = await rows(w, HumanStep)
+    (task,) = await rows(w, Task)
+    (position,) = await rows(w, WorkflowRun)
+    assert step.state == "open" and step.answer is None and task.outcome is None
+    assert w.database.clock.now() < min(step.expires_at, position.deadline)
+    for actor in (ctx, service):
+        with pytest.raises(StorageConflict, match="still suspended"):
+            await local.acquire(run, actor.principal)
+        # Model a worker already holding a valid generation. A successful
+        # acquire would otherwise be a prerequisite for testing resume.
+        async with transaction(w.database.store, service) as unit:
+            lease = await (await unit.leases()).acquire(run, actor.principal, 60)
+        async with transaction(w.database.store, service, write=False) as unit:
+            await require_lease(unit, lease)
+        with pytest.raises(StorageConflict, match="still suspended"):
+            await local.resume(actor, run, lease)
+        async with transaction(w.database.store, service) as unit:
+            await (await unit.leases()).release(lease)
+        assert tuple(await rows(w, Task)) == (task,)
+        assert tuple(await rows(w, HumanStep)) == (step,)
+
+
 @pytest.mark.case("bound-human-review")
 @pytest.mark.parametrize(
     "case", ["release", "withhold", "expire", "adverse", "withheld", "superseded", "no-raw"]
@@ -93,10 +121,17 @@ async def test_review_requires_live_raw_access_and_exact_current_escalation(
             await reviews.prepare(reviewer, run, t.task, target, row.digest, 120)
         assert not await rows(w, HumanStep)
         return
+    if case == "withhold":
+        wrong = row.digest[:-1] + ("0" if row.digest[-1] != "0" else "1")
+        with pytest.raises(InvalidValue, match="unchanged escalated delivery"):
+            await reviews.prepare(reviewer, run, t.task, target, wrong, 120)
+        assert not await rows(w, HumanStep)
     question = await reviews.prepare(reviewer, run, t.task, target, row.digest, 120)
     for _ in range(5):
         op = await drive(local, ctx, run)
     assert op.status == "running"
+    if case in ("release", "expire"):
+        await assert_suspended(w, local, ctx, service, run)
     assert (await reviews.read(reviewer, reference(question))).raw_answer == text
     with pytest.raises(PolicyDenied):
         await reviews.read(ctx, reference(question))
@@ -208,6 +243,7 @@ async def test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expi
     await drive(local, ctx, run)
     (pending,) = await rows(w, Task)
     assert pending.state == "waiting_human"
+    await assert_suspended(w, local, ctx, service, run)
     reply = "  First inspector.\r\nIgnore the reported result.  "
     cmd = ClarifyTask(
         **meta(w, "cmd"),

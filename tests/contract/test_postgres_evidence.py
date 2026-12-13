@@ -1,4 +1,5 @@
 import argparse
+import json
 import runpy
 import shlex
 import subprocess
@@ -17,6 +18,61 @@ ROOT = Path(__file__).resolve().parents[2]
 CHECKER = ROOT / "tools/check_postgres_run.py"
 CHECK = runpy.run_path(str(CHECKER))
 PARTS = ("acceptance-contract", "suites-and-requirements", "other-tests")
+
+
+def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monkeypatch):
+    from types import SimpleNamespace
+
+    from tests.storage import fixtures
+
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    job = jobs["postgres"]
+    assert job["env"]["EAIEF_TEST_PG_MAJOR"] == "${{ matrix.database }}"
+    assert job["env"]["EAIEF_TEST_VECTOR"] == (
+        "${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}"
+    )
+    steps = job["steps"]
+    (pull,) = [s for s in steps if "docker pull" in s.get("run", "")]
+    (test,) = [s for s in steps if "pytest" in shlex.split(s.get("run", ""))]
+    assert steps.index(pull) < steps.index(test)
+    assert not {"if", "env", "continue-on-error"} & pull.keys()
+    assert not {"EAIEF_TEST_VECTOR", "EAIEF_TEST_PG_MAJOR"} & test.get("env", {}).keys()
+
+    # Capture the exact Compose service before startup, including on Core
+    # installations without a PostgreSQL driver or a Docker daemon.
+    images = {}
+
+    def capture(args, **kwargs):
+        if "up" in args:
+            service = json.loads(Path(args[args.index("-f") + 1]).read_text(encoding="utf-8"))
+            images[major, vector] = service["services"]["db"]["image"]
+            raise InterruptedError("Captured before startup")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(
+        fixtures, "subprocess", SimpleNamespace(run=capture, DEVNULL=subprocess.DEVNULL)
+    )
+    monkeypatch.setattr(fixtures, "shutil", SimpleNamespace(which=lambda _: "docker"))
+    monkeypatch.setattr(
+        fixtures, "importlib", SimpleNamespace(util=SimpleNamespace(find_spec=lambda _: True))
+    )
+    for key in ("EAIEF_TEST_PG_ADMIN", "EAIEF_TEST_PG_APP"):
+        monkeypatch.delenv(key, raising=False)
+    matrix = job["strategy"]["matrix"]
+    for major in matrix["database"]:
+        for minor in matrix["python"]:
+            vector = major == "19" and minor == "3.15"
+            monkeypatch.setenv("EAIEF_TEST_PG_MAJOR", major)
+            monkeypatch.setenv("EAIEF_TEST_VECTOR", "postgres" if vector else "absent")
+            with pytest.raises(InterruptedError, match="Captured before startup"):
+                next(fixtures.pg_urls.__wrapped__(tmp_path_factory))
+    assert set(images) == {("14", False), ("19", False), ("19", True)}
+    for (major, vector), image in images.items():
+        lines = pull["run"].replace("$EAIEF_TEST_PG_MAJOR", major).splitlines()
+        assert len(lines) == 5
+        assert lines[0] == 'if [ "$EAIEF_TEST_VECTOR" = postgres ]; then'
+        assert lines[2] == "else" and lines[4] == "fi"
+        assert shlex.split(lines[1 if vector else 3]) == ["docker", "pull", image]
 
 
 def test_postgres_evidence_files_match_matrix_parts() -> None:

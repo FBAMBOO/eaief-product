@@ -616,7 +616,10 @@ class Operations:
             raise MissingRecord("Operation unavailable.")
         async with self.access.open(ctx, "query", target, write=False) as (unit, _):
             repo = await unit.repository(Operation)
-            op = await repo.get(target)
+            try:
+                op = await repo.get(target)
+            except MissingRecord:
+                raise MissingRecord("Operation unavailable.") from None
             if op.run is None:
                 raise MissingRecord("Operation unavailable.")
             current = await (await unit.repository(WorkflowRun)).get(

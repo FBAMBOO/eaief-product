@@ -117,6 +117,9 @@ async def test_cancellation_withdraws_worker_and_replays_only_the_same_reason(wo
     service, ctx = await setup(w)
     local = engine(w, service, pipeline([]))
     run = (await local.start(ctx, await intake(w, ctx), "cancel")).run
+    other = engine(w, service, pipeline([], wait=None)[:2])
+    with pytest.raises(StorageConflict, match="Incompatible pipeline"):
+        await other.acquire(run, "foreign")
     lease = await local.acquire(run, "admitted")
     op = await local.cancel(ctx, run, "Finished elsewhere")
     assert op.status == "cancelled" and await local.cancel(ctx, run, "Finished elsewhere") == op
@@ -151,7 +154,7 @@ async def test_settled_round_resumes_without_a_second_call_or_charge(world, monk
 
     w = world
     case = Scenario("active", "missing", False, (("record", "support"),), 3, 3, 1)
-    service, _ = await setup(w)
+    service, other = await setup(w)
     loop, cmd, budgets, _, _, _ = await example(w, case)
     await w.install(permit("*"))
     ctx = w.request()
@@ -198,6 +201,12 @@ async def test_settled_round_resumes_without_a_second_call_or_charge(world, monk
             raise InterruptedError("Stopped just after the round was charged.")
         return await evaluate(*a, **kw)
 
+    from tests.requirements.examples import revise
+
+    foreign = revise(cmd, created_by=other.principal)
+    with pytest.raises(StorageConflict, match="not bound to this task"):
+        await loop.run(other, foreign, round_limit=case.limit, deadline=end, lease=old)
+    assert not entered and not await rows(w, EnrichmentRun)
     monkeypatch.setattr(loop.gate, "evaluate", interrupt)
     with pytest.raises(InterruptedError):
         await loop.run(derived, cmd, round_limit=case.limit, deadline=end, lease=old)
@@ -225,7 +234,8 @@ async def test_settled_round_resumes_without_a_second_call_or_charge(world, monk
 
 @pytest.mark.case("embedded-inspection")
 @pytest.mark.parametrize(
-    "case", ["supported", "unsupported", "cancelled", "close", "rebuild", "still-invalid"]
+    "case",
+    ["supported", "unsupported", "unassessed", "cancelled", "close", "rebuild", "still-invalid"],
 )
 async def test_embedded_analysis_uses_the_gate_and_one_budgeted_call(world, case, tmp_path):
     await embedded_analysis(world, case, tmp_path)

@@ -66,10 +66,14 @@ Binding for every work package. Read together with `docs/architecture/architectu
   in CI.
 - The 2026-12-05 decision defers Windows and macOS testing for this cycle, so Windows and macOS results
   cannot block acceptance.
-- Each pytest item has 60 seconds across setup, call and teardown. At 48 seconds the suite reports the
-  item and available suspended asyncio frames. At 60 seconds the native watchdog dumps thread stacks and
-  exits the process with status 1. For a cold PostgreSQL container, run pytest with
-  `-o faulthandler_timeout=300`, as its CI jobs do, to allow the existing 240-second startup budget.
+- By default an item has 60 seconds across setup, call and teardown. The suite reports
+  suspended asyncio frames at 80% of the item limit (48 seconds by default). The native
+  watchdog dumps thread stacks and exits with status 1 at the limit. In Core and PostgreSQL
+  CI, only `workflow-scenarios`, `workflow-human`, `workflow-s1` and `workflow-s2` pass
+  `-o faulthandler_timeout=150` (eight entries, diagnostics at 120 seconds).
+  PostgreSQL jobs pull the selected image before pytest. Locally, pull the image first
+  or use `-o faulthandler_timeout=300` for a cold container to allow the fixture's
+  240-second Compose startup budget.
   Shorter domain deadlines still apply. A hard exit can leave coverage, JUnit output and finalizers
   incomplete. Keep pytest's built-in fault-handler plugin enabled. Disabling it with
   `-p no:faulthandler` removes the two registered fault-handler options, so `--strict-config`
