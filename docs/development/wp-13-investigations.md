@@ -590,14 +590,14 @@ invalid. The positive control supplies a new destination token ceiling
 and requires a distinct verified address, a single call using that
 package, and delivery of the supported answer.
 
-## Item duration under two workflow workers (ruling 183)
+## Item duration under two workflow workers (rulings 183 and 184)
 
 The covered PostgreSQL selections at `7b67faa` contained SQLite
 items lasting 42.275 and 45.272 seconds. A previous concurrent
 selection emitted three 48-second diagnostics. A large item can
 still hit the 60-second process limit after the job is divided.
-The publication target is at most 30 seconds including setup and
-teardown. I kept the coverage and process limits intact.
+Ruling 183 set an initial target of at most 30 seconds including setup
+and teardown. I kept the coverage and process limits intact.
 
 ### Raw timings
 
@@ -659,8 +659,7 @@ I discarded the setup and phase changes. The former left 21 items
 over the limit. The latter could meet it only with favourable worker
 placement in this trial. I retained the complete live calls and their
 original checks. Precomputing delivery output or passing a ready answer
-to a later item would weaken the end-to-end control. A further change
-needs a ruling before publication.
+to a later item would weaken the end-to-end control. I requested a ruling before publication.
 
 ### Failure and containment searches
 
@@ -685,3 +684,38 @@ needs a ruling before publication.
   demonstrates redistribution. A duration guarantee based on two items
   staying together would fail when a worker starts with the delivery item.
   A cold run must still have the full inputs and run the same checks.
+
+### Adopted containment under [ruling 184](https://github.com/FBAMBOO/eaief-product/pull/86#issuecomment-7671063510)
+
+**Trigger and raw timings.** Complete local items took 35 to 52 seconds
+under coverage. The largest observed hosted factor for an unchanged
+item was 1.58. At that factor a 52-second item would take about 82
+seconds, beyond a 60-second process timeout. Splitting the job reduces
+total work per runner while leaving the duration of one item intact.
+[Issue #88](https://github.com/FBAMBOO/eaief-product/issues/88) tracks
+the cost of repeated governed operations and live reads. The setup
+experiments above remain discarded.
+
+**Containment search.** I followed up the earlier fixture and scheduler
+searches with `pytest faulthandler_exit_on_timeout override`.
+[pytest 9.2.0](https://github.com/pytest-dev/pytest/blob/9.2.0/src/_pytest/faulthandler.py#L89-L101)
+arms the timer around the item protocol, passes the exit flag to
+Python and cancels the timer on return. Its
+[subprocess test](https://github.com/pytest-dev/pytest/blob/9.2.0/testing/test_faulthandler.py#L143-L172)
+distinguishes process exit from a dump followed by continued execution.
+The timer bounds a stall. It cannot identify an expensive policy read
+or make a valid case faster.
+
+**Raw control.** With the project settings, coverage enabled and a
+four-second blocking wait, a one-second override printed a traceback at
+the wait and ended pytest with status 1. The identical item with a
+ten-second override reported `1 passed in 4.34s` and status 0.
+
+**Delivered result.** The interrupted item never wrote its completion
+marker. The positive control wrote it once. Both CI families now pass
+`-o faulthandler_timeout=150` only for workflow-scenarios, workflow-human,
+workflow-s1 and workflow-s2. Removing the shared PostgreSQL override of
+300 seconds returns its other parts to the project default of 60 seconds.
+Exit on timeout remains enabled. No job deadline changed. Before a push,
+each complete scenario item must take at most 60 seconds locally, and
+each kit or resume item at most 30 seconds, with two workers and coverage.

@@ -54,6 +54,15 @@ WORKFLOW_PARTS = {
         "tests/integration/test_workflow_limits.py",
         "tests/integration/test_workflow_recovery.py",
     ),
+    "workflow-human": ("tests/integration/test_workflow_human.py",),
+    "workflow-s1": ("tests/integration/test_workflow_s1.py",),
+    "workflow-s2": ("tests/integration/test_workflow_s2.py",),
+}
+SCENARIO_PARTS = {"workflow-scenarios", "workflow-human", "workflow-s1", "workflow-s2"}
+SCENARIO_TIMEOUT = ("-o", "faulthandler_timeout=150")
+WORKFLOW_SELECTIONS = {
+    name: paths + (SCENARIO_TIMEOUT if name in SCENARIO_PARTS else ())
+    for name, paths in WORKFLOW_PARTS.items()
 }
 WORKFLOW_CONTRACT, *WORKFLOW_INTEGRATION = (
     path for group in WORKFLOW_PARTS.values() for path in group
@@ -120,7 +129,7 @@ def test_all_workflow_modules_are_explicitly_assigned(family):
         for p in parts
         if p["name"].startswith("workflow-")
     }
-    assert assigned == WORKFLOW_PARTS
+    assert assigned == WORKFLOW_SELECTIONS
     modules = {p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("test_workflow_*.py")}
     assert modules == {WORKFLOW_CONTRACT, *WORKFLOW_INTEGRATION}
     for part in parts:
@@ -141,6 +150,29 @@ def test_all_workflow_modules_are_explicitly_assigned(family):
     assert sorted(coverage[coverage.index("combine") + 1 :]) == sorted(
         "coverage." + p["name"] for p in parts
     )
+
+
+def test_only_the_eight_scenario_entries_extend_the_item_timeout():
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    options = config["tool"]["pytest"]["ini_options"]
+    assert options["faulthandler_timeout"] == 60
+    assert options["faulthandler_exit_on_timeout"] is True
+    assert "faulthandler" not in str(options["addopts"])
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    for family in ("core-parts", "postgres"):
+        producer = workflow["jobs"][family]
+        (command,) = [s["run"] for s in producer["steps"] if "pytest" in s.get("run", "")]
+        assert command.count("${{ matrix.part.selection }}") == 1
+        overridden = []
+        for part in producer["strategy"]["matrix"]["part"]:
+            args = shlex.split(command.replace("${{ matrix.part.selection }}", part["selection"]))
+            if part["name"] in SCENARIO_PARTS:
+                assert tuple(args[-2:]) == SCENARIO_TIMEOUT, part
+                overridden.append(part["name"])
+        assert sorted(overridden) == sorted(SCENARIO_PARTS)
+    # Also catch a shared option or an environment override outside the matrix.
+    assert str(workflow).count("faulthandler") == 8
 
 
 def test_postgres_parts_partition_the_default_collection() -> None:
@@ -167,7 +199,7 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 10
+    assert len(parts) == 13
     governed = next(part for part in parts if part["name"] == "governed-integration")
     assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
     selections = [shlex.split(part["selection"]) for part in parts]
@@ -202,7 +234,7 @@ def test_postgres_parts_partition_the_default_collection() -> None:
     )
     expected_selections = [
         ["tests/contract", *contract_modules, *ignores(WORKFLOW_CONTRACT)],
-        *WORKFLOW_PARTS.values(),
+        *WORKFLOW_SELECTIONS.values(),
         list(verification_modules),
         ["tests/acceptance", *ignores(*excluded)],
         suites,
@@ -219,7 +251,7 @@ def default_collection():
     return collected()
 
 
-@pytest.mark.parametrize("index", range(10))
+@pytest.mark.parametrize("index", range(13))
 def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
     """Run each real part separately to keep the item deadline independent of part count."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
@@ -244,7 +276,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
             assert {"if", "continue-on-error"}.isdisjoint(block), block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 8
+    assert len(parts) == len({part["name"] for part in parts}) == 11
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
@@ -261,7 +293,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     # In particular, a coordinated exchange can partition every node but move a pinned module.
     expected_selections = [
         [contract, resilience, *ignores(WORKFLOW_CONTRACT)],
-        *WORKFLOW_PARTS.values(),
+        *WORKFLOW_SELECTIONS.values(),
         list(CORE_PINNED_ACCEPTANCE),
         [acceptance, *ignores(*CORE_PINNED_ACCEPTANCE, *PINNED_ACCEPTANCE)],
         ignores(*directories, *PINNED_INTEGRATION, *WORKFLOW_INTEGRATION),
@@ -376,6 +408,9 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
 
 def selected_nodes(default, part):
     args = shlex.split(part["selection"])
+    if part["name"] in SCENARIO_PARTS:
+        assert tuple(args[-2:]) == SCENARIO_TIMEOUT
+        args = args[:-2]
     include = {Path(arg) for arg in args if not arg.startswith("--")}
     exclude = {Path(arg.removeprefix("--ignore=")) for arg in args if arg.startswith("--ignore=")}
     modules = {node: Path(node.split("::", 1)[0]) for node in default}
