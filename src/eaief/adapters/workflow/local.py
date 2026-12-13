@@ -451,6 +451,7 @@ class Local:
                     result.outcome,
                     delivery=result.delivery,
                     review=result.review,
+                    specification=result.specification,
                 )
             wait = result.wait_seconds
             if result.human:
@@ -526,6 +527,10 @@ class Local:
                     or result.human.expires_at <= self.access.clock.now()
                     or result.human.expires_at > row.deadline
                 )
+            )
+            or (
+                result.specification is not None
+                and (row.waiting is None or result.state != TaskState.ENRICHING)
             )
             or (result.reason is not None and result.state != TaskState.BLOCKED)
             or last != (result.outcome is not None)

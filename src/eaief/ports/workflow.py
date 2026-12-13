@@ -71,6 +71,7 @@ class Advance:
     human: HumanStep | None = None
     delivery: Ref | None = None
     review: Ref | None = None
+    specification: Ref | None = None
 
 
 @dataclass(frozen=True)

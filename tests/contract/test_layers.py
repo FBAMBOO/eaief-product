@@ -75,6 +75,7 @@ def imported_modules(tree, package):
 def workflow_tool_import(path, module):
     """Workflow code may use the execution broker. It must not import Tool bindings."""
     if path.parts[:2] != ("adapters", "workflow") and path.as_posix() not in {
+        "services/task_clarification.py",
         "services/task_review.py",
         "services/task_intake.py",
         "engine/stages.py",
@@ -156,6 +157,11 @@ def test_product_imports_follow_architecture():
             "adapters/workflow/steps/run.py",
             "import importlib as il\nil.import_module('eaief.adapters.tools.http')",
             "from ...workflow import Local",
+        ),
+        (
+            "services/task_clarification.py",
+            "from eaief.ports import Tool",
+            "from eaief.services.requirements import Requirements",
         ),
         (
             "services/task_review.py",

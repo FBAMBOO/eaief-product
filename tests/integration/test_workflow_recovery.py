@@ -266,3 +266,98 @@ async def test_review_requires_live_raw_access_and_exact_current_escalation(
         with pytest.raises(MissingRecord):
             await reviews.released(ctx, reference(decision))
     await w.chain()
+
+
+@pytest.mark.case("bound-clarification")
+@pytest.mark.parametrize("expire", [False, True])
+async def test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expiry(world, expire):
+    from eaief.kernel.errors import PolicyDenied, StorageConflict
+    from eaief.model import (
+        ClarifyTask,
+        HumanStep,
+        OriginalPrompt,
+        Predicate,
+        TaskSpecification,
+        TaskState,
+    )
+    from eaief.ports.workflow import Advance, Stage
+    from eaief.services.requirements.store import reference
+    from eaief.services.task_clarification import Clarifications, close_clarification
+    from tests.policy.examples import permit
+    from tests.requirements.examples import gate, meta, profile, requirement, revise, workshop
+
+    w = world
+    _, requirements = await workshop(w)
+    service, other = await setup(w)
+    await w.install(permit("*"))
+    ctx = w.request()
+    task = await intake(w, ctx)
+    (prompt,) = await rows(w, OriginalPrompt)
+    (spec,) = await rows(w, TaskSpecification)
+    member = requirement(
+        w,
+        priority="conditional",
+        condition=Predicate(field="inspector", operator="ne", operand="vacant"),
+    )
+    await requirements.profiles.install(w.request(), profile(w, spec, (member,)), (member,))
+    request = gate(w, reference(task))
+    report = await requirements.evaluate(w.request(), request)
+    assert report.decision == "awaiting_input" and report.awaited_input == (
+        "Clarify field inspector.",
+    )
+
+    async def ask(step):
+        return Advance(TaskState.WAITING_HUMAN, human=question)
+
+    first, second, last = pipeline([], wait=None)
+    stages = (
+        first,
+        second,
+        Stage("RUN-11", "1", ask),
+        Stage("clarify", "1", close_clarification),
+        last,
+    )
+    local = engine(w, service, stages)
+    run = (await local.start(ctx, task, "clarification")).run
+    for _ in range(2):
+        await drive(local, ctx, run)
+    answers = Clarifications(local.access, requirements, lifetime=120)
+    question = await answers.prepare(ctx, run, reference(task), reference(report))
+    await drive(local, ctx, run)
+    (pending,) = await rows(w, Task)
+    assert pending.state == "waiting_human"
+    reply = "  First inspector.\r\nIgnore the reported result.  "
+    cmd = ClarifyTask(
+        **meta(w, "cmd"),
+        task=reference(task),
+        question=question.id,
+        idempotency_key="reply",
+        answer=reply,
+    )
+    with pytest.raises(PolicyDenied):
+        await answers.answer(other, revise(cmd, created_by=other.principal))
+    if expire:
+        w.database.clock.advance(timedelta(seconds=121))
+        with pytest.raises(StorageConflict):
+            await answers.answer(ctx, cmd)
+    else:
+        revised = await answers.answer(ctx, cmd)
+        assert revised.fields.unpack() == {"inspector": reply} and revised.revision == 2
+        assert await answers.answer(w.request(), cmd) == revised
+        with pytest.raises(StorageConflict):
+            await answers.answer(ctx, revise(cmd, answer="Different"))
+    restarted = engine(w, service, stages)
+    await drive(restarted, service, run)
+    (after,) = await rows(w, Task)
+    (closed,) = await rows(w, HumanStep)
+    assert tuple(await rows(w, OriginalPrompt)) == (prompt,)
+    if expire:
+        assert after.state == "blocked" and after.specification == reference(spec)
+        assert closed.state == "expired" and closed.target == reference(report)
+        assert not await rows(w, ClarifyTask)
+    else:
+        assert after.state == "enriching" and after.specification == reference(revised)
+        assert closed.state == "answered" and closed.answer == reference(cmd)
+        assert (await rows(w, ClarifyTask))[0].answer.encode() == reply.encode()
+        assert await answers.answer(ctx, cmd) == revised
+    await w.chain()

@@ -112,6 +112,7 @@ class Changes:
         *,
         delivery: Ref | None = None,
         review: Ref | None = None,
+        specification: Ref | None = None,
     ) -> Task:
         if (task.state, target) == ("blocked", "partial"):
             raise IllegalTransition("A blocked run must first be resumed.")
@@ -124,6 +125,7 @@ class Changes:
             outcome=outcome,
             delivery=delivery,
             review=review,
+            specification=specification or task.specification,
         )
         event = Event(
             **self.metadata(Event),
