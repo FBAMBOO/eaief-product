@@ -252,3 +252,25 @@ async def test_expiry_never_reuses_a_booked_send(world, monkeypatch, crash):
     )
     assert len(await invocations(w)) == int(crash != "before")
     assert await ledger.expire(w.request(), task, hold.id) == receipt
+
+
+@pytest.mark.case("S4")
+@pytest.mark.parametrize(
+    "script",
+    [
+        "no_answer",
+        "reset_before",
+        "unavailable",
+        "stale",
+        "partial",
+        "different",
+        "completed correction",
+        "uncertain correction",
+        "irreversible",
+    ],
+)
+async def test_s4_unresolved_disposition(world, tmp_path, script):
+    from tests.workflow.embedded import embedded_analysis
+    from tests.workflow.outcomes import outcome
+
+    await embedded_analysis(world, "action-" + script, tmp_path, exercise=outcome)

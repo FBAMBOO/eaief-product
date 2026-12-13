@@ -457,7 +457,25 @@ class ActionSteps:
             ):
                 raise StorageConflict("Approval is no longer current.")
 
-        row = await self.broker.request(ctx, command, ballot, check=check)
+        # A refusal raised by the queue callback is returned unchanged after
+        # the broker has recorded it. Other conflicts (including an uncertain
+        # withdrawal) must leave this stage available for recovery.
+        refusal: StorageConflict | None = None
+
+        async def fenced(unit: SecurityUnit, decision: PolicyDecision) -> None:
+            nonlocal refusal
+            try:
+                await check(unit, decision)
+            except StorageConflict as error:
+                refusal = error
+                raise
+
+        try:
+            row = await self.broker.request(ctx, command, ballot, check=fenced)
+        except StorageConflict as error:
+            if error is not refusal:
+                raise
+            return Advance(TaskState.VALIDATING, outputs=((reference(command), command.digest),))
         target = execution_ref(row)
         if row.state == ExecutionState.QUEUED:
             raise StorageConflict("The queued action still requires the broker.")
@@ -470,7 +488,15 @@ class ActionSteps:
         self, item: Invocation, command: RequestExecution, dispatch: StageCheckpoint
     ) -> Advance:
         ctx = item.context
-        target, _ = dispatch.outputs[-1]
+        target, recorded = dispatch.outputs[-1]
+        if (
+            dispatch.run == item.lease.resource
+            and item.task.state == TaskState.VALIDATING
+            and target == reference(command)
+            and recorded == command.digest
+        ):
+            # RUN-16 recorded the refused request. No execution was created.
+            return Advance(TaskState.BLOCKED)
         if dispatch.run != item.lease.resource or target.kind != "execution":
             raise StorageConflict("Missing execution record.")
         state = await self.broker.disposition(ctx, target)

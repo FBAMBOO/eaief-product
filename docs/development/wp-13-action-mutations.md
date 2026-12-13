@@ -1,0 +1,20 @@
+# Action refusal matrix under ruling 187
+
+The case ID suffix below follows the backend name. Each test ran with both `asyncio-sqlite` and `asyncio-postgres` under PostgreSQL 19. The c3 trial selected both c1 and c2. The other mutations selected one pair each. Each change was confined to a copy of the source and reversed byte for byte.
+
+| Row | Isolated fault | Catching test under `tests/integration` | Raw failures SQLite / PG | Delivered control after restoration |
+|---|---|---|---:|---|
+| a | Bypass the entire workflow fence in execute | `test_workflow_actions.py::test_action_refusal_at_publication[…-before]` | 1 / 1 | Withdraw the ballot before publication. No execution, one refused audit, no call. The approved request executes once. |
+| b | Skip the broker recheck after queue publication | `test_workflow_actions.py::test_action_refusal_at_publication[…-withdraw]` | 1 / 1 | Withdraw the ballot after queueing. Cancel the queued revision before submit. An unchanged ballot reaches submission. |
+| c1 | Remove the revision limit after ballot expiry | `test_workflow_actions.py::test_action_at_the_task_boundary[…-action-expiry]` | 1 / 1 | One expiry opens a second ballot. The second expiry blocks with exactly two calls and two closed steps. |
+| c2 | Remove the proposal revision limit | `test_workflow_actions.py::test_action_plan_boundaries` | 1 / 1 | The excess proposal is blocked. The admitted revision reaches an open ballot. |
+| c3 | Remove both replan limits | `test_workflow_actions.py::test_action_at_the_task_boundary[…-action-expiry]` | 2 / 2 | Both the expiry and proposal tests detect this change. |
+| d1 | Omit the question creator check in wake | `test_workflow_ballots.py::test_action_ballot_belongs_to_current_request` | 1 / 1 | Another principal cannot wake the ballot. The creator sees pending, then approved. |
+| d2 | Omit current position, principal and request head in wake | `test_workflow_ballots.py::test_action_ballot_belongs_to_current_request` | 1 / 1 | A stale pending head fails against an approved vote. The real head wakes the run. |
+| e | Ignore the model text digest on replay | `test_workflow_actions.py::test_action_plan_boundaries` | 1 / 1 | Exact text replays. One extra space gives a conflict. |
+| f | Ignore the validation target and outcome | `test_workflow_actions.py::test_action_plan_boundaries` | 1 / 1 | Failed validation creates no request. Passing validation admits the proposal. |
+| g | Treat a denied assessment with a risk rank as usable | `test_workflow_actions.py::test_submission_assessment_does_not_queue_or_consume_approval` | 1 / 1 | Deny gives PolicyDenied. A permitted assessment records moderate risk without queueing. |
+| h | Ignore action digest and task at RUN-15 to RUN-17 | `test_workflow_actions.py::test_action_plan_boundaries` | 1 / 1 | Stale digest stops RUN-15. Restored evidence opens approval. |
+| i | Skip check_binding | `test_workflow_ballots.py::test_action_ballot_belongs_to_current_request` | 1 / 1 | A different requester conflicts. The exact pending request matches. |
+| j | Ignore action creator and run principal in prepare | `test_workflow_actions.py::test_action_plan_boundaries` | 1 / 1 | Each different principal is refused. The original identity reaches approval. |
+| k | Ignore changed effective mode in transition | `test_workflow_actions.py::test_action_plan_boundaries` | 1 / 1 | Changed effective mode cannot publish approval. The actual comparison can. |

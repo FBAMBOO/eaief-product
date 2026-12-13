@@ -384,8 +384,14 @@ class ExecutionBroker:
                 async with transaction(self.policy.store, ctx, write=False) as unit:
                     permit = await (await unit.repository(PolicyDecision)).get(row.decision)
                     await check(unit, permit)
-            except StorageConflict:
-                return await self.cancel(ctx, execution_ref(row))
+            except Exception:
+                # The queued revision is already durable. A failed check of any
+                # kind withholds submission. If withdrawal itself cannot be
+                # confirmed, leave the task at dispatch for fenced recovery.
+                try:
+                    return await self.cancel(ctx, execution_ref(row))
+                except Exception as error:
+                    raise StorageConflict("Queue withdrawal requires recovery.") from error
         return await self.submit(ctx, execution_ref(row), approval)
 
     async def _lease(

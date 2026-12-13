@@ -17,6 +17,7 @@ async def test_submission_assessment_does_not_queue_or_consume_approval(world, t
     from eaief.services.execution import Assessment, ExecutionBroker
     from eaief.services.planning import action_digest
     from tests.simulators.actions.scenario import scenario
+    from tests.storage.examples import changed
 
     w = world
     original = await scenario(w, tmp_path / "sample")
@@ -27,6 +28,20 @@ async def test_submission_assessment_does_not_queue_or_consume_approval(world, t
     )
     command = c.execution(intent)
     before = await rows(w, Execution)
+    enforce = broker.policy.enforce
+
+    async def denied(ctx, name, *args, **kwargs):
+        permit = await enforce(ctx, name, *args, **kwargs)
+        if name == "tool.submit":
+            return changed(permit, effect="deny")
+        return permit
+
+    from eaief.kernel.errors import PolicyDenied
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(broker.policy, "enforce", denied)
+        with pytest.raises(PolicyDenied):
+            await broker.assess(w.request(), command)
     view = await broker.assess(w.request(), command)
     assert isinstance(view, Assessment)
     assert view.decision.effect == "permit_with_obligations"
@@ -58,6 +73,33 @@ async def test_submission_assessment_does_not_queue_or_consume_approval(world, t
         await broker.queue(w.request(), command, check=refuse)
     assert await rows(w, Execution) == before
 
+    # A failed withdrawal must not be mistaken for a confirmed refusal.
+    # Replay the durable queued command and require a new check before any send.
+    from eaief.kernel.errors import OperationTimeout
+    from tests.oracles.actions import external
+
+    async def unavailable(unit, decision):
+        raise PolicyDenied()
+
+    async def cannot_confirm(caller, target):
+        assert target.id == original.queued.id
+        raise OperationTimeout("Withdrawal unavailable.")
+
+    async def replay():
+        return await original.broker.request(
+            w.request(), original.command, original.request, check=unavailable
+        )
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(original.broker, "cancel", cannot_confirm)
+        with pytest.raises(StorageConflict, match="withdrawal requires recovery"):
+            await replay()
+    assert await rows(w, Execution) == before
+    assert external(original.instrument.path) == ([], [])
+    withdrawn = await replay()
+    assert withdrawn.id == original.queued.id and withdrawn.state == "cancelled_before_submit"
+    assert external(original.instrument.path) == ([], [])
+
 
 @pytest.mark.case("approval-steps")
 @pytest.mark.parametrize(
@@ -71,3 +113,21 @@ async def test_submission_assessment_does_not_queue_or_consume_approval(world, t
 )
 async def test_action_at_the_task_boundary(world, tmp_path, case):
     await embedded_analysis(world, case, tmp_path)
+
+
+@pytest.mark.case("action-publication")
+@pytest.mark.parametrize(
+    "boundary", ["before", "withdraw", "successor", "missing", "denial", "timeout", "malformed"]
+)
+async def test_action_refusal_at_publication(world, tmp_path, boundary, caplog):
+    from tests.workflow.action_checks import publication
+
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=publication(boundary))
+    assert "Private draft text" not in caplog.text
+
+
+@pytest.mark.case("plan-guards")
+async def test_action_plan_boundaries(world, tmp_path):
+    from tests.workflow.planning_checks import planning
+
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=planning)

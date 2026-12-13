@@ -239,3 +239,15 @@ async def test_settled_round_resumes_without_a_second_call_or_charge(world, monk
 )
 async def test_embedded_analysis_uses_the_gate_and_one_budgeted_call(world, case, tmp_path):
     await embedded_analysis(world, case, tmp_path)
+
+
+@pytest.mark.case("S4")
+@pytest.mark.parametrize(
+    "script",
+    ["lost_reply", "reset_after", "server_error", "delayed", "non-idempotent refund", "crash"],
+)
+async def test_s4_readback_disposition(world, tmp_path, script):
+    from tests.workflow.embedded import embedded_analysis
+    from tests.workflow.outcomes import outcome
+
+    await embedded_analysis(world, "action-" + script, tmp_path, exercise=outcome)

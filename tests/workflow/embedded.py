@@ -5,7 +5,7 @@ import pytest
 from tests.workflow.examples import rows, setup
 
 
-async def embedded_analysis(world, case, tmp_path):
+async def embedded_analysis(world, case, tmp_path, *, exercise=None):
     import json
     from dataclasses import replace
 
@@ -217,6 +217,9 @@ async def embedded_analysis(world, case, tmp_path):
     for budget in budgets:
         await ledger.configure(w.request(), budget)
     command = RunTask(**meta(w, "cmd"), task=op.task, idempotency_key="run")
+    if exercise is not None:
+        assert action is not None
+        return await exercise(w, ctx, engine.tasks, op, command, action, sent)
     if case == "close":
         import anyio
 

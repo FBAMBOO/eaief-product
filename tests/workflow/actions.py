@@ -39,6 +39,7 @@ async def prepare(t, w, tmp_path, case):
         action=item,
         approval=item["approval"],
         idempotent=item["idempotent"],
+        effect="irreversible_write" if item["irreversible"] else "reversible_write",
         prepare_only=True,
     )
     planner = w.target("adapter", "adp")
@@ -181,6 +182,19 @@ async def check(w, ctx, engine, op, action, case, sent):
             steps = await rows(w, HumanStep)
             assert {s.state for s in steps} == {"open", "expired"}
             assert len({s.target.id for s in steps}) == 2
+            w.database.clock.advance(timedelta(seconds=121))
+            await engine.tasks.resume(
+                ctx,
+                ResumeTask(
+                    **meta(w, "cmd"),
+                    task=op.task,
+                    reason="Expired again.",
+                    idempotency_key="second-expiry",
+                ),
+            )
+            assert (await state()).task.state == "blocked"
+            assert len(sent) == 2 and not await rows(w, Execution)
+            assert [x.state for x in await rows(w, HumanStep)] == ["expired", "expired"]
             return
     assert view.task.state == "completed", (view.task.state, view.operation.problem_code, len(sent))
     assert view.task.outcome == "released" and len(sent) == 2

@@ -285,3 +285,11 @@ async def test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expi
 @pytest.mark.parametrize("case", ["s2-clarify"])
 async def test_embedded_analysis_uses_the_gate_and_one_budgeted_call(world, case, tmp_path):
     await embedded_analysis(world, case, tmp_path)
+
+
+@pytest.mark.case("S4")
+@pytest.mark.parametrize("script", ["two of three", "late revoke"])
+async def test_s4_quorum_disposition(world, tmp_path, script):
+    from tests.workflow.outcomes import outcome
+
+    await embedded_analysis(world, "action-" + script, tmp_path, exercise=outcome)

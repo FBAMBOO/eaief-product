@@ -103,6 +103,18 @@ When expiry permits replanning, the replacement plan needs fresh
 authority. With a blocking policy, an expired or rejected ballot
 ends the wait without a submission.
 
+If the proposal fails validation in the planner, the operation reports
+`invalid-value` and the task fails with `stage_failure`. The task view
+does not include the model's proposal text.
+
+For a blocked submission, compare the RUN-16 checkpoint with the
+execution journal. A refused queue request has an audit entry and no
+execution. If a queued action loses authority before submission, the
+broker records `cancelled_before_submit` on withdrawal or
+`failed_pre_submit` at submission. Neither outcome records a tool call.
+If withdrawal cannot be confirmed, the task stays at dispatch. Recover
+the existing request and check its authority again before proceeding.
+
 Use the [budget ledger](budgets.md) to configure applicable limits and
 reserve an upper bound before each billable call. Inspect outstanding
 holds as well as settled amounts. Never treat a missing observation

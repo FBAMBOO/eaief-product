@@ -976,3 +976,131 @@ The repair restores the S2 control flow from checkpoint 2. Its positive
 control requires completed delivery, the revised specification and two
 iterations each for RUN-05, RUN-08 and RUN-11. No service or assertion
 changed in this repair.
+
+## Action refusal on either side of queue publication (187)
+
+On `216e70f` an approval withdrawn just before queue publication should
+leave no execution and a blocked task. A missing ballot at the second
+check should withdraw the existing row. With the real workflow on SQLite
+and PostgreSQL 19, the raw result was two `StorageConflict` and two
+`MissingRecord` failures. Neither call delivered a task disposition.
+The malformed proposal control passed twice. The two boundaries require
+different records because only one has an execution to cancel.
+
+* Failure search, `savepoint_rollback run_on_commit` in
+  [Django 5.2.4](https://github.com/django/django/blob/5.2.4/django/db/backends/base/base.py#L405-L420)
+  and [its rollback controls](https://github.com/django/django/blob/5.2.4/tests/transaction_hooks/tests.py#L111-L127).
+  Discard work registered within the refused savepoint. This cannot
+  undo work committed by an earlier transaction. The broker already
+  records a refusal and raises the exact queue callback conflict.
+  Only that conflict permits RUN-16 to record the request in place of
+  an execution. RUN-17 checks its reference and digest before blocking.
+* Containment search, `Request revoked before execute` in
+  [Celery 5.5.3](https://github.com/celery/celery/blob/v5.5.3/celery/worker/request.py#L462-L481)
+  and [its no-execution test](https://github.com/celery/celery/blob/v5.5.3/t/unit/worker/test_request.py#L649-L653).
+  Check authority again after enqueueing. A worker-local revocation
+  does not settle a durable execution. On a failed recheck the broker
+  withdraws through its own cancellation path, including on a denial,
+  missing record or timeout. Failure to confirm withdrawal raises a
+  storage conflict before stage publication. The task must remain at
+  dispatch in that case. The approved control still requires one
+  submission and one verified external effect.
+
+### Untrusted proposal and test record construction
+
+The first negative fixtures attempted to update immutable revisions via
+`model_copy`. EAIEF refused the fixture before the intended assessment
+or binding check. A broad validation substitution also interrupted
+validation publication itself. The fixture must deliver a complete valid
+record to the exact consumer while changing the fact under test.
+
+* Failure search, `model_copy update` in
+  [Pydantic 2.12.5](https://github.com/pydantic/pydantic/blob/v2.12.5/pydantic/main.py#L384-L412)
+  and [the unchecked-update test](https://github.com/pydantic/pydantic/blob/v2.12.5/tests/test_construction.py#L283-L297).
+  Pydantic trusts updates. EAIEF rejects them. Rebuild the record via
+  the existing test helper so the content digest is recomputed.
+* Containment search, `model_validate_json hide_input` in
+  [the same version](https://github.com/pydantic/pydantic/blob/v2.12.5/pydantic/main.py#L727-L769)
+  and [its error controls](https://github.com/pydantic/pydantic/blob/v2.12.5/tests/test_errors.py#L38-L48).
+  Hiding a field in a formatted error does not constrain every caller.
+  EAIEF already translates the validation failure to a typed problem.
+  Let a synthetic, structurally invalid proposal reach RUN-14, observe
+  the original input there, and require a failed operation with no
+  proposal text in the returned view. The well-formed proposal reaches
+  approval and the original validation row passes the same checks.
+
+
+A second fixture sent a generic revision address as the previous plan.
+Strict decoding rejected its kind on both stores. The engine refused
+to end an executing task. The same validation research applies. The
+successor now carries a typed plan reference. With the correct link,
+a successor before the second check causes withdrawal. A successor
+at submission produces the keyed pre-submit refusal.
+
+### Reconstructing the refusal
+
+The first reconstruction read the policy revision repository for
+committed workflow changes. All six refusal checks failed at the audit
+count. Both withdrawal controls passed. There are two different writes.
+
+* Failure search, `change_record committed` in
+  [the policy writer](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/src/eaief/services/policy/enforcement.py#L897-L918)
+  and [the activation test](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/tests/integration/test_policy_enforcement.py#L100-L116).
+  Committed notifications live in the chain. A list of authorization
+  revisions omits those notifications. A refusal in the queue callback
+  is a detail of the original submission decision.
+* Containment search, `audit_entries missing committed audit` in
+  [the S4 checker](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/oracles/actions.py#L195-L206)
+  and [its journal check](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/oracles/actions.py#L90-L106).
+  Verify the chain, then require a matching entry. An execution journal
+  cannot show a request refused before that journal existed. For both
+  stages the new checker resolves the exact task revisions, checkpoint
+  links, audit entries and outbox transitions. It distinguishes a
+  request without an execution from a cancelled or refused execution.
+
+### Recovering a delayed reply and constructing a correction
+
+On the first 34 additional task/store cases, 28 passed. The two
+correction cases and the delayed reply failed on both stores. The
+former changed the idempotency key of an already admitted action while
+retaining its digest. The latter expected the RUN-17 conflict although
+the instrument advanced the clock 31 seconds during RUN-16. That also
+crossed the 30-second stage deadline. All six attempts refused to end
+a task with an outstanding execution.
+
+* Failure search, `action_digest idempotency_key restore` in the
+  [admission code](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/src/eaief/services/planning/intents.py#L27-L46)
+  and [the S4 script](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/acceptance/test_s4_actions.py#L149-L168).
+  Start from the unadmitted request when constructing a new intent.
+  Recomputing the revision digest alone cannot update the digest of the
+  nine action fields. The same script and
+  [instrument](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/simulators/actions/__init__.py#L88-L96)
+  show why an on-time broker observation and a timely workflow
+  checkpoint are separate facts.
+* Containment search, `Reconcile outstanding stage_seconds` in
+  [the workflow refusal](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/src/eaief/adapters/workflow/records.py#L157-L164)
+  and [the independent readback control](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/integration/test_execution_recovery.py#L30-L56).
+  A stage rollback cannot undo an external effect. Require the absence
+  of the late checkpoint, an executing task and the unknown execution.
+  Reconcile the same execution with a fresh broker and count submissions
+  again after resuming. The ordinary lost-reply control requires the
+  RUN-17 refusal. The delayed case requires the earlier RUN-16 refusal.
+  Neither changes a timeout or accepts a second submission.
+
+The two delayed-case controls passed
+after their clock-specific assertions were in place. Correcting the source intent alone left all four correction
+cells failing. The test interception covered the child submission
+as well as the parent. The [broker's compensation path](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/src/eaief/services/execution/broker.py#L1576-L1585)
+calls the same submit method. Restore the original method before
+requesting the correction. The unchanged [S4 oracle](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/oracles/actions.py#L213-L229)
+verifies both parent and child using their distinct keys and receipt
+chains. A verified parent alone cannot establish a verified correction.
+
+### Controls and fault isolation
+
+The paired mutation searches recorded under the open human steps apply
+here too. The extra controls distinguish false permission from a refused
+request at a prior layer. Each isolated source copy was restored byte
+for byte. Fourteen changes covering eleven rows gave 30 failing cells,
+including both replan checks when both limits were suppressed. See the
+[action matrix](wp-13-action-mutations.md) for the retained tests.
