@@ -589,3 +589,99 @@ address. Identical inputs must stay blocked while that address is
 invalid. The positive control supplies a new destination token ceiling
 and requires a distinct verified address, a single call using that
 package, and delivery of the supported answer.
+
+## Item duration under two workflow workers (ruling 183)
+
+The covered PostgreSQL selections at `7b67faa` contained SQLite
+items lasting 42.275 and 45.272 seconds. A previous concurrent
+selection emitted three 48-second diagnostics. A large item can
+still hit the 60-second process limit after the job is divided.
+The publication target is at most 30 seconds including setup and
+teardown. I kept the coverage and process limits intact.
+
+### Raw timings
+
+I merged `d2b2d03` in `35927b3`. With coverage and two workers,
+the SQLite S2 later comparison with a semantic model took 52.284 s
+in the eight-item baseline. The SQLite positive statement for case
+041 took 47.226 s. All eight items passed. The baseline and complete
+part selections had different neighbours and scheduling. Differences
+in elapsed time alone do not establish a speedup.
+
+The experiment removed two superseded policy installations and reused
+only the immutable seed-41 SQL and key files. On the same host, the six
+proposed selections ran all 128 original items once, using SQLite and
+PostgreSQL 19. Each case had a separate database or schema. Twenty-one
+items still exceeded 30 seconds. The positive SQLite 041 case took
+49.045 s. Its first run through the readback checks alone took 37.218 s.
+S2 later with a semantic model took 44.694 s. The clarification case
+took 47.974 s, including the second assessment after restart.
+
+I also divided the two positive SQLite cases into separately collected
+phases in scratch. The initial probe directory shadowed the repository
+`tests` package and plugin import failed before collection. I used a
+distinct package name with the repository plugins, as in the earlier
+module-loading investigation. The input item used the real services to
+admit the task and configure budgets. The next item opened a fresh copy
+of the closed database and checked that the source digest did not change.
+The driver retained each case's own in-memory service configuration.
+Even with a prepared input, the run and verification item took 35.578 s
+for 041 and 31.806 s for S2. All four items passed.
+
+Separating readback as a third item gave the following complete times
+with adjacent phases on the same worker.
+
+| SQLite case | Input | Run | Checks |
+|---|---:|---:|---:|
+| 041 positive statement | 13.052 s | 28.283 s | 8.304 s |
+| S2 later with model | 18.882 s | 29.812 s | 2.876 s |
+
+In ordinary collection order the same six items all passed, but the
+S2 run had no prepared input on its worker and took 47.461 s. The
+041 and S2 readback items had to reconstruct their inputs too, taking
+46.643 and 46.593 s. The source digest check still passed. Needing
+a particular preceding item on the same worker is not reliable under
+work stealing or individual test selection.
+
+### Delivered evidence
+
+The positive 041 statement was released with the exact raw text and
+the matching authorized final witness for the two subjects. The
+unsupported statement was withheld in the complete S1 selection.
+The gap abstention was released and the abstention on the supported
+pair was withheld. The S2 later comparison still delivered 106, 82
+and 86, change −20, contributions −17 and −3, and late correction
++4. Each split positive case checked the one original send, delivery,
+ledger and chain. No result or policy decision was supplied by the
+answer key. No delivery assertion was removed.
+
+I discarded the setup and phase changes. The former left 21 items
+over the limit. The latter could meet it only with favourable worker
+placement in this trial. I retained the complete live calls and their
+original checks. Precomputing delivery output or passing a ready answer
+to a later item would weaken the end-to-end control. A further change
+needs a ruling before publication.
+
+### Failure and containment searches
+
+* Failure search, `fixture session immutable database setup serialized rollback`.
+  [pytest-django database setup](https://github.com/pytest-dev/pytest-django/blob/ad5867df0bbb8ba4743694fbf5489a6b58c00a07/pytest_django/fixtures.py#L165-L202)
+  selects databases for preparation once. Its
+  [serialized rollback tests](https://github.com/pytest-dev/pytest-django/blob/ad5867df0bbb8ba4743694fbf5489a6b58c00a07/tests/test_database.py#L163-L175)
+  preserve a seeded row and exclude a later insertion. I tried reusing
+  immutable SQL and key bytes within one worker, with a fresh database
+  per test. This cannot reuse a live policy decision, audit or model call.
+  For the separate SQLite handoff trial, [Django's worker copy](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/db/backends/sqlite3/creation.py#L139-L150)
+  uses SQLite backup. Its [clone naming control](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/backends/sqlite/test_creation.py#L22-L37)
+  checks path separation only. I also checked the source file digest after use.
+* Containment search, `parametrize pytest separate items ids worksteal`.
+  [pytest collection](https://github.com/pytest-dev/pytest/blob/3d10b5148e03eb82b3ee29181dbdc73cf82699e2/src/_pytest/python.py#L478-L496)
+  creates individual functions named by parameter ID.
+  [The control](https://github.com/pytest-dev/pytest/blob/3d10b5148e03eb82b3ee29181dbdc73cf82699e2/testing/python/metafunc.py#L1305-L1327)
+  reports the passing and failing parameters separately. This can give
+  setup and delivery independent deadlines. [The xdist scheduler](https://github.com/pytest-dev/pytest-xdist/blob/1e3e4dc16523c8a8f6c67d95a950166420718c99/src/xdist/scheduler/worksteal.py#L196-L249)
+  can move pending indices to another worker.
+  [Its two-worker test](https://github.com/pytest-dev/pytest-xdist/blob/1e3e4dc16523c8a8f6c67d95a950166420718c99/testing/test_dsession.py#L322-L351)
+  demonstrates redistribution. A duration guarantee based on two items
+  staying together would fail when a worker starts with the delivery item.
+  A cold run must still have the full inputs and run the same checks.
