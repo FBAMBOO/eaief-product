@@ -12,11 +12,18 @@ from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
 
 
-class TemporaryFailure(EAIEFError):
-    code = "temporary-workshop-problem"
+def temporary_failure(monkeypatch):
+    # Keep the synthetic retry signal local to this exception. A subclass would
+    # enter the public error inventory as soon as pytest imports the module.
+    error = EAIEFError("Unavailable")
+    monkeypatch.setattr(error, "code", "temporary-workshop-problem")
+    render = error.problem_details
 
-    def problem_details(self, *, instance=None):
-        return super().problem_details(instance=instance) | {"retryable": True}
+    def details(*, instance=None):
+        return render(instance=instance) | {"retryable": True}
+
+    monkeypatch.setattr(error, "problem_details", details)
+    return error
 
 
 @pytest.mark.case("expiry-at-publication")
@@ -59,20 +66,22 @@ async def test_renewal_requires_the_exact_unexpired_fence_and_rollback_on_loss(w
 
 @pytest.mark.case("bounded-retry")
 @pytest.mark.parametrize("recover", [True, False])
-async def test_retry_only_on_explicit_problem_and_within_configured_bound(world, recover):
+async def test_retry_only_on_explicit_problem_and_within_configured_bound(
+    world, recover, monkeypatch
+):
     w = world
     service, ctx = await setup(w)
     calls = []
 
     async def work(step):
         if not recover or step.run.attempt == 1:
-            raise TemporaryFailure("Unavailable")
+            raise temporary_failure(monkeypatch)
 
     local = engine(w, service, pipeline(calls, wait=None, work=work), retries=1)
     run = (await local.start(ctx, await intake(w, ctx), "retry")).run
     for _ in range(3):
         op = await drive(local, ctx, run)
-    assert op.status == "running" and op.problem_code == TemporaryFailure.code
+    assert op.status == "running" and op.problem_code == "temporary-workshop-problem"
     (task,) = await rows(w, Task)
     assert task.state == "retry_wait"
     with pytest.raises(StorageConflict):

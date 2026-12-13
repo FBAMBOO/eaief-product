@@ -162,3 +162,28 @@ bindings in the workflow modules while admitting the broker in the workflow serv
 These are static checks on references and imports. They cannot infer runtime types.
 The two boundary modules passed all 31 cases. The guards and both upstream examples
 were read from source. Only the local tests were run.
+
+## Synthetic retry signal in the public error inventory
+
+The full default gate at `2f3e322` collected the workflow limits fixture with
+`test_every_error_class_has_a_problem_contract`. The latter should see only the
+declared product errors. Instead it saw the fixture's `TemporaryFailure` class.
+The run ended with one failure, 2,792 passes and 999 skips. Running the two
+SQLite retry cases with the inventory reproduced the split result. Both retries
+behaved as intended and the inventory failed.
+
+Reused the [WP-12 public problem research](wp-12-investigations.md#full-suite-contracts-for-lease-capabilities-and-public-errors-ruling-162).
+Parallel searches covered the fixture-specific gap. For `type_subclasses_impl`
+the GitHub search returned no match. [CPython 3.13.1](https://github.com/python/cpython/blob/067145177975eadd61a0c907d0d177f7b6a5a3de/Objects/typeobject.c#L612-L638)
+enumerates surviving type references. Its [lifetime test](https://github.com/python/cpython/blob/067145177975eadd61a0c907d0d177f7b6a5a3de/Lib/test/test_descr.py#L5018-L5033)
+shows how collection affects membership. A module-level fixture retains its
+class throughout the suite. No garbage collection schedule can fix that.
+For containment, the search `setattr instance` found [pytest 8.3.5's target-scoped override](https://github.com/pytest-dev/pytest/blob/b55ab2aabb68c0ce94c3903139b062d0c2790152/src/_pytest/monkeypatch.py#L226-L252)
+and [restoration tests](https://github.com/pytest-dev/pytest/blob/b55ab2aabb68c0ce94c3903139b062d0c2790152/testing/test_monkeypatch.py#L25-L46).
+The target determines the scope. Override only the injected error instance.
+
+The sorted problem JSON with a supplied instance was byte-identical before and
+after, including the original code and explicit retry flag. A fresh ordinary
+error had no such flag. The combined control passed all three cases, including
+completion after one retry and failure on exhaustion. The production exception
+hierarchy and exhaustive inventory check are unchanged.
