@@ -93,6 +93,19 @@ jobs:
             selection: >-
               tests/integration/test_workflow_limits.py
               tests/integration/test_workflow_recovery.py
+              -o faulthandler_timeout=150
+          - name: workflow-human
+            selection: >-
+              tests/integration/test_workflow_human.py
+              -o faulthandler_timeout=150
+          - name: workflow-s1
+            selection: >-
+              tests/integration/test_workflow_s1.py
+              -o faulthandler_timeout=150
+          - name: workflow-s2
+            selection: >-
+              tests/integration/test_workflow_s2.py
+              -o faulthandler_timeout=150
           - name: other-tests
             selection: >-
               --ignore=tests/integration/test_workflow_authority.py
@@ -100,6 +113,9 @@ jobs:
               --ignore=tests/integration/test_workflow_processes.py
               --ignore=tests/integration/test_workflow_limits.py
               --ignore=tests/integration/test_workflow_recovery.py
+              --ignore=tests/integration/test_workflow_human.py
+              --ignore=tests/integration/test_workflow_s1.py
+              --ignore=tests/integration/test_workflow_s2.py
               --ignore=tests/acceptance --ignore=tests/contract --ignore=tests/resilience
               --ignore=tests/integration/test_catalogue_generated.py
               --ignore=tests/integration/test_catalogue_oracle.py
@@ -183,10 +199,12 @@ jobs:
           core-contract-resilience.xml core-selected-acceptance.xml core-remaining-acceptance.xml
           core-other-tests.xml core-pinned.xml
           core-workflow-kit.xml core-workflow-resume.xml core-workflow-scenarios.xml
+          core-workflow-human.xml core-workflow-s1.xml core-workflow-s2.xml
       - run: >-
           python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
           coverage.remaining-acceptance coverage.other-tests coverage.pinned
           coverage.workflow-kit coverage.workflow-resume coverage.workflow-scenarios
+          coverage.workflow-human coverage.workflow-s1 coverage.workflow-s2
       - run: python -m coverage report --fail-under=85
       - name: Enforce coverage of each implemented package
         shell: bash
@@ -325,6 +343,19 @@ jobs:
             selection: >-
               tests/integration/test_workflow_limits.py
               tests/integration/test_workflow_recovery.py
+              -o faulthandler_timeout=150
+          - name: workflow-human
+            selection: >-
+              tests/integration/test_workflow_human.py
+              -o faulthandler_timeout=150
+          - name: workflow-s1
+            selection: >-
+              tests/integration/test_workflow_s1.py
+              -o faulthandler_timeout=150
+          - name: workflow-s2
+            selection: >-
+              tests/integration/test_workflow_s2.py
+              -o faulthandler_timeout=150
           - name: other-tests
             selection: >-
               --ignore=tests/integration/test_workflow_authority.py
@@ -332,6 +363,9 @@ jobs:
               --ignore=tests/integration/test_workflow_processes.py
               --ignore=tests/integration/test_workflow_limits.py
               --ignore=tests/integration/test_workflow_recovery.py
+              --ignore=tests/integration/test_workflow_human.py
+              --ignore=tests/integration/test_workflow_s1.py
+              --ignore=tests/integration/test_workflow_s2.py
               --ignore=tests/acceptance --ignore=tests/contract
               --ignore=tests/perf --ignore=tests/resilience --ignore=tests/security --ignore=tests/unit
               --ignore=tests/integration/test_budget_ledger.py --ignore=tests/integration/test_default_requirements.py
@@ -394,7 +428,7 @@ jobs:
           COVERAGE_FILE: coverage.${{ matrix.part.name }}
         run: >-
           uv run --no-sync pytest -n 2 --dist=worksteal --max-worker-restart=0
-          -o faulthandler_timeout=300 --durations=25 --durations-min=0
+          --durations=25 --durations-min=0
           --cov-fail-under=0 --junitxml=postgres-${{ matrix.part.name }}.xml ${{ matrix.part.selection }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -432,11 +466,13 @@ jobs:
           postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
           postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
           postgres-workflow-kit.xml postgres-workflow-resume.xml postgres-workflow-scenarios.xml
+          postgres-workflow-human.xml postgres-workflow-s1.xml postgres-workflow-s2.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
           coverage.suites-and-requirements coverage.governed-integration coverage.other-tests coverage.pinned
           coverage.workflow-kit coverage.workflow-resume coverage.workflow-scenarios
+          coverage.workflow-human coverage.workflow-s1 coverage.workflow-s2
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
