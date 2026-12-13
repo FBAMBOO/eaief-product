@@ -98,6 +98,14 @@ jobs:
             selection: >-
               tests/integration/test_workflow_human.py
               -o faulthandler_timeout=150
+          - name: workflow-actions
+            selection: >-
+              tests/integration/test_workflow_actions.py
+              -o faulthandler_timeout=150
+          - name: workflow-ballots
+            selection: >-
+              tests/integration/test_workflow_ballots.py
+              -o faulthandler_timeout=150
           - name: workflow-s1
             selection: >-
               tests/integration/test_workflow_s1.py
@@ -114,6 +122,8 @@ jobs:
               --ignore=tests/integration/test_workflow_limits.py
               --ignore=tests/integration/test_workflow_recovery.py
               --ignore=tests/integration/test_workflow_human.py
+              --ignore=tests/integration/test_workflow_actions.py
+              --ignore=tests/integration/test_workflow_ballots.py
               --ignore=tests/integration/test_workflow_s1.py
               --ignore=tests/integration/test_workflow_s2.py
               --ignore=tests/acceptance --ignore=tests/contract --ignore=tests/resilience
@@ -199,11 +209,13 @@ jobs:
           core-contract-resilience.xml core-selected-acceptance.xml core-remaining-acceptance.xml
           core-other-tests.xml core-pinned.xml
           core-workflow-kit.xml core-workflow-resume.xml core-workflow-scenarios.xml
+          core-workflow-actions.xml core-workflow-ballots.xml
           core-workflow-human.xml core-workflow-s1.xml core-workflow-s2.xml
       - run: >-
           python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
           coverage.remaining-acceptance coverage.other-tests coverage.pinned
           coverage.workflow-kit coverage.workflow-resume coverage.workflow-scenarios
+          coverage.workflow-actions coverage.workflow-ballots
           coverage.workflow-human coverage.workflow-s1 coverage.workflow-s2
       - run: python -m coverage report --fail-under=85
       - name: Enforce coverage of each implemented package
@@ -348,6 +360,14 @@ jobs:
             selection: >-
               tests/integration/test_workflow_human.py
               -o faulthandler_timeout=150
+          - name: workflow-actions
+            selection: >-
+              tests/integration/test_workflow_actions.py
+              -o faulthandler_timeout=150
+          - name: workflow-ballots
+            selection: >-
+              tests/integration/test_workflow_ballots.py
+              -o faulthandler_timeout=150
           - name: workflow-s1
             selection: >-
               tests/integration/test_workflow_s1.py
@@ -364,6 +384,8 @@ jobs:
               --ignore=tests/integration/test_workflow_limits.py
               --ignore=tests/integration/test_workflow_recovery.py
               --ignore=tests/integration/test_workflow_human.py
+              --ignore=tests/integration/test_workflow_actions.py
+              --ignore=tests/integration/test_workflow_ballots.py
               --ignore=tests/integration/test_workflow_s1.py
               --ignore=tests/integration/test_workflow_s2.py
               --ignore=tests/acceptance --ignore=tests/contract
@@ -421,6 +443,13 @@ jobs:
         with:
           python: ${{ matrix.python }}
       - run: uv sync --locked --extra dev --extra postgres ${{ matrix.database == '19' && matrix.python == '3.15' && '--extra vector' || '' }}
+      - name: Pull the PostgreSQL fixture image before pytest
+        run: |
+          if [ "$EAIEF_TEST_VECTOR" = postgres ]; then
+            docker pull pgvector/pgvector:0.8.7-pg19-trixie
+          else
+            docker pull "postgres:$EAIEF_TEST_PG_MAJOR"
+          fi
       - name: Record available processors
         run: nproc
       # Collect coverage here. The evidence job applies all three floors to the combined cell.
@@ -466,12 +495,14 @@ jobs:
           postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
           postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
           postgres-workflow-kit.xml postgres-workflow-resume.xml postgres-workflow-scenarios.xml
+          postgres-workflow-actions.xml postgres-workflow-ballots.xml
           postgres-workflow-human.xml postgres-workflow-s1.xml postgres-workflow-s2.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
           coverage.suites-and-requirements coverage.governed-integration coverage.other-tests coverage.pinned
           coverage.workflow-kit coverage.workflow-resume coverage.workflow-scenarios
+          coverage.workflow-actions coverage.workflow-ballots
           coverage.workflow-human coverage.workflow-s1 coverage.workflow-s2
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
