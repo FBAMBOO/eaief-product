@@ -334,10 +334,6 @@ async def embedded_analysis(world, case, tmp_path):
             ),
         )
         engine = Engine(runtime)
-    if case == "unassessed":
-        from tests.requirements.examples import revise
-
-        t.s = revise(t.s, task_type="Unregistered inspection")
         finished = await engine.tasks.resume(
             ctx,
             ResumeTask(

@@ -949,3 +949,30 @@ original code restored both completed with one model observation
 and the exact supported answer. Ruff flagged the first draft's long
 function signature. Formatting the Markdown fence and running its
 actual contents checked both formatting and behaviour.
+
+### Clarification lost its resume in the test helper
+
+The full workflow-human selection at `b36acb7` had two failures and
+38 passes in 520.19 seconds. On each store the S2 answer was accepted,
+but the test compared the pre-answer operation (`running`) to
+`completed`. The trace stopped at RUN-11. The test setup for the new
+unassessed case had been inserted at both engine constructors. The
+second insertion put the existing resume behind an unrelated condition.
+
+* Failure search, `str.replace maxcount`.
+  [CPython](https://github.com/python/cpython/blob/4f8bb3947cfbc20f970ff9d9531e1132a9e95396/Objects/unicodeobject.c#L10351-L10356)
+  replaces all matches by default. [The controls](https://github.com/python/cpython/blob/4f8bb3947cfbc20f970ff9d9531e1132a9e95396/Lib/test/string_tests.py#L627-L641)
+  show limited and unlimited replacement. A count alone cannot name
+  the correct constructor. The repair matched only the block beside
+  the resume and checked there was exactly one such block.
+* Containment search, `pytest parametrize multiple ids`.
+  [pytest](https://github.com/pytest-dev/pytest/blob/3d10b5148e03eb82b3ee29181dbdc73cf82699e2/src/_pytest/python.py#L1386-L1400)
+  preserves each parameter combination and
+  [checks their identifiers](https://github.com/pytest-dev/pytest/blob/3d10b5148e03eb82b3ee29181dbdc73cf82699e2/testing/python/metafunc.py#L207-L217).
+  A focused selection can miss another user of a shared helper. Run
+  the entire human part and check the separate unassessed case too.
+
+The repair restores the S2 control flow from checkpoint 2. Its positive
+control requires completed delivery, the revised specification and two
+iterations each for RUN-05, RUN-08 and RUN-11. No service or assertion
+changed in this repair.
