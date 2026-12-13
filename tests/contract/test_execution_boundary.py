@@ -19,6 +19,7 @@ OTHER_CANCEL = {
     "adapters/models/litellm.py": {"group.cancel_scope"},
     "adapters/storage/sqlite/__init__.py": {"physical", "owner"},
     "ports/testing/models.py": {"provider"},
+    "ports/testing/workflow.py": {"resumed"},
 }
 
 
@@ -47,6 +48,9 @@ def test_effect_reference_and_alias_are_detected(attribute):
     assert list(
         effect_references("services/planning/service.py", f"effect = adapter.{attribute}\neffect()")
     ) == [1]
+    if attribute == "cancel":
+        assert list(effect_references("ports/testing/other.py", "resumed.cancel()")) == [1]
+        assert list(effect_references("ports/testing/workflow.py", "adapter.cancel()")) == [1]
 
 
 @pytest.mark.anyio

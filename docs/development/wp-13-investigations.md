@@ -128,3 +128,37 @@ They failed before reaching the intended policy or tenant check. Use the declare
 stays unchanged. A disabled user and a policy change both yield a recorded denial and a
 failed operation without a second stage entry. The valid principal and run resolve current
 claims. A substituted principal or tenant yields no derived context.
+
+## Workflow cancellation and Tool effects, ruling 180
+
+At `70c7747` the kit cancels a completed workflow through the `WorkflowEngine`
+returned by `Example.restart`. The expected result is rejection of that cancellation.
+The separate source guard mistook the operation for a Tool effect. Its raw scan found
+`resumed.cancel` on line 103 of `ports/testing/workflow.py`. It reported
+`{'ports/testing/workflow.py': [103]}` and the boundary module ended with
+`1 failed, 4 passed in 1.19s`. The targeted gate had omitted this module.
+
+- **Failure.** Reused [WP-12's layer controls](wp-12-investigations.md#dispatch-port-dependency)
+  and [effect mutation 31](wp-12-mutations.md). They establish the import and
+  attribute checks but do not resolve same-named operations. Searching pylint-dev/pylint
+  for logging receiver inference led to [Pylint 3.3.7](https://github.com/pylint-dev/pylint/blob/f798a4a3508bcbb8ad0773ae14bf32d28dcfdcbe/pylint/checkers/logging.py#L192-L218).
+  It checks the imported name or the inferred method owner and its bases. Its
+  [alias controls](https://github.com/pylint-dev/pylint/blob/f798a4a3508bcbb8ad0773ae14bf32d28dcfdcbe/tests/functional/l/logging/logging_not_lazy.py#L5-L26)
+  distinguish two uses of the same method names. Our syntax scan has no such type
+  inference. Register only this file and receiver. Leave the scanner unchanged.
+- **Containment.** In parallel, searched pre-commit/pre-commit for `always_run filenames`.
+  [Version 4.2.0](https://github.com/pre-commit/pre-commit/blob/aa48766b888990e7b118d12cf757109d96e65a7e/pre_commit/commands/run.py#L168-L190)
+  can run a check without matching files and omit the filename arguments.
+  [Always-run](https://github.com/pre-commit/pre-commit/blob/aa48766b888990e7b118d12cf757109d96e65a7e/tests/commands/run_test.py#L427-L439)
+  and [stage selection](https://github.com/pre-commit/pre-commit/blob/aa48766b888990e7b118d12cf757109d96e65a7e/tests/commands/run_test.py#L826-L848)
+  are independent. The hook cannot infer the requisite suite. Run the full default
+  suite at the proposed head in addition to the focused gates. No hook was installed.
+
+After correction the raw attribute is unchanged and the guard reports no line for
+that pair. It reports line 1 for both `resumed.cancel` in an unlisted file and
+`adapter.cancel` in the kit. The former layer check allowed a workflow adapter to
+import `BoundTool` directly. The added rule rejects this import and direct Tool
+bindings in the workflow modules while admitting the broker in the workflow service.
+These are static checks on references and imports. They cannot infer runtime types.
+The two boundary modules passed all 31 cases. The guards and both upstream examples
+were read from source. Only the local tests were run.
