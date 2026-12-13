@@ -10,6 +10,7 @@ from eaief.kernel.context import RequestContext
 from eaief.kernel.ids import IdGenerator
 from eaief.kernel.refs import Ref
 from eaief.model import Lease, PolicyDecision, Task, TaskState, WorkflowRun
+from eaief.model.tasks import TaskOutcome
 
 from .storage import SecurityStore, SecurityUnit
 
@@ -65,19 +66,8 @@ class Advance:
     outputs: tuple[tuple[Ref, str], ...] = ()
     events: tuple[Ref, ...] = ()
     wait_seconds: int | None = None
-    outcome: (
-        Literal[
-            "released",
-            "conditional",
-            "qualified",
-            "withheld",
-            "released_by_review",
-            "withheld_by_review",
-            "review_expired",
-            "ungated",
-        ]
-        | None
-    ) = None
+    outcome: TaskOutcome | None = None
+    reason: Literal["unassessed"] | None = None
 
 
 @dataclass(frozen=True)

@@ -19108,8 +19108,7 @@
             "waiting",
             "retry",
             "completed",
-            "failed",
-            "cancelled"
+            "failed"
           ],
           "title": "Outcome",
           "type": "string"

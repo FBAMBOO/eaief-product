@@ -1,12 +1,14 @@
 """Injected-clock boundaries and recovery of interrupted store-only work."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
 from eaief.kernel.errors import StorageConflict
-from eaief.model import StageCheckpoint, Task, WorkflowTimer
+from eaief.model import StageCheckpoint, Task, TaskState, WorkflowTimer
 from eaief.ports import transaction
+from eaief.ports.workflow import Advance
 from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup, temporary_failure
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
@@ -88,7 +90,7 @@ async def test_retry_only_on_explicit_problem_and_within_configured_bound(
 
 @pytest.mark.case("deadline-or-fault")
 @pytest.mark.parametrize("fault", ["task", "stage", "programming"])
-async def test_deadlines_and_programming_errors_end_without_a_retry(world, fault):
+async def test_deadlines_and_programming_errors_end_without_a_retry(world, fault, caplog):
     w = world
     service, ctx = await setup(w)
     calls = []
@@ -114,9 +116,39 @@ async def test_deadlines_and_programming_errors_end_without_a_retry(world, fault
     assert op.status == "failed"
     assert op.problem_code == ("internal-error" if fault == "programming" else "operation-timeout")
     assert "Private detail" not in op.model_dump_json()
+    diagnostics = [row for row in caplog.records if row.name == "eaief.adapters.workflow.local"]
+    if fault == "programming":
+        (record,) = diagnostics
+        assert (
+            record.getMessage()
+            == f"Stage failed. run={run.id} cursor=2 attempt=1 error=RuntimeError"
+        )
+        assert record.exc_info is None and record.stack_info is None
+        assert "Private detail" not in str(vars(record))
+    else:
+        assert not diagnostics
     assert len(calls) == (1 if fault == "task" else 3)
     async with transaction(w.database.store, w.ctx, write=False) as unit:
         history = await (await unit.repository(Task)).history(op.task.id)
     assert history[-1].state == "failed" and all(t.state != "retry_wait" for t in history)
     if fault == "task":
         assert history[-2].state == "blocked" and history[-2].transition_reason == "deadline"
+
+
+@pytest.mark.case("unassessed-block")
+async def test_unassessed_is_a_blocked_edge_only(world):
+    w = world
+    service, ctx = await setup(w)
+    first, second, last = pipeline([], wait=None)
+
+    async def unassessed(step):
+        return Advance(TaskState.BLOCKED, reason="unassessed")
+
+    local = engine(w, service, (first, second, replace(last, name="gate", apply=unassessed), last))
+    run = (await local.start(ctx, await intake(w, ctx), "unassessed")).run
+    for _ in range(3):
+        op = await drive(local, ctx, run)
+    assert op.status == "running"
+    (task,) = await rows(w, Task)
+    assert (task.state, task.transition_reason, task.outcome) == ("blocked", "unassessed", None)
+    assert op.task.revision == task.revision

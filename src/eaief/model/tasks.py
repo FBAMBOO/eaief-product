@@ -104,6 +104,18 @@ class TaskSpecification(Revision):
     fields: JsonObject | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
+TaskOutcome = Literal[
+    "released",
+    "conditional",
+    "qualified",
+    "withheld",
+    "released_by_review",
+    "withheld_by_review",
+    "review_expired",
+    "ungated",
+]
+
+
 class Task(Revision):
     """Track an intake envelope and specification through the task state machine."""
 
@@ -116,19 +128,7 @@ class Task(Revision):
     mode_decision: ModeDecisionRef | None = Field(default=None, exclude_if=lambda v: v is None)
     delivery: DeliveryRef | None = Field(default=None, exclude_if=lambda v: v is None)
     review: ReviewDecisionRef | None = Field(default=None, exclude_if=lambda v: v is None)
-    outcome: (
-        Literal[
-            "released",
-            "conditional",
-            "qualified",
-            "withheld",
-            "released_by_review",
-            "withheld_by_review",
-            "review_expired",
-            "ungated",
-        ]
-        | None
-    ) = Field(default=None, exclude_if=lambda v: v is None)
+    outcome: TaskOutcome | None = Field(default=None, exclude_if=lambda v: v is None)
     transition_reason: (
         Literal["cancellation", "deadline", "retry_exhausted", "stage_failure", "unassessed"] | None
     ) = Field(default=None, exclude_if=lambda v: v is None)

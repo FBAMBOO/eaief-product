@@ -1,5 +1,7 @@
 """Local, store-backed workflow engine. One fenced transaction closes one stage."""
 
+import builtins
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -372,7 +374,24 @@ class Local:
                 failure = exc
             except TimeoutError:
                 failure = OperationTimeout("Stage deadline expired.")
-            except Exception:
+            except Exception as exc:
+                # Log a correlation key and the error class only. Tracebacks, exception
+                # arguments and even user-defined class names may contain stage data.
+                kind = next(
+                    (
+                        base.__name__
+                        for base in type(exc).__mro__
+                        if vars(builtins).get(base.__name__) is base
+                    ),
+                    "Exception",
+                )
+                logging.getLogger(__name__).error(
+                    "Stage failed. run=%s cursor=%d attempt=%d error=%s",
+                    run.id,
+                    row.cursor,
+                    row.attempt,
+                    kind,
+                )
                 failure = EAIEFError("Stage failed.")
         await require_lease(unit, lease)
         due = clock.now()
@@ -398,7 +417,7 @@ class Local:
                 outcome = "failed"
         else:
             if result.state is not None:
-                task = await change.move(task, run, result.state, outcome=result.outcome)
+                task = await change.move(task, run, result.state, result.reason, result.outcome)
             wait = result.wait_seconds
             outcome = "waiting" if wait else "completed" if result.outcome else "advanced"
         step = await change.save(
@@ -454,6 +473,7 @@ class Local:
         last = row.cursor + 1 == len(self.stages)
         if (
             last != (result.state in ("completed", "partial"))
+            or (result.reason is not None and result.state != TaskState.BLOCKED)
             or last != (result.outcome is not None)
             or (result.state == "completed") != (result.outcome == "released")
             or result.state in ("cancelled", "failed", "archived", "retry_wait")

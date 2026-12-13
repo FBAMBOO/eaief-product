@@ -49,7 +49,7 @@ class StageCheckpoint(Revision):
     inputs: tuple[tuple[Ref, Digest], ...]
     outputs: tuple[tuple[Ref, Digest], ...]
     events: tuple[Ref, ...]
-    outcome: Literal["advanced", "waiting", "retry", "completed", "failed", "cancelled"]
+    outcome: Literal["advanced", "waiting", "retry", "completed", "failed"]
     next_stage: Text | None = None
 
 

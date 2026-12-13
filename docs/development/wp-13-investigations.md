@@ -201,3 +201,30 @@ cannot verify the crash boundary. Preserve both original messages and test the t
 retry cases, the two deadline cases and the inventory together. All five passed.
 The worker was killed on each intermediate edge, the prior revision survived, and
 resumption committed both expected deadline transitions.
+
+## Unexpected stage failure (180.5)
+
+At `9823d8d` a programming exception ended the operation safely but gave the
+operator no way to distinguish a programming error from another internal fault.
+The SQLite control raised `RuntimeError("Private detail")`. There were zero
+diagnostics, where the new assertion expects one. The operation returned
+`internal-error` and the detail was absent. The two deadline controls passed.
+
+* For the failure, the GitHub search for `record_exception exception.type` led to
+  [OpenTelemetry Python](https://github.com/open-telemetry/opentelemetry-python/blob/1f5151c8337cc5df98cadb4fefd859bc8c07f634/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py#L1011-L1041)
+  and [its exception test](https://github.com/open-telemetry/opentelemetry-python/blob/1f5151c8337cc5df98cadb4fefd859bc8c07f634/opentelemetry-sdk/tests/trace/test_trace.py#L1261-L1279).
+  Keep the exception category. Its default message and stack capture would expose content.
+* For containment, the GitHub search for `exc_info` in
+  [CPython logging](https://github.com/python/cpython/blob/067145177975eadd61a0c907d0d177f7b6a5a3de/Lib/logging/__init__.py#L715-L723)
+  and [the queue test](https://github.com/python/cpython/blob/067145177975eadd61a0c907d0d177f7b6a5a3de/Lib/test/test_logging.py#L4340-L4355)
+  shows how even a downstream formatter can append a traceback. Pass only
+  the run ID, cursor, attempt and nearest built-in exception class to the local
+  workflow logger. Never pass the exception object. A custom exception is
+  reported at the granularity of its built-in base.
+
+The retained deadline and programming-error test checks the raw log record
+and the operation separately. The corrected programming case logs one
+`RuntimeError`, the deadlines log none, and the caller still sees only the
+typed problem. A cancellation closes a run outside stage application, so it
+has edges and no stage checkpoint. Drop the unused checkpoint outcome before
+publication. An unassessed gate can label only a blocked edge.
