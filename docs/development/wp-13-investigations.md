@@ -228,3 +228,30 @@ and the operation separately. The corrected programming case logs one
 typed problem. A cancellation closes a run outside stage application, so it
 has edges and no stage checkpoint. Drop the unused checkpoint outcome before
 publication. An unassessed gate can label only a blocked edge.
+
+## One invocation notice per admitted observation (175.9)
+
+At `a162be8` three policy denials made no connection and produced no invocation
+notice. The permitted control made one connection and delivered the expected
+text, but readback found zero notices instead of one. The test failed on SQLite.
+
+* Failure search, `transaction.atomic outbox` in
+  [Django](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/db/transaction.py#L225-L293)
+  and its [rollback test](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/transactions/tests.py#L75-L86).
+  Use the writer that appends the observation for the outbox append too.
+  Atomicity covers storage and says nothing about transport.
+* Containment search, `record_operation_result` in
+  [DBOS](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_core.py#L802-L821)
+  and its [database retry control](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_db_retry.py#L96-L126).
+  Distinguish a logical operation from attempts. The observation's first
+  incomplete revision is the unique booking here. Never retry an external
+  operation just because its local acknowledgement was lost.
+
+On SQLite and PostgreSQL 19 the corrected denial still had zero requests and
+zero notices. A permitted call delivered its text with one committed notice.
+A rolled-back first write left none. A first write that landed without an
+acknowledgement left one, with no caller result. A retry after a 503 made a
+second request only on renewed permission and did not produce a second
+notice. Direct scripted streams and context-backed calls link their original
+holds, including both dimensions before settlement. The ledger scopes those
+references to the active call and clears them on exit. They carry no authority.

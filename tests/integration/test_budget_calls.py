@@ -113,6 +113,7 @@ async def test_scripted_stream_settles_wp08_observed_and_unknown_usage(world):
     from eaief.ports import transaction
     from tests.contract.test_model_observation_recovery import request
     from tests.contract.test_scripted_provider import provider, revision
+    from tests.providers.invocations import assert_invoked
 
     destination = world.target(prefix="dst")
     await world.install(permit("*"), destinations={destination.id: "public"})
@@ -155,6 +156,7 @@ async def test_scripted_stream_settles_wp08_observed_and_unknown_usage(world):
     assert await figures(ledger, world, token_budget) == (0, 5, False)
     async with transaction(world.database.store, world.ctx, write=False) as unit:
         holds = {r.dimension: r for r in await (await unit.repository(Reservation)).list()}
+    await assert_invoked(world, chunks[-1].observation.id, holds.values())
     assert (holds["tokens"].basis, holds["tokens"].observed) == ("estimated", 5)
     assert (holds["cost"].basis, holds["cost"].observed, holds["cost"].exact_amount) == (
         "unknown",

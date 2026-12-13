@@ -296,6 +296,7 @@ class JournalledProvider(Generic[Access], ABC):
             self.version,
             classification,
             record,
+            ids=self.ids,
             verify_input=prepared.verify if prepared else None,
             reserve_budget=reserve_budget,
             context_text=prepared.text if prepared else None,

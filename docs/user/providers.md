@@ -1,5 +1,14 @@
 # Model providers and token accounting
 
+## When an invocation counts
+
+`eaief.model.invoked.v1` means **booked as sent**. The first incomplete
+observation, its input and this notice commit together before transport.
+The notice references the input, the egress decision and any budget holds.
+It cannot establish that the provider received the request. Read the latest
+observation for the outcome. Denials and refusals before booking emit no
+notice. Retries on the same observation and settlement add none.
+
 ## Local text counts
 
 Use `Utf8ByteBound` when the configured model tokenizes plain text as UTF-8 bytes with optional merges. Each byte contributes one to the estimate. A byte-level tokenizer can merge several bytes into a token. Message framing, tool definitions, special tokens and provider-specific normalization can add tokens outside this bound. The estimator applies only to the exact text passed to it.

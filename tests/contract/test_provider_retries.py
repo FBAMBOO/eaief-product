@@ -17,6 +17,7 @@ from tests.contract.test_model_streaming import FIRST, Exchange, lookups, peer
 from tests.policy.examples import permit
 from tests.providers.clock import ManualTime
 from tests.providers.credentials import assert_redacted
+from tests.providers.invocations import assert_invoked
 from tests.security.test_provider_transport import Keys
 
 pytestmark = [
@@ -141,6 +142,7 @@ async def test_retry_rechecks_policy_and_records_one_identity(
                 ]
             )
             assert len({row.id for row in rows}) == 1 and not replies
+            await assert_invoked(world, rows[0].id)
             assert (
                 len(received)
                 == len(connections)

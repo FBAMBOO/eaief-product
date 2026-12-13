@@ -28,7 +28,7 @@ from eaief.model import (
 from eaief.model.budget import Dimension
 from eaief.ports import SecurityUnit, UnitOfWork, transaction
 from eaief.ports.budget_storage import Account, budget_data
-from eaief.ports.context_call import ContextBudgetAdmission
+from eaief.ports.context_call import ContextBudgetAdmission, model_booking
 from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import authority
 
@@ -302,7 +302,9 @@ class BudgetLedger:
             raise StorageConflict(
                 "This call already has a durable reservation; reconcile its receipt."
             )
-        result = await operation()
+        with model_booking(ctx) as booking:
+            booking.holds = tuple(map(ref, holds))
+            result = await operation()
         return result, await self._settle_call(ctx, task, holds, bounds, result, observed)
 
     async def context_call(
@@ -333,8 +335,10 @@ class BudgetLedger:
                     "This call already has a durable reservation; reconcile its receipt."
                 )
             holds = receipts
+            booking.holds = tuple(map(ref, receipts))
 
-        result = await operation(reserve)
+        with model_booking(ctx) as booking:
+            result = await operation(reserve)
         if holds is None:
             raise StorageIntegrity("The context provider did not reserve its budget.")
         await self._settle_call(ctx, task, holds, bounds, result, observed)
