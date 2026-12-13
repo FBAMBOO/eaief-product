@@ -90,6 +90,17 @@ class StorageError(EAIEFError):
     title = "Storage failure"
 
 
+class StorageWorkerUnavailable(StorageError):
+    """A storage worker exited before it could process its first request."""
+
+    code = "storage-worker-unavailable"
+    title = "Storage worker unavailable"
+    status = 503
+
+    def __init__(self) -> None:
+        super().__init__("The storage worker could not start.")
+
+
 class ObservationUnconfirmed(StorageError):
     """The call's journal write was refused or its acknowledgement was lost."""
 

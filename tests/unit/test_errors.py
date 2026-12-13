@@ -22,6 +22,7 @@ from eaief.kernel.errors import (
     StorageConflict,
     StorageError,
     StorageIntegrity,
+    StorageWorkerUnavailable,
     UnknownPayloadType,
 )
 from eaief.kernel.source_errors import (
@@ -153,11 +154,27 @@ def test_every_error_class_has_a_problem_contract():
         DocumentLimit,
         InvalidModelOutput,
         ObservationUnconfirmed,
+        StorageWorkerUnavailable,
         TranslatorUnavailable,
     }
     assert {cls for cls, *_ in (*CASES, *SOURCE_CASES, *TOOL_CASES)} | special == {
         EAIEFError,
         *subclasses(EAIEFError),
+    }
+
+
+def test_storage_worker_problem_has_only_fixed_public_text_and_supplied_instance():
+    error = StorageWorkerUnavailable()
+    expected = {
+        "type": "urn:eaief:problem:storage-worker-unavailable",
+        "title": "Storage worker unavailable",
+        "status": 503,
+        "detail": "The storage worker could not start.",
+    }
+    assert error.problem_details() == expected
+    assert error.problem_details(instance="urn:request:sample") == {
+        **expected,
+        "instance": "urn:request:sample",
     }
 
 

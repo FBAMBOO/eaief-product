@@ -24,6 +24,7 @@ from eaief.kernel.errors import (
     PolicyDenied,
     SnapshotConflict,
     StorageConflict,
+    StorageWorkerUnavailable,
 )
 from eaief.kernel.ids import IdGenerator
 from eaief.kernel.plugins import discover_plugins
@@ -534,7 +535,7 @@ class Enforcement:
         submission: SubmissionRisk | None = None,
         publish_context: Callable[[SecurityUnit, PolicyDecision], Awaitable[None]] | None = None,
     ) -> PolicyDecision:
-        """Evaluate outside storage. Deliver only after a matching writer commits its audit."""
+        """Deliver only after a matching audit commit. Report reader startup loss as 503."""
         if submission is not None and action != "tool.submit":
             raise InvalidValue("Submission risk requires a tool submission decision.")
         if publish_governed is not None and action not in {
@@ -568,6 +569,7 @@ class Enforcement:
         times = _PhaseTimes("reader")
         deadline = times.started
         failure_type: str | None
+        worker_unavailable = False
         try:
             same_tenant = resource.tenant == ctx.tenant
             local = (
@@ -729,6 +731,8 @@ class Enforcement:
         except Exception as error:
             failure_type = type(error).__name__
             phase = times.phase
+            # This reader failed before it could supply authority for the decision.
+            worker_unavailable = phase == "reader" and isinstance(error, StorageWorkerUnavailable)
         else:
             if decision.effect != "deny":
                 return decision
@@ -751,6 +755,8 @@ class Enforcement:
                 ),
                 deadline,
             )
+        if worker_unavailable:
+            raise StorageWorkerUnavailable() from None
         raise PolicyDenied(decision=identifier) from None
 
     async def explain(self, ctx: RequestContext, target: Ref) -> tuple[str, ...]:

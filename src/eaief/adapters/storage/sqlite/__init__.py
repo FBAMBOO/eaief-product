@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.pool import ConnectionPoolEntry
 from sqlalchemy.util import await_only, greenlet_spawn
 
-from eaief.kernel.errors import ConfigurationError
+from eaief.kernel.errors import ConfigurationError, StorageWorkerUnavailable
 
 FAILED_OPEN_WAIT_SECONDS = 1.0
 _OPEN_TIMEOUT = "The SQLite connection open timed out."
@@ -47,6 +47,8 @@ class _OpenFile:
         self.failed: asyncio.Future[None] = self.loop.create_future()
         self.error: Exception | None = None
         self.failed_at: float | None = None
+        self.driver_thread: Thread | None = None
+        self.run_entered = Event()
         self.worker: Thread | None = None
         self.started = Event()
         self.lock = Lock()
@@ -74,6 +76,31 @@ class _OpenFile:
                 return handle
         handle.close()
         raise TimeoutError(_OPEN_TIMEOUT)
+
+    def exited_before_run(self) -> bool:
+        # Read entry after liveness so a fast run and exit cannot look like
+        # a bootstrap failure, even when the factory itself was never called.
+        thread = self.driver_thread
+        return (
+            thread is not None
+            and thread.ident is not None
+            and not thread.is_alive()
+            and not self.run_entered.is_set()
+        )
+
+    async def wait_for_bootstrap(
+        self, physical: asyncio.Task[tuple[DBAPIConnection, float]]
+    ) -> None:
+        # Let the physical task start the driver. Thread.start() can return before
+        # tracing is installed. A dead thread with no run entry cannot own a handle.
+        await asyncio.wait((physical,), timeout=0)
+        while not physical.done() and not self.run_entered.is_set():
+            if self.exited_before_run():
+                raise StorageWorkerUnavailable()
+            remaining = self.open_by - self.loop.time()
+            if remaining <= 0:
+                return
+            await asyncio.wait((physical,), timeout=min(0.005, remaining))
 
     def run_worker(self, run: Callable[[], None]) -> None:
         # The connect notification may never reach the loop, or the loop may already
@@ -127,10 +154,12 @@ class _Driver(ModuleType):
                     raise ConfigurationError(_DRIVER_LAYOUT)
                 driver._connection = None  # Discard needs a writable native slot.
                 _stop_method(driver)
+                factory.driver_thread = thread
                 run = thread.run
                 overrides = vars(thread)
 
                 def guarded_run() -> None:
+                    factory.run_entered.set()
                     # Release the per-instance override and its bound thread reference.
                     del overrides["run"]
                     factory.run_worker(run)
@@ -149,16 +178,19 @@ def dbapi() -> AsyncAdapt_aiosqlite_dbapi:
 
 
 def connect(
+    startup: anyio.Lock,
     dialect: Dialect,
     _record: ConnectionPoolEntry,
     args: tuple[Any, ...],
     params: dict[str, Any],
 ) -> DBAPIConnection:
-    """Give the caller ownership only after a successful physical open."""
-    return await_only(_open(dialect, args, params))
+    """Transfer an opened handle or report a worker failure, driver error or timeout."""
+    return await_only(_open(startup, dialect, args, params))
 
 
-async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any]) -> DBAPIConnection:
+async def _open(
+    startup: anyio.Lock, dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any]
+) -> DBAPIConnection:
     """Bound delivery and cleanup. A native call that never returns cannot be interrupted."""
     loop = asyncio.get_running_loop()
     open_by = loop.time() + params["timeout"]
@@ -169,9 +201,27 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
         db = await greenlet_spawn(dialect.connect, *args, **{**params, "factory": opening})
         return db, loop.time()
 
-    physical = asyncio.create_task(connect_physical())
+    # Only one bootstrap per engine at a time. Native opens and all database
+    # operations can overlap. Queueing consumes the existing open budget.
+    try:
+        async with asyncio.timeout_at(open_by):
+            await startup.acquire()
+    except TimeoutError:
+        raise TimeoutError(_OPEN_TIMEOUT) from None
+    try:
+        if loop.time() >= open_by:
+            raise TimeoutError(_OPEN_TIMEOUT)
+        physical = asyncio.create_task(connect_physical())
+    except BaseException:
+        startup.release()
+        raise
+
     waiters = (physical, opening.failed)
     try:
+        try:
+            await opening.wait_for_bootstrap(physical)
+        finally:
+            startup.release()
         done, _ = await asyncio.wait(
             waiters, timeout=max(0.0, open_by - loop.time()), return_when=asyncio.FIRST_COMPLETED
         )
@@ -222,9 +272,14 @@ async def _open(dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any])
     # Joining the native worker and letting the driver shut down must progress in parallel.
     # Waiting on the group via asyncio.wait leaves it intact when a caller cancels its wait.
     owner = asyncio.create_task(close_unclaimed())
-    cleanup = asyncio.gather(
-        owner, loop.run_in_executor(None, finish_worker), return_exceptions=True
-    )
+    tasks: list[asyncio.Future[None]] = [owner]
+    if opening.exited_before_run():
+        # No worker can acknowledge the queued connect or 0.22.0's awaited stop.
+        physical.cancel()
+        loop.call_soon(physical.cancel)
+    else:
+        tasks.append(loop.run_in_executor(None, finish_worker))
+    cleanup = asyncio.gather(*tasks, return_exceptions=True)
     cancelled = failure if isinstance(failure, asyncio.CancelledError) else None
     with anyio.CancelScope(shield=True):
         while not cleanup.done():

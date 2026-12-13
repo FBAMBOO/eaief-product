@@ -3,6 +3,7 @@
 import sqlite3
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from functools import partial
 
 import anyio
 from sqlalchemy import event
@@ -37,7 +38,8 @@ def database_engine(url: str | URL, timeout_ms: int = 5000) -> AsyncEngine:
                 connect_args={"timeout": timeout_ms / 1000},
                 hide_parameters=True,
             )
-            event.listen(engine.sync_engine, "do_connect", sqlite.connect)
+            startup = anyio.Lock()
+            event.listen(engine.sync_engine, "do_connect", partial(sqlite.connect, startup))
             return engine
         if address.drivername in {"postgresql", "postgresql+asyncpg"}:
             return create_async_engine(
