@@ -5,10 +5,16 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 
 from eaief.kernel.canonical import digest
+from eaief.kernel.context import ControlMode as ControlMode
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ConfigurationError, StorageConflict
+from eaief.kernel.errors import ConfigurationError as ConfigurationError
+from eaief.kernel.errors import InvalidValue as InvalidValue
+from eaief.kernel.errors import StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, Lease, PolicyDecision, RequestEnvelope, Task, WorkflowRun
+from eaief.model import TaskState as TaskState
+from eaief.model.tasks import TaskOutcome as TaskOutcome
+from eaief.model.verification import Disposition as Disposition
 from eaief.ports import SecurityUnit
 from eaief.ports.storage import require_lease
 from eaief.ports.workflow_storage import workflow_data
@@ -40,7 +46,11 @@ class WorkflowAccess:
             raise StorageConflict("Workflow unavailable.")
         # Timer and release writes need the coordinator's own live permit in the same unit.
         permit = None
-        if write and action in {"cancel", "stage", "signal"} and ctx.principal != service.principal:
+        if (
+            write
+            and action in {"cancel", "stage", "signal", "create"}
+            and ctx.principal != service.principal
+        ):
             permit = await self._writes.policy.enforce(service, "workflow.coordinate", target)
         async with self._writes.authorised(ctx, "workflow." + action, target, write=write) as entry:
             unit, decision = entry

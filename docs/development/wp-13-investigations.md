@@ -282,3 +282,23 @@ book both reserved units as unknown for the incomplete call, and release the
 unused hold. No second notice or caller result is synthesized. If a single
 hold covers multiple observations, one observation cannot justify reducing
 the charge, so interrupted settlement keeps the whole bound.
+
+## Changed intake identity under one request key
+
+In the first intake probe two specifications with identical content but
+different IDs shared a content digest. The SQLite caller received the
+old binding instead of a conflict. A repeat with the original ID did work.
+
+* Failure search, `model_dump exclude` in
+  [Pydantic](https://github.com/pydantic/pydantic/blob/bd2d0dd0137dfa1a8fdff2529b9dfb1547980150/pydantic/main.py#L463-L472)
+  and [its exclusion test](https://github.com/pydantic/pydantic/blob/bd2d0dd0137dfa1a8fdff2529b9dfb1547980150/tests/test_main.py#L1590-L1598).
+  Excluded fields cannot affect the serialization. EAIEF deliberately
+  excludes identity from a revision's content digest. Keep that convention.
+* Containment search, `payload_validation` in
+  [AWS Lambda Powertools](https://github.com/aws-powertools/powertools-lambda-python/blob/1f77778157047cedd6cd4f013aa95d9af5b8cc4a/aws_lambda_powertools/utilities/idempotency/persistence/base.py#L192-L203)
+  and [its changed-field test](https://github.com/aws-powertools/powertools-lambda-python/blob/1f77778157047cedd6cd4f013aa95d9af5b8cc4a/tests/functional/idempotency/_boto3/test_idempotency.py#L419-L436).
+  Check a second fingerprint under the request key. Only the selected
+  fields are protected. Include the complete command, prompt, envelope,
+  specification and pipeline. A changed specification ID now conflicts,
+  while an identical repeat returns the first intake. The five SQLite
+  intake cases preserve one prompt with its original spaces and line breaks.

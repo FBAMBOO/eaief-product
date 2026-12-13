@@ -84,3 +84,97 @@ def test_config_cannot_load_a_barrier_or_an_incapable_store():
             plugin.factory(OPTIONS | invalid)
     with pytest.raises(ConfigurationError, match="indexed work"):
         plugin.factory(OPTIONS).bind(SimpleNamespace(store=object()), pipeline([]))
+
+
+@pytest.mark.case("registry-and-mode-table")
+def test_registry_matches_declared_stage_sequence_and_minimum_control_table():
+    from itertools import combinations
+
+    from eaief.engine.stages import STAGES, select_mode
+    from eaief.engine.stages import pipeline as configured
+    from eaief.kernel.context import ControlMode
+    from eaief.model.events import EVENTS
+
+    assert tuple(STAGES) == tuple(f"RUN-{number:02}" for number in range(1, 22))
+    for stage in STAGES.values():
+        assert stage.inputs and stage.outputs and stage.operations and stage.states
+        assert stage.span == f"eaief.stage.{stage.name}"
+        assert set(stage.notices) <= EVENTS.keys()
+        assert not stage.external or stage.budgets
+    a, h, c = (ControlMode.AGENT_AUTONOMOUS, ControlMode.HYBRID, ControlMode.EAIEF_CONTROLLED)
+    modes = (a, h, c)
+    matrix = {
+        a: ("---", "A--", "---", "---", "A--", "A--", "---", "A--"),
+        h: ("---", "A--", "HH-", "---", "HH-", "A--", "HH-", "HH-"),
+        c: ("---", "A--", "HH-", "CCC", "HH-", "CCC", "CCC", "CCC"),
+    }
+    by_letter = {"-": None, "A": a, "H": h, "C": c}
+    columns = [subset for n in range(4) for subset in combinations(modes, n)]
+    reasons = set()
+    for request, row in matrix.items():
+        for declared, cells in zip(columns, row, strict=True):
+            for minimum, expected in zip(modes, cells, strict=True):
+                selected = select_mode(request, minimum, (modes, declared))
+                assert selected.declared == declared
+                assert selected.effective == by_letter[expected]
+                reasons.add(selected.reason)
+    assert reasons == {"requested", "degraded", "unsupported", "below_minimum"}
+    assert select_mode(c, c, (modes,), current=h).reason == "below_minimum"
+    assert select_mode(h, a, ((a,), (h,))).reason == "unsupported"
+    with pytest.raises(ConfigurationError):
+        select_mode(c, a, ())
+    all_names = tuple(STAGES)
+    assert configured(all_names, h, model=True) == tuple(STAGES.values())
+    for missing in ("RUN-11", "RUN-15", "RUN-19", "RUN-20"):
+        with pytest.raises(ConfigurationError):
+            configured(tuple(n for n in all_names if n != missing), h, model=True)
+    for invalid in ((), ("RUN-22",), all_names[::-1], (*all_names, "RUN-01")):
+        with pytest.raises(ConfigurationError):
+            configured(invalid, c, model=True)
+    with pytest.raises(ConfigurationError, match="model provider"):
+        configured(all_names, c, model=False)
+
+
+@pytest.mark.case("delivery-state-table")
+def test_a_task_cannot_claim_more_than_the_delivery():
+    from eaief.engine.stages import destination
+    from eaief.kernel.context import ControlMode
+    from eaief.kernel.errors import InvalidValue
+
+    controlled = ControlMode.EAIEF_CONTROLLED
+    for mode in ControlMode:
+        for delivery in ("released", "qualified", "withheld", "escalated"):
+            for decision, state in (
+                ("blocked", "blocked"),
+                ("not_evaluated", "blocked"),
+                ("awaiting_input", "waiting_human"),
+            ):
+                stop = destination(decision, delivery, mode)
+                assert (stop.state, stop.outcome) == (state, None)
+                assert (stop.reason == "unassessed") == (decision == "not_evaluated")
+            for decision in ("ready", "not_applicable", "conditional"):
+                end = destination(decision, delivery, mode)
+                if delivery == "escalated":
+                    assert end.review and end.state == "validating" and end.outcome is None
+                elif delivery != "released":
+                    assert (end.state, end.outcome) == ("partial", delivery)
+                elif decision == "conditional":
+                    assert (end.state, end.outcome) == ("partial", "conditional")
+                else:
+                    assert (end.state, end.outcome) == ("completed", "released")
+        if mode == ControlMode.AGENT_AUTONOMOUS:
+            assert destination("ready", None, mode).outcome == "ungated"
+        else:
+            with pytest.raises(InvalidValue):
+                destination("ready", None, mode)
+    for verdict, label in (
+        ("release", "released_by_review"),
+        ("withhold", "withheld_by_review"),
+        ("expired", "review_expired"),
+    ):
+        reviewed = destination("ready", "escalated", controlled, review=verdict)
+        assert (reviewed.state, reviewed.outcome) == ("partial", label)
+    with pytest.raises(InvalidValue):
+        destination("ready", "withheld", controlled, review="release")
+    with pytest.raises(InvalidValue):
+        destination("unknown", "released", controlled)
