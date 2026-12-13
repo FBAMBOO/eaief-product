@@ -41,6 +41,7 @@ from eaief.model import (
     ProjectContext,
     ReleaseResult,
     RequestEnvelope,
+    RequestExecution,
     ResumeTask,
     ReviewDecision,
     RunTask,
@@ -65,6 +66,7 @@ from eaief.services.requirements import Enrichment
 from eaief.services.requirements.profiles import select_profile
 from eaief.services.requirements.publication import PublishedGate, latest_gate
 from eaief.services.requirements.store import reference
+from eaief.services.task_actions import ActionSettings, ActionSteps
 from eaief.services.task_clarification import Clarifications, close_clarification
 from eaief.services.task_intake import TaskIntake, select_mode
 from eaief.services.task_review import Reviews, close_review
@@ -122,6 +124,7 @@ class Runtime:
     clarification_seconds: int
     close_seconds: int
     workflow: str = "local"
+    actions: ActionSettings | None = None
 
 
 @asynccontextmanager
@@ -193,13 +196,19 @@ class Tasks:
     ) -> None:
         c = config
         self.config = c
+        self.actions = ActionSteps(c.access, c.actions) if c.actions else None
         self.access = c.access
         self.gate = c.delivery
         self.context = self.gate.reader.context
         self.requirements = self.context.requirements
         self.final = final
         if (
-            not c.location.strip()
+            (
+                c.actions is not None
+                and c.settings.control_mode != ControlMode.EAIEF_CONTROLLED
+                and c.actions.agent is None
+            )
+            or not c.location.strip()
             or type(c.close_seconds) is not int
             or c.close_seconds <= 0
             or not c.label.strip()
@@ -208,6 +217,13 @@ class Tasks:
             or not c.bounds
             or c.model is None
             or c.adapter not in self.context.destinations
+            or (
+                c.actions is not None
+                and (
+                    c.actions.planner not in self.context.destinations
+                    or self.context.destinations[c.actions.planner].output_schema is None
+                )
+            )
             or c.adapter.tenant != c.manifest.tenant
             or c.reviewer.tenant != c.manifest.tenant
             or type(c.review_seconds) is not int
@@ -242,7 +258,10 @@ class Tasks:
                     "1",
                     _close,
                     prepare=self._prepare(name),
-                    after_answer=stages.index("RUN-05") if name == "RUN-12" else None,
+                    after_answer=stages.index("RUN-05")
+                    if name in ("RUN-12", "RUN-14", "RUN-15", "RUN-17")
+                    else None,
+                    resume_question=name == "RUN-15",
                 )
                 for name in stages
             ),
@@ -320,7 +339,12 @@ class Tasks:
         command_id: str | None = None
         previous: Ref | None = None
         report: SufficiencyReport | None = None
-        has_command = name in {"RUN-05", "RUN-08", "RUN-12", "RUN-13", "RUN-19"}
+        adapter = (
+            c.actions.planner if c.actions and name in ("RUN-12", "RUN-13", "RUN-14") else c.adapter
+        )
+        has_command = (
+            c.actions is not None and name in ("RUN-14", "RUN-15", "RUN-18")
+        ) or name in {"RUN-05", "RUN-08", "RUN-12", "RUN-13", "RUN-19"}
         async with self.access.open(
             ctx, "stage" if has_command else "query", run, write=has_command
         ) as (unit, permit):
@@ -358,7 +382,19 @@ class Tasks:
                         )
                     ).task_type,
                 )
-            if name in ("RUN-11", "RUN-12", "RUN-13", "RUN-18", "RUN-19", "RUN-20", "RUN-21"):
+            if name in (
+                "RUN-11",
+                "RUN-12",
+                "RUN-13",
+                "RUN-14",
+                "RUN-15",
+                "RUN-16",
+                "RUN-17",
+                "RUN-18",
+                "RUN-19",
+                "RUN-20",
+                "RUN-21",
+            ):
                 checkpoint = await _result(unit, row, "RUN-08", iteration)
                 report = await (await unit.repository(SufficiencyReport)).get(
                     checkpoint.outputs[-1][0]
@@ -372,13 +408,16 @@ class Tasks:
                     raise StorageConflict("The sufficiency report is no longer current.")
             prerequisite = {
                 "RUN-13": "RUN-12",
+                "RUN-14": "RUN-13",
                 "RUN-18": "RUN-13",
-                "RUN-19": "RUN-13",
+                "RUN-19": "RUN-18" if c.actions else "RUN-13",
                 "RUN-20": "RUN-19",
                 "RUN-21": "RUN-19",
             }.get(name)
             if prerequisite:
-                previous = (await _result(unit, row, prerequisite, iteration)).outputs[-1][0]
+                previous, prior_digest = (
+                    await _result(unit, row, prerequisite, iteration)
+                ).outputs[-1]
 
         def fields() -> dict[str, Any]:
             return dict(
@@ -441,11 +480,90 @@ class Tasks:
             return commit(Advance(outputs=((reference(report), report.digest),)))
         if name == "RUN-12":
             result = await self.context.project(
-                ctx, ProjectContext(**fields(), stage=c.label, adapter=c.adapter)
+                ctx, ProjectContext(**fields(), stage=c.label, adapter=adapter)
             )
             if isinstance(result, ContextBlock):
                 return commit(Advance(TaskState.BLOCKED))
             return commit(Advance(outputs=((context_ref(result), result.digest),)))
+        if self.actions is not None and c.actions is not None:
+            if name == "RUN-14":
+                assert previous and command_id
+                if item.task.effective_mode != ControlMode.EAIEF_CONTROLLED:
+                    agent = c.actions.agent
+                    if agent is None:
+                        raise ConfigurationError("Provide an agent proposal for this control mode.")
+                    proposal = await agent(ctx, task, previous)
+                    return commit(
+                        await self.actions.propose(item, proposal.model_dump_json(), command_id)
+                    )
+                reply = await c.calls.complete_context(
+                    ctx,
+                    CallBudget(task, c.label, c.bounds, row.deadline),
+                    c.model,
+                    c.actions.planner,
+                    previous,
+                )
+                observation = reply[-1].observation
+                if observation is None or not reply[-1].final:
+                    raise InvalidValue("Missing planning observation.")
+                async with self.access.open(ctx, "query", run, write=False) as (unit, _):
+                    recorded = await (await unit.repository(ModelObservation)).get(observation)
+                if recorded.output is None or recorded.output != reply[-1].text:
+                    raise InvalidValue("Missing recorded plan.")
+                proposed = await self.actions.propose(item, recorded.output, command_id)
+                return commit(
+                    replace(proposed, outputs=((observation, recorded.digest), *proposed.outputs))
+                )
+            if name in ("RUN-15", "RUN-16", "RUN-17"):
+                async with self.access.open(ctx, "query", run, write=False) as (unit, _):
+                    plan_stage = await _result(unit, row, "RUN-14", iteration)
+                    action_ref, expected = plan_stage.outputs[-1]
+                    action = await (await unit.repository(RequestExecution)).get(action_ref)
+                    if action.digest != expected or action.intent.task != task:
+                        raise StorageConflict("The proposed action changed.")
+                    if name != "RUN-15":
+                        admission = await _result(unit, row, "RUN-15", 2 * iteration)
+                    if name == "RUN-17":
+                        dispatch = await _result(unit, row, "RUN-16", iteration)
+                if name == "RUN-15":
+                    assert command_id
+                    if row.waiting:
+                        return commit(await self.actions.after_ballot(item, action))
+                    return commit(
+                        await self.actions.prepare(
+                            item, action, installed, source.control_mode, command_id
+                        )
+                    )
+                if name == "RUN-16":
+                    return commit(await self.actions.execute(item, action, admission))
+                return commit(await self.actions.disposition(item, action, dispatch))
+            if name == "RUN-18":
+                package = await self.context.project(
+                    ctx, ProjectContext(**fields(), stage=c.label, adapter=c.adapter)
+                )
+                if isinstance(package, ContextBlock):
+                    return commit(Advance(TaskState.BLOCKED))
+                answer = await c.calls.complete_context(
+                    ctx,
+                    CallBudget(task, c.label, c.bounds, row.deadline),
+                    c.model,
+                    c.adapter,
+                    context_ref(package),
+                )
+                observation = answer[-1].observation
+                if observation is None or not answer[-1].final:
+                    raise InvalidValue("Missing final answer.")
+                async with self.access.open(ctx, "query", run, write=False) as (unit, _):
+                    recorded = await (await unit.repository(ModelObservation)).get(observation)
+                return commit(
+                    Advance(
+                        outputs=(
+                            (context_ref(package), package.digest),
+                            (observation, recorded.digest),
+                        )
+                    )
+                )
+
         if previous is None:
             raise StorageConflict("This stage has no predecessor.")
         if name == "RUN-13":
@@ -454,7 +572,7 @@ class Tasks:
             if view.invalidated:
                 child = replace(ctx, request_id=digest([ctx.request_id, "reproject"]))
                 refreshed = await self.context.project(
-                    child, ProjectContext(**fields(), stage=c.label, adapter=c.adapter)
+                    child, ProjectContext(**fields(), stage=c.label, adapter=adapter)
                 )
                 if isinstance(refreshed, ContextBlock):
                     return commit(Advance(TaskState.BLOCKED))
@@ -463,6 +581,13 @@ class Tasks:
                 view = await self.context.reopen(ctx, task, previous)
             if view.invalidated or view.verification != "verified":
                 return commit(Advance(TaskState.BLOCKED, outputs=rebuilt))
+            if c.actions:
+                return commit(
+                    Advance(
+                        TaskState.PLANNING,
+                        outputs=((previous, rebuilt[0][1] if rebuilt else prior_digest),),
+                    )
+                )
             answer = await c.calls.complete_context(
                 ctx, CallBudget(task, c.label, c.bounds, row.deadline), c.model, c.adapter, previous
             )
@@ -564,6 +689,14 @@ class Tasks:
                     return view.operation
                 view = await self.read(ctx, command.task)
         op = view.operation
+        if (
+            self.actions
+            and view.task.state == TaskState.AWAITING_APPROVAL
+            and view.waiting
+            and isinstance(command, ResumeTask)
+        ):
+            if not await self.actions.wake(ctx, run, view.waiting):
+                return op
         if (
             op.status in {"completed", "failed", "cancelled"}
             or view.task.state == TaskState.BLOCKED

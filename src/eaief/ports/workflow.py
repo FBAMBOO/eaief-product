@@ -9,7 +9,7 @@ from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
 from eaief.kernel.ids import IdGenerator
 from eaief.kernel.refs import Ref
-from eaief.model import HumanStep, Lease, PolicyDecision, Task, TaskState, WorkflowRun
+from eaief.model import HumanStep, Lease, ModeDecision, PolicyDecision, Task, TaskState, WorkflowRun
 from eaief.model.tasks import TaskOutcome
 
 from .storage import SecurityStore, SecurityUnit
@@ -72,6 +72,8 @@ class Advance:
     delivery: Ref | None = None
     review: Ref | None = None
     specification: Ref | None = None
+    mode: ModeDecision | None = None
+    replan: bool = False
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,7 @@ class Stage:
     iteration: int = 0
     prepare: Prepare | None = None
     after_answer: int | None = None
+    resume_question: bool = False
 
 
 Barrier = Callable[[str, Ref], None]

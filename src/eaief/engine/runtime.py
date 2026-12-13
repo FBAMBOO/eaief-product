@@ -42,7 +42,10 @@ class Engine:
 
     def __init__(self, config: Runtime) -> None:
         self.config = config
-        specs = pipeline(ANALYSIS, config.settings.control_mode, model=config.model is not None)
+        names: tuple[str, ...] = ANALYSIS
+        if config.actions:
+            names = tuple(sorted((*ANALYSIS, "RUN-14", "RUN-15", "RUN-16", "RUN-17")))
+        specs = pipeline(names, config.settings.control_mode, model=config.model is not None)
 
         def final(decision: str, disposition: str) -> Advance:
             end = destination(

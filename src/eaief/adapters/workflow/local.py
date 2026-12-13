@@ -136,6 +136,7 @@ class Local:
                         s.version,
                         s.iteration,
                         s.signal,
+                        *(["resume-question"] if s.resume_question else []),
                         *([s.after_answer] if s.after_answer is not None else []),
                     ]
                     for s in stages
@@ -439,6 +440,9 @@ class Local:
             stage = replace(
                 stage, iteration=stage.iteration + pos.task.specification.revision - 1 + epoch
             )
+        iteration = stage.iteration
+        if stage.resume_question:
+            stage = replace(stage, iteration=iteration * 2 + int(pos.run.waiting is not None))
         key = digest([run.tenant, run.id, stage.name, stage.iteration])
         service = self._service(run)
         ctx = await self.access.requester(run, lease, pos.run, key)
@@ -457,7 +461,7 @@ class Local:
                 try:
                     with anyio.fail_after(self.options.stage_seconds):
                         publish = await stage.prepare(
-                            Invocation(ctx, pos.task, pos.run, lease, stage.iteration)
+                            Invocation(ctx, pos.task, pos.run, lease, iteration)
                         )
                     if self.access.clock.now() >= expires:
                         raise OperationTimeout("Stage deadline expired.")
@@ -583,8 +587,18 @@ class Local:
                     delivery=result.delivery,
                     review=result.review,
                     specification=result.specification,
+                    mode=result.mode,
                 )
-            if result.specification is not None and stage.after_answer is not None:
+            if result.replan:
+                if stage.after_answer is None or task.state != TaskState.ENRICHING:
+                    raise InvalidValue("A replan requires a configured earlier stage.")
+                cursor = stage.after_answer
+                await (await unit.security()).put(
+                    "workflow-reopened", run.id, JsonObject({"revision": task.revision})
+                )
+            elif stage.resume_question and result.human:
+                cursor = row.cursor
+            elif result.specification is not None and stage.after_answer is not None:
                 cursor = stage.after_answer
             wait = result.wait_seconds
             if result.human:
@@ -685,6 +699,7 @@ class Local:
                 result.specification is not None
                 and (row.waiting is None or result.state != TaskState.ENRICHING)
             )
+            or (result.mode is not None and result.state is None)
             or (result.reason is not None and result.state != TaskState.BLOCKED)
             or last != (result.outcome is not None)
             or (result.state == "completed") != (result.outcome == "released")

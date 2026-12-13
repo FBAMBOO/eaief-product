@@ -10,6 +10,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import (
     MACHINES,
     Event,
+    ModeDecision,
     Operation,
     PolicyDecision,
     Revision,
@@ -113,12 +114,24 @@ class Changes:
         delivery: Ref | None = None,
         review: Ref | None = None,
         specification: Ref | None = None,
+        mode: ModeDecision | None = None,
     ) -> Task:
         if (task.state, target) == ("blocked", "partial"):
             raise IllegalTransition("A blocked run must first be resumed.")
         transition("task", task.state, target)
+        if mode is not None:
+            if (
+                mode.previous != task.mode_decision
+                or mode.task.id != task.id
+                or mode.tenant != task.tenant
+                or mode.created_by != self.context.principal
+                or (mode.effective != task.effective_mode and target != TaskState.BLOCKED)
+            ):
+                raise StorageConflict("The control-mode comparison does not match this task.")
+            await self.save(mode)
         changed = await self.revise(
             task,
+            mode_decision=ref(mode) if mode else task.mode_decision,
             state=target,
             run=run,
             transition_reason=reason,

@@ -68,6 +68,15 @@ async def embedded_analysis(world, case, tmp_path):
             await configure_format(t)
     ctx = w.request()
     sent = []
+    action = None
+    if case.startswith("action-"):
+        from tests.workflow.actions import prepare
+
+        action = await prepare(t, w, tmp_path, case)
+        if case == "action-risk":
+            from eaief.kernel.context import ControlMode
+
+            ctx = replace(ctx, control_mode=ControlMode.HYBRID)
 
     class Script:
         async def complete_context(self, caller, task, stage, adapter, package, **kwargs):
@@ -75,13 +84,20 @@ async def embedded_analysis(world, case, tmp_path):
                 from eaief.ports.context_storage import context_data
 
                 t.package = await (await context_data(unit)).get(package)
-            if metrics:
+            if action and adapter == action.options.planner:
+                text = action.proposal
+            elif metrics:
                 text = raw(part(t, value=t.facts, predicate=PREDICATE))
             elif answer:
                 text = wire(t, answer)
             else:
                 text = raw(
-                    part(t, value="X" if case in {"supported", "rebuild"} else "Contradiction")
+                    part(
+                        t,
+                        value="X"
+                        if action or case in {"supported", "rebuild"}
+                        else "Contradiction",
+                    )
                 )
             sent.append((render_package(t.package), text))
             model = scripted(t, sent[-1][0], t.package.output_schema, text)
@@ -131,6 +147,7 @@ async def embedded_analysis(world, case, tmp_path):
         review_seconds=120,
         clarification_seconds=120,
         close_seconds=10,
+        actions=action.options if action else None,
     )
     for invalid in (replace(runtime, model=None), replace(runtime, location="")):
         with pytest.raises(ConfigurationError):
@@ -194,7 +211,9 @@ async def embedded_analysis(world, case, tmp_path):
         assert stopped.status == "cancelled" and not sent
         assert await engine.tasks.cancel(ctx, command) == stopped
         return
-    budgets = [definition(w, op.task, level, 1) for level in ("task", "stage", "tenant")]
+    budgets = [
+        definition(w, op.task, level, 20 if action else 1) for level in ("task", "stage", "tenant")
+    ]
     for budget in budgets:
         await ledger.configure(w.request(), budget)
     command = RunTask(**meta(w, "cmd"), task=op.task, idempotency_key="run")
@@ -255,7 +274,30 @@ async def embedded_analysis(world, case, tmp_path):
             return package
 
         t.ctx.project = invalidate_first
-    finished = await engine.tasks.run(ctx, command)
+    if case == "supported":
+        from pathlib import Path
+
+        readme = Path(__file__).resolve().parents[2] / "README.md"
+        section = readme.read_text(encoding="utf-8").split("## Run an embedded inspection", 1)[1]
+        code = section.split("```python\n", 1)[1].split("```", 1)[0]
+        example = {}
+        exec(compile(code, "README.md", "exec"), example)
+
+        async def prepare_run(task):
+            assert task == op.task
+            return command
+
+        finished, state, sample = await example["inspect_record"](
+            runtime, runtime.model, ctx, create, prompt, envelope, t.s, prepare_run
+        )
+        assert state == "completed" and sample.disposition == "released"
+        assert sample.delivered_answer == sent[0][1]
+    else:
+        finished = await engine.tasks.run(ctx, command)
+    if action:
+        from tests.workflow.actions import check
+
+        return await check(w, ctx, engine, op, action, case, sent)
     if case in ("unassessed", "s2-missing"):
         from eaief.model import SufficiencyReport
 

@@ -77,6 +77,7 @@ def workflow_tool_import(path, module):
     if path.parts[:2] != ("adapters", "workflow") and path.as_posix() not in {
         "__init__.py",
         "engine/runtime.py",
+        "services/task_actions.py",
         "services/task_runtime.py",
         "services/requirements/enrichment.py",
         "services/task_clarification.py",
@@ -205,6 +206,11 @@ def test_product_imports_follow_architecture():
         (
             "services/workflow.py",
             "from eaief.ports import Tool",
+            "from eaief.services.execution import ExecutionBroker",
+        ),
+        (
+            "services/task_actions.py",
+            "from eaief.ports.adapters import Tool",
             "from eaief.services.execution import ExecutionBroker",
         ),
         ("ports/workflow.py", "from .adapters import Tool", "from .storage import SecurityUnit"),

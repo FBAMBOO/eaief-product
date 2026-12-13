@@ -1,7 +1,8 @@
 """Conservative risk classification over a bundle's finite partial order."""
 
 import re
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from eaief.model import JsonObject
 from eaief.model.policy import Lattice
@@ -33,6 +34,7 @@ class SubmissionRisk:
     scope: str
     minimum_classification: str
     minimum_scope: str
+    observe: Callable[[str], None] | None = field(default=None, compare=False, repr=False)
 
     def evaluate(self, lattice: Lattice) -> tuple[JsonObject, bool]:
         rank = classify_risk(lattice, self.effect, self.classification, self.scope)
@@ -43,6 +45,8 @@ class SubmissionRisk:
             and self.minimum_scope in SCOPE
             and SCOPE[self.scope] >= SCOPE[self.minimum_scope]
         )
+        if self.observe is not None:
+            self.observe(rank)
         return JsonObject(
             {
                 "effect": self.effect,

@@ -24,6 +24,7 @@ from eaief.ports import SecurityUnit
 from eaief.ports.action_storage import ActionLink, action_data
 from eaief.ports.storage import require_lease
 from eaief.services.policy import Enforcement
+from eaief.services.policy.enforcement import continuation_marker
 
 
 class Point(StrEnum):
@@ -187,6 +188,7 @@ async def append_point(
     await (await unit.repository(Execution)).append(row, row.revision - 1)
     record = JsonObject(
         {
+            **continuation_marker(ctx),
             "point": point.value,
             "fence": row.fence,
             "detail": detail.unpack(),

@@ -1,0 +1,483 @@
+"""Coordinate an admitted action with the task. The approval service owns the ballot."""
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, replace
+from typing import Any, Literal
+
+from eaief.kernel.canonical import digest
+from eaief.kernel.context import ControlMode, RequestContext
+from eaief.kernel.errors import ConfigurationError, InvalidValue, PolicyDenied, StorageConflict
+from eaief.kernel.refs import Ref
+from eaief.model import (
+    ActionIntent,
+    AdapterManifest,
+    ApprovalBinding,
+    ApprovalRequest,
+    Execution,
+    HumanStep,
+    IdempotencyEntry,
+    JsonObject,
+    ModeDecision,
+    Plan,
+    PlanStep,
+    PolicyDecision,
+    ProposePlan,
+    RequestApproval,
+    RequestExecution,
+    StageCheckpoint,
+    TaskState,
+    ValidatePlan,
+    Validation,
+    WorkflowRun,
+)
+from eaief.model.base import Digest, Value
+from eaief.model.policy import reference as permit_ref
+from eaief.model.state_machines import ApprovalState, ExecutionState
+from eaief.ports.action_storage import action_data
+from eaief.ports.storage import SecurityUnit, require_lease
+from eaief.ports.workflow import Advance, Invocation
+from eaief.ports.workflow_storage import workflow_data
+from eaief.services.approvals import ApprovalRequests
+from eaief.services.approvals.decisions import request_head
+from eaief.services.execution import Assessment, ExecutionBroker
+from eaief.services.execution.journal import execution_ref
+from eaief.services.planning import action_digest
+from eaief.services.planning.service import current_plan
+from eaief.services.policy.risk import RISK
+from eaief.services.requirements.store import reference
+from eaief.services.task_intake import select_mode
+from eaief.services.workflow import WorkflowAccess
+
+Directive = Literal["block", "replan"]
+
+
+class Proposal(Value):
+    """One untrusted action. Identities, risk floors and plan lineage come from the host."""
+
+    step: PlanStep
+    target: Ref
+    parameters: JsonObject
+    expected_effect: Digest
+
+
+@dataclass(frozen=True)
+class ActionSettings:
+    """Risk floors and failure outcomes are required even for a normally unconditional action."""
+
+    broker: ExecutionBroker
+    planner: Ref
+    profile: Ref
+    classification: str
+    scope: str
+    minimums: Mapping[str, ControlMode]
+    approval_failure: Directive
+    approval_expiry: Directive
+    replans: int
+    agent: Callable[[RequestContext, Ref, Ref], Awaitable[Proposal]] | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            not self.classification.strip()
+            or not self.scope.strip()
+            or self.planner.tenant != self.profile.tenant
+            or set(self.minimums) != set(RISK)
+            or any(not isinstance(m, ControlMode) for m in self.minimums.values())
+            or type(self.replans) is not int
+            or self.replans < 0
+            or any(
+                d not in ("block", "replan") or (d == "replan" and not self.replans)
+                for d in (self.approval_expiry, self.approval_failure)
+            )
+        ):
+            raise ConfigurationError("Specify the risk minimums and bounded approval outcomes.")
+
+
+def request_ref(request: ApprovalRequest) -> Ref:
+    return Ref("approval_request", request.id, request.revision, request.tenant)
+
+
+def check_binding(assessment: Assessment, request: ApprovalRequest) -> None:
+    if (
+        request.requester != assessment.intent.created_by
+        or request.binding.plan != assessment.intent.plan
+        or request.binding.intent_digest != action_digest(assessment.intent)
+    ):
+        raise StorageConflict("The ballot belongs to another action.")
+
+
+class ActionSteps:
+    def __init__(self, access: WorkflowAccess, settings: ActionSettings) -> None:
+        self.access = access
+        self.config = settings
+        self.broker = settings.broker
+        if access.store is not self.broker.policy.store:
+            raise ConfigurationError("The broker must use the task store.")
+
+    async def propose(self, item: Invocation, model_text: str, command_id: str) -> Advance:
+        """Only service validation can turn a proposed step into a plan head."""
+        ctx, run = item.context, item.lease.resource
+        task = Ref("task", item.task.id, 1, ctx.tenant)
+        draft = Proposal.model_validate_json(model_text)
+        async with self.access.open(ctx, "stage", run, write=True) as (unit, permit):
+            await require_lease(unit, item.lease)
+            if await (await workflow_data(unit)).head(run) != reference(item.run):
+                raise StorageConflict("The workflow changed during planning.")
+            data = await action_data(unit)
+            state = await unit.security()
+            record = await state.get("workflow-plan", ctx.request_id)
+            if record is None:
+                prior = await data.latest("plan", task.id)
+                record = JsonObject(
+                    {
+                        "plan": prior.target.id if prior else self.access.ids.new("pln"),
+                        "revision": prior.sequence + 1 if prior else 1,
+                        "validate": self.access.ids.new("cmd"),
+                        "request": self.access.ids.new("cmd"),
+                        "intent": self.access.ids.new("act"),
+                        "digest": digest(model_text),
+                    }
+                )
+                await state.put("workflow-plan", ctx.request_id, record)
+                await self.access.record(unit, ctx, permit, (run, task))
+            stored = record.unpack()
+            if stored["digest"] != digest(model_text):
+                raise StorageConflict("A different plan was proposed for this attempt.")
+        revision = int(str(stored["revision"]))
+        if revision > self.config.replans + 1:
+            return Advance(TaskState.BLOCKED)
+        plan_id = str(stored["plan"])
+        previous = Ref("plan", plan_id, revision - 1, ctx.tenant) if revision > 1 else None
+        common: dict[str, Any] = dict(
+            tenant=ctx.tenant, created_by=ctx.principal, created_at=item.task.created_at
+        )
+        plan = Plan(
+            **common,
+            id=plan_id,
+            revision=revision,
+            task=task,
+            steps=(draft.step,),
+            previous=previous,
+        )
+        service = self.broker.admission.planning
+        plan_ref = await service.propose(
+            ctx,
+            ProposePlan(
+                **common, id=command_id, revision=1, plan=plan, idempotency_key=ctx.request_id
+            ),
+        )
+        validation_id = digest([ctx.request_id, "validation"])
+        validation = await service.validate(
+            replace(ctx, request_id=validation_id),
+            ValidatePlan(
+                **common,
+                id=str(stored["validate"]),
+                revision=1,
+                plan=plan_ref,
+                profile=self.config.profile,
+                idempotency_key=validation_id,
+            ),
+        )
+        key = digest([ctx.request_id, plan.digest, draft.step.key])
+        intent = ActionIntent(
+            **common,
+            id=str(stored["intent"]),
+            revision=1,
+            task=task,
+            plan=plan_ref,
+            step=draft.step.key,
+            capability=draft.step.capability,
+            target=draft.target,
+            parameters=draft.parameters,
+            expected_effect=draft.expected_effect,
+            data_classification=self.config.classification,
+            scope=self.config.scope,
+            idempotency_key=key,
+        )
+        request = RequestExecution(
+            **common, id=str(stored["request"]), revision=1, intent=intent, idempotency_key=key
+        )
+        async with self.access.open(ctx, "stage", run, write=True) as (unit, permit):
+            await require_lease(unit, item.lease)
+            result = await (await unit.repository(Validation)).get(validation)
+            if result.target != plan_ref or result.outcome != "passed":
+                raise InvalidValue("The proposed action plan was not validated.")
+            binding = await unit.idempotency("workflow.action")
+            prior_request = await binding.lookup(key)
+            if prior_request is None:
+                await (await unit.repository(RequestExecution)).append(request, 0)
+                await binding.bind(
+                    IdempotencyEntry(key=key, fingerprint=request.digest, result=reference(request))
+                )
+                await self.access.record(unit, ctx, permit, (run, reference(request), validation))
+            elif prior_request.fingerprint != request.digest or prior_request.result != reference(
+                request
+            ):
+                raise StorageConflict("A different action belongs to the plan.")
+        return Advance(
+            outputs=(
+                (plan_ref, plan.digest),
+                (validation, result.digest),
+                (reference(request), request.digest),
+            )
+        )
+
+    async def prepare(
+        self,
+        item: Invocation,
+        command: RequestExecution,
+        manifest: AdapterManifest,
+        requested: ControlMode,
+        request_id: str,
+    ) -> Advance:
+        """RUN-15. Never queue while preparing a question or refusing a risk floor."""
+        ctx, task, run = item.context, item.task, item.lease.resource
+        target = Ref("task", task.id, 1, task.tenant)
+        if (
+            command.intent.task != target
+            or task.run != run
+            or task.state != TaskState.PLANNING
+            or command.created_by != ctx.principal
+            or item.run.principal != ctx.principal
+            or task.effective_mode is None
+            or task.mode_decision is None
+        ):
+            raise InvalidValue("Expected a planned action belonging to the requester.")
+        assessed = await self.broker.assess(ctx, command)
+        if isinstance(assessed, Execution):
+            raise StorageConflict("An execution already exists for this plan.")
+        floor = self.config.minimums[assessed.risk]
+        choice = select_mode(
+            requested, floor, (manifest.control_modes,), current=task.effective_mode
+        )
+        now = self.access.clock.now()
+        mode = ModeDecision(
+            id=self.access.ids.new("deg"),
+            tenant=ctx.tenant,
+            revision=1,
+            created_at=now,
+            created_by=ctx.principal,
+            task=target,
+            requested=requested,
+            minimum=floor,
+            declared=choice.declared,
+            effective=choice.effective,
+            stage="RUN-15",
+            reason=choice.reason,
+            manifest=Ref("adapter", manifest.id, manifest.revision, manifest.tenant),
+            previous=task.mode_decision,
+        )
+        evidence = (
+            (assessed.target, assessed.intent.digest),
+            (permit_ref(assessed.decision), assessed.decision.digest),
+        )
+        if choice.effective != task.effective_mode:
+            return Advance(TaskState.BLOCKED, outputs=evidence, mode=mode)
+        if assessed.decision.effect == "permit":
+            return Advance(TaskState.EXECUTING, outputs=evidence, mode=mode)
+        request = await self._request(item, assessed, request_id)
+        check_binding(assessed, request)
+        if request.state != ApprovalState.PENDING:
+            raise StorageConflict("Expected the initial approval request.")
+        step = HumanStep(
+            id=self.access.ids.new("hst"),
+            tenant=ctx.tenant,
+            revision=1,
+            created_by=ctx.principal,
+            created_at=now,
+            task=target,
+            run=run,
+            stage="RUN-15",
+            kind="approval",
+            target=request_ref(request),
+            asked_digest=request.digest,
+            eligibility=request.binding.policy_decision,
+            expires_at=min(request.expires_at, item.run.deadline),
+            on_expiry=self.config.approval_expiry,
+            state="open",
+        )
+        return Advance(
+            TaskState.AWAITING_APPROVAL,
+            outputs=(*evidence, (step.target, request.digest)),
+            mode=mode,
+            human=step,
+        )
+
+    async def _request(
+        self, item: Invocation, assessed: Assessment, command_id: str
+    ) -> ApprovalRequest:
+        ctx, run = item.context, item.lease.resource
+        # Preserve the first decision's identity across a crash before the checkpoint.
+        # The approval service rechecks its currency even on a replay.
+        key = digest([ctx.request_id, assessed.target.id])
+        async with self.access.open(ctx, "stage", run, write=True) as (unit, permit):
+            await require_lease(unit, item.lease)
+            bindings = await unit.idempotency("workflow.ballot")
+            original = await bindings.lookup(key)
+            if original is None:
+                original = IdempotencyEntry(
+                    key=key,
+                    fingerprint=assessed.intent.digest,
+                    result=permit_ref(assessed.decision),
+                )
+                await bindings.bind(original)
+                await self.access.record(unit, ctx, permit, (run, original.result))
+            if original.fingerprint != assessed.intent.digest:
+                raise StorageConflict("The admitted action changed.")
+        command = RequestApproval(
+            id=command_id,
+            tenant=ctx.tenant,
+            revision=1,
+            created_by=ctx.principal,
+            created_at=item.task.created_at,
+            idempotency_key=key,
+            binding=ApprovalBinding(
+                intent_digest=action_digest(assessed.intent),
+                plan=assessed.intent.plan,
+                policy_decision=original.result,
+            ),
+            reason="Review the proposed action.",
+        )
+        service = ApprovalRequests(self.broker.policy)
+        target = await service.request(ctx, command, assessed.target)
+        return await service.read(ctx, target)
+
+    async def wake(self, ctx: RequestContext, run: Ref, waiting: Ref) -> bool:
+        """Use the approval service's latest result. Never accept an outcome supplied by a caller."""
+        async with self.access.open(ctx, "query", run, write=False) as (unit, _):
+            question = await (await unit.repository(HumanStep)).get(waiting)
+            if (
+                question.run != run
+                or question.kind != "approval"
+                or question.created_by != ctx.principal
+            ):
+                raise PolicyDenied()
+        result = await self.broker.approvals.current_request(ctx, question.target)
+        if result.state == ApprovalState.PENDING:
+            return False
+        if result.state == ApprovalState.EXPIRED:
+            return True
+        async with self.access.open(ctx, "signal", run, write=True) as (unit, permit):
+            data = await workflow_data(unit)
+            position = await (await unit.repository(WorkflowRun)).get(await data.head(run))
+            if (
+                position.waiting != waiting
+                or position.principal != ctx.principal
+                or await request_head(unit, question.target) != result
+            ):
+                raise StorageConflict("The pending ballot changed.")
+            answers = await unit.idempotency("workflow.approval")
+            if await answers.lookup(waiting.id) is None:
+                await answers.bind(
+                    IdempotencyEntry(
+                        key=waiting.id, fingerprint=result.digest, result=request_ref(result)
+                    )
+                )
+                await self.access.record(unit, ctx, permit, (run, waiting, request_ref(result)))
+                await data.leased_until(run, self.access.clock.now())
+        return True
+
+    async def after_ballot(self, item: Invocation, command: RequestExecution) -> Advance:
+        """An expired or refused ballot can only block or restart from a fresh requirements check."""
+        ctx, run = item.context, item.lease.resource
+        if not item.run.waiting or item.task.state != TaskState.AWAITING_APPROVAL:
+            raise InvalidValue("Expected a pending approval.")
+        async with self.access.open(ctx, "query", run, write=False) as (unit, _):
+            question = await (await unit.repository(HumanStep)).get(item.run.waiting)
+            original = await (await unit.repository(ApprovalRequest)).get(question.target)
+            if (
+                question.run != run
+                or question.kind != "approval"
+                or question.state != "open"
+                or question.task != command.intent.task
+                or question.asked_digest != original.digest
+                or original.binding.intent_digest != action_digest(command.intent)
+                or original.binding.plan != command.intent.plan
+                or original.requester != ctx.principal
+            ):
+                raise StorageConflict("The approval does not match this task.")
+        result = await self.broker.approvals.current_request(ctx, question.target)
+        if result.state == ApprovalState.PENDING:
+            raise StorageConflict("The ballot is still open.")
+        outputs = ((request_ref(result), result.digest),)
+        if result.state == ApprovalState.APPROVED:
+            return Advance(TaskState.EXECUTING, outputs=outputs)
+        directive = (
+            self.config.approval_expiry
+            if result.state == ApprovalState.EXPIRED
+            else self.config.approval_failure
+        )
+        if directive == "replan" and command.intent.plan.revision <= self.config.replans:
+            return Advance(TaskState.ENRICHING, outputs=outputs, replan=True)
+        return Advance(TaskState.BLOCKED, outputs=outputs)
+
+    async def execute(
+        self, item: Invocation, command: RequestExecution, admission: StageCheckpoint
+    ) -> Advance:
+        """Check the fence and ballot at queue creation and immediately before broker entry."""
+        ctx, run = item.context, item.lease.resource
+        if item.task.state not in (TaskState.EXECUTING, TaskState.CANCEL_REQUESTED):
+            raise StorageConflict("The task is not executing.")
+        submitted = next(
+            (address for address, _ in admission.outputs if address.kind == "policy_decision"), None
+        )
+        ballot = next(
+            (address for address, _ in admission.outputs if address.kind == "approval_request"),
+            None,
+        )
+        if submitted is None or admission.run != run:
+            raise InvalidValue("Missing action assessment.")
+
+        async def check(unit: SecurityUnit, decision: PolicyDecision) -> None:
+            await require_lease(unit, item.lease)
+            if await (await workflow_data(unit)).head(run) != reference(item.run):
+                raise StorageConflict("The task moved before queueing.")
+            assessed = await (await unit.repository(PolicyDecision)).get(submitted)
+            if (
+                assessed.principal != ctx.principal
+                or assessed.resource != decision.resource
+                or assessed.policy_epoch != decision.policy_epoch
+                or assessed.effect != decision.effect
+                or assessed.obligations != decision.obligations
+                or assessed.rules != decision.rules
+            ):
+                raise StorageConflict("The submission decision changed.")
+            await current_plan(unit, command.intent.plan)
+            if ballot is None:
+                if assessed.effect != "permit":
+                    raise StorageConflict("The action requires approval.")
+                return
+            current = await request_head(unit, ballot)
+            if (
+                current.state != ApprovalState.APPROVED
+                or current.expires_at <= self.access.clock.now()
+                or current.requester != ctx.principal
+                or current.binding.plan != command.intent.plan
+                or current.binding.intent_digest != action_digest(command.intent)
+                or current.binding.policy_decision != submitted
+            ):
+                raise StorageConflict("Approval is no longer current.")
+
+        row = await self.broker.request(ctx, command, ballot, check=check)
+        target = execution_ref(row)
+        if row.state == ExecutionState.QUEUED:
+            raise StorageConflict("The queued action still requires the broker.")
+        state = (
+            TaskState.VALIDATING if row.state == ExecutionState.VERIFIED else TaskState.RECONCILING
+        )
+        return Advance(state, outputs=((target, row.digest),))
+
+    async def disposition(
+        self, item: Invocation, command: RequestExecution, dispatch: StageCheckpoint
+    ) -> Advance:
+        ctx = item.context
+        target, _ = dispatch.outputs[-1]
+        if dispatch.run != item.lease.resource or target.kind != "execution":
+            raise StorageConflict("Missing execution record.")
+        state = await self.broker.disposition(ctx, target)
+        if state == ExecutionState.VERIFIED:
+            return Advance(
+                None if item.task.state == TaskState.VALIDATING else TaskState.VALIDATING
+            )
+        if state in (ExecutionState.CANCELLED_BEFORE_SUBMIT, ExecutionState.FAILED_PRE_SUBMIT):
+            return Advance(TaskState.BLOCKED)
+        raise StorageConflict("The execution requires reconciliation.")

@@ -811,3 +811,141 @@ outage was observed or simulated.
   was removed. The test failed once. With the check restored it passed and
   returned the matching operation, refused the unrelated answer and withheld
   a private error. The double does not establish durability on a real server.
+
+## Assessment before queueing (175.17, 185.6i)
+
+An approval needs a persisted decision about the admitted intent. The old
+simulator obtained that decision from a queued execution. A task asking for
+approval must have no execution yet. The broker now exposes an assessment
+that uses the normal admission, route and submission-risk calculation. It
+does not send or reserve the effect. The submit path still checks authority
+and consumes approval independently.
+
+The first queue-fence trial raised a storage conflict in the writer. On
+both stores, letting that exception escape the publication callback turned
+the caller's answer into a policy denial. The caller needs a storage conflict
+and the audit needs the refused publication. These are separate outcomes.
+
+* Failure search, `django catch IntegrityError around inner atomic`.
+  [Django's transaction exit](https://github.com/django/django/blob/56b3b1bf02099ec86c6a4ef7ed17dd674689cedd/django/db/transaction.py#L285-L307)
+  confines a nested rollback to a savepoint.
+  [Its test](https://github.com/django/django/blob/56b3b1bf02099ec86c6a4ef7ed17dd674689cedd/tests/transactions/tests.py#L89-L106)
+  keeps the outer row. A database rollback alone cannot choose an EAIEF
+  problem code.
+* Containment search, `SQLAlchemy nested transaction rollback continue`.
+  [SQLAlchemy's nested close](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_0_45/lib/sqlalchemy/engine/base.py#L2836-L2854)
+  rolls back the active savepoint and releases its ownership.
+  [The nested rollback test](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_0_45/test/orm/test_transaction.py#L1873-L1891)
+  succeeds on a later insert. We catch only a fence conflict outside the
+  savepoint, return refusal detail for the audit, and raise the conflict
+  after the decision commits. Fresh submission authorization stays mandatory.
+* Raw trials on SQLite and PostgreSQL 19 bypassed the fence (Q1) and
+  replaced assessment with queue creation (Q2). Each caused two failures.
+  With both edits restored, both tests passed. A permitted assessment
+  returned the computed risk, a bound request reached pending, and an
+  invalid fence returned the typed conflict without a new execution.
+
+## Action submission, ballot expiry and audit identity (185.6i)
+
+### Inputs and delivery
+
+The first SQLite run reused a negative answer script for both effect
+positives. The embedded task produced two sends per run, including
+`Contradiction` where the stored observation supports `X`. The task
+correctly returned partial in both. A third case tried to expire the
+ballot at the task deadline and did not reach the new ballot. A vote
+deadline cannot extend the task deadline.
+
+* Failure search, `canonical_json proposition.value contradicted` in
+  [EAIEF's stored-value verifier](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/src/eaief/services/verification/verifiers.py#L125-L143).
+  It compares the actual conclusion at the requested scope. Success of
+  an unrelated effect supplies no support for the statement.
+* Containment search, `material_claims_supported answer_withheld` in the
+  [delivery gate](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/src/eaief/services/verification/gate.py#L132-L141).
+  Its [S1 control](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/tests/acceptance/test_s1_verification.py#L90-L103)
+  checks the record and the caller separately. A withheld answer says
+  nothing about whether a submission happened.
+* For the clock boundary, the two durable-timer searches above apply.
+  DBOS keeps the original wake time and Temporal tests the active timer.
+  Neither decides the relative lifetime of a task and an EAIEF ballot.
+
+Only the synthetic action positives now supply the supported value.
+The approval fixture uses a 120-second ballot and advances by 121
+seconds while the task remains current. The six controls on both
+stores passed. Each positive had one verified effect and a released
+answer. Expiry opened a different request with the first step expired
+and zero executions. The negative answer path remains in the suite.
+
+### Exact journal and audit correspondence
+
+The unchanged S4 oracle then found four missing exact matches across the
+two stores. At the queued point, decision, timestamp, detail and fence
+agreed. The audit also held the coordinator and run, while the journal
+did not. The tasks had completed and the observations were present.
+The independent evidence check still refused the result.
+
+* Failure search, `logging instrumentor inject trace context`.
+  [OpenTelemetry Python's record factory](https://github.com/open-telemetry/opentelemetry-python-contrib/blob/f591f054f9db7cde2e5508f430615ff04191d199/instrumentation/opentelemetry-instrumentation-logging/src/opentelemetry/instrumentation/logging/__init__.py#L132-L158)
+  derives correlation fields when a record is created.
+  [The test](https://github.com/open-telemetry/opentelemetry-python-contrib/blob/f591f054f9db7cde2e5508f430615ff04191d199/instrumentation/opentelemetry-instrumentation-logging/tests/test_logging.py#L80-L94)
+  checks both identifiers. Ambient logging context cannot grant authority.
+* Containment search, `structlog merge_contextvars test_bind`.
+  [structlog merges selected values](https://github.com/hynek/structlog/blob/c0ef9e09e7a536cae65e33c1ac1c8b4e6a6f7511/src/structlog/contextvars.py#L77-L92)
+  and [checks the whole event](https://github.com/hynek/structlog/blob/c0ef9e09e7a536cae65e33c1ac1c8b4e6a6f7511/tests/test_contextvars.py#L35-L47).
+  Preserving a caller-supplied identifier would be unsafe here.
+
+The journal now includes the same two fields from the trusted continuation
+as the audit. Ordinary requests contribute no extra fields. The exact
+comparison stays in place. Both the unmodified S4 key and the independent
+transaction trace must agree before a positive passes.
+
+### A closed ballot still leaves a task deadline
+
+In the first five refusal cases on each store the task was blocked as
+expected. The next assertion failed ten times. It expected the waiting
+reference to be empty. That test conflated a closed ballot with the
+absence of all deadlines.
+
+* Failure search, `waiting=timer.target TaskState.BLOCKED`.
+  [The local driver at checkpoint 2](https://github.com/FBAMBOO/eaief-product/blob/2189a22517fe414338886c43bcb7053581c483e0/src/eaief/adapters/workflow/local.py#L624-L661)
+  stores the checkpoint as the target for a blocked task and exposes it
+  as the waiting reference. Its [deadline control](https://github.com/FBAMBOO/eaief-product/blob/2189a22517fe414338886c43bcb7053581c483e0/tests/integration/test_workflow_limits.py#L153-L164)
+  advances the clock to that deadline. This does not prove a ballot closed.
+* Containment search, `timer.target stale wake-up`.
+  [The matching writer](https://github.com/FBAMBOO/eaief-product/blob/2189a22517fe414338886c43bcb7053581c483e0/src/eaief/adapters/workflow/records.py#L152-L159)
+  checks the run and target before consuming a pending timer.
+  [The clarification control](https://github.com/FBAMBOO/eaief-product/blob/2189a22517fe414338886c43bcb7053581c483e0/tests/integration/test_workflow_human.py#L221-L242)
+  checks the separate closed human record. It does not decide the
+  approval service's state.
+
+The new assertion resolves the sole pending deadline to a RUN-15
+checkpoint in the same run. Separate assertions cover the approval
+request, the closed human step, zero execution rows, zero calls and
+zero effects. The existing clarification and deadline tests are unchanged.
+
+All ten cases passed with that distinction. Both stores recorded
+expiration after no votes, one vote, self approval and the late vote.
+The veto recorded a rejection and an answered step. In each case
+the task was blocked with no execution, simulator call or effect.
+
+### Additional controls
+
+The branch and containment searches in the open human steps entry
+also apply to the action tests. In isolated copies the approval bypass
+failed before submission, the lost replan left a blocked task, the
+wrong minimum broke the hybrid refusal, and treating an unconditional
+permit as a ballot produced an invalid-value failure. Each was detected
+on both stores. The clean controls gave a single effect for each
+permitted action, a fresh ballot on replan, and no execution on a
+control-mode refusal. Removing the action module from the import guard
+let the bad import through. Restoring its path caught the Tool import
+and accepted the broker.
+
+The embedded quick start reuses a prepared tenant and idempotent
+creation request. The repository's storage guide test provides the
+pattern for running the Python fence verbatim. With the run call
+removed the returned task was still received on both stores. With the
+original code restored both completed with one model observation
+and the exact supported answer. Ruff flagged the first draft's long
+function signature. Formatting the Markdown fence and running its
+actual contents checked both formatting and behaviour.
