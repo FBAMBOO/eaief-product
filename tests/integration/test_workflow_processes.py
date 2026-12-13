@@ -12,7 +12,7 @@ import pytest
 from eaief.model import StageCheckpoint, Task, TaskState
 from eaief.ports import transaction
 from eaief.ports.workflow import Advance, Stage
-from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
+from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup, temporary_failure
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
 
@@ -151,11 +151,9 @@ async def test_kill_between_validation_and_cancellation_rolls_back_both_edges(wo
 
 @pytest.mark.case("atomic-two-edge-deadline")
 @pytest.mark.parametrize("prior,via", [("scoped", "blocked"), ("retry_wait", "enriching")])
-async def test_deadline_does_not_strand_an_intermediate_revision(world, prior, via):
-    from tests.integration.test_workflow_limits import TemporaryFailure
-
+async def test_deadline_does_not_strand_an_intermediate_revision(world, prior, via, monkeypatch):
     async def temporary(step):
-        raise TemporaryFailure("Temporary failure")
+        raise temporary_failure(monkeypatch, "Temporary failure")
 
     w = world
     service, ctx = await setup(w)

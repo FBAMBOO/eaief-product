@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 from eaief.kernel.context import ControlMode
+from eaief.kernel.errors import EAIEFError
 from eaief.kernel.plugins import discover_plugins
 from eaief.kernel.refs import Ref
 from eaief.model import OriginalPrompt, RequestEnvelope, Task, TaskSpecification, TaskState
@@ -70,6 +71,20 @@ async def intake(w, ctx):
         for row in (prompt, envelope, spec, task):
             await (await unit.repository(type(row))).append(row, 0)
     return task
+
+
+def temporary_failure(monkeypatch, message):
+    # Keep the synthetic retry signal local to this exception. A subclass would
+    # enter the public error inventory as soon as pytest imports the module.
+    error = EAIEFError(message)
+    monkeypatch.setattr(error, "code", "temporary-workshop-problem")
+    render = error.problem_details
+
+    def details(*, instance=None):
+        return render(instance=instance) | {"retryable": True}
+
+    monkeypatch.setattr(error, "problem_details", details)
+    return error
 
 
 def pipeline(calls, *, wait=10, work=None):

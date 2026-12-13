@@ -187,3 +187,17 @@ after, including the original code and explicit retry flag. A fresh ordinary
 error had no such flag. The combined control passed all three cases, including
 completion after one retry and failure on exhaustion. The production exception
 hierarchy and exhaustive inventory check are unchanged.
+
+### Second user of the retry fixture
+
+At `529be46` the inventory passed but both SQLite two-edge deadline cases failed at
+a function-local import of the removed class. No worker ran in either case. Parallel
+GitHub searches for `TemporaryFailure` and `pipeline` under `tests/` found no indexed
+results. Reading the pinned [process tests](https://github.com/FBAMBOO/eaief-product/blob/70c7747683a989d1dc9e563b9e2dd917a47f3ca4/tests/integration/test_workflow_processes.py#L152-L183)
+identified the stale import. The [shared stage examples](https://github.com/FBAMBOO/eaief-product/blob/70c7747683a989d1dc9e563b9e2dd917a47f3ca4/tests/workflow/examples.py#L75-L112)
+already supply both modules with the same pipeline and driver. Put the helper there
+and import it at module scope so a missing helper fails collection. Collection alone
+cannot verify the crash boundary. Preserve both original messages and test the two
+retry cases, the two deadline cases and the inventory together. All five passed.
+The worker was killed on each intermediate edge, the prior revision survived, and
+resumption committed both expected deadline transitions.

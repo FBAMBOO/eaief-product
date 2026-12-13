@@ -4,26 +4,12 @@ from datetime import timedelta
 
 import pytest
 
-from eaief.kernel.errors import EAIEFError, StorageConflict
+from eaief.kernel.errors import StorageConflict
 from eaief.model import StageCheckpoint, Task, WorkflowTimer
 from eaief.ports import transaction
-from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
+from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup, temporary_failure
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
-
-
-def temporary_failure(monkeypatch):
-    # Keep the synthetic retry signal local to this exception. A subclass would
-    # enter the public error inventory as soon as pytest imports the module.
-    error = EAIEFError("Unavailable")
-    monkeypatch.setattr(error, "code", "temporary-workshop-problem")
-    render = error.problem_details
-
-    def details(*, instance=None):
-        return render(instance=instance) | {"retryable": True}
-
-    monkeypatch.setattr(error, "problem_details", details)
-    return error
 
 
 @pytest.mark.case("expiry-at-publication")
@@ -75,7 +61,7 @@ async def test_retry_only_on_explicit_problem_and_within_configured_bound(
 
     async def work(step):
         if not recover or step.run.attempt == 1:
-            raise temporary_failure(monkeypatch)
+            raise temporary_failure(monkeypatch, "Unavailable")
 
     local = engine(w, service, pipeline(calls, wait=None, work=work), retries=1)
     run = (await local.start(ctx, await intake(w, ctx), "retry")).run
