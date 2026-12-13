@@ -113,22 +113,29 @@ class Specifications:
         task: Ref,
         fingerprint: str,
         prepare: Callable[[SecurityUnit], Awaitable[TaskSpecification]],
+        *,
+        initial: bool = False,
     ) -> TaskSpecification:
-        """Publish a bound clarification in the same authorized write as its receipt."""
+        """Run a binding check and publish its specification in one authorized write."""
         require_task(ctx, task)
 
         async def save(unit: SecurityUnit) -> TaskSpecification:
-            current = await specification(unit, task)
             spec = await prepare(unit)
-            if spec.id != current.id or spec.revision != current.revision + 1:
-                raise InvalidValue("Clarification must revise the current specification.")
+            if initial:
+                state = await unit.security()
+                if spec.revision != 1 or await state.get("task-specification", task.id) is not None:
+                    raise InvalidValue("Intake must supply the first specification.")
+            else:
+                current = await specification(unit, task)
+                if spec.id != current.id or spec.revision != current.revision + 1:
+                    raise InvalidValue("Clarification must revise the current specification.")
             return await self._save(unit, ctx, task, spec)
 
         return await self.writes.run(
             ctx,
             "requirement.specify",
             task,
-            digest(["clarify", asdict(task), fingerprint]),
+            digest(["initial" if initial else "clarify", asdict(task), fingerprint]),
             TaskSpecification,
             save,
         )

@@ -350,3 +350,36 @@ Prepare both observations while the package is valid, then publish the
 second only after opening the first review. The stored successor points
 to the original delivery. The earlier decision now raises
 `StorageConflict` and the unchanged-target release control succeeds.
+
+## Structured intake interrupted before the specification write
+
+At `7712e10` the raw effect scan returned `{'services/task_intake.py': [301]}`
+and the two boundary modules ended with 1 failed and 34 passed. The receiver
+was the requirements specification writer. Rechecked the two searches in
+[the cancellation investigation](#workflow-cancellation-and-tool-effects-ruling-180)
+using `safe_infer` and `always_run filenames`. The same pinned Pylint
+and pre-commit controls apply. The scan cannot infer a receiver's type.
+There is no new exemption for a submission, and the detection test for
+an effect reference or its alias still runs.
+
+A separate SQLite control cancelled between the admission read and
+the specification write. The operation reported cancellation and no
+task existed, yet a specification was stored. Expect no initial
+specification if cancellation has already committed.
+
+* Failure search, `select_for_update update_or_create` in
+  [Django 5.2](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/db/models/query.py#L984-L996)
+  and [the interrupted update test](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/get_or_create/tests.py#L624-L679).
+  Keep the check with the write. Database row locks are backend-specific,
+  so use the existing authorized writer transaction.
+* Containment search, `StaleDataError rows` in
+  [SQLAlchemy 2.0.41](https://github.com/sqlalchemy/sqlalchemy/blob/152aa55fbba7c7ef11df4f009af8eddc3ed92eea/lib/sqlalchemy/orm/persistence.py#L946-L959)
+  and [its concurrent update control](https://github.com/sqlalchemy/sqlalchemy/blob/152aa55fbba7c7ef11df4f009af8eddc3ed92eea/test/orm/test_versioning.py#L203-L227).
+  Reject a stale writer. Affected-row counts cannot prove that an
+  append belongs to a pending operation. Check the precise cursor,
+  operation and deadline before the requirements service saves revision one.
+
+With the bound write the interrupted case retains no task or specification.
+A repeat returns the cancellation. An uninterrupted request stores the
+original specification and returns a running operation. The six SQLite
+intake cases and both boundary modules passed together (41 passed).

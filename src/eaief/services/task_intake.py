@@ -298,8 +298,19 @@ class TaskIntake:
                 if selection.effective is None:
                     raise PolicyDenied("The configured minimum control mode cannot be met.")
                 if spec is not None:
-                    resolved = await self.requirements.specifications.submit(
-                        child, intake.task, spec
+
+                    async def initial(unit: SecurityUnit) -> TaskSpecification:
+                        position, status = await self._current(unit, ctx, intake)
+                        if (
+                            position != run
+                            or status.status != "pending"
+                            or self.access.clock.now() >= position.deadline
+                        ):
+                            raise StorageConflict("The intake is no longer pending.")
+                        return spec
+
+                    resolved = await self.requirements.specifications.submit_bound(
+                        child, intake.task, binding.fingerprint, initial, initial=True
                     )
                 elif budget is not None:
                     resolved = await self.requirements.specifications.from_prompt(

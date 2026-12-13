@@ -68,7 +68,7 @@ _ROWS = (
         "received",
         "request fields",
         "specification task",
-        "specifications.submit specifications.from_prompt",
+        "specifications.submit_bound specifications.from_prompt",
         "validation.completed task.received model.invoked budget.changed",
         "model",
         external=True,

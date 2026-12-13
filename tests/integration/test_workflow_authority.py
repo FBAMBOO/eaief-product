@@ -154,9 +154,9 @@ async def test_unconfigured_tenant_is_never_scanned_and_stays_due(world, monkeyp
 
 @pytest.mark.case("task-intake")
 @pytest.mark.parametrize(
-    "case", ["degraded", "below_minimum", "unsupported", "cancel", "requested"]
+    "case", ["degraded", "below_minimum", "unsupported", "cancel", "requested", "late_cancel"]
 )
-async def test_governed_intake_preserves_original_before_publication(world, case):
+async def test_governed_intake_preserves_original_before_publication(world, case, monkeypatch):
     from eaief.kernel.context import ControlMode
     from eaief.kernel.errors import MissingRecord
     from eaief.model import (
@@ -223,6 +223,25 @@ async def test_governed_intake_preserves_original_before_publication(world, case
         await service.begin(ctx, command, prompt, request, spec(w))
     assert await rows(w, OriginalPrompt) == (prompt,)
     assert not await rows(w, Task)
+    if case == "late_cancel":
+        from eaief.model import TaskSpecification
+
+        write = requirements.specifications.writes.run
+
+        async def interrupt(*args, **kwargs):
+            stopped = await service.finish(ctx, pending, spec=specification, cancel=True)
+            assert stopped.status == "cancelled"
+            return await write(*args, **kwargs)
+
+        monkeypatch.setattr(requirements.specifications.writes, "run", interrupt)
+        try:
+            op = await service.finish(ctx, pending, spec=specification)
+        except StorageConflict:
+            op = await service.finish(ctx, pending, spec=specification)
+        assert op.status == "cancelled"
+        assert not await rows(w, TaskSpecification)
+        assert not await rows(w, Task)
+        return
     op = await service.finish(ctx, pending, spec=specification, cancel=case == "cancel")
     assert await service.finish(ctx, pending, spec=specification, cancel=case == "cancel") == op
     assert op.task == pending.task and op.run == pending.run
