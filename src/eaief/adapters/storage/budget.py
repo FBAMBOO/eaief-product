@@ -175,7 +175,7 @@ class SQLBudgetData(BudgetData):
             if changed.rowcount != 1:
                 raise StorageConflict("The reservation changed before publication.")
 
-    async def due(self, now: datetime) -> tuple[str, ...]:
+    async def due(self, now: datetime, *, limit: int | None = None) -> tuple[str, ...]:
         with self.scope.operation():
             ids = await self.scope.db.scalars(
                 select(reservations.c.identifier)
@@ -184,6 +184,7 @@ class SQLBudgetData(BudgetData):
                     reservations.c.state == "reserved",
                     reservations.c.expires_at <= micros(now),
                 )
-                .order_by(reservations.c.identifier)
+                .order_by(reservations.c.expires_at, reservations.c.identifier)
+                .limit(limit)
             )
             return tuple(ids)

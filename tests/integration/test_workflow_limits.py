@@ -152,3 +152,94 @@ async def test_unassessed_is_a_blocked_edge_only(world):
     (task,) = await rows(w, Task)
     assert (task.state, task.transition_reason, task.outcome) == ("blocked", "unassessed", None)
     assert op.task.revision == task.revision
+
+
+@pytest.mark.case("recover-model-budget")
+@pytest.mark.parametrize("crash", ["before", "incomplete", "terminal"])
+async def test_expiry_never_reuses_a_booked_send(world, monkeypatch, crash):
+    from eaief.kernel.canonical import canonical_json
+    from eaief.kernel.errors import BudgetRefused, ObservationUnconfirmed
+    from eaief.model import ModelObservation, Reservation
+    from eaief.ports import transaction
+    from eaief.services.budget import BudgetLedger
+    from tests.contract.test_model_observation_recovery import (
+        EXCHANGE,
+        TEXT,
+        Writes,
+        provider,
+        request,
+    )
+    from tests.integration.test_budget_ledger import STAGE, definition, expiry, figures, quantity
+    from tests.policy.examples import permit
+    from tests.providers.invocations import invocations
+    from tests.security.test_provider_transport import Keys, peer
+
+    w = world
+    dest = w.target(prefix="dst")
+    await w.install(permit("*"), destinations={dest.id: "public"})
+    ledger = BudgetLedger(w.service)
+    task = w.target("task", "tsk")
+    budget = definition(w, task, "tenant", 2)
+    await ledger.configure(w.request(), budget)
+    write = Writes(monkeypatch)
+    delivered = []
+    ctx = w.request()
+    async with peer() as (url, received, replies, connections):
+        live = provider(w, dest, url, Keys())
+
+        async def interrupt():
+            if crash != "before":
+                if crash == "incomplete":
+                    write.fault = (2, "rollback")
+                replies.append((200, canonical_json(EXCHANGE["response"])))
+                result = await live.complete(ctx, request())
+                delivered.append(result.text)
+            raise RuntimeError("Interrupted before settlement")
+
+        with pytest.raises(ObservationUnconfirmed if crash == "incomplete" else RuntimeError):
+            await ledger.call(
+                ctx,
+                task,
+                STAGE,
+                (quantity(2),),
+                expiry(w),
+                interrupt,
+                lambda *_: pytest.fail("unexpected settlement"),
+                consumes=frozenset({"calls"}),
+            )
+        assert len(received) == len(connections) == int(crash != "before")
+        assert delivered == ([TEXT] if crash == "terminal" else [])
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        (hold,) = await (await unit.repository(Reservation)).list()
+        observed = await (await unit.repository(ModelObservation)).list()
+    assert [row.call.state for row in observed] == {
+        "before": [],
+        "incomplete": ["incomplete"],
+        "terminal": ["completed"],
+    }[crash]
+    assert len(await invocations(w)) == int(crash != "before")
+    assert await figures(ledger, w, budget) == (2, 0, False)
+    w.database.clock.advance(timedelta(seconds=5))
+    if crash == "incomplete":
+        # Another admission may arrive before the recovery tick.
+        with pytest.raises(BudgetRefused):
+            await ledger.reserve(w.request(), task, STAGE, (quantity(1),), expiry(w))
+    if crash == "incomplete":
+        receipt = await ledger.expire(w.request(), task, hold.id)
+    else:
+        sweep = w.request()
+        (receipt,) = await ledger.sweep(sweep, w.tenant, 1)
+        assert await ledger.sweep(sweep, w.tenant, 1) == (receipt,)
+    assert not await ledger.sweep(w.request(), w.tenant, 1)
+    assert (receipt.state, receipt.basis) == {
+        "before": ("expired", None),
+        "terminal": ("settled", "actual"),
+        "incomplete": ("settled", "unknown"),
+    }[crash]
+    assert await figures(ledger, w, budget) == (
+        0,
+        {"before": 0, "terminal": 1, "incomplete": 2}[crash],
+        False,
+    )
+    assert len(await invocations(w)) == int(crash != "before")
+    assert await ledger.expire(w.request(), task, hold.id) == receipt

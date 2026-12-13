@@ -255,3 +255,30 @@ second request only on renewed permission and did not produce a second
 notice. Direct scripted streams and context-backed calls link their original
 holds, including both dimensions before settlement. The ledger scopes those
 references to the active call and clears them on exit. They carry no authority.
+
+## Due model holds (174.36)
+
+On `2b484d2` the SQLite interruption probe made one request in each of
+the two send cases. Losing the terminal write delivered nothing but allowed
+a competing reservation at expiry. Losing settlement after delivery left
+a terminal observation with one attempt, yet expiry returned an unused
+hold. These were the two failing cases. The no-send control passed.
+
+* Failure search, `expire_pending_transfers` in
+  [TigerBeetle](https://github.com/tigerbeetle/tigerbeetle/blob/700761beba6448ca0685f5ab112a6edc95696a83/src/state_machine.zig#L5273-L5360)
+  and [the expiry boundary test](https://github.com/tigerbeetle/tigerbeetle/blob/700761beba6448ca0685f5ab112a6edc95696a83/src/state_machine_tests.zig#L2045-L2066).
+  Decide expiry against the service clock in the same writer as counter updates.
+  A pending transfer alone cannot tell us whether model transport started.
+* Containment search, `processActivityTimeout` in
+  [Temporal](https://github.com/temporalio/temporal/blob/a55758331857c781a15af304295fab0798b29fba/service/history/timer_queue_active_task_executor.go#L205-L265)
+  and [its completed-activity control](https://github.com/temporalio/temporal/blob/a55758331857c781a15af304295fab0798b29fba/service/history/timer_queue_active_task_executor_test.go#L568-L647).
+  Read the current durable state when the timer fires. A timer alone says
+  nothing about usage. Do not carry over activity retry policy.
+
+Bind a live hold to the first observation in the booking transaction. Both
+ordinary admission and recovery classify the same stored evidence in the
+ledger. The SQLite controls recover one actual call from a terminal record,
+book both reserved units as unknown for the incomplete call, and release the
+unused hold. No second notice or caller result is synthesized. If a single
+hold covers multiple observations, one observation cannot justify reducing
+the charge, so interrupted settlement keeps the whole bound.

@@ -255,6 +255,26 @@ class BudgetLedger:
         )
         return result[0]
 
+    async def sweep(self, ctx: RequestContext, tenant: Ref, limit: int) -> tuple[Reservation, ...]:
+        """Classify one bounded page of due reservations in the tenant writer."""
+        if (
+            type(limit) is not int
+            or limit <= 0
+            or tenant.tenant != ctx.tenant
+            or tenant.id != ctx.tenant
+            or tenant.kind != "other_registered"
+        ):
+            raise InvalidValue("Supply the caller's tenant and a positive page size.")
+
+        async def apply(writer: BudgetWriter) -> tuple[Reservation, ...]:
+            ids = await writer.data.due(self.policy.clock.now(), limit=limit)
+            return tuple([await writer.expire(await writer.data.current(key)) for key in ids])
+
+        result, _ = await self._change(
+            ctx, "budget.sweep", tenant, JsonObject({"limit": limit}), apply
+        )
+        return result
+
     async def balance(self, ctx: RequestContext, budget: Ref) -> Account:
         """Read figures only after a permit on the exact budget."""
         if budget.kind != "other_registered" or budget.tenant != ctx.tenant:
