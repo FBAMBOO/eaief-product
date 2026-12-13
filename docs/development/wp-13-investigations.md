@@ -791,3 +791,23 @@ outage was observed or simulated.
   tag, changed the major, selected the wrong cell and changed only the
   fixture image. All six broke the guard. The guard and the six restored
   controls passed. No live image pull is claimed by this test.
+
+## Temporal client confirmation
+
+* Failure search, `Temporal client start_workflow reject duplicate`.
+  [The 1.38.0 client](https://github.com/temporalio/sdk-python/blob/1.38.0/temporalio/client/_client.py#L536-L551)
+  distinguishes a conflict with a running workflow from reuse of a closed ID.
+  [Its client test](https://github.com/temporalio/sdk-python/blob/1.38.0/tests/test_client.py#L114-L148)
+  checks rejection after completion. One deterministic address per requester
+  and task uses an existing running worker and refuses reuse after closure.
+* Containment search, `Temporal workflow query execute_update`.
+  [Queries](https://github.com/temporalio/sdk-python/blob/1.38.0/tests/test_client.py#L382-L396)
+  return a handler result or report a missing handler.
+  [Updates](https://github.com/temporalio/sdk-python/blob/1.38.0/temporalio/client/_workflow.py#L806-L828)
+  wait for completion. The host must validate workflow state, signal keys
+  and lease ownership. The adapter requires an answer bound to the command
+  fingerprint and run. It declares no checkpoint, lease or timer capability.
+* Raw offline trial T1 accepted a mismatched fingerprint when the comparison
+  was removed. The test failed once. With the check restored it passed and
+  returned the matching operation, refused the unrelated answer and withheld
+  a private error. The double does not establish durability on a real server.

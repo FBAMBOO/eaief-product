@@ -64,11 +64,13 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [multidict](https://pypi.org/project/multidict/7.2.1/) | 7.2.1 | Apache-2.0 | Shipped | — |
 | [mypy](https://pypi.org/project/mypy/2.4.1/) | 2.4.1 | MIT | Build / development | — |
 | [mypy-extensions](https://pypi.org/project/mypy-extensions/1.2.0/) | 1.2.0 | MIT | Build / development | — |
+| [nexus-rpc](https://pypi.org/project/nexus-rpc/1.6.0/) | 1.6.0 | MIT | Shipped | — |
 | [openai](https://pypi.org/project/openai/3.63.0/) | 3.63.0 | Apache-2.0 | Shipped | — |
 | [packaging](https://pypi.org/project/packaging/26.4/) | 26.4 | Apache-2.0 OR BSD-2-Clause | Shipped | — |
 | [pathspec](https://pypi.org/project/pathspec/1.1.1/) | 1.1.1 | MPL-2.0 | Build / development | [Architect decision](https://github.com/FBAMBOO/eaief-product/pull/2#issuecomment-7323542900) |
 | [pluggy](https://pypi.org/project/pluggy/1.7.0/) | 1.7.0 | MIT | Build / development | — |
 | [propcache](https://pypi.org/project/propcache/0.5.4/) | 0.5.4 | Apache-2.0 | Shipped | — |
+| [protobuf](https://pypi.org/project/protobuf/7.37.0/) | 7.37.0 | BSD-3-Clause | Shipped | — |
 | [pycparser](https://pypi.org/project/pycparser/3.12/) | 3.12 | BSD-3-Clause | Shipped | — |
 | [pydantic](https://pypi.org/project/pydantic/2.14.4/) | 2.14.4 | MIT | Shipped | — |
 | [pydantic-core](https://pypi.org/project/pydantic-core/2.50.5/) | 2.50.5 | MIT | Shipped | — |
@@ -100,6 +102,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [sse-starlette](https://pypi.org/project/sse-starlette/3.7.1/) | 3.7.1 | BSD-3-Clause | Shipped | — |
 | [standardwebhooks](https://pypi.org/project/standardwebhooks/1.3.0/) | 1.3.0 | MIT | Build / development | — |
 | [starlette](https://pypi.org/project/starlette/1.10.0/) | 1.10.0 | BSD-3-Clause | Shipped | — |
+| [temporalio](https://pypi.org/project/temporalio/1.38.0/) | 1.38.0 | MIT | Shipped | — |
 | [tiktoken](https://pypi.org/project/tiktoken/0.14.0/) | 0.14.0 | MIT | Shipped | — |
 | [tokenizers](https://pypi.org/project/tokenizers/0.23.3/) | 0.23.3 | Apache-2.0 | Shipped | — |
 | [tomlkit](https://pypi.org/project/tomlkit/0.15.3/) | 0.15.3 | MIT | Build / development | — |
@@ -107,6 +110,7 @@ Older releases use the licence text distributed in the wheel where SPDX metadata
 | [trove-classifiers](https://pypi.org/project/trove-classifiers/2026.9.21.13/) | 2026.9.21.13 | Apache-2.0 | Build / development | — |
 | [truststore](https://pypi.org/project/truststore/0.10.5/) | 0.10.5 | MIT | Shipped | — |
 | [types-jsonschema](https://pypi.org/project/types-jsonschema/4.26.0.20261006/) | 4.26.0.20261006 | Apache-2.0 | Build / development | — |
+| [types-protobuf](https://pypi.org/project/types-protobuf/7.35.1.20261122/) | 7.35.1.20261122 | Apache-2.0 | Shipped | — |
 | [types-pyyaml](https://pypi.org/project/types-pyyaml/6.0.12.20261122/) | 6.0.12.20261122 | Apache-2.0 | Build / development | — |
 | [typing-extensions](https://pypi.org/project/typing-extensions/4.16.0/) | 4.16.0 | PSF-2.0 | Shipped | — |
 | [typing-inspection](https://pypi.org/project/typing-inspection/0.4.5/) | 0.4.5 | MIT | Shipped | — |

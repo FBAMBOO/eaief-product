@@ -208,3 +208,112 @@ async def test_engine_open_requires_an_explicit_file_and_disposes_on_configurati
             pytest.fail("Configuration must finish before admission.")
     assert path.is_file() and len(attempts) == 1
     assert attempts[0].checkedout() == attempts[0].checkedin() == 0
+
+
+@pytest.mark.case("temporal-worker-contract")
+@pytest.mark.anyio
+async def test_temporal_client_requires_confirmation_of_the_same_run(monkeypatch):
+    import sys
+    from dataclasses import replace
+    from unittest.mock import AsyncMock, Mock
+
+    from eaief.kernel.clock import SystemClock
+    from eaief.kernel.context import ControlMode, RequestContext
+    from eaief.kernel.errors import MissingRecord, StorageConflict
+    from eaief.kernel.ids import IdGenerator
+    from eaief.kernel.refs import Ref
+    from eaief.model import JsonObject, Lease, Operation, Task, TaskState, WorkflowSignal
+
+    monkeypatch.setitem(sys.modules, "temporalio.common", None)
+    entry = discover_plugins("eaief.workflow")["temporal"]
+    assert not {"leases", "checkpoints", "timers"} & set(entry.manifest.capabilities)
+    options = entry.factory({"workflow": "Workshop", "task_queue": "Samples"})
+    client = Mock()
+    handle = client.get_workflow_handle.return_value
+    client.start_workflow = AsyncMock(return_value=handle)
+    authorize = AsyncMock()
+    with pytest.raises(ConfigurationError, match="temporal extra"):
+        options.bind_client(client, authorize)
+    monkeypatch.setitem(
+        sys.modules,
+        "temporalio.common",
+        SimpleNamespace(
+            WorkflowIDReusePolicy=SimpleNamespace(REJECT_DUPLICATE="reject"),
+            WorkflowIDConflictPolicy=SimpleNamespace(USE_EXISTING="existing"),
+        ),
+    )
+    adapter = options.bind_client(client, authorize)
+    clock = SystemClock()
+    ids = IdGenerator(clock)
+    tenant = ids.new("ten")
+    ctx = RequestContext(
+        tenant,
+        ids.new("pri"),
+        frozenset(),
+        {},
+        "Count",
+        ids.new("req"),
+        ids.new("trc"),
+        ControlMode.AGENT_AUTONOMOUS,
+    )
+    metadata = dict(tenant=tenant, created_at=clock.now(), created_by=ctx.principal, revision=1)
+    task = Task(
+        **metadata,
+        id=ids.new("tsk"),
+        state=TaskState.RECEIVED,
+        request=Ref("other_registered", ids.new("req"), 1, tenant),
+        specification=Ref("specification", ids.new("spc"), 1, tenant),
+    )
+    run = Ref("other_registered", "wfr_" + task.id[4:], 1, tenant)
+    op = Operation(
+        **metadata,
+        id=ids.new("opr"),
+        command=Ref("other_registered", ids.new("cmd"), 1, tenant),
+        status="running",
+        run=run,
+        task=Ref("task", task.id, 1, tenant),
+    )
+
+    def reply(name, command, **kwargs):
+        return {"fingerprint": command["fingerprint"], "operation": op.model_dump(mode="json")}
+
+    handle.query = AsyncMock(side_effect=reply)
+    handle.execute_update = AsyncMock(side_effect=reply)
+    assert await adapter.start(ctx, task, "start") == op
+    assert await adapter.start(ctx, task, "start") == op
+    first, second = client.start_workflow.await_args_list
+    assert first == second and first.kwargs["id_reuse_policy"] == "reject"
+    assert first.kwargs["id_conflict_policy"] == "existing"
+    assert await adapter.query(ctx, run) == op
+    client.get_workflow_handle.assert_called_with(first.kwargs["id"])
+    signal = WorkflowSignal(
+        name="answer", idempotency_key="sample", arguments=JsonObject({"count": 1})
+    )
+    await adapter.signal(ctx, run, signal)
+    await adapter.signal(ctx, run, signal)
+    assert handle.execute_update.await_args_list[0] == handle.execute_update.await_args_list[1]
+    lease = Lease(
+        resource=run, holder=ctx.principal, fence=2, expires_at=clock.now() + timedelta(seconds=30)
+    )
+    assert await adapter.resume(ctx, run, lease) == op
+    assert handle.execute_update.await_args.args[1]["payload"]["fence"] == 2
+    assert await adapter.cancel(ctx, run, "Stop the sample") == op
+    assert [x.args[0] for x in handle.execute_update.await_args_list] == [
+        "eaief.signal",
+        "eaief.signal",
+        "eaief.resume",
+        "eaief.cancel",
+    ]
+    with pytest.raises(MissingRecord):
+        await adapter.query(replace(ctx, tenant=ids.new("ten")), run)
+    with pytest.raises(ConfigurationError):
+        await adapter.query(replace(ctx, control_mode=ControlMode.HYBRID), run)
+    assert authorize.await_count == 7
+    handle.query.side_effect = None
+    handle.query.return_value = {"fingerprint": "other", "operation": op.model_dump(mode="json")}
+    with pytest.raises(StorageConflict):
+        await adapter.query(ctx, run)
+    handle.query.side_effect = RuntimeError("Private sample")
+    with pytest.raises(StorageConflict) as exc:
+        await adapter.query(ctx, run)
+    assert exc.value.__context__ is None and "Private sample" not in str(exc.value)
