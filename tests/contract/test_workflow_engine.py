@@ -178,3 +178,33 @@ def test_a_task_cannot_claim_more_than_the_delivery():
         destination("ready", "withheld", controlled, review="release")
     with pytest.raises(InvalidValue):
         destination("unknown", "released", controlled)
+
+
+@pytest.mark.case("embedded-store")
+@pytest.mark.anyio
+async def test_engine_open_requires_an_explicit_file_and_disposes_on_configuration_error(tmp_path):
+    from eaief import Engine
+    from eaief.kernel.config import Settings
+
+    path = tmp_path / "workshop.db"
+    attempts = []
+
+    async def configure(policy):
+        store = policy.store
+        assert type(policy.engine()).__name__ == "BuiltinEngine"
+        assert store.engine.url.get_backend_name() == "sqlite"
+        assert Path(store.engine.url.database) == path
+        async with store.engine.connect() as connection:
+            assert (await connection.exec_driver_sql("select 1")).scalar_one() == 1
+        attempts.append(store.engine.pool)
+        raise ConfigurationError("The host has not installed a model.")
+
+    with pytest.raises(ConfigurationError, match="explicit"):
+        async with Engine.open(Settings(), "", configure):
+            pytest.fail("The host must select a store.")
+    assert not attempts and not path.exists()
+    with pytest.raises(ConfigurationError, match="model"):
+        async with Engine.open(Settings(), str(path), configure):
+            pytest.fail("Configuration must finish before admission.")
+    assert path.is_file() and len(attempts) == 1
+    assert attempts[0].checkedout() == attempts[0].checkedin() == 0

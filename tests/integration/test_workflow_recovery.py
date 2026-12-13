@@ -361,3 +361,462 @@ async def test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expi
         assert (await rows(w, ClarifyTask))[0].answer.encode() == reply.encode()
         assert await answers.answer(ctx, cmd) == revised
     await w.chain()
+
+
+@pytest.mark.case("settled-round-recovery")
+async def test_settled_round_resumes_without_a_second_call_or_charge(world, monkeypatch):
+    from eaief.kernel.errors import StorageConflict
+    from eaief.model import (
+        EnrichmentRun,
+        OriginalPrompt,
+        RequestEnvelope,
+        TaskSpecification,
+        TaskState,
+        WorkflowRun,
+    )
+    from eaief.ports import transaction
+    from eaief.services.requirements.store import reference
+    from tests.integration.test_budget_ledger import figures
+    from tests.integration.test_enrichment import example
+    from tests.oracles.enrichment import Scenario, expected
+    from tests.policy.examples import permit
+    from tests.requirements.examples import meta
+
+    w = world
+    case = Scenario("active", "missing", False, (("record", "support"),), 3, 3, 1)
+    service, _ = await setup(w)
+    loop, cmd, budgets, _, _, _ = await example(w, case)
+    await w.install(permit("*"))
+    ctx = w.request()
+    (s,) = await rows(w, TaskSpecification)
+    prompt = OriginalPrompt(**meta(w, "prm"), text="Find the recorded inspection.")
+    request = RequestEnvelope(
+        **meta(w, "req"),
+        prompt=reference(prompt),
+        principal=ctx.principal,
+        purpose=ctx.purpose,
+        trace_id=ctx.trace_id,
+        control_mode=ctx.control_mode,
+    )
+    task = Task(
+        **(meta(w, "tsk") | {"id": cmd.task.id}),
+        request=reference(request),
+        specification=reference(s),
+        state=TaskState.RECEIVED,
+    )
+    async with transaction(w.database.store, ctx) as unit:
+        for row in prompt, request, task:
+            await (await unit.repository(type(row))).append(row, 0)
+    stages = pipeline([], wait=None)
+    local = engine(w, service, stages)
+    run = (await local.start(ctx, task, "enrichment")).run
+    for _ in range(2):
+        await drive(local, ctx, run)
+    (position,) = await rows(w, WorkflowRun)
+    end = w.database.clock.now() + timedelta(minutes=10)
+    old = await local.acquire(run, "first")
+    derived = await local.access.requester(run, old, position, "round")
+    entered = []
+    execute = loop.retrieval.execute
+
+    async def counted(caller, plan):
+        entered.append(plan.id)
+        return await execute(caller, plan)
+
+    monkeypatch.setattr(loop.retrieval, "execute", counted)
+    evaluate = loop.gate.evaluate
+
+    async def interrupt(*a, **kw):
+        if kw.get("retrieved"):
+            raise InterruptedError("Stopped just after the round was charged.")
+        return await evaluate(*a, **kw)
+
+    monkeypatch.setattr(loop.gate, "evaluate", interrupt)
+    with pytest.raises(InterruptedError):
+        await loop.run(derived, cmd, round_limit=case.limit, deadline=end, lease=old)
+    assert len(entered) == 1 and not await rows(w, EnrichmentRun)
+    for budget in budgets:
+        assert await figures(loop.ledger, w, budget) == (0, 1, False)
+    monkeypatch.setattr(loop.gate, "evaluate", evaluate)
+    w.database.clock.advance(timedelta(seconds=61))
+    resumed = engine(w, service, stages)
+    new = await resumed.acquire(run, "second")
+    with pytest.raises(StorageConflict):
+        await loop.run(derived, cmd, round_limit=case.limit, deadline=end, lease=old)
+    caller = await resumed.access.requester(run, new, position, "round")
+    result = await loop.run(caller, cmd, round_limit=case.limit, deadline=end, lease=new)
+    assert (result.run.stop_reason, result.report.decision, len(result.run.rounds)) == expected(
+        case
+    )
+    assert [p.id for round in result.run.rounds for p in round.plans] == entered
+    assert len(entered) == 1 and len(await rows(w, EnrichmentRun)) == 1
+    assert result.run.spend[0].booked.value == 1
+    for budget in budgets:
+        assert await figures(loop.ledger, w, budget) == (0, 1, False)
+    await w.chain()
+
+
+@pytest.mark.case("embedded-inspection")
+@pytest.mark.parametrize(
+    "case",
+    [
+        "supported",
+        "unsupported",
+        "cancelled",
+        "041-statement",
+        "041-positive-statement",
+        "041-abstention",
+        "041-positive-abstention",
+        "close",
+        "rebuild",
+        "still-invalid",
+        "s2-earlier",
+        "s2-earlier-model",
+        "s2-later",
+        "s2-later-model",
+        "s2-missing",
+        "s2-clarify",
+    ],
+)
+async def test_embedded_analysis_uses_the_gate_and_one_budgeted_call(world, case, tmp_path):
+    import json
+    from dataclasses import replace
+
+    from eaief import Engine
+    from eaief.kernel.config import Settings
+    from eaief.kernel.errors import ConfigurationError
+    from eaief.kernel.refs import Ref
+    from eaief.model import (
+        AdapterManifest,
+        CancelTask,
+        CreateTask,
+        ModelObservation,
+        OriginalPrompt,
+        RequestEnvelope,
+        RunTask,
+    )
+    from eaief.ports import transaction
+    from eaief.services.budget import BudgetedCalls, BudgetLedger
+    from eaief.services.requirements import Enrichment, PlanTemplates, RoundBudget
+    from eaief.services.requirements.store import reference
+    from eaief.services.retrieval import GovernedIndex
+    from eaief.services.retrieval.plans import Retrieval
+    from eaief.services.task_runtime import Runtime
+    from eaief.services.workflow import WorkflowAccess
+    from tests.acceptance.s1_verification_scenes import (
+        configure_format,
+        render_package,
+        scripted,
+        wire,
+    )
+    from tests.acceptance.test_s1_verification import SCRIPTS, check_041
+    from tests.acceptance.test_verification_delivery import part, raw
+    from tests.integration.test_budget_ledger import (
+        STAGE,
+        definition,
+        figures,
+        observation,
+        quantity,
+    )
+    from tests.oracles.s1_verification import key
+    from tests.policy.examples import permit
+    from tests.requirements.examples import meta
+    from tests.workflow.examples import OPTIONS
+    from tests.workflow.scenes import PREDICATE, QUESTION, inspection_scene, metric_scene
+
+    metrics = case.startswith("s2-")
+    w = world
+    service, reviewer = await setup(w)
+    answer = next((a for a in SCRIPTS["answers"] if a["id"] == case), None)
+    if metrics:
+        t = await metric_scene(w, tmp_path, case)
+        await w.install(
+            permit("*"), destinations={t.ctx.destinations[t.adapter].resource.id: "restricted"}
+        )
+    else:
+        t = await inspection_scene(
+            w, tmp_path, SCRIPTS["scenes"][answer["scene"]] if answer else None
+        )
+        if answer:
+            await configure_format(t)
+    ctx = w.request()
+    sent = []
+
+    class Script:
+        async def complete_context(self, caller, task, stage, adapter, package, **kwargs):
+            async with transaction(w.database.store, caller, write=False) as unit:
+                from eaief.ports.context_storage import context_data
+
+                t.package = await (await context_data(unit)).get(package)
+            if metrics:
+                text = raw(part(t, value=t.facts, predicate=PREDICATE))
+            elif answer:
+                text = wire(t, answer)
+            else:
+                text = raw(
+                    part(t, value="X" if case in {"supported", "rebuild"} else "Contradiction")
+                )
+            sent.append((render_package(t.package), text))
+            model = scripted(t, sent[-1][0], t.package.output_schema, text)
+            return await model.complete_context(caller, task, stage, adapter, package, **kwargs)
+
+    ledger = BudgetLedger(w.service)
+    retrieval = Retrieval(GovernedIndex(w.service), sources=t.catalogue.sources)
+    loop = Enrichment(
+        t.ctx.requirements,
+        retrieval,
+        ledger,
+        PlanTemplates({}),
+        RoundBudget(
+            frozenset({"calls"}),
+            lambda plans: (quantity(len(plans)),),
+            lambda results, upper: observation(len(results)),
+        ),
+    )
+    manifest = AdapterManifest(
+        **meta(w, "adp"),
+        name="local",
+        version="1",
+        port="WorkflowEngine",
+        capabilities=("checkpoints",),
+        control_modes=(ctx.control_mode,),
+        observable_fields=(),
+        limitations=(),
+    )
+    async with transaction(w.database.store, ctx) as unit:
+        await (await unit.repository(AdapterManifest)).append(manifest, 0)
+    runtime = Runtime(
+        settings=Settings(control_mode=ctx.control_mode),
+        location="workshop",
+        adapter=t.adapter,
+        manifest=Ref("adapter", manifest.id, 1, ctx.tenant),
+        access=WorkflowAccess(w.service, (service,)),
+        options=OPTIONS,
+        delivery=t.gate,
+        calls=BudgetedCalls(ledger, {"completion": frozenset({"calls"})}),
+        model=Script(),
+        enrichment=loop,
+        minimum=ctx.control_mode,
+        label=STAGE,
+        rounds=0 if case == "s2-missing" else 2,
+        bounds=(quantity(1),),
+        reviewer=reviewer,
+        review_seconds=120,
+        clarification_seconds=120,
+        close_seconds=10,
+    )
+    for invalid in (replace(runtime, model=None), replace(runtime, location="")):
+        with pytest.raises(ConfigurationError):
+            Engine(invalid)
+    engine = Engine(runtime)
+    prompt = OriginalPrompt(
+        **meta(w, "prm"),
+        text=QUESTION
+        if metrics
+        else f"Which finding covers {t.s.subjects[0]} and {t.s.subjects[1]}?",
+    )
+    envelope = RequestEnvelope(
+        **meta(w, "req"),
+        prompt=reference(prompt),
+        principal=ctx.principal,
+        purpose=ctx.purpose,
+        control_mode=ctx.control_mode,
+        trace_id=ctx.trace_id,
+    )
+    create = CreateTask(
+        **meta(w, "cmd"),
+        prompt=reference(prompt),
+        request=reference(envelope),
+        idempotency_key="inspection",
+    )
+    op = await engine.tasks.create(
+        ctx,
+        create,
+        prompt,
+        envelope,
+        t.s,
+    )
+    t.task = op.task
+    assert op.status == "running"
+    with pytest.raises(ConfigurationError):
+        engine.sync(engine.tasks.read, ctx, op.task)
+    if case == "cancelled":
+        command = CancelTask(
+            **meta(w, "cmd"), task=op.task, idempotency_key="withdraw", reason="Changed scope"
+        )
+        stopped = await engine.tasks.cancel(ctx, command)
+        assert stopped.status == "cancelled" and not sent
+        assert await engine.tasks.cancel(ctx, command) == stopped
+        return
+    budgets = [definition(w, op.task, level, 1) for level in ("task", "stage", "tenant")]
+    for budget in budgets:
+        await ledger.configure(w.request(), budget)
+    command = RunTask(**meta(w, "cmd"), task=op.task, idempotency_key="run")
+    if case == "close":
+        import anyio
+
+        from eaief.kernel.errors import OperationTimeout, StorageConflict
+        from eaief.ports.storage import require_lease
+
+        entered = anyio.Event()
+        leases = []
+
+        async def pause(name, item):
+            leases.append(item.lease)
+            entered.set()
+            await anyio.sleep_forever()
+
+        async def worker():
+            with pytest.raises(OperationTimeout):
+                await engine.tasks.run(ctx, command)
+
+        engine.tasks._drive = pause
+        with anyio.fail_after(15):
+            async with anyio.create_task_group() as group:
+                group.start_soon(worker)
+                await entered.wait()
+                await engine.close()
+        assert not engine.tasks._active and not sent
+        with pytest.raises(ConfigurationError):
+            await engine.tasks.run(ctx, command)
+        async with transaction(w.database.store, ctx, False) as unit:
+            with pytest.raises(StorageConflict):
+                await require_lease(unit, leases[0])
+        fresh = Engine(runtime)
+        tick = await fresh.tasks.recover()
+        assert tick.processed == (op.run,) and not tick.failed
+        await fresh.close()
+        return
+    if case in {"rebuild", "still-invalid"}:
+        from eaief.model import ContextBudget
+        from eaief.model.context_address import context_ref
+
+        project = t.ctx.project
+        projections = []
+
+        async def invalidate_first(caller, request):
+            package = await project(caller, request)
+            projections.append(context_ref(package))
+            if len(projections) == 1:
+                assert await t.ctx.invalidate(
+                    w.request(), package.items[0].object_ref, "revoked"
+                ) == (projections[0],)
+                if case == "rebuild":
+                    # A new destination ceiling changes the canonical input.
+                    t.ctx.destinations[t.adapter] = replace(
+                        t.ctx.destinations[t.adapter], budget=ContextBudget(maximum=64000)
+                    )
+            return package
+
+        t.ctx.project = invalidate_first
+    finished = await engine.tasks.run(ctx, command)
+    if case == "still-invalid":
+        assert len(projections) == 2 and projections[0] == projections[1]
+        assert (await engine.tasks.read(ctx, op.task)).task.state == "blocked"
+        assert not sent and not await rows(w, ModelObservation)
+        return
+    if case == "rebuild":
+        assert len(projections) == len(set(projections)) == 2
+        assert context_ref(t.package) == projections[-1]
+    if case == "s2-clarify":
+        from eaief.model import ClarifyTask, ResumeTask, StageCheckpoint
+
+        view = await engine.tasks.read(ctx, op.task)
+        assert view.task.state == "waiting_human" and view.waiting and not sent, view
+        revised = await engine.tasks.clarify(
+            ctx,
+            ClarifyTask(
+                **meta(w, "cmd"),
+                task=op.task,
+                question=view.waiting.id,
+                answer="Yes",
+                idempotency_key="confirm",
+            ),
+        )
+        engine = Engine(runtime)
+        finished = await engine.tasks.resume(
+            ctx,
+            ResumeTask(
+                **meta(w, "cmd"),
+                task=op.task,
+                reason="Confirmed",
+                idempotency_key="continue",
+            ),
+        )
+        assert (await engine.tasks.read(ctx, op.task)).task.specification == reference(revised)
+        marks = await rows(w, StageCheckpoint)
+        for stage in ("RUN-05", "RUN-08", "RUN-11"):
+            assert sorted(m.iteration for m in marks if m.stage == stage) == [0, 1], stage
+    if case == "s2-missing":
+        view = await engine.tasks.read(ctx, op.task)
+        assert view.task.state == "blocked" and view.gaps, (finished, view)
+        assert view.task.delivery is None and not sent
+        from eaief.model import ResumeTask
+
+        reopen = ResumeTask(
+            **meta(w, "cmd"),
+            task=op.task,
+            reason="Check for new findings",
+            idempotency_key="refresh",
+        )
+        blocked = await engine.tasks.resume(ctx, reopen)
+        refreshed = await engine.tasks.read(ctx, op.task)
+        assert refreshed.task.state == "blocked" and refreshed.gaps and not sent
+        assert refreshed.task.revision == view.task.revision + 2
+        assert await engine.tasks.resume(ctx, reopen) == blocked
+        return
+    assert finished.status == "completed", finished
+    assert (
+        await engine.operations.read(ctx, Ref("operation", op.id, op.revision, ctx.tenant))
+        == finished
+    )
+    view = await engine.tasks.read(ctx, op.task)
+    assert len(view.modes) == 1 and view.waiting is None
+    assert await engine.tasks.run(ctx, command) == finished and len(sent) == 1
+    assert all(subject in sent[0][0] for subject in t.s.subjects)
+    (seen,) = await rows(w, ModelObservation)
+    assert seen.output == sent[0][1]
+    delivered = await engine.tasks.delivered(ctx, op.task)
+    if answer:
+        from eaief.model import Claim, ClaimAssessment
+        from eaief.ports.delivery_storage import delivery_data
+
+        ref = view.task.delivery
+        async with transaction(w.database.store, ctx, write=False) as unit:
+            data = await delivery_data(unit)
+            row = await data.get(ref)
+            measured = [
+                (
+                    await (await unit.repository(Claim)).get(item.claim),
+                    await (await unit.repository(ClaimAssessment)).get(item.assessment),
+                )
+                for item in await data.claims(ref)
+            ]
+        assert row.raw_answer == seen.output
+        assert row.disposition == delivered.disposition == key()[case]["disposition"]
+        assert delivered.delivered_answer == (
+            seen.output if row.disposition == "released" else None
+        )
+        await check_041(t, answer, ref, row, measured)
+    elif metrics:
+        assert delivered.disposition == "released" and delivered.delivered_answer == seen.output
+        assert json.loads(delivered.delivered_answer)["parts"][0]["claim"]["value"] == t.expected
+        if "earlier" in case:
+            assert all(
+                key not in sent[0][0]
+                for key in (
+                    "as_known_at_period_3",
+                    "late_correction",
+                    "components",
+                    "change_at_period_3",
+                )
+            )
+    elif case in {"supported", "rebuild"}:
+        assert (view.task.state, view.task.outcome) == ("completed", "released")
+        assert delivered.delivered_answer == seen.output
+    else:
+        assert (view.task.state, view.task.outcome) == ("partial", "withheld")
+        assert delivered.delivered_answer is None
+    for budget in budgets:
+        assert await figures(ledger, w, budget) == (0, 1, False)
+    await w.chain()

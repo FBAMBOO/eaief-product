@@ -75,6 +75,21 @@ class Advance:
 
 
 @dataclass(frozen=True)
+class Invocation:
+    """Short-lived service work outside the checkpoint transaction."""
+
+    context: RequestContext
+    task: Task
+    run: WorkflowRun
+    lease: Lease
+    iteration: int
+
+
+Publish = Callable[[Step], Awaitable[Advance]]
+Prepare = Callable[[Invocation], Awaitable[Publish]]
+
+
+@dataclass(frozen=True)
 class Stage:
     """A versioned slot in a pipeline. Only an explicitly named wake signal is accepted."""
 
@@ -83,6 +98,8 @@ class Stage:
     apply: Callable[[Step], Awaitable[Advance]]
     signal: str | None = None
     iteration: int = 0
+    prepare: Prepare | None = None
+    after_answer: int | None = None
 
 
 Barrier = Callable[[str, Ref], None]

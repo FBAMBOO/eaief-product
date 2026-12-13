@@ -152,6 +152,15 @@ async def test_unassessed_is_a_blocked_edge_only(world):
     (task,) = await rows(w, Task)
     assert (task.state, task.transition_reason, task.outcome) == ("blocked", "unassessed", None)
     assert op.task.revision == task.revision
+    from eaief.model import WorkflowTimer
+
+    (timer,) = await rows(w, WorkflowTimer)
+    assert timer.kind == "deadline" and timer.state == "pending"
+    w.database.clock.set(timer.due)
+    assert (await local.tick("deadline")).processed == (run,)
+    (closed,) = await rows(w, WorkflowTimer)
+    assert closed.state == "cancelled"
+    assert (await local.query(ctx, run)).status == "failed"
 
 
 @pytest.mark.case("recover-model-budget")

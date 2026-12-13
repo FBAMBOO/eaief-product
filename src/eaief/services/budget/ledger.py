@@ -315,6 +315,8 @@ class BudgetLedger:
         observed: Callable[[Result, BudgetQuantity], BudgetObservation],
         *,
         consumes: frozenset[Dimension],
+        publish: Callable[[SecurityUnit, Result, tuple[Reservation, ...]], Awaitable[None]]
+        | None = None,
     ) -> tuple[Result, tuple[Reservation, ...]]:
         """Return the durable settlement receipts together with the operation result."""
         holds, fresh = await self._reserve(ctx, task, stage, bounds, expires_at, consumes)
@@ -325,7 +327,7 @@ class BudgetLedger:
         with model_booking(ctx) as booking:
             booking.holds = tuple(map(ref, holds))
             result = await operation()
-        return result, await self._settle_call(ctx, task, holds, bounds, result, observed)
+        return result, await self._settle_call(ctx, task, holds, bounds, result, observed, publish)
 
     async def context_call(
         self,
@@ -372,18 +374,24 @@ class BudgetLedger:
         bounds: tuple[BudgetQuantity, ...],
         result: Result,
         observed: Callable[[Result, BudgetQuantity], BudgetObservation],
+        publish: Callable[[SecurityUnit, Result, tuple[Reservation, ...]], Awaitable[None]]
+        | None = None,
     ) -> tuple[Reservation, ...]:
         observations = [
             (hold.id, observed(result, upper)) for hold, upper in zip(holds, bounds, strict=True)
         ]
 
         async def settle_call(writer: BudgetWriter) -> tuple[Reservation, ...]:
-            return tuple(
+            settled = tuple(
                 [
                     await writer.settle(await writer.owned(task, identifier), usage)
                     for identifier, usage in observations
                 ]
             )
+
+            if publish is not None:
+                await publish(writer.unit, result, settled)
+            return settled
 
         settlement_id = digest(
             {"call_request": ctx.request_id, "reservations": [h.id for h in holds]}

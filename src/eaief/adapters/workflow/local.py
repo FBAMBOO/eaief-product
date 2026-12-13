@@ -2,9 +2,9 @@
 
 import builtins
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Literal, Self
 
@@ -27,9 +27,11 @@ from eaief.kernel.refs import Ref
 from eaief.model import (
     HumanStep,
     IdempotencyEntry,
+    JsonObject,
     Lease,
     Operation,
     RequestEnvelope,
+    ResumeTask,
     RunTask,
     SignalReceipt,
     StageCheckpoint,
@@ -41,7 +43,7 @@ from eaief.model import (
     transition,
 )
 from eaief.ports.storage import Idempotency, SecurityUnit, require_lease
-from eaief.ports.workflow import Access, Advance, Barrier, Stage, Step
+from eaief.ports.workflow import Access, Advance, Barrier, Invocation, Stage, Step
 from eaief.ports.workflow_storage import WorkflowStore, workflow_data
 
 from .records import CLOSED, Changes, Position, anchor, read, ref
@@ -113,6 +115,10 @@ class Local:
             raise ConfigurationError("Workflow scheduling requires indexed work and lease renewal.")
         if (
             not stages
+            or any(
+                s.after_answer is not None and not 0 <= s.after_answer < index
+                for index, s in enumerate(stages)
+            )
             or len({(s.name, s.iteration) for s in stages}) != len(stages)
             or any(not s.name.strip() or not s.version.strip() or s.iteration < 0 for s in stages)
         ):
@@ -124,7 +130,16 @@ class Local:
         self.pipeline = digest(
             [
                 options.model_dump(mode="json"),
-                [[s.name, s.version, s.iteration, s.signal] for s in stages],
+                [
+                    [
+                        s.name,
+                        s.version,
+                        s.iteration,
+                        s.signal,
+                        *([s.after_answer] if s.after_answer is not None else []),
+                    ]
+                    for s in stages
+                ],
             ]
         )
         self._services = {c.tenant: c for c in access.coordinators}
@@ -274,6 +289,53 @@ class Local:
             )
             await change.publish(pos, pos.task, now, waiting=None, timer=None)
 
+    async def reopen(self, context: RequestContext, run: Ref, command: ResumeTask) -> bool:
+        """Return to assessment once per explicit, current blocked-task request."""
+        restart = {s.after_answer for s in self.stages if s.after_answer is not None}
+        if len(restart) != 1:
+            raise ConfigurationError("The pipeline has no unique reassessment stage.")
+        fingerprint = digest(command.model_dump(mode="json"))
+        key = digest([context.principal, run.id, command.idempotency_key])
+        async with self._write(context, "resume", run) as change:
+            unit = change.unit
+            pos = await read(unit, run)
+            if (
+                pos.run.principal != context.principal
+                or command.task.id != pos.task.id
+                or command.tenant != run.tenant
+                or command.created_by != context.principal
+                or pos.run.pipeline_digest != self.pipeline
+            ):
+                raise PolicyDenied()
+            bindings = await unit.idempotency("workflow.reopen")
+            if await _replay(bindings, key, fingerprint):
+                return False
+            now = self.access.clock.now()
+            if pos.task.state != TaskState.BLOCKED or now >= pos.run.deadline:
+                raise StorageConflict("A live blocked task is required.")
+            timer = await change.timer(pos.run, "cancelled")
+            if timer is None or timer.kind != "deadline":
+                raise StorageConflict("The suspension has changed.")
+            task = await change.move(pos.task, run, TaskState.ENRICHING)
+            state = await unit.security()
+            # A new assessment cannot replay an old command, even if the answer
+            # changed in the catalogue while the specification stayed the same.
+            await state.put("workflow-reopened", run.id, JsonObject({"revision": task.revision}))
+            await bindings.bind(
+                IdempotencyEntry(key=key, fingerprint=fingerprint, result=ref(task))
+            )
+            await change.publish(
+                pos,
+                task,
+                now,
+                cursor=next(iter(restart)),
+                timer=None,
+                waiting=None,
+                attempt=1,
+                problem=None,
+            )
+            return True
+
     async def acquire(self, run: Ref, holder: str) -> Lease:
         """Acquire a new generation at the immutable run anchor."""
         async with self._write(self._service(run), "acquire", run) as change:
@@ -315,7 +377,7 @@ class Local:
             await change.audit()
             return updated
 
-    async def _admit(self, context: RequestContext, run: Ref, lease: Lease) -> Position:
+    async def _admit(self, context: RequestContext, run: Ref, lease: Lease) -> tuple[Position, int]:
         if lease.resource != run:
             raise StorageConflict("Wrong run lease.")
         async with self.access.open(context, "resume", run, write=False) as (unit, _):
@@ -329,28 +391,97 @@ class Local:
                     unit, timer
                 ):
                     raise StorageConflict("The run is still suspended.")
-            return pos
+            reopened = await (await unit.security()).get("workflow-reopened", run.id)
+            epoch = int(str(reopened.unpack()["revision"])) if reopened else 0
+            return pos, epoch
 
     async def resume(self, context: RequestContext, run: Ref, lease: Lease) -> Operation:
-        pos = await self._admit(context, run, lease)
+        operation, _ = await self.advance(context, run, lease)
+        return operation
+
+    async def advance(
+        self, context: RequestContext, run: Ref, lease: Lease
+    ) -> tuple[Operation, bool]:
+        """Return the committed operation and whether the driver must yield."""
+        try:
+            pos, epoch = await self._admit(context, run, lease)
+            if (
+                lease.expires_at - self.access.clock.now()
+            ).total_seconds() <= self.options.lease_seconds - self.options.renew_seconds:
+                lease = await self.renew(lease)
+            return await self._resume(pos, run, lease, epoch)
+        except anyio.get_cancelled_exc_class():
+            # Hand back our generation only. A completed publication released its
+            # own fence and a later holder must never be displaced by shutdown.
+            # The interrupted asyncio task is still cancelling. Policy correctly
+            # refuses new writes on it, so a bounded child owns this cleanup.
+            with anyio.move_on_after(self.options.renew_seconds, shield=True):
+                async with anyio.create_task_group() as group:
+                    group.start_soon(self._relinquish, run, lease)
+            raise
+
+    async def _relinquish(self, run: Ref, lease: Lease) -> None:
+        try:
+            async with self._write(self._service(run), "release", run) as change:
+                await (await change.unit.leases()).release(lease)
+                await (await workflow_data(change.unit)).leased_until(run, self.access.clock.now())
+                change.records.append(run)
+                await change.audit()
+        except StorageConflict:
+            # Publication or another worker already changed the fence.
+            return
+
+    async def _resume(
+        self, pos: Position, run: Ref, lease: Lease, epoch: int
+    ) -> tuple[Operation, bool]:
         stage = self.stages[pos.run.cursor]
+        if stage.prepare is not None:
+            stage = replace(
+                stage, iteration=stage.iteration + pos.task.specification.revision - 1 + epoch
+            )
         key = digest([run.tenant, run.id, stage.name, stage.iteration])
         service = self._service(run)
-        lease = await self.renew(lease)
         ctx = await self.access.requester(run, lease, pos.run, key)
         try:
+            if stage.prepare is not None and self.access.clock.now() < pos.run.deadline:
+                # Service calls own their own transactions. Admit before any call,
+                # then confirm the lease, position and policy again at publication.
+                async with self.access.open(ctx, "stage", run, write=False) as (unit, _):
+                    await require_lease(unit, lease)
+                    if await read(unit, run) != pos:
+                        raise StorageConflict("Run changed before preparation.")
+                expires = min(
+                    pos.run.deadline,
+                    self.access.clock.now() + timedelta(seconds=self.options.stage_seconds),
+                )
+                try:
+                    with anyio.fail_after(self.options.stage_seconds):
+                        publish = await stage.prepare(
+                            Invocation(ctx, pos.task, pos.run, lease, stage.iteration)
+                        )
+                    if self.access.clock.now() >= expires:
+                        raise OperationTimeout("Stage deadline expired.")
+                except StorageError:
+                    raise
+                except Exception as exc:
+                    # The normal failure/timeout classifier runs under the fence.
+                    async def failed(step: Step, problem: Exception = exc) -> Advance:
+                        raise problem
+
+                    publish = failed
+                stage = replace(stage, apply=publish)
             async with self._write(ctx, "stage", run) as change:
-                op = await self._step(change, pos, lease, stage, None)
+                op, suspended = await self._step(change, pos, lease, stage, None)
         except PolicyDenied as exc:
             # A revoked requester cannot author a revision. Record the stop as coordinator.
             async with self._write(service, "stop", run) as change:
-                op = await self._step(change, pos, lease, stage, exc)
+                op, suspended = await self._step(change, pos, lease, stage, exc)
         self.barrier("committed", ref(op))
-        return op
+        return op, suspended
 
     async def _step(
         self, change: Changes, pos: Position, lease: Lease, stage: Stage, failure: EAIEFError | None
-    ) -> Operation:
+    ) -> tuple[Operation, bool]:
         unit = change.unit
         row = pos.run
         run = anchor(row)
@@ -453,6 +584,8 @@ class Local:
                     review=result.review,
                     specification=result.specification,
                 )
+            if result.specification is not None and stage.after_answer is not None:
+                cursor = stage.after_answer
             wait = result.wait_seconds
             if result.human:
                 await change.save(result.human)
@@ -478,8 +611,30 @@ class Local:
             )
         )
         await (await workflow_data(unit)).checkpoint(step)
+        if stage.prepare is not None and outcome in ("completed", "advanced", "waiting"):
+            index = await unit.idempotency("workflow.stage")
+            await index.bind(
+                IdempotencyEntry(
+                    key=digest([run.id, stage.name, stage.iteration]),
+                    fingerprint=step.digest,
+                    result=ref(step),
+                )
+            )
         timer = None
-        if wait or result.human:
+        if task.state == TaskState.BLOCKED:
+            due = row.deadline
+            timer = await change.save(
+                WorkflowTimer(
+                    **change.metadata(WorkflowTimer),
+                    run=run,
+                    target=ref(step),
+                    due=due,
+                    generation=row.revision,
+                    kind="deadline",
+                    state="pending",
+                )
+            )
+        elif wait or result.human:
             due = (
                 result.human.expires_at
                 if result.human
@@ -496,8 +651,6 @@ class Local:
                     state="pending",
                 )
             )
-        if task.state == TaskState.BLOCKED:
-            due = row.deadline
         op = await change.publish(
             pos,
             task,
@@ -510,7 +663,7 @@ class Local:
         )
         self.barrier("publishing", ref(step))
         await (await unit.leases()).release(lease)
-        return op
+        return op, timer is not None or task.state == TaskState.BLOCKED
 
     def _validate(self, row: WorkflowRun, result: Advance) -> None:
         last = row.cursor + 1 == len(self.stages)
@@ -540,7 +693,9 @@ class Local:
         ):
             raise InvalidValue("Invalid workflow stage result.")
 
-    async def tick(self, holder: str) -> Tick:
+    async def tick(
+        self, holder: str, *, sweep: Callable[[RequestContext, int], Awaitable[None]] | None = None
+    ) -> Tick:
         """Rotate tenants and cap attempts, including lost claims, on every recovery pass."""
         processed = []
         failed = []
@@ -551,6 +706,8 @@ class Local:
             target = Ref("other_registered", ctx.tenant, 1, ctx.tenant)
             self._rotation = (start + offset + 1) % len(services)
             try:
+                if sweep is not None:
+                    await sweep(ctx, min(remaining, self.options.tenant_limit))
                 async with self.access.open(ctx, "recover", target, write=False) as (unit, _):
                     runs = await (await workflow_data(unit)).due(
                         self.access.clock.now(), min(remaining, self.options.tenant_limit)

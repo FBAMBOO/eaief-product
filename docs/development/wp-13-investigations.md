@@ -383,3 +383,209 @@ With the bound write the interrupted case retains no task or specification.
 A repeat returns the cancellation. An uninterrupted request stores the
 original specification and returns a running operation. The six SQLite
 intake cases and both boundary modules passed together (41 passed).
+
+## Enrichment interrupted after settlement
+
+A fresh holder retried an interrupted enrichment after the first retrieval
+round had settled. The raw ledger already showed one actual unit at each
+scope, the provider had received one request, and there was no terminal
+run. The caller got `StorageConflict` for an unfinished invocation. It should
+recover the durable results without paying for the retrieval twice.
+
+* Failure search, `record_operation_result` in
+  [DBOS](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4214-L4249).
+  Group the operation result and commit before proceeding. Its
+  [commit control](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L291-L318)
+  checks the value visible to the caller, which alone cannot count charges.
+* Containment search, `check_execution` and the
+  [transactional owner check](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4126-L4154).
+  The [handoff test](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L985-L1024)
+  refuses a stale owner's final result. An owner token cannot establish
+  whether an old retrieval still matches the present source generation.
+
+Record the plan keys, result references and receipt references in the
+same writer as settlement. Require a live lease on the task and match the
+recomputed keys before using the stored results. Refuse the superseded
+lease. With a new holder the SQLite control produced the oracle's
+stop reason and decision. The ledger showed one charge and the provider
+count stayed at one. This covers settlement through gate evaluation,
+not the window before a retrieval has a settlement.
+
+## Mixed module versions in a scratch selection
+
+I changed the workflow port and the local adapter in a scratch tree after
+the PostgreSQL 19 selection had started. Both new round cases stopped in
+plugin discovery with `InvalidPlugin`. The other 34 passed. The same
+selection on PostgreSQL 14 had passed 36 cases before that edit.
+
+* Failure search, `sys.modules` in
+  [CPython](https://github.com/python/cpython/blob/6cb20a219a860eaf687b2d968b41c480c7461909/Lib/importlib/_bootstrap.py#L1349-L1359)
+  and [its cache test](https://github.com/python/cpython/blob/6cb20a219a860eaf687b2d968b41c480c7461909/Lib/test/test_importlib/import_/test_caching.py#L26-L33).
+  A loaded module is reused even if a new file has appeared.
+* Containment search, `ImportPathMismatchError` in
+  [pytest](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/src/_pytest/pathlib.py#L595-L610)
+  and [its renamed directory control](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/testing/test_pathlib.py#L206-L219).
+  Comparing a path cannot detect replacement of content at that same path.
+
+With the old port shape and new adapter the direct import raised
+`ImportError` for `Invocation` and discovery reported the same
+`InvalidPlugin`. A fresh process discovered `local`. This reproduces
+a sufficient cause. The failed process did not preserve its inner
+exception. A frozen source copy passed all six selected round and
+clarification cases on SQLite and PostgreSQL 19. Keep gate sources fixed
+for the full command. No change to plugin discovery.
+
+## Reading a projected package in the scripted fixture
+
+The first embedded positive control looked for the current package in
+the generic revision repository. It raised `MissingRecord` before the
+script received input. The prior projection was present.
+
+* Failure search, `is_legacy_context` in
+  [EAIEF storage](https://github.com/FBAMBOO/eaief-product/blob/9823d8de98406b042cba5169133580fe13ee0b40/src/eaief/adapters/storage/records.py#L157-L174)
+  and the [comparison fixture](https://github.com/FBAMBOO/eaief-product/blob/9823d8de98406b042cba5169133580fe13ee0b40/tests/acceptance/test_context_comparison_access.py#L22-L35).
+  A modern projection uses its own store.
+* Containment search, `context_data` in
+  [the storage port](https://github.com/FBAMBOO/eaief-product/blob/9823d8de98406b042cba5169133580fe13ee0b40/src/eaief/ports/context_storage.py#L36-L45)
+  and the [integrity test](https://github.com/FBAMBOO/eaief-product/blob/9823d8de98406b042cba5169133580fe13ee0b40/tests/acceptance/test_context_projection.py#L318-L331).
+  Read the exact addressed package in the test double. A fixture lookup
+  cannot replace service authorization. The provider still redeems the input
+  through the context service and charges the ledger.
+
+The corrected SQLite controls retained the two original scripted replies,
+delivered only the supported one and sent nothing on cancellation.
+
+## Sharing S2 setup between catalogue and embedded checks
+
+The extraction first omitted the semantic document and its source from
+the fixture result. The original local-model control reached the raw
+relation but stopped with `NameError` before the replacement-document
+check. Four embedded callers had evidence but no test world for the
+scripted adapter. Their operator records showed `AttributeError` at
+cursor 8 and the operations failed without delivery. The other two
+controls passed, including blocking the missing definition.
+
+* Failure search, `UndefinedName` in
+  [Pyflakes 3.4.0](https://github.com/PyCQA/pyflakes/blob/59ec4593efd4c69ce00fdb13c40fcf5f3212ab10/pyflakes/checker.py#L1112-L1130)
+  and its [name resolution tests](https://github.com/PyCQA/pyflakes/blob/59ec4593efd4c69ce00fdb13c40fcf5f3212ab10/pyflakes/test/test_undefined_names.py#L7-L31).
+  Check loads against visible bindings. This finds the missing locals
+  but cannot prove which attributes a runtime object supplies.
+* Containment search, `fixture_result` in
+  [pytest](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/src/_pytest/fixtures.py#L921-L930)
+  and the [value retrieval control](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/testing/python/fixtures.py#L839-L867).
+  Explicitly pass the result of setup to the consumer. A resolved
+  fixture alone cannot show that a verifier checked the captured value.
+
+The loader now returns all the inputs to the original checks. Both
+original controls and all five initial embedded controls passed on
+SQLite. Neither the loader nor the scripted response uses the key for
+input. The source fixture materializes a comparison from catalogue
+readings with witnesses, which the verifier checks as a structured
+record. The four delivered claims match the independent early and
+late views, with and without the model. The missing definition has a
+stored gap, no call and no delivered text. This does not test SQL
+generation or independently verify the derivation of an arithmetic
+claim by the engine.
+
+## Clarification changes the current report
+
+After the requester answered a real conditional requirement, the raw
+specification advanced to revision two. The resume operation attempted
+to reopen the previous assessment and raised `StorageConflict` before
+any context went to the model. The revised specification must receive
+its own evaluation.
+
+* Failure search, `resume` in
+  [LangGraph](https://github.com/langchain-ai/langgraph/blob/288f4046d72b2af31b1c5a9b3b8f5ce6a97ed0db/libs/langgraph/langgraph/pregel/_loop.py#L980-L1006)
+  and the [interrupt loop](https://github.com/langchain-ai/langgraph/blob/288f4046d72b2af31b1c5a9b3b8f5ce6a97ed0db/libs/langgraph/tests/test_pregel.py#L5015-L5090).
+  Resume from the saved question and re-enter the work that depends
+  on its answer. A user-provided value cannot select an engine cursor.
+* Containment search, `function_id` in
+  [DBOS](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4126-L4154)
+  and the [commit interruption control](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L291-L318).
+  Bind an operation result to the invocation and owner. A stage name
+  alone cannot distinguish work on two specification revisions.
+
+Only a bound clarification can return the cursor to the configured
+assessment stage. The new iteration keys each service command and
+checkpoint. After restart the stored RUN-05, RUN-08 and RUN-11 each
+had iterations zero and one. The one scripted call and the delivered
+comparison matched the earlier view. Alongside this case both the
+supported and contradicted inspection cases passed on SQLite.
+## Shutdown during active stage preparation
+
+The SQLite control interrupted preparation after admission. The raw
+store still considered the old fence live even though shutdown returned
+and the caller saw a typed interruption. No model call occurred. The
+worker should return its lease before another engine recovers the task.
+
+* Failure search, `shield` in
+  [AnyIO](https://github.com/agronholm/anyio/blob/ab0a88f80c7cb4c0e55b7c30ecb8f998b16f3f75/src/anyio/_backends/_asyncio.py#L470-L479)
+  and [the pending cancellation test](https://github.com/agronholm/anyio/blob/ab0a88f80c7cb4c0e55b7c30ecb8f998b16f3f75/tests/test_taskgroups.py#L931-L947).
+  A shield stops cancellation propagation across that scope. It cannot
+  clear the native cancelling flag, which enforcement checks before
+  authorizing a writer. A probe entered cleanup but never reached the
+  scheduling update.
+* Containment search, `shield` and `_run_to_completion` in
+  [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy/blob/c3c8a1f40d787ae9e693de7130454f491589daf9/lib/sqlalchemy/ext/asyncio/engine.py#L981-L982)
+  and [its cancellation sweep](https://github.com/sqlalchemy/sqlalchemy/blob/c3c8a1f40d787ae9e693de7130454f491589daf9/test/ext/asyncio/test_cancellation.py#L107-L120).
+  Complete cleanup under a separate task. Closing a connection does not
+  release a durable workflow lease or authorize a new holder.
+
+A bounded child now obtains its own coordinator permit and releases only
+the matching lease in the transaction that makes the run due again.
+The stale lease failed its check after shutdown. No answer escaped and
+the replacement engine advanced exactly the interrupted run.
+
+## Duration of the embedded paths
+
+With coverage, the case 041 positive statement and later S2 cases
+crossed the 48-second diagnostic point in a local selection. The 041
+diagnostic showed ordinary delivery witness validation. The expected
+result is the same adjudication with room below the 60-second limit.
+
+* Failure search, `activate` in
+  [Temporal Python](https://github.com/temporalio/sdk-python/blob/4cfe7c3f7700b0b5054db69fe7cb52812a624402/temporalio/worker/_workflow_instance.py#L648-L659)
+  and [the continuation control](https://github.com/temporalio/sdk-python/blob/4cfe7c3f7700b0b5054db69fe7cb52812a624402/tests/worker/test_workflow.py#L2659-L2684).
+  Return the activation outcome directly. A completion signal cannot
+  authorize a later request or substitute for a delivery read.
+* Containment search, `faulthandler_timeout` in
+  [pytest](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/src/_pytest/faulthandler.py#L76-L86)
+  and [the subprocess control](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/testing/test_faulthandler.py#L83-L108).
+  Keep the item timer and capture the active stack. A single stack
+  sample does not prove deadlock or assign a cause.
+
+The driver takes the suspension flag from the committed operation and
+checks lease age before initiating renewal. Four covered controls
+passed, but three still crossed the diagnostic point with another
+selection running. The embedded fixture now installs the profile and
+sources directly. It no longer creates an unrelated task to project a
+first copy of the package. The embedded task still projects and reopens
+its own package. The stored raw answer and the independent delivery
+checks both remain. No deadline or coverage setting changed.
+
+## Invalidation between projection and a booked call
+
+A source dependency was invalidated after RUN-12 and before the model.
+Initially the driver stopped with `StorageConflict` and no call.
+The first change attempted a fresh projection. The service returned the
+same address twice because all content determinants were identical.
+The driver blocked the send, but the test incorrectly expected a new
+address on every request.
+
+* Failure search, `cache_clear` in
+  [CPython](https://github.com/python/cpython/blob/6cb20a219a860eaf687b2d968b41c480c7461909/Lib/functools.py#L654-L661)
+  and [the recomputation control](https://github.com/python/cpython/blob/6cb20a219a860eaf687b2d968b41c480c7461909/Lib/test/test_functools.py#L1333-L1339).
+  Discard an invalid reuse decision. A durable evidence address must
+  remain immutable, so clearing historical rows would be wrong.
+* Containment search, `version_id_col` in
+  [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy/blob/c3c8a1f40d787ae9e693de7130454f491589daf9/lib/sqlalchemy/orm/loading.py#L1468-L1476)
+  and [the stale writer](https://github.com/sqlalchemy/sqlalchemy/blob/c3c8a1f40d787ae9e693de7130454f491589daf9/test/orm/test_versioning.py#L210-L229).
+  Check the current version before accepting a result. A new request
+  identifier alone says nothing about the validity of its package.
+
+Have the context service reproject once and reopen the returned
+address. Identical inputs must stay blocked while that address is
+invalid. The positive control supplies a new destination token ceiling
+and requires a distinct verified address, a single call using that
+package, and delivery of the supported answer.

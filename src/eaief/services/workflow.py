@@ -48,7 +48,7 @@ class WorkflowAccess:
         permit = None
         if (
             write
-            and action in {"cancel", "stage", "signal", "create"}
+            and action in {"cancel", "stage", "signal", "create", "resume"}
             and ctx.principal != service.principal
         ):
             permit = await self._writes.policy.enforce(service, "workflow.coordinate", target)
