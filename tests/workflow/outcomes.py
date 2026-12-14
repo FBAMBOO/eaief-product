@@ -124,4 +124,33 @@ async def outcome(w, ctx, tasks, op, command, s, sent):
         assert view.task.state == expected_state
         assert not view.task.outcome and not view.task.delivery and len(sent) == 1
     assert s.instrument.calls(original.id).count(("submit",)) == 1
+    from tests.oracles.workflow_history import action_stages, completed_history, suspended_history
+
+    path = action_stages(s.script["approval"])
+    if expected["disposition"] == "verified":
+        saved, task, modes, _ = await completed_history(w.database.store, ctx, op.run, path)
+        assert (saved, task, modes) == (view.operation, view.task, view.modes)
+    else:
+        steps = [("approval", "answered")] if s.script["approval"] else []
+        await suspended_history(w.database.store, ctx, view, path[: path.index("RUN-17")], steps)
     await assess(w.database.store, w.ctx, s.instrument.path, expected, original.id)
+
+    if s.key in ("different", "uncertain correction"):
+        from eaief.model import CancelTask
+        from tests.requirements.examples import meta
+
+        cancel = CancelTask(
+            **meta(w, "cmd"), task=op.task, idempotency_key="withdraw", reason="Changed scope"
+        )
+        with pytest.raises(StorageConflict, match="Reconcile outstanding execution"):
+            await tasks.cancel(ctx, cancel)
+        assert await tasks.read(ctx, op.task) == view
+        w.database.clock.advance(timedelta(days=1))
+        with pytest.raises(StorageConflict, match="Reconcile outstanding execution"):
+            await tasks.resume(ctx, resume(w, op))
+        assert await tasks.read(ctx, op.task) == view
+    if s.key == "completed correction":
+        w.database.clock.advance(timedelta(seconds=61))
+        with pytest.raises(StorageConflict, match="requires reconciliation"):
+            await tasks.resume(ctx, resume(w, op))
+        assert (await tasks.read(ctx, op.task)).task == view.task

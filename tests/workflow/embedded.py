@@ -93,7 +93,7 @@ def runtime_for(w, ctx, t, action, manifest, service, reviewer, sent, case, answ
 
 
 async def embedded_analysis(
-    world, case, tmp_path, *, exercise=None, interruption=None, retrieve=False
+    world, case, tmp_path, *, exercise=None, interruption=None, retrieve=False, hybrid=False
 ):
     import json
     from dataclasses import replace
@@ -141,6 +141,10 @@ async def embedded_analysis(
         if answer:
             await configure_format(t)
     ctx = w.request()
+    if hybrid:
+        from eaief.kernel.context import ControlMode
+
+        ctx = replace(ctx, control_mode=ControlMode.HYBRID)
     sent = []
     action = None
     if case.startswith("action-"):
@@ -397,6 +401,11 @@ async def embedded_analysis(
         assert refreshed.task.state == "blocked" and refreshed.gaps and not sent
         assert refreshed.task.revision == view.task.revision + 2
         assert await engine.tasks.resume(ctx, reopen) == blocked
+        from tests.oracles.workflow_history import ANALYSIS, suspended_history
+
+        await suspended_history(
+            w.database.store, ctx, refreshed, ANALYSIS[:7] + ANALYSIS[4:7], (), reopened=True
+        )
         return
     assert finished.status == "completed", finished
     assert (
@@ -405,15 +414,24 @@ async def embedded_analysis(
     )
     view = await engine.tasks.read(ctx, op.task)
     assert len(view.modes) == 1 and view.waiting is None
-    if case.startswith("041-") or case in {
-        "s2-earlier",
-        "s2-later",
-        "s2-earlier-model",
-        "s2-later-model",
-    }:
+    if hybrid:
+        assert view.task.effective_mode == ControlMode.HYBRID
+    if (
+        hybrid
+        or case.startswith("041-")
+        or case
+        in {
+            "s2-earlier",
+            "s2-later",
+            "s2-earlier-model",
+            "s2-later-model",
+            "s2-clarify",
+        }
+    ):
         from tests.oracles.workflow_history import ANALYSIS, completed_history
 
-        saved, task, modes, _ = await completed_history(w.database.store, ctx, op.run, ANALYSIS)
+        route = ANALYSIS[:8] + ANALYSIS[4:] if case == "s2-clarify" else ANALYSIS
+        saved, task, modes, _ = await completed_history(w.database.store, ctx, op.run, route)
         assert (saved, task, modes) == (finished, view.task, view.modes)
     assert await engine.tasks.run(ctx, command) == finished and len(sent) == 1
     assert all(subject in sent[0][0] for subject in t.s.subjects)

@@ -117,7 +117,7 @@ async def _check_audits(unit, tenant, marks):
         assert counts[Ref("other_registered", mark.id, mark.revision, tenant)] == 1, mark.stage
 
 
-async def _check_edges(unit, tenant, history, marks):
+async def _check_edges(unit, tenant, history, marks, *, reopened=False):
     task = history[-1]
     query = select(outbox.c.wire).where(outbox.c.tenant == tenant, outbox.c.subject == task.id)
     edges = {}
@@ -148,6 +148,11 @@ async def _check_edges(unit, tenant, history, marks):
                 assert ref == Ref("event", event.id, event.revision, tenant)
                 recorded.append(event.type)
         assert recorded == transitions[before.revision - 1 : after.revision - 1], mark.stage
+    if reopened:
+        # The explicit resume command owns exactly one transition between checkpoints.
+        (extra,) = set(edges) - linked
+        assert edges[extra].type == "eaief.task.blocked_to_enriching.v1"
+        linked.add(extra)
     assert linked == set(edges)
 
 
@@ -173,6 +178,76 @@ async def _check_spend(unit, task):
                 spent += bound if row.observed is None else Fraction(row.observed)
         assert (held, spent) == (account.held, account.spent)
     return grants
+
+
+async def _receipts(unit, task):
+    """Resolve each observed action back to this exact task through its plan."""
+    from eaief.model import ActionIntent, Execution, Plan, Receipt
+
+    receipts = await (await unit.repository(Receipt)).list()
+    executions = await (await unit.repository(Execution)).list()
+    seen = set()
+    for receipt in receipts:
+        execution = await (await unit.repository(Execution)).get(receipt.execution)
+        intent = await (await unit.repository(ActionIntent)).get(execution.intent)
+        plan = await (await unit.repository(Plan)).get(execution.plan)
+        assert intent.plan == execution.plan and intent.task == plan.task
+        source = await (await unit.repository(Task)).get(plan.task)
+        assert (source.id, source.run, source.request) == (task.id, task.run, task.request)
+        assert intent.idempotency_key == execution.idempotency_key
+        seen.add(execution.id)
+    assert {e.id for e in executions if e.state == "verified"} <= seen
+    return len(receipts)
+
+
+async def suspended_history(store, ctx, view, expected, steps, *, reopened=False):
+    """Compare the interrupted prefix with a declared route before any subsequent drive."""
+    async with transaction(store, ctx, write=False) as unit:
+        run = view.operation.run
+        head = (await (await unit.repository(WorkflowRun)).history(run.id))[-1]
+        op = await (await unit.repository(Operation)).get(head.operation)
+        history = await (await unit.repository(Task)).history(head.task.id)
+        task = history[-1]
+        assert op == view.operation and op.run == task.run == run
+        assert op.status == "running" and op.result is None and op.task == head.task
+        assert task == view.task and task.outcome is None and task.delivery is None
+        assert task.revision == head.task.revision == len(history)
+        marks = sorted(
+            (m for m in await (await unit.repository(StageCheckpoint)).list() if m.run == run),
+            key=lambda m: m.sequence,
+        )
+        assert tuple(m.stage for m in marks) == expected
+        assert all(a.sequence < b.sequence for a, b in pairwise(marks))
+        assert len({(m.stage, m.iteration, m.attempt) for m in marks}) == len(marks)
+        assert marks[-1].outputs[0] == (head.task, task.digest)
+        for prior, current in pairwise(marks):
+            if reopened and prior.stage == "RUN-11" and current.stage == "RUN-05":
+                assert current.inputs[0][0].revision == prior.outputs[0][0].revision + 1
+                continue
+            assert prior.next_stage == current.stage
+            if current.stage != "RUN-03":
+                assert prior.outputs[0] == current.inputs[0]
+        await _check_addresses(unit, ctx.tenant, marks, None)
+        await _check_audits(unit, ctx.tenant, marks)
+        await _check_edges(unit, ctx.tenant, history, marks, reopened=reopened)
+        humans = await (await unit.repository(HumanStep)).list()
+        assert Counter((h.kind, h.state) for h in humans if h.run == run) == Counter(steps)
+        assert all(h.task.id == task.id for h in humans if h.run == run)
+        assert task.mode_decision
+        modes = []
+        address = task.mode_decision
+        while address:
+            row = await (await unit.repository(ModeDecision)).get(address)
+            assert row.task.id == task.id and row not in modes
+            modes.append(row)
+            address = row.previous
+        assert tuple(modes) == view.modes
+        await _receipts(unit, task)
+        if any(
+            g.task and g.task.id == task.id
+            for g in await (await unit.repository(Reservation)).list()
+        ):
+            await _check_spend(unit, task)
 
 
 async def completed_history(store, ctx, run, expected):
@@ -225,10 +300,14 @@ async def completed_history(store, ctx, run, expected):
                 assert all(g.dimension == "calls" and g.state == "settled" for g in grants)
                 assert all((g.observed is None) == (g.basis == "unknown") for g in grants)
                 assert sum(g.amount if g.observed is None else g.observed for g in grants) == 1
+            if "RUN-16" in expected:
+                assert await _receipts(unit, task) > 0
             if "RUN-15" in expected:
                 assert [(h.kind, h.state) for h in humans] == [("approval", "answered")] * (
                     expected.count("RUN-15") - 1
                 )
+            elif expected.count("RUN-11") == 2:
+                assert [(h.kind, h.state) for h in humans] == [("clarification", "answered")]
             else:
                 assert not humans
             (release,) = [m for m in marks if m.stage == "RUN-19"]

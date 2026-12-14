@@ -57,6 +57,11 @@ async def _suspended(unit: SecurityUnit, timer: WorkflowTimer) -> bool:
     return await answers.lookup(step.id) is None
 
 
+async def _epoch(unit: SecurityUnit, run_id: str) -> int:
+    reopened = await (await unit.security()).get("workflow-reopened", run_id)
+    return int(str(reopened.unpack()["revision"])) if reopened else 0
+
+
 def _noop(point: str, record: Ref) -> None:
     pass
 
@@ -220,6 +225,33 @@ class Local:
         async with self.access.open(context, "query", run, write=False) as (unit, _):
             return (await read(unit, run)).operation
 
+    async def _pending_disposition(self, unit: SecurityUnit, pos: Position) -> bool:
+        """An execution output still needs its disposition, even for a verified parent."""
+        if pos.task.state == TaskState.RECONCILING:
+            return True
+        if pos.task.state != TaskState.VALIDATING or not pos.run.cursor:
+            return False
+        if pos.run.pipeline_digest != self.pipeline:
+            raise StorageConflict("Incompatible pipeline.")
+        previous = self.stages[pos.run.cursor - 1]
+        if previous.prepare is None:
+            return False
+        iteration = previous.iteration + pos.task.specification.revision - 1
+        iteration += await _epoch(unit, pos.run.id)
+        index = await unit.idempotency("workflow.stage")
+        entry = await index.lookup(digest([pos.run.id, previous.name, iteration]))
+        if entry is None:
+            raise StorageConflict("Missing previous stage.")
+        step = await (await unit.repository(StageCheckpoint)).get(entry.result)
+        if (
+            step.digest != entry.fingerprint
+            or step.run != anchor(pos.run)
+            or step.stage != previous.name
+            or step.iteration != iteration
+        ):
+            raise StorageConflict("Inconsistent previous stage.")
+        return any(output.kind == "execution" for output, _ in step.outputs)
+
     async def cancel(self, context: RequestContext, run: Ref, reason: str) -> Operation:
         if not reason.strip():
             raise InvalidValue("Cancellation requires a reason.")
@@ -233,6 +265,8 @@ class Local:
             pos = await read(change.unit, run)
             if pos.operation.status in CLOSED:
                 raise StorageConflict("The run has ended.")
+            if await self._pending_disposition(change.unit, pos):
+                raise StorageConflict("Reconcile outstanding execution before ending a task.")
             await (await workflow_data(change.unit)).withdraw(run)
             closed_timer = await change.timer(pos.run, "cancelled")
             if closed_timer and closed_timer.kind == "human":
@@ -392,9 +426,7 @@ class Local:
                     unit, timer
                 ):
                     raise StorageConflict("The run is still suspended.")
-            reopened = await (await unit.security()).get("workflow-reopened", run.id)
-            epoch = int(str(reopened.unpack()["revision"])) if reopened else 0
-            return pos, epoch
+            return pos, await _epoch(unit, run.id)
 
     async def resume(self, context: RequestContext, run: Ref, lease: Lease) -> Operation:
         operation, _ = await self.advance(context, run, lease)
@@ -574,6 +606,8 @@ class Local:
                     if isinstance(failure, OperationTimeout)
                     else ("retry_exhausted" if retryable else "stage_failure")
                 )
+                if await self._pending_disposition(unit, pos):
+                    raise StorageConflict("Reconcile outstanding execution before ending a task.")
                 task = await change.stop(task, run, reason)
                 outcome = "failed"
         else:

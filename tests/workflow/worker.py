@@ -47,9 +47,13 @@ async def main():
 
         calls = []
         options = discover_plugins("eaief.workflow")["local"].factory(OPTIONS)
-        adapter = options.bind(
-            WorkflowAccess(policy, (service,)), pipeline(calls, wait=None), barrier=stop
-        )
+        stages = pipeline(calls, wait=None)
+        if data["point"] == "intermediate" and data["lease"] is None:
+            # Cancellation must inspect the same predecessor as the original worker.
+            from tests.integration.test_workflow_processes import validation
+
+            stages = validation()
+        adapter = options.bind(WorkflowAccess(policy, (service,)), stages, barrier=stop)
         run = Ref(**data["run"]) if data["run"] else None
         print("ready", flush=True)
         if sys.stdin.buffer.readline() != b"go\n":

@@ -117,8 +117,12 @@ async def test_review_requires_live_raw_access_and_exact_current_escalation(
             await reviews.prepare(actor, run, t.task, target, row.digest, 120)
     assert attempts == []
     if case in ("withheld", "no-raw"):
-        with pytest.raises((PolicyDenied, InvalidValue, MissingRecord)):
+        with pytest.raises((PolicyDenied, InvalidValue, MissingRecord)) as refusal:
             await reviews.prepare(reviewer, run, t.task, target, row.digest, 120)
+        if case == "withheld":
+            # The reader must refuse before a second lookup of the delivery.
+            assert isinstance(refusal.value, InvalidValue)
+            assert str(refusal.value) == "Only an escalation may be reviewed."
         assert not await rows(w, HumanStep)
         return
     if case == "withhold":
@@ -172,6 +176,25 @@ async def test_review_requires_live_raw_access_and_exact_current_escalation(
     assert finished.state == "partial" and finished.delivery == target
     assert (await t.gate.reader.read(ctx, t.task, target)).delivered_answer is None
     if case == "release":
+        # Independently exercise the decision check. Project a contradictory
+        # record through the store while preserving the task and its reference.
+        from eaief.adapters.storage.records import RevisionRepository
+
+        lookup = RevisionRepository.get
+        observed = []
+
+        async def contradictory(repository, address):
+            record = await lookup(repository, address)
+            if address == reference(decision):
+                observed.append(address)
+                return revise(record, decision="withhold")
+            return record
+
+        with monkeypatch.context() as patch:
+            patch.setattr(RevisionRepository, "get", contradictory)
+            with pytest.raises(MissingRecord, match="No review release"):
+                await reviews.released(ctx, reference(decision))
+        assert observed == [reference(decision)]
         view = await reviews.released(ctx, reference(decision))
         assert view.original.raw_answer.encode() == text.encode()
         assert view.original.disposition == "escalated" and view.reviewer == reviewer.principal
@@ -293,3 +316,11 @@ async def test_s4_quorum_disposition(world, tmp_path, script):
     from tests.workflow.outcomes import outcome
 
     await embedded_analysis(world, "action-" + script, tmp_path, exercise=outcome)
+
+
+@pytest.mark.case("hybrid-delivery")
+@pytest.mark.parametrize("case", ["supported", "unsupported", "unassessed"])
+async def test_hybrid_applies_both_independent_gates(world, tmp_path, case):
+    from tests.workflow.embedded import embedded_analysis
+
+    await embedded_analysis(world, case, tmp_path, hybrid=True)

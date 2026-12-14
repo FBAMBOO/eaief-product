@@ -223,6 +223,29 @@ async def test_governed_intake_preserves_original_before_publication(world, case
         await service.begin(ctx, command, prompt, request, spec(w))
     assert await rows(w, OriginalPrompt) == (prompt,)
     assert not await rows(w, Task)
+    if case == "requested":
+        from eaief.model import TaskSpecification
+        from tests.requirements.examples import revise
+
+        original = service._current
+        positions = []
+
+        async def stale(service, unit, actor, binding):
+            current, op = await original(unit, actor, binding)
+            positions.append(current)
+            assert op.status == "pending"
+            if len(positions) == 2:
+                # Keep the operation pending and the clock inside the deadline.
+                return revise(current, revision=current.revision + 1), op
+            return current, op
+
+        with monkeypatch.context() as patch:
+            patch.setattr(TaskIntake, "_current", stale)
+            with pytest.raises(StorageConflict, match="no longer pending"):
+                await service.finish(ctx, pending, spec=specification)
+        assert len(positions) == 2 and positions[0] == positions[1]
+        assert not await rows(w, TaskSpecification)
+        assert not await rows(w, Task)
     if case == "late_cancel":
         from eaief.model import TaskSpecification
 
@@ -272,3 +295,56 @@ async def test_governed_intake_preserves_original_before_publication(world, case
             with pytest.raises(MissingRecord):
                 await (await unit.repository(Task)).get(pending.task)
     await w.chain()
+
+
+@pytest.mark.case("signal-status")
+async def test_closed_operation_rejects_an_otherwise_current_signal(world, monkeypatch):
+    from importlib import import_module
+
+    from eaief.kernel.errors import InvalidValue
+    from eaief.model import JsonObject, SignalReceipt, WorkflowSignal, WorkflowTimer
+    from tests.requirements.examples import revise
+
+    service, ctx = await setup(world)
+    adapter = engine(world, service, pipeline([]))
+    run = (await adapter.start(ctx, await intake(world, ctx), "pause")).run
+    current = await drive(adapter, ctx, run)
+    (timer,) = await rows(world, WorkflowTimer)
+    signal = WorkflowSignal(
+        name="continue", idempotency_key="wake", arguments=JsonObject({"step": timer.target.id})
+    )
+    local = import_module(type(adapter).__module__)
+    original = local.read
+
+    async def closed(unit, ref):
+        position = await original(unit, ref)
+        assert position.operation == current
+        return replace(position, operation=revise(current, status="cancelled"))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(local, "read", closed)
+        with pytest.raises(InvalidValue, match="open step"):
+            await adapter.signal(ctx, run, signal)
+    assert not await rows(world, SignalReceipt)
+    assert await rows(world, WorkflowTimer) == (timer,)
+    await adapter.signal(ctx, run, signal)
+    (receipt,) = await rows(world, SignalReceipt)
+    assert receipt.run == run and receipt.step == timer.target
+
+
+@pytest.mark.case("late-holder")
+async def test_successor_fence_blocks_an_expired_holder_before_work(world):
+    service, ctx = await setup(world)
+    calls = []
+    flow = engine(world, service, pipeline(calls, wait=None))
+    run = (await flow.start(ctx, await intake(world, ctx), "replacement")).run
+    old = await flow.acquire(run, "old")
+    world.database.clock.advance(timedelta(seconds=61))
+    new = await flow.acquire(run, "new")
+    assert new.fence > old.fence
+    with pytest.raises(StorageConflict):
+        await flow.resume(ctx, run, old)
+    assert not calls and not await rows(world, StageCheckpoint)
+    await flow.resume(ctx, run, new)
+    (step,) = await rows(world, StageCheckpoint)
+    assert step.fence == new.fence and [name for name, _ in calls] == ["scope"]

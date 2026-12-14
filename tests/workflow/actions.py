@@ -14,10 +14,12 @@ from eaief.model import (
     Execution,
     HumanStep,
     JsonObject,
+    Plan,
     ResumeTask,
     StageCheckpoint,
     WorkflowTimer,
 )
+from eaief.ports import transaction
 from eaief.services.policy.risk import RISK
 from eaief.services.requirements.store import reference
 from eaief.services.task_actions import ActionSettings, Proposal
@@ -86,7 +88,11 @@ async def check(w, ctx, engine, op, action, case, sent):
     async def state():
         return await engine.tasks.read(ctx, op.task)
 
+    from tests.oracles.workflow_history import suspended_history
+
     view = await state()
+    path = action_stages(True)
+    voted = path[: path.index("RUN-16")]
     if case == "action-risk":
         assert ctx.control_mode == ControlMode.HYBRID
         assert view.task.state == "blocked" and not sent
@@ -99,6 +105,7 @@ async def check(w, ctx, engine, op, action, case, sent):
             and latest.effective is None
         )
         assert latest.minimum == ControlMode.EAIEF_CONTROLLED
+        await suspended_history(w.database.store, ctx, view, voted[:-1], [])
         return
     assert ctx.control_mode == ControlMode.EAIEF_CONTROLLED
     if case != "action-unconditional":
@@ -171,6 +178,9 @@ async def check(w, ctx, engine, op, action, case, sent):
             assert ballot.id == step.target.id and ballot.state == (
                 "rejected" if veto else "expired"
             )
+            await suspended_history(
+                w.database.store, ctx, view, voted, [("approval", closed.state)]
+            )
             return
         if case == "action-expiry":
             assert not await rows(w, Execution)
@@ -183,6 +193,19 @@ async def check(w, ctx, engine, op, action, case, sent):
             steps = await rows(w, HumanStep)
             assert {s.state for s in steps} == {"open", "expired"}
             assert len({s.target.id for s in steps}) == 2
+            first, second = sorted(
+                await rows(w, ApprovalRequest), key=lambda ballot: ballot.binding.plan.revision
+            )
+            assert first.id == request.id and second.id != first.id
+            assert {s.target.id for s in steps} == {first.id, second.id}
+            earlier, later = first.binding.plan, second.binding.plan
+            assert earlier.revision == 1 and later == replace(earlier, revision=2)
+            async with transaction(w.database.store, ctx, write=False) as unit:
+                plans = await unit.repository(Plan)
+                assert (await plans.get(earlier)).previous is None
+                revised = await plans.get(later)
+                assert revised.previous == earlier and revised.task.id == op.task.id
+            assert first.binding.intent_digest != second.binding.intent_digest
             w.database.clock.advance(timedelta(seconds=121))
             await engine.tasks.resume(
                 ctx,
@@ -196,6 +219,13 @@ async def check(w, ctx, engine, op, action, case, sent):
             assert (await state()).task.state == "blocked"
             assert len(sent) == 2 and not await rows(w, Execution)
             assert [x.state for x in await rows(w, HumanStep)] == ["expired", "expired"]
+            await suspended_history(
+                w.database.store,
+                ctx,
+                await state(),
+                voted + voted[4:],
+                [("approval", "expired")] * 2,
+            )
             return
     assert view.task.state == "completed", (view.task.state, view.operation.problem_code, len(sent))
     assert view.task.outcome == "released" and len(sent) == 2

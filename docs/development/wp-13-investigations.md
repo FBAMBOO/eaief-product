@@ -1222,3 +1222,95 @@ The [fault table](wp-13-action-mutations.md#full-pipeline-interruptions-under-ru
 records the rejected results. Each fault caused exactly two failures and
 left two uninterrupted controls green. Both unchanged selections passed
 eight of eight. No service or driver change was needed.
+
+## Local follow-up to ruling 192, checkpoint 3b-2b
+
+The following investigations use FBAMBOO/eaief-product at
+`041a1d69beb948fbc7488800f1deace5c38a5490` unless indicated.
+The evidence archive separates failed probes, restored controls and JUnit
+records from the conclusions. These observations cover the local follow-up.
+
+### Cancellation and deadline while an execution is outstanding
+
+* Failure search (`cancel`, `stop`, `deadline`, `OperationTimeout`).
+  In `adapters/workflow/local.py`, cancellation withdraws the run and
+  the deadline path supplies a failure to the writer. In
+  `adapters/workflow/records.py`, `Changes.stop` protects executing and
+  cancel-requested tasks. A legal edge alone does not establish that a
+  task in reconciliation has settled. The ordinary deadline cases in
+  `tests/integration/test_workflow_limits.py` exercise store-only steps.
+* Containment search (`disposition`, `compensation`, `RECONCILING`).
+  The disposition read in `services/execution/broker.py` and the
+  compensation cases in `tests/integration/test_execution_recovery.py`
+  distinguish a parent from its corrective child. A verified parent
+  may have a child whose effect is unknown. The S4 outcome driver
+  demonstrates this with an unresolved child and a validating task.
+  The broker must still adjudicate disposition. The local stop check
+  inspects the indexed predecessor in the same transaction, including
+  its digest, run and iteration. It withholds termination in reconciliation
+  and while the pending predecessor carries an execution output.
+  This is deliberately conservative until the disposition stage commits.
+  It neither resolves a child nor authorises another submission.
+
+Raw results on SQLite and PostgreSQL 19. In `cancel-original`, a
+different effect and a lost correction reply both produced a cancelled
+operation and task, four failures and four controls passing. In
+`deadline-original`, after advancing past the deadline all four refusal
+checks failed and both ordinary controls passed. The first immediate
+retry of completed compensation hit the existing lease. Using the
+injected clock to advance 61 seconds exposed the actual RUN-17 refusal
+on both stores. The known lease and disposition checks apply at
+different points. No real delay or retry policy changed.
+
+Delivered results. The same cancellation and deadline calls now
+refuse and the full stored view remains equal. Ordinary cancellation
+and store-only deadlines still proceed. The completed correction has
+a confirmed broker disposition but still cannot release a task result.
+The post-compensation outcome and the transition to a new plan after
+an effect mismatch need a decision. The expiry path independently
+checks consecutive revisions of one plan, the predecessor link, separate
+approval requests, distinct intent digests and exhaustion of the bound.
+
+### Validation subprocess and signal test setup
+
+* Failure search (`intermediate`, `stale`, `validation`).
+  The child in `tests/workflow/worker.py` used the short kit pipeline for
+  cancellation while `test_workflow_processes.py` created a five-stage
+  validation pipeline. After checking the pipeline identity the child
+  exited with stale status on each store. The run had 16 passes and
+  two failures. The worker now constructs the parent's validation
+  pipeline for this one operation.
+* Containment search (`pipeline_digest`, `cancel`).
+  The existing admission checks in `adapters/workflow/local.py` compare
+  immutable pipeline identities. A different pipeline cannot reliably
+  name the predecessor. Keep that check and the original SIGKILL,
+  rollback and successful two-edge checks. Both worker cells then passed.
+* Signal probe failure search (`local`, `Factory`, `read`).
+  The package `adapters/workflow/__init__.py` exports a factory under
+  the name local, as exercised by `test_workflow_engine.py`. Addressing
+  the module through that export raised AttributeError in two cells,
+  with six passes. The test now resolves the installed class's module.
+  The containment search for `import_module` in `test_layers.py` shows
+  why the injection stays in test code. Eight controls passed before
+  and after the four individual faults, each caught on both stores.
+
+### Refusal survey accounting
+
+The search for `teardown` and `cnt_double_fail_tests` in
+pytest-dev/pytest 9.2.0, `src/_pytest/junitxml.py`, explains why a
+shutdown failure plus a teardown error produces two reports for one
+test. The search for `testcase`, `failure` and `error` in
+`tools/check_postgres_run.py` and `tests/contract/test_postgres_evidence.py`
+shows how the checker rejects unsuccessful items. Keep both records
+and count unique failing test identities, without counting a teardown
+error alone as detection. The call failure was present. The 40 isolated
+changes with witnessed predicates were all caught, with 98 unchanged
+controls passing on each side. The unwitnessed sites remain open.
+The site addresses refer to the pre-correction version of the driver.
+
+The first combined selection wrapper returned 1 despite two clean
+64-item JUnit reports. The wrapper cause is unconfirmed. A fresh run
+captured each launcher exit separately. With coverage, both SQLite
+plus PostgreSQL 14 and SQLite plus PostgreSQL 19 selections returned
+zero with 64 passes each. These focused checks do not qualify as the
+full publication gate.

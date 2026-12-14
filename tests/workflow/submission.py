@@ -76,4 +76,10 @@ async def submission(w, ctx, tasks, op, command, s, sent):
     assert view.task.state == "blocked" and view.task.outcome is None
     assert len(sent) == 1 and external(s.instrument.path) == ([], [])
     await stopped_action(w.database.store, w.ctx, view, "failed_pre_submit")
+    from tests.oracles.workflow_history import action_stages, suspended_history
+
+    path = action_stages(True)
+    await suspended_history(
+        w.database.store, ctx, view, path[: path.index("RUN-18")], [("approval", "answered")]
+    )
     await assess(w.database.store, w.ctx, s.instrument.path, KEY[s.key], execution.id)
