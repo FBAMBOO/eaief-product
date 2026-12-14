@@ -43,6 +43,7 @@ from eaief.model.policy import INACTIVE, Bundle, compiled_bundle, epoch, policy_
 from eaief.ports import PolicyEngine, SecurityStore, SecurityUnit, Telemetry, transaction
 from eaief.ports.security import SecurityState
 from eaief.ports.storage import ModelReservationWrite
+from eaief.ports.storage_timing import StorageTiming
 from eaief.services.policy.risk import SubmissionRisk
 
 MAX_RETRIEVAL_PREPARATIONS = 2
@@ -176,9 +177,11 @@ class _PhaseTimes:
         self.phase = phase
         self.started = anyio.current_time()
         self.elapsed: dict[str, float] = {}
+        self.storage = StorageTiming()
 
     def finish_interval(self) -> float:
         now = anyio.current_time()
+        self.storage.enter(None)
         self.elapsed[self.phase] = self.elapsed.get(self.phase, 0.0) + (now - self.started)
         self.started = now
         return now
@@ -186,6 +189,10 @@ class _PhaseTimes:
     def enter(self, phase: str) -> None:
         self.finish_interval()
         self.phase = phase
+        if phase == "reader":
+            self.storage.enter("reader_checkout")
+        elif phase == "commit":
+            self.storage.enter("commit_entry")
 
 
 class _ChangePhases(_PhaseTimes):
@@ -221,15 +228,18 @@ class _ChangePhases(_PhaseTimes):
         self.enter("commit")
         if self.expired:
             raise TimeoutError
+        self.storage.enter("commit_entry")
 
     def retry(self, phase: str) -> None:
         self.enter(phase)
         if not self.expired:
             self.retries += 1
 
-    def failure(self, error: TimeoutError) -> JsonObject:
+    def failure(self, error: TimeoutError, request_id: str) -> JsonObject:
         self.enter(self.phase)
         attributes: dict[str, JsonValue] = {
+            "request_id": request_id,
+            "storage_elapsed_seconds": {**self.storage.elapsed},
             "phase": self.phase,
             "elapsed_seconds": {**self.elapsed},
             "retries": self.retries,
@@ -578,7 +588,7 @@ class Enforcement:
             request = PolicyRequest(
                 action=action, resource=local, attributes=attributes or JsonObject({})
             )
-            with ExitStack() as deadlines:
+            with ExitStack() as deadlines, times.storage.observe():
                 budget = deadlines.enter_context(anyio.fail_after(self.timeout))
                 deadline = budget.deadline
                 await checkpoint(budget.deadline)
@@ -748,6 +758,8 @@ class Enforcement:
                 "eaief.policy.enforcement.failure",
                 JsonObject(
                     {
+                        "request_id": ctx.request_id,
+                        "storage_elapsed_seconds": {**times.storage.elapsed},
                         "phase": phase,
                         "exception_type": failure_type,
                         "elapsed_seconds": {**times.elapsed},
@@ -774,15 +786,18 @@ class Enforcement:
                 return tuple(str(note) for note in notes)
 
     @asynccontextmanager
-    async def operation_deadline(self, first_phase: str) -> AsyncIterator[_ChangePhases]:
+    async def operation_deadline(
+        self, first_phase: str, *, request_id: str
+    ) -> AsyncIterator[_ChangePhases]:
         """Report the reached phase and distinguish expiry inside the final commit."""
         try:
             with _operation_budget(self.timeout) as budget:
                 phases = _ChangePhases(budget.deadline, first_phase)
-                yield phases
+                with phases.storage.observe():
+                    yield phases
         except TimeoutError as error:
             name = "eaief.policy.change.timeout"
-            attributes = phases.failure(error)
+            attributes = phases.failure(error, request_id)
             problem = (
                 CommitOutcomeUnknown("The outcome is unknown. Repeat the same request.")
                 if phases.phase == "commit"
@@ -815,7 +830,7 @@ class Enforcement:
                 **({"acknowledge_lockout": True} if acknowledge_lockout is True else {}),
             }
         )
-        async with self.operation_deadline("authorization") as phases:
+        async with self.operation_deadline("authorization", request_id=ctx.request_id) as phases:
             while True:
                 phases.enter("authorization")
                 decision = await self.enforce(

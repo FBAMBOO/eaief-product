@@ -22,6 +22,7 @@ from sqlalchemy.pool import ConnectionPoolEntry
 from sqlalchemy.util import await_only, greenlet_spawn
 
 from eaief.kernel.errors import ConfigurationError, StorageWorkerUnavailable
+from eaief.ports import storage_timing
 
 FAILED_OPEN_WAIT_SECONDS = 1.0
 _OPEN_TIMEOUT = "The SQLite connection open timed out."
@@ -177,14 +178,33 @@ def dbapi() -> AsyncAdapt_aiosqlite_dbapi:
     return AsyncAdapt_aiosqlite_dbapi(_Driver("aiosqlite"), sqlite3)
 
 
+class CommitStamp:
+    """A native return timestamp for one physical connection, without request state."""
+
+    completed: float | None = None
+
+
 def connect(
     startup: anyio.Lock,
     dialect: Dialect,
-    _record: ConnectionPoolEntry,
+    record: ConnectionPoolEntry,
     args: tuple[Any, ...],
     params: dict[str, Any],
 ) -> DBAPIConnection:
     """Transfer an opened handle or report a worker failure, driver error or timeout."""
+    if "factory" not in params:
+        stamp = CommitStamp()
+        record.info["eaief_commit"] = stamp
+
+        class TimedConnection(sqlite3.Connection):
+            def commit(self) -> None:
+                try:
+                    super().commit()
+                finally:
+                    # Native commit finishes on the worker before aiosqlite wakes the loop.
+                    stamp.completed = storage_timing.monotonic()
+
+        params = {**params, "factory": TimedConnection}
     return await_only(_open(startup, dialect, args, params))
 
 

@@ -281,9 +281,20 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     jobs = workflow["jobs"]
     producer, consumer = jobs["core-parts"], jobs["tests"]
+    # Only evidence collection runs after a failed test. No failure is tolerated.
+    (upload_step,) = [
+        s for s in producer["steps"] if s.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    (status_step,) = [
+        s for s in consumer["steps"] if s.get("name") == "Check JUnit delivery and producer status"
+    ]
     for job in (producer, consumer):
         for block in (job, *job["steps"]):
-            assert {"if", "continue-on-error"}.isdisjoint(block), block
+            assert "continue-on-error" not in block, block
+            if block is consumer or block is upload_step or block is status_step:
+                assert block["if"] == "${{ !cancelled() }}"
+            else:
+                assert "if" not in block, block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
     assert len(parts) == len({part["name"] for part in parts}) == 11

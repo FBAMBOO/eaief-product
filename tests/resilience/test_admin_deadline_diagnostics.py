@@ -154,12 +154,16 @@ async def test_expiry_reports_reached_phase_elapsed_and_retries(monkeypatch, pha
     telemetry.log.assert_awaited_once()
     context_arg, point = telemetry.log.await_args.args
     assert context_arg is None and point.name == SIGNAL
+    timings = point.attributes.unpack()["storage_elapsed_seconds"]
+    assert set(timings) <= {"commit_entry"} and all(v >= 0 for v in timings.values())
     assert (
         point.attributes.unpack()
         == assert_timeout(error, phase)
         == {
             "phase": phase,
             "elapsed_seconds": expected,
+            "request_id": "request",
+            "storage_elapsed_seconds": timings,
             "retries": visits.count("retry_authority") + visits.count("retry_binding"),
             "exception_type": "TimeoutError",
         }

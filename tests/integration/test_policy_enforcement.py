@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sys
 from dataclasses import replace
@@ -6,14 +7,18 @@ import anyio
 import pytest
 from anyio.streams.buffered import BufferedByteReceiveStream
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
+from eaief.adapters.storage import SQLUnit, postgres, sqlite
 from eaief.adapters.storage.schema import audit_entries
-from eaief.kernel.errors import InvalidValue, MissingRecord, PolicyDenied
+from eaief.kernel.errors import InvalidValue, MissingRecord, OperationTimeout, PolicyDenied
 from eaief.kernel.refs import Ref
 from eaief.model.policy import INACTIVE, epoch
-from eaief.ports import transaction
-from eaief.services.policy import default_bundle
+from eaief.ports import storage_timing, transaction
+from eaief.services.policy import default_bundle, enforcement
 from tests.policy.examples import permit
+from tests.resilience.test_admin_deadline_diagnostics import ScriptedLoopClock
+from tests.resilience.test_enforcement_phase_times import FAILURE, TIMEOUT, signals
 from tests.storage.examples import bind_admin, together
 
 pytestmark = [
@@ -178,3 +183,121 @@ async def test_second_process_reads_active_revision_on_every_decision(world):
             assert await read() == ["permit", address]
             await child.stdin.aclose()
             assert await child.wait() == 0
+
+
+STORAGE_INTERVALS = (
+    "reader_checkout",
+    "reader_begin",
+    "reader_fetch",
+    "reader_release",
+    "commit_entry",
+    "commit_driver",
+    "commit_return",
+)
+
+
+@pytest.mark.parametrize("interval", STORAGE_INTERVALS)
+async def test_storage_delay_locates_only_the_stalled_interval(
+    world, monkeypatch, caplog, interval
+):
+    """Advance time inside one real transaction operation, independent of the observer."""
+    store = world.database.store
+    service = world.service
+    ctx = world.request()
+    reader = interval.startswith("reader_")
+    dialect = sqlite if store.engine.dialect.name == "sqlite" else postgres
+    # The first transaction reads authority. The second records the audit.
+    owner, method, occurrence = {
+        "reader_checkout": (store, "_begin", 1),
+        "reader_begin": (dialect, "bind_context", 1),
+        "reader_fetch": (enforcement, "authority", 1),
+        "reader_release": (AsyncConnection, "close", 1),
+        "commit_entry": (SQLUnit, "commit", 2),
+        "commit_driver": (AsyncConnection, "commit", 2),
+        "commit_return": (AsyncConnection, "commit" if dialect is sqlite else "close", 2),
+    }[interval]
+    original = getattr(owner, method)
+    calls = 0
+    delay = service.timeout - int(reader)
+    with monkeypatch.context() as patch:
+        clock = ScriptedLoopClock(patch)
+        patch.setattr(storage_timing, "monotonic", lambda: clock.now)
+        if reader:
+            enforce = service.enforce
+
+            async def authorize(*args, **kwargs):
+                # The outer administrative deadline must expire first.
+                clock.now += 1
+                return await enforce(*args, **kwargs)
+
+            patch.setattr(service, "enforce", authorize)
+
+        async def delayed(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == occurrence:
+                if interval == "commit_return" and dialect is sqlite:
+                    # The worker has committed. Delay the handoff before the SQL
+                    # adapter regains control, rather than delaying connection close.
+                    result = await original(*args, **kwargs)
+                    clock.now += delay
+                    return result
+                clock.now += delay
+                if reader and method != "close":
+                    await asyncio.Future()
+                # Release and commit are shielded. Let the real operation finish.
+            return await original(*args, **kwargs)
+
+        patch.setattr(owner, method, delayed)
+        if reader:
+            with pytest.raises(OperationTimeout) as refused:
+                await world.identity.set_role(ctx, world.tenant, "archivist", True)
+        else:
+            with pytest.raises(PolicyDenied) as refused:
+                await service.enforce(ctx, "admin.inspect", world.tenant)
+
+    assert calls >= occurrence
+    (raw,) = signals(caplog, TIMEOUT if reader else FAILURE)
+    assert raw["request_id"] == ctx.request_id
+    assert raw["exception_type"] == "TimeoutError"
+    assert raw["phase"] == ("authorization" if reader else "commit")
+    allowed = {
+        "request_id",
+        "exception_type",
+        "phase",
+        "elapsed_seconds",
+        "storage_elapsed_seconds",
+    }
+    assert set(raw) == allowed | ({"retries", "authorization_elapsed_seconds"} if reader else set())
+    times = raw["storage_elapsed_seconds"]
+    assert set(times) <= set(STORAGE_INTERVALS)
+    assert {name: value for name, value in times.items() if value} == {interval: delay}
+    for private in (ctx.tenant, ctx.principal, "archivist", "admin.inspect", "SELECT "):
+        assert private not in json.dumps(raw)
+
+    if reader:
+        assert (
+            refused.value.problem_details()
+            == OperationTimeout("The administrative deadline expired.").problem_details()
+        )
+        async with transaction(store, ctx, write=False) as unit:
+            assert await (await unit.security()).get("role", "archivist") is None
+    else:
+        assert (
+            refused.value.problem_details()
+            == PolicyDenied(decision=refused.value.decision).problem_details()
+        )
+        decision, audit, _ = await world.evidence(refused.value.decision)
+        assert decision.effect == audit.outcome == "permit"
+
+
+async def test_timely_storage_delivers_permit_and_role_without_warning(world, caplog):
+    decision = await world.service.enforce(world.request(), "admin.inspect", world.tenant)
+    stored, audit, _ = await world.evidence(decision.id)
+    assert stored == decision and decision.effect == audit.outcome == "permit"
+    await world.identity.set_role(world.request(), world.tenant, "archivist", True)
+    async with transaction(world.database.store, world.ctx, write=False) as unit:
+        assert (await (await unit.security()).get("role", "archivist")).unpack() == {
+            "enabled": True
+        }
+    assert signals(caplog, FAILURE) == signals(caplog, TIMEOUT) == []

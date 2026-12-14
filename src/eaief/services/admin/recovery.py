@@ -131,7 +131,9 @@ class OfflineRecovery:
                 **({"packaged": True} if packaged_policy else {}),
             }
         )
-        async with self.enforcement.operation_deadline("writer") as phases:
+        async with self.enforcement.operation_deadline(
+            "writer", request_id=ctx.request_id
+        ) as phases:
             async with transaction(self.enforcement.store, ctx) as unit:
                 state = await unit.security()
                 phases.enter("request_lookup")

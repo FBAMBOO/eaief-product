@@ -205,7 +205,9 @@ class Catalogue(Administration):
     async def _snapshot(self, ctx: RequestContext) -> AsyncIterator[Snapshot]:
         async with AsyncExitStack() as stack:
             # A second writer may arrive between the committed policy audit and this snapshot.
-            async with self.policy.operation_deadline("authorization") as phases:
+            async with self.policy.operation_deadline(
+                "authorization", request_id=ctx.request_id
+            ) as phases:
                 decision = await self.policy.enforce(
                     ctx, "catalogue.resolve", tenant_ref(ctx.tenant)
                 )
