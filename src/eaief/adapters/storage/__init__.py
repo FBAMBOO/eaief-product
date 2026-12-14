@@ -23,6 +23,7 @@ from eaief.ports.storage import (
     SecurityUnit,
     transaction,
 )
+from eaief.ports.storage_timing import current_timing
 
 from . import sqlite
 from .action_claims import target_claim
@@ -179,8 +180,11 @@ class SQLStore(SecurityStore):
 
     async def _begin(self, context: RequestContext, *, write: bool, snapshot: bool) -> SQLUnit:
         async with connection_errors():
+            timing = current_timing() if not write else None
             connection = await self.engine.connect()
             try:
+                if timing is not None and timing.phase == "reader_checkout":
+                    timing.enter("reader_begin")
                 if self.engine.dialect.name == "postgresql":
                     from .postgres import bind_context
 
@@ -195,6 +199,8 @@ class SQLStore(SecurityStore):
                         raise StorageBusy("The writer wait expired. Retry the transaction.")
                 else:
                     await sqlite.bind_context(connection, write, self.timeout_ms)
+                if timing is not None and timing.phase == "reader_begin":
+                    timing.enter("reader_fetch")
             except BaseException:
                 with anyio.CancelScope(shield=True):
                     await connection.close()

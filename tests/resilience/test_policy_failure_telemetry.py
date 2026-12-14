@@ -27,10 +27,27 @@ def assert_public_refusal(error):
     assert error.__cause__ is None and error.__context__ is None
 
 
-def assert_failure_attributes(attributes, phase, error_type, *, last_phase=None):
+def assert_failure_attributes(attributes, phase, error_type, request_id, *, last_phase=None):
     phases = ("reader", "evaluation", "writer", "record", "commit")
     times = attributes["elapsed_seconds"]
-    assert attributes == {"phase": phase, "exception_type": error_type, "elapsed_seconds": times}
+    storage = attributes["storage_elapsed_seconds"]
+    assert attributes == {
+        "phase": phase,
+        "exception_type": error_type,
+        "elapsed_seconds": times,
+        "request_id": request_id,
+        "storage_elapsed_seconds": storage,
+    }
+    assert set(storage) <= {
+        "reader_checkout",
+        "reader_begin",
+        "reader_fetch",
+        "reader_release",
+        "commit_entry",
+        "commit_driver",
+        "commit_return",
+    }
+    assert all(isinstance(value, float) and value >= 0 for value in storage.values())
     assert set(times) == set(phases[: phases.index(last_phase or phase) + 1])
     assert all(isinstance(seconds, (float, int)) and seconds >= 0 for seconds in times.values())
 
@@ -102,6 +119,7 @@ async def test_internal_failure_reports_only_its_phase_and_type(
         point.attributes.unpack(),
         phase,
         error_type.__name__,
+        world.ctx.request_id,
         last_phase="commit" if stage == "engine" else phase,
     )
     assert PRIVATE not in point.model_dump_json()
@@ -146,7 +164,9 @@ async def test_default_operator_log_names_commit_failure_without_private_data(
     with pytest.raises(PolicyDenied) as refused:
         await world.service.enforce(world.ctx, "admin.inspect", world.tenant)
     (record,) = [record for record in caplog.records if SIGNAL in record.getMessage()]
-    assert_failure_attributes(json.loads(record.getMessage())["attributes"], "commit", "OSError")
+    assert_failure_attributes(
+        json.loads(record.getMessage())["attributes"], "commit", "OSError", world.ctx.request_id
+    )
     assert record.exc_info is None and record.stack_info is None
     assert PRIVATE not in caplog.text and world.ctx.tenant not in record.getMessage()
     assert_public_refusal(refused.value)
@@ -177,7 +197,9 @@ async def test_expiry_after_durable_commit_logs_timeout_and_withholds_permit(wor
     assert_public_refusal(refused.value)
     telemetry.log.assert_awaited_once()
     _, point = telemetry.log.await_args.args
-    assert_failure_attributes(point.attributes.unpack(), "commit", "TimeoutError")
+    assert_failure_attributes(
+        point.attributes.unpack(), "commit", "TimeoutError", world.ctx.request_id
+    )
     decision, audit, _ = await world.evidence(refused.value.decision)
     assert committed and decision.effect == audit.outcome == "permit"
     assert await world.chain() == before + 1
@@ -209,5 +231,7 @@ async def test_exporter_failure_preserves_refusal_and_deadline(world, monkeypatc
     assert_public_refusal(refused.value)
     telemetry.log.assert_awaited_once()
     (record,) = [record for record in caplog.records if SIGNAL in record.getMessage()]
-    assert_failure_attributes(json.loads(record.getMessage())["attributes"], "reader", "OSError")
+    assert_failure_attributes(
+        json.loads(record.getMessage())["attributes"], "reader", "OSError", world.ctx.request_id
+    )
     assert PRIVATE not in caplog.text and record.exc_info is None

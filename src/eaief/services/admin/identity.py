@@ -111,7 +111,9 @@ class Identity:
         principal_ref = Ref("other_registered", ctx.principal, 1, ctx.tenant)
         document = default_bundle(role)
         binding = registration_arguments(registration)
-        async with self.enforcement.operation_deadline("writer") as phases:
+        async with self.enforcement.operation_deadline(
+            "writer", request_id=ctx.request_id
+        ) as phases:
             async with transaction(self.enforcement.store, ctx) as unit:
                 state = await unit.security()
                 phases.enter("request_lookup")

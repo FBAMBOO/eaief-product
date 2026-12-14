@@ -21,6 +21,7 @@ from eaief.kernel.errors import (
     StorageError,
 )
 from eaief.model import PayloadRegistry
+from eaief.ports.storage_timing import StorageTiming, current_timing
 
 from . import sqlite
 
@@ -110,14 +111,38 @@ class Scope:
         async with connection_errors():
             with anyio.CancelScope(shield=True):
                 try:
+                    timing = current_timing()
+                    if not self.write and timing is not None and timing.phase == "reader_fetch":
+                        timing.enter("reader_release")
                     if commit and not self.failed:
-                        await self.db.commit()
+                        await self._commit(timing)
                     else:
                         await self.db.rollback()
                         if commit:
                             raise StorageConflict("A failed mutation required a rollback.")
                 finally:
                     await self.db.close()
+
+    async def _commit(self, timing: StorageTiming | None) -> None:
+        if not self.write or timing is None or timing.phase != "commit_entry":
+            await self.db.commit()
+            return
+        # Forget any previous transaction on a pooled connection. PostgreSQL
+        # completes on the event loop, so it needs no worker timestamp.
+        stamp = (
+            self.db.info.get("eaief_commit")
+            if self.db.dialect.name == "sqlite" and not self.db.invalidated
+            else None
+        )
+        if isinstance(stamp, sqlite.CommitStamp):
+            stamp.completed = None
+        timing.enter("commit_driver")
+        try:
+            await self.db.commit()
+        finally:
+            timing.enter(
+                "commit_return", stamp.completed if isinstance(stamp, sqlite.CommitStamp) else None
+            )
 
 
 @asynccontextmanager

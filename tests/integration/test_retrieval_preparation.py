@@ -120,6 +120,7 @@ async def test_one_failed_preparation_publishes_nothing_and_seven_peers_succeed(
     world, retrieval, entry, source = await collection(database)
     plans = [plan_for(world, (source,), "amber", ("lexical",)) for _ in range(8)]
     victim = plans[0]
+    victim_request = world.request()
     raw, delivered, refused = {}, {}, []
     observe = execution.Execution.observe_methods
 
@@ -132,7 +133,7 @@ async def test_one_failed_preparation_publishes_nothing_and_seven_peers_succeed(
     async def caller(plan):
         if plan == victim:
             with pytest.raises(PolicyDenied) as error:
-                await retrieval.execute(world.request(), plan)
+                await retrieval.execute(victim_request, plan)
             refused.append(error.value)
         else:
             (delivered[plan.id],) = await retrieval.execute(world.request(), plan)
@@ -171,7 +172,12 @@ async def test_one_failed_preparation_publishes_nothing_and_seven_peers_succeed(
     failures = [p["attributes"] for p in points if p["name"] == "eaief.policy.enforcement.failure"]
     (failure,) = failures
     elapsed = failure["elapsed_seconds"]
+    storage = failure["storage_elapsed_seconds"]
+    assert set(storage) == {"reader_checkout", "reader_begin", "reader_fetch", "reader_release"}
+    assert all(seconds >= 0 for seconds in storage.values())
     assert failure == {
+        "request_id": victim_request.request_id,
+        "storage_elapsed_seconds": storage,
         "exception_type": "StorageError",
         "phase": "retrieval",
         "elapsed_seconds": elapsed,
