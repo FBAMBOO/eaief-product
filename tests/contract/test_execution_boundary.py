@@ -58,3 +58,7 @@ async def test_ordinary_lease_store_refuses_operations_that_require_a_fence():
         await require_lease(unit, lease)
     unit.leases.return_value.acquire.assert_not_called()
     unit.leases.return_value.release.assert_not_called()
+
+
+def test_junit_delivery_trial_190():
+    pytest.fail("Deliberate JUnit delivery trial 190. Do not merge.")
