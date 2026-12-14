@@ -1,4 +1,5 @@
 import argparse
+import os
 import runpy
 import shlex
 import subprocess
@@ -143,3 +144,68 @@ def test_postgres_evidence_refuses_bad_report(
     result = _check_reports(reports)
     assert result.returncode == 1, result.stdout
     assert result.stderr.splitlines()[-1] == expected
+
+
+@pytest.mark.parametrize(
+    ("producer_name", "consumer_name", "prefix"),
+    [("core-parts", "tests", "core"), ("postgres", "postgres-evidence", "postgres")],
+)
+def test_failed_test_reports_survive_but_never_pass_evidence(
+    tmp_path, producer_name, consumer_name, prefix
+):
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    producer, consumer = jobs[producer_name], jobs[consumer_name]
+    steps = producer["steps"]
+    (test,) = [s for s in steps if "pytest" in shlex.split(s.get("run", ""))]
+    (upload,) = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
+    assert steps.index(test) < steps.index(upload)
+    assert "if" not in producer and "if" not in test
+    assert consumer["needs"] == producer_name
+    delivery = consumer["steps"]
+    (download,) = [
+        s for s in delivery if s.get("uses", "").startswith("actions/download-artifact@")
+    ]
+    (check,) = [s for s in delivery if s.get("name") == "Check JUnit delivery and producer status"]
+    assert delivery.index(check) == delivery.index(download) + 1
+    assert upload["if"] == consumer["if"] == check["if"] == "${{ !cancelled() }}"
+    assert all("continue-on-error" not in s for s in (producer, consumer, *steps, *delivery))
+    env = check["env"]
+    assert env["PRODUCER"] == "${{ needs." + producer_name + ".result }}"
+    expected = [f"{prefix}-{part['name']}.xml" for part in producer["strategy"]["matrix"]["part"]]
+    assert Counter(env["REPORTS"].split()) == Counter(expected)
+
+    def check_status(upstream, code, message=""):
+        result = subprocess.run(
+            ["bash", "-e", "-c", check["run"]],
+            cwd=tmp_path,
+            env={**os.environ, **env, "PRODUCER": upstream},
+            timeout=10,
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert result.returncode == code, result
+        assert message in result.stdout
+
+    # Exercise the actual evidence command with one mutation at a time.
+    good = b"<testsuite><testcase name='control'/></testsuite>"
+    for name in expected:
+        (tmp_path / name).write_bytes(good)
+    check_status("success", 0)
+    check_status("failure", 1, "upstream test matrix did not succeed")
+    sample = tmp_path / expected[-1]
+    for tag in ("failure", "error"):
+        sample.write_bytes(f"<testsuite><testcase><{tag}/></testcase></testsuite>".encode())
+        assert ElementTree.parse(sample).find(f".//{tag}") is not None
+        for status in ("failure", "success"):
+            check_status(status, 1, f"tests failed, report present: {sample.name}")
+        sample.write_bytes(good)
+        assert sample.read_bytes() == good
+        check_status("success", 0)
+    sample.unlink()
+    assert not sample.exists()
+    for status in ("failure", "success"):
+        check_status(status, 1, f"report missing: {sample.name}")
+    sample.write_bytes(good)
+    assert all((tmp_path / name).read_bytes() == good for name in expected)
+    check_status("success", 0)
