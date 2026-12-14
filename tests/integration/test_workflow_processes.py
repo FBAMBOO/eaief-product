@@ -18,7 +18,7 @@ from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
 
 
-async def workers(w, service, run, point, lease=None, count=1):
+async def workers(w, service, run, point, lease=None, count=1, *, dispatch=None, script=None):
     db = w.database
     schema = None
     if db.name == "postgres":
@@ -26,13 +26,17 @@ async def workers(w, service, run, point, lease=None, count=1):
             schema = (await connection.exec_driver_sql("SELECT current_schema()")).scalar_one()
     data = {
         "service": dict(vars_from_context(service)),
-        "run": asdict(run),
+        "run": asdict(run) if run else None,
         "lease": lease.model_dump(mode="json") if lease else None,
         "now": db.clock.now().isoformat(),
         "point": point,
         "schema": schema,
         "url": db.store.engine.url.render_as_string(hide_password=False),
     }
+    if dispatch is not None:
+        data["dispatch"] = dispatch
+    if script is not None:
+        data["script"] = script
     children = []
     try:
         for _ in range(count):

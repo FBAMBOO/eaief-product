@@ -109,7 +109,8 @@ async def metric_scene(world, tmp_path, case):
     )
 
 
-async def inspection_scene(world, tmp_path, definition):
+async def inspection_scene(world, tmp_path, definition, *, retrieve=False):
+    template = None
     if definition:
         w, questions = await source_case(world, tmp_path)
         pair = tuple(definition["subjects"])
@@ -133,7 +134,19 @@ async def inspection_scene(world, tmp_path, definition):
         w, gates = await workshop(world)
         s = spec(world)
         members = (requirement(world),)
-        await source(w, {"inspection": finding(s.subjects, "X")}, s.subjects)
+        src = await source(w, {"inspection": finding(s.subjects, "X")}, s.subjects)
+        if retrieve:
+            from tests.acceptance.test_retrieval_findings import plan_for
+            from tests.requirements.examples import revise
+
+            (member,) = members
+            members = (
+                revise(
+                    member,
+                    selector=member.selector.model_dump(mode="json") | {"channel": "retrieval"},
+                ),
+            )
+            template = plan_for(world, (src,), "inspection", ("live",))
     w.later()
     now = world.database.clock.now()
     resolved = await w.resolve(pair, predicate, now, now) if definition else None
@@ -159,4 +172,5 @@ async def inspection_scene(world, tmp_path, definition):
         catalogue=w,
         verify=verification,
         resolved=resolved,
+        template=template,
     )

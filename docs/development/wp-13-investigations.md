@@ -1184,3 +1184,41 @@ records. The corrected test requires no plan validation at entry, no change
 to any validation and no plan or execution request at exit. Both stores
 retained the raw observation. Both returned only the typed failure without
 proposal text. A valid proposal still completed on each store.
+
+## Losing a process in the full pipeline (192)
+
+The earlier kit stops checked a three-stage stand-in. They could not show
+whether resuming a real task re-entered a completed service or repeated
+a broker submission. Two source searches in FBAMBOO/eaief-product at
+`b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2` extended the earlier investigation.
+
+* Failure point. Searching for `_drive`, `_keys`, `committed` and
+  `SUBMIT_OBSERVED` led to the publication barrier in
+  `adapters/workflow/local.py`, the round journal in
+  `services/requirements/enrichment.py`, and the broker in
+  `services/execution/broker.py`. The recovery cases in
+  `test_workflow_recovery.py` and `test_execution_recovery.py` show how to
+  reopen the persisted position. A committed marker cannot reveal a second
+  idempotent call, so each fresh child reports service entry and fence before
+  doing the work. A process dies by SIGKILL at the chosen stop.
+* Containment. Searching for `checkpoint`, `fence`, `effect_count` and
+  `submit` led to the process tests and `tests/oracles/actions.py`.
+  A unique effect can hide a repeated transmission. Check the instrument's
+  actual submission count as well as effects, checkpoints, events, accounts
+  and the task history. Compare each final digest to the same independent
+  script key as the uninterrupted run on that store. This covers the
+  synthetic instrument and its journal only.
+
+RUN-01 and RUN-02 share one transaction in `services/task_intake.py`.
+Killing immediately after the first write rolls it back, so a fresh process
+repeats intake and commits both records. There is no standalone RUN-01
+position to resume. RUN-06, RUN-07, RUN-09 and RUN-10 run inside RUN-08.
+The live retrieval script also kills after discovery, planning, reading
+the result references and evaluating the evidence. The last durable
+workflow position stays at RUN-05 until RUN-08 publishes. The interrupted
+and uninterrupted runs must each show one retrieval and one charge.
+
+The [fault table](wp-13-action-mutations.md#full-pipeline-interruptions-under-ruling-192)
+records the rejected results. Each fault caused exactly two failures and
+left two uninterrupted controls green. Both unchanged selections passed
+eight of eight. No service or driver change was needed.

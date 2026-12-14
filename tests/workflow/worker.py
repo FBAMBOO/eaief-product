@@ -50,12 +50,24 @@ async def main():
         adapter = options.bind(
             WorkflowAccess(policy, (service,)), pipeline(calls, wait=None), barrier=stop
         )
-        run = Ref(**data["run"])
+        run = Ref(**data["run"]) if data["run"] else None
         print("ready", flush=True)
         if sys.stdin.buffer.readline() != b"go\n":
             raise ValueError("No start signal.")
         try:
-            if data["point"] == "recover":
+            if "script" in data:
+                from tests.workflow.restart import drive
+
+                await drive(policy, service, data["script"], data["point"], stop)
+                return
+            if "dispatch" in data:
+                from tests.workflow.dispatch import dispatch
+
+                lease = Lease.model_validate_json(json.dumps(data["lease"]))
+                await dispatch(
+                    policy, WorkflowAccess(policy, (service,)), lease, data["dispatch"], stop
+                )
+            elif data["point"] == "recover":
                 op = await adapter.query(service, run)
                 for _ in range(len(adapter.stages)):
                     if op.status == "completed":

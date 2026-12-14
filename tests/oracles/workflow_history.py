@@ -39,6 +39,31 @@ def action_stages(approval):
     return ANALYSIS[:start] + action + ANALYSIS[start:]
 
 
+def unconditional_digest(prompt, specification):
+    """One answer key for the live uninterrupted run and all independent restarts."""
+    return digest(
+        {
+            "prompt": prompt.digest,
+            "specification": specification.digest,
+            "states": [
+                "received",
+                "scoped",
+                "enriching",
+                "planning",
+                "executing",
+                "validating",
+                "completed",
+            ],
+            "outcome": "released",
+            "status": "completed",
+            "stages": [
+                (name, "completed" if name == "RUN-21" else "advanced")
+                for name in action_stages(False)
+            ],
+        }
+    )
+
+
 async def _check_addresses(unit, tenant, marks, delivery):
     links = [link for mark in marks for link in (*mark.inputs, *mark.outputs)]
     assert links

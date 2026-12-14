@@ -31,3 +31,18 @@ trial the approved action still completed once on each store.
 |---|---|---|---|---|
 | m2 | Revoke after queueing and lose confirmation of cancellation. Remove the exception identity check in `ActionSteps.execute`. | `uncertain` | 1 / 1 failed because dispatch did not raise `StorageConflict`. | No RUN-16 checkpoint or call. The task remains executing with the same queued row. Replay cancels that row before submission, then blocks without an effect. |
 | m6 | Publish with one second of ballot lifetime left. Advance exactly to expiry before the second check. Remove the engine expiry comparison. | `queue-expiry` | 1 / 1 failed the `cancelled_before_submit` check. | The engine withdraws before entering submission. The refused row and task history are verified, with no external call. The broker's later check alone cannot ensure withdrawal at the earlier boundary. |
+
+## Full-pipeline interruptions under ruling 192
+
+Each trial used a separate copy of the package. On SQLite and PostgreSQL 19
+the eight focused items passed before injecting faults and again after
+byte-for-byte restoration. During each trial the uninterrupted S4 control
+passed on both stores. The test IDs below are in
+`tests/integration/test_workflow_interruptions.py`. The execution archive
+retains the three patches and the raw logs separately from this table.
+
+| Fault | Trigger and expected result | Catching case | Observation with the fault on each store |
+|---|---|---|---|
+| Repeat a committed stage | Kill after RUN-03. The new process must enter only RUN-04. | `test_resume_full_pipeline[asyncio-{store}-RUN-01]` | Calling RUN-03 in the new process produced RUN-03 then RUN-04 on the same fence. The invocation trace failed even though the operation was idempotent. |
+| Submit twice | Kill after the broker observes submission, before RUN-16 commits. Reconcile with replay disabled. Require one submission and one effect. | `test_recover_after_broker_observed_submission[asyncio-{store}]` | A second submission during reconciliation failed the instrument's submit count. Effect deduplication alone would miss the call. |
+| Change the result | Kill after RUN-20. RUN-21 must retain the uninterrupted released result. | `test_resume_full_pipeline[asyncio-{store}-RUN-17]` | A qualified partial result after restart failed the comparison of semantic digests. |

@@ -5,78 +5,31 @@ import pytest
 from tests.workflow.examples import rows, setup
 
 
-async def embedded_analysis(world, case, tmp_path, *, exercise=None):
-    import json
-    from dataclasses import replace
-
-    from eaief import Engine
+def runtime_for(w, ctx, t, action, manifest, service, reviewer, sent, case, answer=None):
+    """Bind the same script and pipeline in the driver and each replacement worker."""
     from eaief.kernel.config import Settings
-    from eaief.kernel.errors import ConfigurationError
-    from eaief.kernel.refs import Ref
-    from eaief.model import (
-        AdapterManifest,
-        CancelTask,
-        CreateTask,
-        ModelObservation,
-        OriginalPrompt,
-        RequestEnvelope,
-        RunTask,
-    )
     from eaief.ports import transaction
     from eaief.services.budget import BudgetedCalls, BudgetLedger
     from eaief.services.requirements import Enrichment, PlanTemplates, RoundBudget
-    from eaief.services.requirements.store import reference
     from eaief.services.retrieval import GovernedIndex
     from eaief.services.retrieval.plans import Retrieval
     from eaief.services.task_runtime import Runtime
     from eaief.services.workflow import WorkflowAccess
     from tests.acceptance.s1_verification_scenes import (
-        configure_format,
         render_package,
         scripted,
         wire,
     )
-    from tests.acceptance.test_s1_verification import SCRIPTS, check_041
     from tests.acceptance.test_verification_delivery import part, raw
     from tests.integration.test_budget_ledger import (
         STAGE,
-        definition,
-        figures,
         observation,
         quantity,
     )
-    from tests.oracles.s1_verification import key
-    from tests.policy.examples import permit
-    from tests.requirements.examples import meta
     from tests.workflow.examples import OPTIONS
-    from tests.workflow.scenes import PREDICATE, QUESTION, inspection_scene, metric_scene
+    from tests.workflow.scenes import PREDICATE
 
     metrics = case.startswith("s2-")
-    w = world
-    service, reviewer = await setup(w)
-    answer = next((a for a in SCRIPTS["answers"] if a["id"] == case), None)
-    if metrics:
-        t = await metric_scene(w, tmp_path, case)
-        await w.install(
-            permit("*"), destinations={t.ctx.destinations[t.adapter].resource.id: "restricted"}
-        )
-    else:
-        t = await inspection_scene(
-            w, tmp_path, SCRIPTS["scenes"][answer["scene"]] if answer else None
-        )
-        if answer:
-            await configure_format(t)
-    ctx = w.request()
-    sent = []
-    action = None
-    if case.startswith("action-"):
-        from tests.workflow.actions import prepare
-
-        action = await prepare(t, w, tmp_path, case)
-        if case == "action-risk":
-            from eaief.kernel.context import ControlMode
-
-            ctx = replace(ctx, control_mode=ControlMode.HYBRID)
 
     class Script:
         async def complete_context(self, caller, task, stage, adapter, package, **kwargs):
@@ -116,23 +69,11 @@ async def embedded_analysis(world, case, tmp_path, *, exercise=None):
             lambda results, upper: observation(len(results)),
         ),
     )
-    manifest = AdapterManifest(
-        **meta(w, "adp"),
-        name="local",
-        version="1",
-        port="WorkflowEngine",
-        capabilities=("checkpoints",),
-        control_modes=(ctx.control_mode,),
-        observable_fields=(),
-        limitations=(),
-    )
-    async with transaction(w.database.store, ctx) as unit:
-        await (await unit.repository(AdapterManifest)).append(manifest, 0)
-    runtime = Runtime(
+    return Runtime(
         settings=Settings(control_mode=ctx.control_mode),
         location="workshop",
         adapter=t.adapter,
-        manifest=Ref("adapter", manifest.id, 1, ctx.tenant),
+        manifest=manifest,
         access=WorkflowAccess(w.service, (service,)),
         options=OPTIONS,
         delivery=t.gate,
@@ -149,6 +90,93 @@ async def embedded_analysis(world, case, tmp_path, *, exercise=None):
         close_seconds=10,
         actions=action.options if action else None,
     )
+
+
+async def embedded_analysis(
+    world, case, tmp_path, *, exercise=None, interruption=None, retrieve=False
+):
+    import json
+    from dataclasses import replace
+
+    from eaief import Engine
+    from eaief.kernel.errors import ConfigurationError
+    from eaief.kernel.refs import Ref
+    from eaief.model import (
+        AdapterManifest,
+        CancelTask,
+        CreateTask,
+        ModelObservation,
+        OriginalPrompt,
+        RequestEnvelope,
+        RunTask,
+    )
+    from eaief.ports import transaction
+    from eaief.services.requirements.store import reference
+    from tests.acceptance.s1_verification_scenes import (
+        configure_format,
+    )
+    from tests.acceptance.test_s1_verification import SCRIPTS, check_041
+    from tests.integration.test_budget_ledger import (
+        definition,
+        figures,
+    )
+    from tests.oracles.s1_verification import key
+    from tests.policy.examples import permit
+    from tests.requirements.examples import meta
+    from tests.workflow.scenes import QUESTION, inspection_scene, metric_scene
+
+    metrics = case.startswith("s2-")
+    w = world
+    service, reviewer = await setup(w)
+    answer = next((a for a in SCRIPTS["answers"] if a["id"] == case), None)
+    if metrics:
+        t = await metric_scene(w, tmp_path, case)
+        await w.install(
+            permit("*"), destinations={t.ctx.destinations[t.adapter].resource.id: "restricted"}
+        )
+    else:
+        t = await inspection_scene(
+            w, tmp_path, SCRIPTS["scenes"][answer["scene"]] if answer else None, retrieve=retrieve
+        )
+        if answer:
+            await configure_format(t)
+    ctx = w.request()
+    sent = []
+    action = None
+    if case.startswith("action-"):
+        from tests.workflow.actions import prepare
+
+        action = await prepare(t, w, tmp_path, case)
+        if case == "action-risk":
+            from eaief.kernel.context import ControlMode
+
+            ctx = replace(ctx, control_mode=ControlMode.HYBRID)
+
+    manifest = AdapterManifest(
+        **meta(w, "adp"),
+        name="local",
+        version="1",
+        port="WorkflowEngine",
+        capabilities=("checkpoints",),
+        control_modes=(ctx.control_mode,),
+        observable_fields=(),
+        limitations=(),
+    )
+    async with transaction(w.database.store, ctx) as unit:
+        await (await unit.repository(AdapterManifest)).append(manifest, 0)
+    runtime = runtime_for(
+        w,
+        ctx,
+        t,
+        action,
+        Ref("adapter", manifest.id, 1, ctx.tenant),
+        service,
+        reviewer,
+        sent,
+        case,
+        answer,
+    )
+    ledger = runtime.calls.ledger
     for invalid in (replace(runtime, model=None), replace(runtime, location="")):
         with pytest.raises(ConfigurationError):
             Engine(invalid)
@@ -177,6 +205,8 @@ async def embedded_analysis(world, case, tmp_path, *, exercise=None):
         request=reference(envelope),
         idempotency_key="inspection",
     )
+    if interruption is not None:
+        return await interruption(w, ctx, engine, t, action, create, prompt, envelope, sent)
     op = await engine.tasks.create(
         ctx,
         create,
