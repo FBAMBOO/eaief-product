@@ -14,6 +14,7 @@ from eaief.model import (
     StageCheckpoint,
     WorkflowRun,
 )
+from eaief.ports import transaction
 from tests.acceptance.test_s4_actions import KEY
 from tests.integration.test_budget_ledger import definition
 from tests.integration.test_workflow_processes import workers
@@ -26,6 +27,14 @@ from tests.workflow.restart import installation
 
 async def marks(w):
     return sorted(await rows(w, StageCheckpoint), key=lambda row: row.sequence)
+
+
+async def check_intake(w, records, *, committed):
+    """Read every revision for the original identifiers, including any orphaned writes."""
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        for record in records:
+            history = await (await unit.repository(type(record))).history(record.id)
+            assert history == ((record,) if committed else ())
 
 
 async def restart(w, service, data, point, expected):
@@ -90,6 +99,7 @@ def chain(segment, *, internal=()):
                 envelope=envelope.model_dump_json(),
             )
             await restart(w, service, data, "RUN-01", path[:1])
+            await check_intake(w, (prompt, envelope, create), committed=False)
             binding = await restart(w, service, data, "RUN-02", path[:2])
             data["binding"] = binding
             run = Ref(**binding["run"])
@@ -137,6 +147,7 @@ def chain(segment, *, internal=()):
             from tests.workflow.rounds import account
 
             await account(w, data)
+        await check_intake(w, (prompt, envelope, create), committed=True)
         await check(w, ctx, engine, action, run, expected)
 
     return exercise

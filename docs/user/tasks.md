@@ -82,6 +82,27 @@ strictly shorter than the lease. Configure the retry count, tenant
 limit and work limit per tick. Check a failed stage's diagnostic code
 and audit trail without copying stage content into a log.
 
+### What a restart repeats
+
+RUN-01 and RUN-02 commit together. If a worker stops during RUN-01,
+the store rolls back the prompt, request and run together. Repeat intake
+with the same request and idempotency key. After RUN-02 commits, recovery
+uses the stored request.
+
+If a worker stops inside the retrieval round before RUN-08 commits,
+recovery starts from the last committed checkpoint (RUN-05 on the
+first round). The worker recomputes the following steps from stored inputs.
+
+| Step | What the worker repeats |
+|---|---|
+| RUN-06 | Identify the open evidence gaps. |
+| RUN-07 | Derive retrieval plans and their keys. |
+| RUN-09 | Read the stored result references. |
+| RUN-10 | Resolve those results against the evidence. |
+
+All four share the RUN-08 checkpoint. A completed retrieval and its
+recorded charge are reused, so restarting does not repeat either.
+
 ## Decisions, actions and spend
 
 Control increases from `agent_autonomous` through `hybrid` to

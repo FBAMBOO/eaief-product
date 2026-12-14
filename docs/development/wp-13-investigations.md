@@ -1314,3 +1314,110 @@ captured each launcher exit separately. With coverage, both SQLite
 plus PostgreSQL 14 and SQLite plus PostgreSQL 19 selections returned
 zero with 64 passes each. These focused checks do not qualify as the
 full publication gate.
+
+## RUN-17 after compensation, ruling 193.3
+
+This is a local diagnostic against FBAMBOO/eaief-product at
+`f477772dd61e32dd528db7acff01cb5f4a31a328`. The experiment used a
+separate copy. It made no change to the branch's workflow writer.
+
+### Trigger and expected result
+
+A real S4 mismatched effect left the task reconciling. The broker
+subsequently verified the corrective child and recorded the original
+as compensated. With plan revision 1 and one replan available, the
+required result is two committed task edges through validating to
+enriching, two events, a single RUN-17 checkpoint, and a return to
+RUN-05. No result of the first plan may be delivered.
+
+### Failure and containment
+
+* Failure search. For `Advance`, `replan`, `after_answer` and
+  `transition`, compare `ports/workflow.py`, `services/task_actions.py`
+  and `adapters/workflow/local.py` under `src/eaief`. The approval
+  expiry path has a direct edge to enriching. The task state machine
+  has no corresponding edge from reconciling. The success path of
+  `Local._step` validates a single destination and moves there once.
+  Its replan check then requires the task already to be enriching.
+  The current replan flag selects a cursor and cannot take a second edge.
+* Containment search. For `intermediate`, `compensated`, `disposition`
+  and `reconciling`, compare the execution broker, `Changes.move` and
+  `Changes.stop` in the local workflow adapter, and the two-edge
+  interruption tests in `tests/integration/test_workflow_processes.py`.
+  The broker checks a linked child's receipt. The writer records the
+  edge and its outbox event together. The stop helper targets only
+  cancellation and failure, so it cannot implement this successful
+  replan. The transaction and recovery research above applies here,
+  including Django at `9e7cc2b628fe8fd3895986af9b7fc9525034c1b0`
+  and DBOS at `d4418f43ce306b8538d2f45772f19480c263977d`.
+  Neither specifies the admissible task transition or proves broker
+  settlement. Check both in this application.
+
+### Observations and decision
+
+The probe supplied the proposed RUN-17 result at the service boundary
+after reading real compensation records. It did not exercise a new
+production disposition policy. On SQLite and PostgreSQL 19, choosing
+enriching directly caused the undeclared edge to enter the failure
+path. The pending guard then raised StorageConflict. Choosing validating
+raised InvalidValue at the replan check. Both left zero new task edges,
+zero events and no RUN-17 checkpoint. Both stores accepted a blocked
+result and the unmodified verified-action control. Four cases failed
+and four passed. Neither failed probe published an outcome or delivery.
+
+The isolated alternative used the existing validating target plus
+the replan flag. Only for RUN-17 from reconciling, after checking the
+dispatch and the stored compensated execution and digest, it included
+that reference in the audit and made a second move to enriching before
+the existing cursor check. Six cases passed across the two stores.
+A worker killed between moves left all six task revisions, six outbox
+records and twelve checkpoints unchanged. A fresh fence advanced from
+13 to 14 and the two events appeared once each. That trial and the
+verified controls passed four cases. This proves the write boundary
+only. It does not prove revision 2, approval, further submission or
+final delivery. Changing how a successful Advance is applied needs
+an Architect decision under the assignment's stop condition.
+
+### Probe corrections
+
+The first scratch export omitted the S1 claims and S4 cases. The source
+search in `test_s4_actions.py`, `test_s1_verification.py` and the S1
+oracle located their dataset roots. A search of tools and contract
+checks found no substitute for those fixtures. The run had two failures
+and two collection errors. Restoring both datasets from the same commit
+and comparing their bytes allowed collection and the positive controls.
+The first readback also tried to read outbox events as ordinary
+revisions. That run had six failures and two passes. The search in
+`adapters/storage/records.py` and `adapters/storage/outbox.py` showed
+the two stores are distinct. Use the tenant and subject filter and
+edge reconstruction from `tests/oracles/workflow_history.py`. That
+correction removed both readback failures. The four failures above
+remained. Keep the earlier raw output separate from the diagnostic.
+
+### Interruptions item ceiling
+
+In the whole PostgreSQL 19 selection, two workers with coverage,
+`test_resume_full_pipeline[asyncio-postgres-RUN-13]` passed in 79.525 s,
+above the 75 s publication ceiling. The original JUnit file records
+only the total. The analogous PostgreSQL 14 item took 48.420 s.
+All 19 items passed on each major. The item must still be reported.
+
+* Failure search at the same revision, `SEGMENTS` and `ROUTE`.
+  The registry-derived partition in `test_workflow_interruptions.py`
+  gives this item four fresh processes at RUN-13 through RUN-16,
+  then one for the suffix. The total alone cannot attribute a delay
+  to any one process or to the instrument.
+* Containment search, `expected`, `entered` and `chain` in
+  `tests/workflow/interruptions.py` and `tests/workflow/restart.py`.
+  Each freshly entered stage must match the expected sequence, the
+  last checkpoint must carry the killed worker's fence, and the
+  final digest and effect counts must match. Keep those controls, the
+  existing segments and the watchdog. The watchdog does not enforce
+  the separate local publication ceiling.
+
+A separate instrumented run over the same selection passed all 19.
+Setup took 0.969 s, call 42.152 s, teardown 0.100 s, total 43.221 s
+for that item. The new intake history check took 0.021 s in this run.
+The first delay was not reproduced and its cause remains unknown.
+The original overrun remains a stop under 186.3. No production timing
+change, regrouping or timeout change was applied.
