@@ -375,6 +375,16 @@ async def embedded_analysis(world, case, tmp_path, *, exercise=None):
     )
     view = await engine.tasks.read(ctx, op.task)
     assert len(view.modes) == 1 and view.waiting is None
+    if case.startswith("041-") or case in {
+        "s2-earlier",
+        "s2-later",
+        "s2-earlier-model",
+        "s2-later-model",
+    }:
+        from tests.oracles.workflow_history import ANALYSIS, completed_history
+
+        saved, task, modes, _ = await completed_history(w.database.store, ctx, op.run, ANALYSIS)
+        assert (saved, task, modes) == (finished, view.task, view.modes)
     assert await engine.tasks.run(ctx, command) == finished and len(sent) == 1
     assert all(subject in sent[0][0] for subject in t.s.subjects)
     (seen,) = await rows(w, ModelObservation)
@@ -383,11 +393,14 @@ async def embedded_analysis(world, case, tmp_path, *, exercise=None):
     if answer:
         from eaief.model import Claim, ClaimAssessment
         from eaief.ports.delivery_storage import delivery_data
+        from tests.oracles.s1_trace import trace_delivery
 
         ref = view.task.delivery
         async with transaction(w.database.store, ctx, write=False) as unit:
             data = await delivery_data(unit)
             row = await data.get(ref)
+            present, _ = await trace_delivery(unit, ref)
+            assert present == sum(slot.present for slot in await data.claims(ref))
             measured = [
                 (
                     await (await unit.repository(Claim)).get(item.claim),

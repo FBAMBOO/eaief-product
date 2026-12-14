@@ -1104,3 +1104,53 @@ request at a prior layer. Each isolated source copy was restored byte
 for byte. Fourteen changes covering eleven rows gave 30 failing cells,
 including both replan checks when both limits were suppressed. See the
 [action matrix](wp-13-action-mutations.md) for the retained tests.
+
+## Recovering the short workflow and checking completed histories (188.2)
+
+The checkpoint and lease searches above apply to the gap after publication.
+The earlier process-death test stopped after the replacement's first step.
+The new kit control stops the writer with SIGKILL after each of scope, assess
+and finish. The replacement process has the database and run reference.
+It must execute exactly the suffix, including no work after the final
+commit. The comparison with a separate uninterrupted run covers the prompt,
+specification, state path, stage outcomes and result status. Generated
+identifiers and timestamps differ across runs. These three stages exercise
+the local adapter. The RUN registry and the broker submission window require
+their own kill cases.
+
+### Where reconstruction failed
+
+* The first check of the positive statement in case 041 raised a missing-key
+  error for a context package. I expected every output to have a generic
+  revision row. Searches for the write and read paths in
+  [context storage](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/adapters/storage/context.py#L90-L137)
+  and [delivery storage](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/adapters/storage/delivery.py#L66-L79)
+  found separate tables. A search for consumers found the
+  [claim trace](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/oracles/s1_trace.py#L37-L69)
+  and [exact revision checks](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/integration/test_context_reference_indexes.py#L48-L66).
+  Read those types through their own ports and compare the checkpoint
+  digest. Erased content cannot provide this control. The same 041 case and
+  the earlier S2 case passed with the revised checker.
+* The next check expected one measured call. The withheld statement and
+  later S2 model case both failed. A search for observed usage found
+  [the settlement rule](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/services/budget/accounting.py#L295-L326).
+  A separate search for the reference balance found the
+  [independent sum](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/oracles/budget.py#L37-L40)
+  and [settlement controls](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/integration/test_budget_ledger.py#L125-L141).
+  Both raw records had a bound of one and unknown usage. Count the booked
+  bound when usage is unknown and verify the stored counters. The charged
+  amount remains one. Both original cases and the approved action passed.
+  A booked bound does not prove how much a provider used.
+
+### Detecting missing and duplicate records
+
+On SQLite and PostgreSQL 19, a missing checkpoint, an omitted transition
+event, a duplicate transition event with a distinct identifier and a
+missing event reference each failed the history check. The uninterrupted
+control and recovered run passed before and after each change. The initial
+duplicate trial used an [unsupported copy update](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/model/base.py#L127-L131).
+Its validation error did not count. Searching for [validated test changes](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/storage/examples.py#L71-L74)
+and [outbox insertion](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/adapters/storage/outbox.py#L53-L66)
+showed how to append a second valid event. Comparing counts against task
+history caught the extra event on both stores. Matching identifiers alone
+would miss it.

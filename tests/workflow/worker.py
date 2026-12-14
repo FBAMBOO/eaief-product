@@ -55,7 +55,14 @@ async def main():
         if sys.stdin.buffer.readline() != b"go\n":
             raise ValueError("No start signal.")
         try:
-            if data["point"] == "intermediate" and data["lease"] is None:
+            if data["point"] == "recover":
+                op = await adapter.query(service, run)
+                for _ in range(len(adapter.stages)):
+                    if op.status == "completed":
+                        break
+                    lease = await adapter.acquire(run, "replacement")
+                    op = await adapter.resume(service, run, lease)
+            elif data["point"] == "intermediate" and data["lease"] is None:
                 op = await adapter.cancel(service, run, "Withdraw the count")
             else:
                 lease = Lease.model_validate_json(json.dumps(data["lease"]))

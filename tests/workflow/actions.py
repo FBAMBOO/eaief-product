@@ -23,6 +23,7 @@ from eaief.services.requirements.store import reference
 from eaief.services.task_actions import ActionSettings, Proposal
 from tests.acceptance.test_s4_actions import CASES, KEY
 from tests.oracles.actions import assess, external
+from tests.oracles.workflow_history import action_stages, completed_history
 from tests.requirements.examples import meta
 from tests.simulators.actions.scenario import scenario
 from tests.workflow.examples import rows
@@ -198,6 +199,9 @@ async def check(w, ctx, engine, op, action, case, sent):
             return
     assert view.task.state == "completed", (view.task.state, view.operation.problem_code, len(sent))
     assert view.task.outcome == "released" and len(sent) == 2
+    path = action_stages(approval=case == "action-approved")
+    saved, task, modes, _ = await completed_history(w.database.store, ctx, op.run, path)
+    assert (saved, task, modes) == (view.operation, view.task, view.modes)
     executions = await rows(w, Execution)
     assert len({x.id for x in executions}) == 1
     end = max(executions, key=lambda x: x.revision)

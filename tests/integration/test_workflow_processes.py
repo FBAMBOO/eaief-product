@@ -12,6 +12,7 @@ import pytest
 from eaief.model import StageCheckpoint, Task, TaskState
 from eaief.ports import transaction
 from eaief.ports.workflow import Advance, Stage
+from tests.oracles.workflow_history import KIT, completed_history
 from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup, temporary_failure
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
@@ -179,3 +180,40 @@ async def test_deadline_does_not_strand_an_intermediate_revision(world, prior, v
         (via, "deadline"),
         ("failed", "deadline"),
     ]
+
+
+@pytest.mark.case("kill-after-each-kit-stage")
+@pytest.mark.parametrize("last", KIT)
+async def test_fresh_process_finishes_only_the_suffix(world, last):
+    service, ctx = await setup(world)
+    calls = []
+    local = engine(world, service, pipeline(calls, wait=None))
+    stored = world.database.store
+    control = (await local.start(ctx, await intake(world, ctx), "control")).run
+    for _ in KIT:
+        final = await drive(local, service, control)
+    assert [name for name, _ in calls] == list(KIT)
+    op, task, _, expected = await completed_history(stored, ctx, control, KIT)
+    assert final == op and (task.state, task.outcome) == ("partial", "ungated")
+
+    interrupted = (await local.start(ctx, await intake(world, ctx), "interrupted")).run
+    stop = KIT.index(last)
+    for _ in range(stop):
+        await drive(local, service, interrupted)
+    lease = await local.acquire(interrupted, "initial")
+    assert await workers(world, service, interrupted, "committed", lease) == [
+        (-signal.SIGKILL, "committed")
+    ]
+    marks = sorted(
+        (m for m in await rows(world, StageCheckpoint) if m.run == interrupted),
+        key=lambda mark: mark.sequence,
+    )
+    assert [m.stage for m in marks] == list(KIT[: stop + 1])
+    assert marks[-1].fence == lease.fence
+    world.database.clock.advance(timedelta(seconds=61))
+    assert await workers(world, service, interrupted, "recover") == [
+        (0, f"completed {list(KIT[stop + 1 :])}")
+    ]
+    recovered, _, _, actual = await completed_history(stored, ctx, interrupted, KIT)
+    assert recovered == await local.query(ctx, interrupted)
+    assert actual == expected
