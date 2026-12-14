@@ -69,9 +69,10 @@ Binding for every work package. Read together with `docs/architecture/architectu
 - By default an item has 60 seconds across setup, call and teardown. The suite reports
   suspended asyncio frames at 80% of the item limit (48 seconds by default). The native
   watchdog dumps thread stacks and exits with status 1 at the limit. In Core and PostgreSQL
-  CI, only `workflow-limits`, `workflow-recovery`, `workflow-human`, `workflow-actions`
-  and `workflow-ballots` pass `-o faulthandler_timeout=150` (ten entries, diagnostics
-  at 120 seconds). The `workflow-kit` group keeps the 60-second default.
+  CI, only `workflow-limits`, `workflow-recovery`, `workflow-human`, `workflow-actions`,
+  `workflow-ballots` and `workflow-interruptions` pass `-o faulthandler_timeout=150`
+  (twelve entries, diagnostics at 120 seconds). Full-pipeline process tests run in
+  `workflow-interruptions`. The kit process tests keep the 60-second default.
   PostgreSQL jobs pull the selected image before pytest. Locally, pull the image first
   or use `-o faulthandler_timeout=300` for a cold container to allow the fixture's
   240-second Compose startup budget.

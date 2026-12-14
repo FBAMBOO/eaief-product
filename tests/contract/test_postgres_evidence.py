@@ -80,7 +80,7 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     postgres = jobs["postgres"]
     parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
-    assert len(parts) == len(set(parts)) == 13
+    assert len(parts) == len(set(parts)) == 14
     assert "governed-integration" in parts
 
     steps = postgres["steps"]
@@ -132,6 +132,7 @@ def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
         "workflow-human",
         "workflow-actions",
         "workflow-ballots",
+        "workflow-interruptions",
     )
     dedicated = ("workflow-kit", *scenarios)
     for name in scenarios:
