@@ -130,6 +130,7 @@ jobs:
           --junitxml=core-${{ matrix.part.name }}.xml ${{ matrix.part.selection }}
       - run: test -s core-${{ matrix.part.name }}.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: core-${{ matrix.python }}-${{ matrix.part.name }}
           path: |
@@ -140,6 +141,7 @@ jobs:
   tests:
     name: Tests (${{ matrix.os }}, ${{ matrix.python }})
     needs: core-parts
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     strategy:
@@ -159,6 +161,37 @@ jobs:
         with:
           pattern: core-${{ matrix.python }}-*
           merge-multiple: true
+      - name: Check JUnit delivery and producer status
+        if: ${{ !cancelled() }}
+        env:
+          PRODUCER: ${{ needs.core-parts.result }}
+          REPORTS: >-
+            core-contract-resilience.xml core-selected-acceptance.xml
+            core-remaining-acceptance.xml core-other-tests.xml core-pinned.xml
+        run: &check-reports |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          failed = False
+          for name in os.environ["REPORTS"].split():
+              path = Path(name)
+              if not path.is_file() or not path.stat().st_size:
+                  print(f"::error::report missing: {name}")
+                  failed = True
+                  continue
+              suite = ElementTree.parse(path)
+              if suite.find(".//failure") is not None or suite.find(".//error") is not None:
+                  print(f"::error::tests failed, report present: {name}")
+                  failed = True
+          # The dependency result covers the entire matrix, including failures
+          # outside pytest and in other cells with different report names.
+          if os.environ["PRODUCER"] != "success":
+              print("::error::upstream test matrix did not succeed")
+              failed = True
+          raise SystemExit(int(failed))
+          PY
       - run: >-
           python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
           coverage.remaining-acceptance coverage.other-tests coverage.pinned
@@ -354,6 +387,7 @@ jobs:
           -o faulthandler_timeout=300 --durations=25 --durations-min=0
           --cov-fail-under=0 --junitxml=postgres-${{ matrix.part.name }}.xml ${{ matrix.part.selection }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: postgres-${{ matrix.database }}-${{ matrix.python }}-${{ matrix.part.name }}
           path: |
@@ -384,6 +418,14 @@ jobs:
         with:
           pattern: postgres-${{ matrix.database }}-${{ matrix.python }}-*
           merge-multiple: true
+      - name: Check JUnit delivery and producer status
+        if: ${{ !cancelled() }}
+        env:
+          PRODUCER: ${{ needs.postgres.result }}
+          REPORTS: >-
+            postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
+            postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
+        run: *check-reports
       - run: >-
           uv run --no-sync python tools/check_postgres_run.py
           postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
