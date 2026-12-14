@@ -1,20 +1,25 @@
 """Exercise the real task coordinator on either side of queue publication."""
 
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
 from eaief.kernel.canonical import digest
-from eaief.kernel.errors import MissingRecord, OperationTimeout, PolicyDenied
+from eaief.kernel.errors import MissingRecord, OperationTimeout, PolicyDenied, StorageConflict
 from eaief.model import (
     ApprovalRequest,
     DecideApproval,
     Execution,
     HumanStep,
     JsonObject,
+    ModelObservation,
+    Plan,
+    RequestExecution,
     ResumeTask,
     RevokeApproval,
     StageCheckpoint,
+    Validation,
 )
 from tests.oracles.actions import external
 from tests.oracles.workflow import stopped_action
@@ -69,6 +74,9 @@ def publication(boundary):
                 return await propose(item, text, key)
 
             tasks.actions.propose = record
+            # Ingestion validates source records and profiles before RUN-14.
+            initial = await rows(w, Validation)
+            assert all(row.target.kind != "plan" for row in initial)
             finished = await tasks.run(ctx, command)
             assert len(seen) == 1 and marker in seen[0]
             view = await tasks.read(ctx, op.task)
@@ -76,11 +84,20 @@ def publication(boundary):
             assert view.task.transition_reason == "stage_failure"
             assert finished.problem_code == "invalid-value"
             assert marker not in repr((view, finished))
+            (observation,) = await rows(w, ModelObservation)
+            assert observation.output == seen[0] == s.proposal
+            assert not await rows(w, Plan)
+            assert await rows(w, Validation) == initial
+            assert not await rows(w, RequestExecution)
             assert not await rows(w, Execution) and not await rows(w, HumanStep)
             assert external(s.instrument.path) == ([], [])
             return
         await tasks.run(ctx, command)
         vote = await approve(w, s)
+        if boundary == "queue-expiry":
+            (ballot,) = await rows(w, ApprovalRequest)
+            clock = w.database.clock
+            clock.advance(ballot.expires_at - clock.now() - timedelta(seconds=1))
         queue = s.broker.queue
         calls = []
 
@@ -92,7 +109,11 @@ def publication(boundary):
             row = await queue(caller, request, check=check)
             assert row.state == "queued"
             calls.append("queued")
-            if boundary == "withdraw":
+            if boundary == "queue-expiry":
+                assert clock.now() < ballot.expires_at
+                clock.advance(timedelta(seconds=1))
+                assert clock.now() == ballot.expires_at
+            if boundary in ("withdraw", "uncertain") and len(calls) == 1:
                 await revoke(w, s, vote)
             if boundary == "successor":
                 from tests.workflow.submission import supersede
@@ -101,7 +122,28 @@ def publication(boundary):
             return row
 
         s.broker.queue = intercept
-        if boundary in ("missing", "denial", "timeout"):
+        if boundary == "uncertain":
+            attempted = []
+
+            async def unavailable(caller, target):
+                attempted.append(target.id)
+                raise OperationTimeout("Withdrawal unavailable.")
+
+            retry = resume(w, op)
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(s.broker, "cancel", unavailable)
+                with pytest.raises(StorageConflict, match="Queue withdrawal requires recovery"):
+                    await tasks.resume(ctx, retry)
+            (pending,) = await rows(w, Execution)
+            assert attempted == [pending.id] and pending.state == "queued"
+            assert (await tasks.read(ctx, op.task)).task.state == "executing"
+            assert not any(m.stage == "RUN-16" for m in await rows(w, StageCheckpoint))
+            assert external(s.instrument.path) == ([], [])
+            w.database.clock.advance(timedelta(seconds=61))
+            await tasks.resume(ctx, retry)
+            (withdrawn,) = await rows(w, Execution)
+            assert withdrawn.id == pending.id
+        elif boundary in ("missing", "denial", "timeout"):
             from eaief.services import task_actions
 
             original = task_actions.request_head
@@ -129,7 +171,11 @@ def publication(boundary):
             assert calls == ["before"] and not executions
         else:
             assert calls == (
-                ["queued"] if boundary in ("withdraw", "successor") else ["queued", boundary]
+                ["queued", "queued"]
+                if boundary == "uncertain"
+                else ["queued"]
+                if boundary in ("withdraw", "successor", "queue-expiry")
+                else ["queued", boundary]
             )
             assert len(executions) == 1
             assert executions[0].state == "cancelled_before_submit"

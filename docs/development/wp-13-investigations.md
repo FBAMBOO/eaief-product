@@ -1154,3 +1154,33 @@ and [outbox insertion](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b
 showed how to append a second valid event. Comparing counts against task
 history caught the extra event on both stores. Matching identifiers alone
 would miss it.
+
+## Queue recovery and proposal validation (189.4 and 189.5)
+
+The two searches for queue publication under 187 apply here. I also searched
+the GitHub source at the accepted head for the two exception paths and
+their nearest executable controls.
+
+* Cause. [A failed withdrawal](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/services/execution/broker.py#L379-L395)
+  raises a new error. [The receiver](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/services/task_actions.py#L447-L478)
+  distinguishes the original refusal by identity and checks the deadline.
+  The earlier [broker replay control](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/integration/test_workflow_actions.py#L76-L101)
+  never observes a task's cursor.
+* Containment. The [controlled expiry example](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/workflow/submission.py#L52-L75)
+  advances the clock at broker entry, too late for the second engine check.
+  Moving the advance to just after queue publication distinguishes a withdrawn
+  row from a later failed submission. [Stored evidence](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/oracles/workflow.py#L12-L39)
+  and the simulator together distinguish the two refusals from success. See
+  [the mutation results](wp-13-action-mutations.md#queue-withdrawal-and-expiry-under-ruling-1894).
+
+The first malformed-proposal check expected an empty validation repository.
+Both stores failed, with six records already present before the planner
+ran and the same six afterwards. A search for [plan creation and validation](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/services/task_actions.py#L117-L176)
+shows parsing precedes both operations. The [input scene](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/workflow/scenes.py#L113-L149)
+already ingests and validates unrelated records. Searching for exact before
+and after controls found [the broker assessment test](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/integration/test_workflow_actions.py#L30-L74).
+Comparing the entire validation collection catches changes as well as new
+records. The corrected test requires no plan validation at entry, no change
+to any validation and no plan or execution request at exit. Both stores
+retained the raw observation. Both returned only the typed failure without
+proposal text. A valid proposal still completed on each store.

@@ -117,7 +117,18 @@ async def test_action_at_the_task_boundary(world, tmp_path, case):
 
 @pytest.mark.case("action-publication")
 @pytest.mark.parametrize(
-    "boundary", ["before", "withdraw", "successor", "missing", "denial", "timeout", "malformed"]
+    "boundary",
+    [
+        "before",
+        "withdraw",
+        "successor",
+        "missing",
+        "denial",
+        "timeout",
+        "malformed",
+        "uncertain",
+        "queue-expiry",
+    ],
 )
 async def test_action_refusal_at_publication(world, tmp_path, boundary, caplog):
     from tests.workflow.action_checks import publication

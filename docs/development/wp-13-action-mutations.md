@@ -18,3 +18,16 @@ The case ID suffix below follows the backend name. Each test ran with both `asyn
 | i | Skip check_binding | `test_workflow_ballots.py::test_action_ballot_belongs_to_current_request` | 1 / 1 | A different requester conflicts. The exact pending request matches. |
 | j | Ignore action creator and run principal in prepare | `test_workflow_actions.py::test_action_plan_boundaries` | 1 / 1 | Each different principal is refused. The original identity reaches approval. |
 | k | Ignore changed effective mode in transition | `test_workflow_actions.py::test_action_plan_boundaries` | 1 / 1 | Changed effective mode cannot publish approval. The actual comparison can. |
+
+## Queue withdrawal and expiry under ruling 189.4
+
+At `b1216a9` the original 27 SQLite action and ballot items passed on
+the control, with each isolated fault, and after byte-for-byte restoration.
+The new cases run through the task facade. The focused controls on SQLite and
+PostgreSQL 19 passed all eight items before and after the trials. Within each
+trial the approved action still completed once on each store.
+
+| Row | Trigger and isolated fault | Catching case in `test_action_refusal_at_publication` | Observed under fault · SQLite / PG | Expected and restored behavior |
+|---|---|---|---|---|
+| m2 | Revoke after queueing and lose confirmation of cancellation. Remove the exception identity check in `ActionSteps.execute`. | `uncertain` | 1 / 1 failed because dispatch did not raise `StorageConflict`. | No RUN-16 checkpoint or call. The task remains executing with the same queued row. Replay cancels that row before submission, then blocks without an effect. |
+| m6 | Publish with one second of ballot lifetime left. Advance exactly to expiry before the second check. Remove the engine expiry comparison. | `queue-expiry` | 1 / 1 failed the `cancelled_before_submit` check. | The engine withdraws before entering submission. The refused row and task history are verified, with no external call. The broker's later check alone cannot ensure withdrawal at the earlier boundary. |
