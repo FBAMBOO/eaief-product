@@ -304,7 +304,7 @@ async def completed_history(store, ctx, run, expected):
                 assert await _receipts(unit, task) > 0
             if "RUN-15" in expected:
                 assert [(h.kind, h.state) for h in humans] == [("approval", "answered")] * (
-                    expected.count("RUN-15") - 1
+                    expected.count("RUN-15") - expected.count("RUN-16")
                 )
             elif expected.count("RUN-11") == 2:
                 assert [(h.kind, h.state) for h in humans] == [("clarification", "answered")]

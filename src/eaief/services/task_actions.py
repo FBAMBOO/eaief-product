@@ -36,7 +36,7 @@ from eaief.model.state_machines import ApprovalState, ExecutionState
 from eaief.ports.action_storage import action_data
 from eaief.ports.storage import SecurityUnit, require_lease
 from eaief.ports.workflow import Advance, Invocation
-from eaief.ports.workflow_storage import workflow_data
+from eaief.ports.workflow_storage import dispatch_status, workflow_data
 from eaief.services.approvals import ApprovalRequests
 from eaief.services.approvals.decisions import request_head
 from eaief.services.execution import Assessment, ExecutionBroker
@@ -500,6 +500,20 @@ class ActionSteps:
         if dispatch.run != item.lease.resource or target.kind != "execution":
             raise StorageConflict("Missing execution record.")
         state = await self.broker.disposition(ctx, target)
+        async with self.access.open(ctx, "query", dispatch.run, write=False) as (unit, _):
+            status = await dispatch_status(unit, dispatch)
+        if status is None or status.settled is None:
+            raise StorageConflict("The execution requires reconciliation.")
+        if state == ExecutionState.COMPENSATED:
+            evidence = (status.settled,)
+            if item.task.state == TaskState.RECONCILING:
+                if status.original.state != ExecutionState.COMPENSATED:
+                    raise StorageConflict("The execution requires reconciliation.")
+                if command.intent.plan.revision <= self.config.replans:
+                    return Advance(TaskState.VALIDATING, outputs=evidence, replan=True)
+            return Advance(TaskState.BLOCKED, outputs=evidence)
+        if state != status.original.state or status.settled[0].id != target.id:
+            raise StorageConflict("The execution changed during reconciliation.")
         if state == ExecutionState.VERIFIED:
             return Advance(
                 None if item.task.state == TaskState.VALIDATING else TaskState.VALIDATING

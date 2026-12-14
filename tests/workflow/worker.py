@@ -64,6 +64,33 @@ async def main():
 
                 await drive(policy, service, data["script"], data["point"], stop)
                 return
+            if "dispatch" in data and "settlement" in data["dispatch"]:
+                from eaief.model import TaskState
+                from eaief.ports.workflow import Advance, Stage
+
+                d = data["dispatch"]
+
+                async def render(step):
+                    raise AssertionError("Unexpected stage invocation")
+
+                async def prepare(item):
+                    async def step(_):
+                        return Advance(
+                            TaskState.VALIDATING,
+                            outputs=((Ref(**d["settlement"]), d["digest"]),),
+                            replan=True,
+                        )
+
+                    return step
+
+                execution = options.bind(
+                    WorkflowAccess(policy, (service,)),
+                    tuple(Stage(**fields, apply=render, prepare=prepare) for fields in d["specs"]),
+                    barrier=stop,
+                )
+                lease = Lease.model_validate_json(json.dumps(data["lease"]))
+                await execution.advance(service, run, lease)
+                raise AssertionError("Missed intermediate barrier")
             if "dispatch" in data:
                 from tests.workflow.dispatch import dispatch
 

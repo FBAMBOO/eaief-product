@@ -60,7 +60,14 @@ class Step:
 
 @dataclass(frozen=True)
 class Advance:
-    """Publish the result of this step and optionally park before the following one."""
+    """Publish the result of this step and optionally park before the following one.
+
+    A replan returns to a configured earlier stage from enriching. Only RUN-17
+    may instead return VALIDATING with replan and one compensated dispatch
+    reference and digest from reconciling. Verify that evidence under the
+    fence and commit both edges through validating to enriching, their events,
+    the audit and one checkpoint atomically. Neither edge carries a reason.
+    """
 
     state: TaskState | None = None
     outputs: tuple[tuple[Ref, str], ...] = ()

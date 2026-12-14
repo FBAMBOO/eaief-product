@@ -48,3 +48,10 @@ async def test_retrieve_once_across_round_interruptions(world, tmp_path, stops):
         retrieve=True,
         interruption=chain(("RUN-08",) if stops else (), internal=stops),
     )
+
+
+@pytest.mark.case("kill-compensated-replan")
+async def test_compensated_replan_is_atomic(world, tmp_path):
+    from tests.workflow.reversal import reversal
+
+    await embedded_analysis(world, "action-different", tmp_path, exercise=reversal("kill"))

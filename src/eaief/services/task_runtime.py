@@ -59,7 +59,7 @@ from eaief.ports.delivery_storage import delivery_data
 from eaief.ports.storage import SecurityUnit, require_lease
 from eaief.ports.workflow import Advance as Advance
 from eaief.ports.workflow import Invocation, Publish, Stage, Step
-from eaief.ports.workflow_storage import workflow_data
+from eaief.ports.workflow_storage import dispatch_status, workflow_data
 from eaief.services.budget import BudgetedCalls, CallBudget
 from eaief.services.policy import Enforcement as Enforcement
 from eaief.services.requirements import Enrichment
@@ -159,6 +159,7 @@ class TaskView:
     waiting: Ref | None
     modes: tuple[ModeDecision, ...]
     gaps: tuple[Ref, ...]
+    pending_execution: Ref | None = None
 
 
 async def _close(step: Step) -> Advance:
@@ -667,7 +668,21 @@ class Tasks:
                 key = mode.previous
             gate = await latest_gate(unit, _task(current), self.config.label)
             gaps = gate.report.gaps if isinstance(gate, PublishedGate) and gate.current else ()
-            return TaskView(active, operation, current.waiting, tuple(modes), gaps)
+            pending = None
+            if (
+                self.actions
+                and operation.status == "running"
+                and active.state in (TaskState.RECONCILING, TaskState.VALIDATING)
+                and self.stages[current.cursor] == "RUN-17"
+            ):
+                reopened = await (await unit.security()).get("workflow-reopened", current.id)
+                epoch = int(str(reopened.unpack()["revision"])) if reopened else 0
+                dispatch = await _result(
+                    unit, current, "RUN-16", active.specification.revision - 1 + epoch
+                )
+                status = await dispatch_status(unit, dispatch)
+                pending = status.pending if status else None
+            return TaskView(active, operation, current.waiting, tuple(modes), gaps, pending)
 
     async def run(self, ctx: RequestContext, command: RunTask | ResumeTask) -> Operation:
         async with self._work():

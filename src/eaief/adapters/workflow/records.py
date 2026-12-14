@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any, TypeVar
 
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import IllegalTransition, StorageConflict
+from eaief.kernel.errors import IllegalTransition, InvalidValue, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import (
     MACHINES,
@@ -22,8 +22,8 @@ from eaief.model import (
     transition,
 )
 from eaief.ports.storage import SecurityUnit
-from eaief.ports.workflow import Access, Barrier
-from eaief.ports.workflow_storage import workflow_data
+from eaief.ports.workflow import Access, Advance, Barrier
+from eaief.ports.workflow_storage import DispatchStatus, workflow_data
 
 R = TypeVar("R", bound=Revision)
 CLOSED = {"failed", "cancelled", "completed"}
@@ -153,6 +153,26 @@ class Changes:
         await (await self.unit.outbox()).append(event)
         self.events.append(ref(event))
         return changed
+
+    async def reverse_mismatch(
+        self, task: Task, run: Ref, result: Advance, status: DispatchStatus | None
+    ) -> Task:
+        """RUN-17 alone may take the two successful edges in this fenced transaction."""
+        if task.state != TaskState.RECONCILING:
+            raise InvalidValue("A replan requires a configured earlier stage.")
+        if (
+            status is None
+            or status.original.state != "compensated"
+            or status.settled is None
+            or status.settled[0].kind != "execution"
+            or status.settled[0].id != status.original.id
+            or result.outputs != (status.settled,)
+        ):
+            raise StorageConflict("The compensation does not match the dispatch.")
+        self.records.append(status.settled[0])
+        intermediate = await self.move(task, run, TaskState.VALIDATING)
+        self.barrier("intermediate", ref(intermediate))
+        return await self.move(intermediate, run, TaskState.ENRICHING)
 
     async def stop(self, task: Task, run: Ref, reason: str) -> Task:
         target = TaskState.CANCELLED if reason == "cancellation" else TaskState.FAILED

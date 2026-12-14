@@ -34,8 +34,10 @@ def resume(w, op):
 
 
 async def approve(w, s):
-    request = (await rows(w, ApprovalRequest))[0]
-    step = (await rows(w, HumanStep))[0]
+    (step,) = [step for step in await rows(w, HumanStep) if step.state == "open"]
+    (request,) = [
+        request for request in await rows(w, ApprovalRequest) if request.id == step.target.id
+    ]
     votes = []
     for name in s.script["votes"]:
         person = s.people[("Lee", "Robin", "Sam").index(name)]

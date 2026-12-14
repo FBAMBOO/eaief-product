@@ -44,7 +44,12 @@ from eaief.model import (
 )
 from eaief.ports.storage import Idempotency, SecurityUnit, require_lease
 from eaief.ports.workflow import Access, Advance, Barrier, Invocation, Stage, Step
-from eaief.ports.workflow_storage import WorkflowStore, workflow_data
+from eaief.ports.workflow_storage import (
+    DispatchStatus,
+    WorkflowStore,
+    dispatch_status,
+    workflow_data,
+)
 
 from .records import CLOSED, Changes, Position, anchor, read, ref
 
@@ -225,32 +230,54 @@ class Local:
         async with self.access.open(context, "query", run, write=False) as (unit, _):
             return (await read(unit, run)).operation
 
-    async def _pending_disposition(self, unit: SecurityUnit, pos: Position) -> bool:
-        """An execution output still needs its disposition, even for a verified parent."""
-        if pos.task.state == TaskState.RECONCILING:
-            return True
-        if pos.task.state != TaskState.VALIDATING or not pos.run.cursor:
-            return False
+    async def _pending_disposition(
+        self, unit: SecurityUnit, pos: Position
+    ) -> DispatchStatus | None:
+        """Read only the dispatch of this run and round, never an earlier execution."""
+        if pos.task.state not in (TaskState.RECONCILING, TaskState.VALIDATING):
+            return None
         if pos.run.pipeline_digest != self.pipeline:
             raise StorageConflict("Incompatible pipeline.")
+        if not 0 < pos.run.cursor < len(self.stages):
+            raise StorageConflict("Missing previous stage.")
         previous = self.stages[pos.run.cursor - 1]
-        if previous.prepare is None:
-            return False
+        if self.stages[pos.run.cursor].name != "RUN-17":
+            if pos.task.state == TaskState.RECONCILING:
+                raise StorageConflict("Missing dispatch.")
+            return None
+        if previous.name != "RUN-16" or previous.prepare is None:
+            raise StorageConflict("Missing dispatch.")
         iteration = previous.iteration + pos.task.specification.revision - 1
         iteration += await _epoch(unit, pos.run.id)
         index = await unit.idempotency("workflow.stage")
         entry = await index.lookup(digest([pos.run.id, previous.name, iteration]))
         if entry is None:
             raise StorageConflict("Missing previous stage.")
-        step = await (await unit.repository(StageCheckpoint)).get(entry.result)
+        try:
+            step = await (await unit.repository(StageCheckpoint)).get(entry.result)
+        except MissingRecord as exc:
+            raise StorageConflict("Missing previous stage.") from exc
         if (
             step.digest != entry.fingerprint
             or step.run != anchor(pos.run)
             or step.stage != previous.name
             or step.iteration != iteration
+            or step.outputs[0] != (ref(pos.task), pos.task.digest)
         ):
             raise StorageConflict("Inconsistent previous stage.")
-        return any(output.kind == "execution" for output, _ in step.outputs)
+        status = await dispatch_status(unit, step)
+        if status is None and pos.task.state == TaskState.RECONCILING:
+            raise StorageConflict("Missing execution record.")
+        return status
+
+    async def _ending(self, change: Changes, pos: Position) -> Advance:
+        status = await self._pending_disposition(change.unit, pos)
+        if status is None:
+            return Advance()
+        if status.settled is None:
+            raise StorageConflict("Reconcile outstanding execution before ending a task.")
+        change.records.append(status.settled[0])
+        return Advance(outputs=(status.settled,))
 
     async def cancel(self, context: RequestContext, run: Ref, reason: str) -> Operation:
         if not reason.strip():
@@ -265,8 +292,7 @@ class Local:
             pos = await read(change.unit, run)
             if pos.operation.status in CLOSED:
                 raise StorageConflict("The run has ended.")
-            if await self._pending_disposition(change.unit, pos):
-                raise StorageConflict("Reconcile outstanding execution before ending a task.")
+            await self._ending(change, pos)
             await (await workflow_data(change.unit)).withdraw(run)
             closed_timer = await change.timer(pos.run, "cancelled")
             if closed_timer and closed_timer.kind == "human":
@@ -557,7 +583,9 @@ class Local:
                     ):
                         raise OperationTimeout("Stage deadline expired.")
                     self._validate(row, result)
-                    if result.state is not None:
+                    # The replan shape is validated outside the stage-failure
+                    # classifier. An invalid response must roll the step back.
+                    if result.state is not None and not result.replan:
                         transition("task", task.state, result.state)
                         if task.state == "blocked" and result.state == "partial":
                             raise InvalidValue("A blocked run must first be resumed.")
@@ -606,23 +634,48 @@ class Local:
                     if isinstance(failure, OperationTimeout)
                     else ("retry_exhausted" if retryable else "stage_failure")
                 )
-                if await self._pending_disposition(unit, pos):
-                    raise StorageConflict("Reconcile outstanding execution before ending a task.")
+                result = await self._ending(change, pos)
                 task = await change.stop(task, run, reason)
                 outcome = "failed"
         else:
-            if result.state is not None:
-                task = await change.move(
-                    task,
-                    run,
-                    result.state,
-                    result.reason,
-                    result.outcome,
-                    delivery=result.delivery,
-                    review=result.review,
-                    specification=result.specification,
-                    mode=result.mode,
-                )
+            disposition = stage.name == "RUN-17" and task.state in (
+                TaskState.RECONCILING,
+                TaskState.VALIDATING,
+            )
+            status = await self._pending_disposition(unit, pos) if disposition else None
+            if result.replan and result.state != TaskState.ENRICHING:
+                if (
+                    stage.name != "RUN-17"
+                    or result != Advance(TaskState.VALIDATING, outputs=result.outputs, replan=True)
+                    or stage.after_answer is None
+                ):
+                    raise InvalidValue("A replan requires a configured earlier stage.")
+                task = await change.reverse_mismatch(task, run, result, status)
+            else:
+                if status is not None:
+                    if status.settled is None:
+                        raise StorageConflict("The execution requires reconciliation.")
+                    if result.outputs and result.outputs != (status.settled,):
+                        raise StorageConflict("The settled execution changed.")
+                    if (
+                        status.original.state == "compensated"
+                        or status.settled[0].id != status.original.id
+                    ):
+                        if result.state != TaskState.BLOCKED or not result.outputs:
+                            raise StorageConflict("A reversed action cannot be delivered.")
+                    change.records.append(status.settled[0])
+                if result.state is not None:
+                    task = await change.move(
+                        task,
+                        run,
+                        result.state,
+                        result.reason,
+                        result.outcome,
+                        delivery=result.delivery,
+                        review=result.review,
+                        specification=result.specification,
+                        mode=result.mode,
+                    )
             if result.replan:
                 if stage.after_answer is None or task.state != TaskState.ENRICHING:
                     raise InvalidValue("A replan requires a configured earlier stage.")

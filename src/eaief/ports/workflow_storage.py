@@ -1,12 +1,14 @@
 """Scheduling and checkpoint projections inside the same tenant transaction as the run."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, runtime_checkable
 
-from eaief.kernel.errors import ConfigurationError
+from eaief.kernel.errors import ConfigurationError, MissingRecord, StorageConflict
 from eaief.kernel.refs import Ref
-from eaief.model import Lease, StageCheckpoint, WorkflowRun
+from eaief.model import Execution, Lease, Receipt, RequestExecution, StageCheckpoint, WorkflowRun
 
+from .action_storage import action_data
 from .storage import UnitOfWork
 
 
@@ -40,3 +42,67 @@ async def workflow_data(unit: UnitOfWork) -> WorkflowData:
     if not isinstance(unit, _WorkflowUnit):
         raise ConfigurationError("Workflow scheduling requires indexed work and lease renewal.")
     return await unit.workflow_data()
+
+
+@dataclass(frozen=True)
+class DispatchStatus:
+    """The dispatched execution and the evidence that currently holds or settles it."""
+
+    original: Execution
+    pending: Ref | None
+    settled: tuple[Ref, str] | None
+
+
+async def dispatch_status(unit: UnitOfWork, step: StageCheckpoint) -> DispatchStatus | None:
+    """Read the dispatch and any reversal in the caller's snapshot. Never drive the broker."""
+    if step.stage != "RUN-16" or len(step.outputs) != 2:
+        raise StorageConflict("Inconsistent dispatch checkpoint.")
+    address, expected = step.outputs[1]
+    try:
+        if address.kind != "execution":
+            command = await (await unit.repository(RequestExecution)).get(address)
+            if command.digest != expected or command.intent.task.id != step.outputs[0][0].id:
+                raise StorageConflict("Inconsistent refused request.")
+            return None
+
+        data = await action_data(unit)
+        repo = await unit.repository(Execution)
+
+        async def latest(target: Ref) -> tuple[Ref, Execution]:
+            pointer = await data.latest("execution-journal", target.id)
+            if pointer is None or pointer.target.id != target.id:
+                raise StorageConflict("Missing execution journal.")
+            return pointer.target, await repo.get(pointer.target)
+
+        saved = await repo.get(address)
+        if saved.digest != expected or saved.compensates is not None:
+            raise StorageConflict("Inconsistent execution evidence.")
+        parent, original = await latest(address)
+        link = await data.latest("execution-compensation", parent.id)
+        if link is None:
+            if original.state in (
+                "verified",
+                "failed_pre_submit",
+                "cancelled_before_submit",
+            ) and not (await data.get("compensation-manual", parent.id, 1)):
+                return DispatchStatus(original, None, (parent, original.digest))
+            return DispatchStatus(original, parent, None)
+
+        target, child = await latest(link.target)
+        if child.compensates is None or child.compensates.id != parent.id:
+            raise StorageConflict("Unrelated compensating execution.")
+        if child.state != "verified":
+            return DispatchStatus(original, target, None)
+        proof = await data.latest("execution-receipt", child.id)
+        if proof is None:
+            raise StorageConflict("Missing compensation receipt.")
+        receipt = await (await unit.repository(Receipt)).get(proof.target)
+        if receipt.execution.id != target.id or receipt.comparison != "match":
+            raise StorageConflict("Inconsistent compensation receipt.")
+        if original.state == "verified":
+            return DispatchStatus(original, None, (target, child.digest))
+        if original.state == "compensated":
+            return DispatchStatus(original, None, (parent, original.digest))
+        return DispatchStatus(original, parent, None)
+    except MissingRecord as exc:
+        raise StorageConflict("Missing dispatch evidence.") from exc

@@ -15,7 +15,7 @@ from tests.workflow.action_checks import approve, resume, revoke
 from tests.workflow.examples import rows
 
 
-async def correct(w, s, execution):
+async def correct(w, s, execution, *, queued=None):
     (request,) = await rows(w, RequestExecution)
     intent = request.intent
     assert intent.action_digest is None
@@ -28,7 +28,41 @@ async def correct(w, s, execution):
         compensation=compensation,
         reason="Restore the earlier value",
     )
-    await s.broker.compensation(w.request(), command)
+    if not s.script["approval"]:
+        return await s.broker.compensation(w.request(), command)
+
+    # Reversing the first action is a separate governed submission.
+    from eaief.kernel.canonical import digest
+    from eaief.model import ApprovalBinding, DecideApproval, RequestApproval
+    from eaief.services.approvals import ApprovalRequests
+    from eaief.services.planning import action_digest
+
+    child = await s.broker.compensation(w.request(), command, submit=False)
+    assert child.state == "queued" and child.compensates == execution_ref(execution)
+    if queued is not None:
+        await queued(child)
+    binding = ApprovalBinding(
+        intent_digest=action_digest(compensation),
+        plan=compensation.plan,
+        policy_decision=child.decision,
+    )
+    ballot = await ApprovalRequests(w.service).request(
+        w.request(),
+        s.case.command(RequestApproval, binding=binding, reason="Reverse the mismatch"),
+        child.intent,
+    )
+    for person in s.people[:2]:
+        await s.broker.approvals.decide(
+            w.request(person),
+            s.case.command(
+                DecideApproval,
+                request=ballot,
+                binding_digest=digest(binding.model_dump(mode="json")),
+                decision="approved",
+                reason="Checked the corrective reading",
+            ),
+        )
+    return await s.broker.compensation(w.request(), command, approval=ballot)
 
 
 async def outcome(w, ctx, tasks, op, command, s, sent):
@@ -81,6 +115,13 @@ async def outcome(w, ctx, tasks, op, command, s, sent):
             await tasks.run(ctx, command)
         assert (await tasks.read(ctx, op.task)).task.state == "executing"
         assert not any(m.stage == "RUN-16" for m in await rows(w, StageCheckpoint))
+    elif s.key == "completed correction":
+        # Inspect the verified parent before the disposition checkpoint.
+        for name in tasks.stages[tasks.stages.index("RUN-03") :]:
+            if name == "RUN-17":
+                break
+            lease = await tasks.workflow.acquire(op.run, "dispatch")
+            await tasks.workflow.advance(ctx, op.run, lease)
     elif s.key in ("late revoke", "two of three"):
         await tasks.run(ctx, command)
         if s.key == "late revoke":
@@ -135,6 +176,10 @@ async def outcome(w, ctx, tasks, op, command, s, sent):
         await suspended_history(w.database.store, ctx, view, path[: path.index("RUN-17")], steps)
     await assess(w.database.store, w.ctx, s.instrument.path, expected, original.id)
 
+    if expected["disposition"] not in ("verified", "compensated"):
+        from tests.workflow.reversal import held_restart
+
+        await held_restart(w, ctx, tasks, op, view)
     if s.key in ("different", "uncertain correction"):
         from eaief.model import CancelTask
         from tests.requirements.examples import meta
@@ -150,7 +195,6 @@ async def outcome(w, ctx, tasks, op, command, s, sent):
             await tasks.resume(ctx, resume(w, op))
         assert await tasks.read(ctx, op.task) == view
     if s.key == "completed correction":
-        w.database.clock.advance(timedelta(seconds=61))
-        with pytest.raises(StorageConflict, match="requires reconciliation"):
-            await tasks.resume(ctx, resume(w, op))
-        assert (await tasks.read(ctx, op.task)).task == view.task
+        from tests.workflow.reversal import reversed_verified
+
+        await reversed_verified(w, ctx, tasks, op, view, original, s, sent)

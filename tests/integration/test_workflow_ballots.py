@@ -47,3 +47,10 @@ async def test_approval_no_longer_suffices_at_broker_entry(world, tmp_path, chan
     from tests.workflow.submission import submission
 
     await embedded_analysis(world, "action-" + change, tmp_path, exercise=submission)
+
+
+@pytest.mark.case("new-action-after-compensation")
+async def test_reversal_requires_a_new_ballot(world, tmp_path):
+    from tests.workflow.reversal import reversal
+
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=reversal("approval"))

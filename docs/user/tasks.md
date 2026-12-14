@@ -136,6 +136,22 @@ broker records `cancelled_before_submit` on withdrawal or
 If withdrawal cannot be confirmed, the task stays at dispatch. Recover
 the existing request and check its authority again before proceeding.
 
+At RUN-17, read the task with `Tasks.read`. A nonempty
+`pending_execution` identifies the execution that holds the run.
+Resolve it through the broker by reconciliation, compensation or
+manual disposition. An unverified corrective action also holds the run.
+While held, a task cannot end or replan. Other runs can progress while
+the worker waits for the lease to expire. Once the execution settles,
+cancellation applies normally and the first advance applies an overdue
+deadline. The checkpoint and audit preserve the settled reference.
+
+When a correction reverses a mismatch, RUN-17 can return to RUN-05
+within the replan bound. The new plan requires fresh admission and
+any required approval. At the bound the task blocks. Reversing an
+already verified effect always blocks, so repeating that action
+requires an explicit human decision. Neither reversal releases the
+original result.
+
 Use the [budget ledger](budgets.md) to configure applicable limits and
 reserve an upper bound before each billable call. Inspect outstanding
 holds as well as settled amounts. Never treat a missing observation
