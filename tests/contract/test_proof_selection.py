@@ -48,25 +48,26 @@ WORKFLOW_PARTS = {
         "tests/contract/test_workflow_engine.py",
         "tests/integration/test_workflow_authority.py",
         "tests/integration/test_workflow_indexes.py",
+        "tests/integration/test_workflow_processes.py",
     ),
-    "workflow-resume": ("tests/integration/test_workflow_processes.py",),
-    "workflow-scenarios": (
+    "workflow-limits": (
         "tests/integration/test_workflow_limits.py",
-        "tests/integration/test_workflow_recovery.py",
+        "tests/integration/test_workflow_s1.py",
     ),
-    "workflow-human": ("tests/integration/test_workflow_human.py",),
+    "workflow-recovery": ("tests/integration/test_workflow_recovery.py",),
+    "workflow-human": (
+        "tests/integration/test_workflow_human.py",
+        "tests/integration/test_workflow_s2.py",
+    ),
     "workflow-actions": ("tests/integration/test_workflow_actions.py",),
     "workflow-ballots": ("tests/integration/test_workflow_ballots.py",),
-    "workflow-s1": ("tests/integration/test_workflow_s1.py",),
-    "workflow-s2": ("tests/integration/test_workflow_s2.py",),
 }
 SCENARIO_PARTS = {
-    "workflow-scenarios",
+    "workflow-limits",
+    "workflow-recovery",
     "workflow-human",
     "workflow-actions",
     "workflow-ballots",
-    "workflow-s1",
-    "workflow-s2",
 }
 SCENARIO_TIMEOUT = ("-o", "faulthandler_timeout=150")
 WORKFLOW_SELECTIONS = {
@@ -161,7 +162,7 @@ def test_all_workflow_modules_are_explicitly_assigned(family):
     )
 
 
-def test_only_the_twelve_scenario_entries_extend_the_item_timeout():
+def test_only_the_ten_scenario_entries_extend_the_item_timeout():
     config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     options = config["tool"]["pytest"]["ini_options"]
     assert options["faulthandler_timeout"] == 60
@@ -181,7 +182,7 @@ def test_only_the_twelve_scenario_entries_extend_the_item_timeout():
                 overridden.append(part["name"])
         assert sorted(overridden) == sorted(SCENARIO_PARTS)
     # Also catch a shared option or an environment override outside the matrix.
-    assert str(workflow).count("faulthandler") == 12
+    assert str(workflow).count("faulthandler") == 10
 
 
 def test_postgres_parts_partition_the_default_collection() -> None:
@@ -208,7 +209,7 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 15
+    assert len(parts) == 13
     governed = next(part for part in parts if part["name"] == "governed-integration")
     assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
     selections = [shlex.split(part["selection"]) for part in parts]
@@ -285,7 +286,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
             assert {"if", "continue-on-error"}.isdisjoint(block), block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 13
+    assert len(parts) == len({part["name"] for part in parts}) == 11
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
