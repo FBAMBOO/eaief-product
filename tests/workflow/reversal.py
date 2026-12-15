@@ -263,13 +263,17 @@ async def held_restart(w, ctx, tasks, op, view):
     assert view.pending_execution is not None
     assert view.pending_execution in [execution_ref(e) for e in await rows(w, Execution)]
     before = await snapshot(w, ctx, view)
+    plans = await rows(w, Plan)
+    requests = await rows(w, RequestExecution)
     w.database.clock.advance(timedelta(seconds=61))
     lease = await fresh.acquire(op.run, "recover")
     with pytest.raises(StorageConflict, match="requires reconciliation"):
         await fresh.resume(ctx, op.run, lease)
     assert await tasks.read(ctx, op.task) == view
     assert before == await snapshot(w, ctx, view)
-    assert len(await rows(w, Plan)) == len(await rows(w, RequestExecution)) == 1
+    assert plans == await rows(w, Plan) and requests == await rows(w, RequestExecution)
+    (plan,) = plans
+    assert len(requests) == plan.revision
     assert not view.task.outcome and not view.task.delivery
 
 

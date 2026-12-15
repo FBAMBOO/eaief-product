@@ -16,7 +16,7 @@ from tests.workflow.examples import rows
 
 
 async def correct(w, s, execution, *, queued=None):
-    (request,) = await rows(w, RequestExecution)
+    (request,) = [c for c in await rows(w, RequestExecution) if c.intent.plan == execution.plan]
     intent = request.intent
     assert intent.action_digest is None
     compensation = changed(intent, id=s.case.ex.ids.new("act"), idempotency_key="restore")
