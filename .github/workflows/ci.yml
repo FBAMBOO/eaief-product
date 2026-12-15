@@ -113,6 +113,10 @@ jobs:
             selection: >-
               tests/integration/test_workflow_interruptions.py
               -o faulthandler_timeout=150
+          - name: workflow-reversals
+            selection: >-
+              tests/integration/test_workflow_reversals.py
+              -o faulthandler_timeout=240
           - name: other-tests
             selection: >-
               --ignore=tests/integration/test_workflow_authority.py
@@ -126,6 +130,7 @@ jobs:
               --ignore=tests/integration/test_workflow_actions.py
               --ignore=tests/integration/test_workflow_ballots.py
               --ignore=tests/integration/test_workflow_interruptions.py
+              --ignore=tests/integration/test_workflow_reversals.py
               --ignore=tests/acceptance --ignore=tests/contract --ignore=tests/resilience
               --ignore=tests/integration/test_catalogue_generated.py
               --ignore=tests/integration/test_catalogue_oracle.py
@@ -213,7 +218,7 @@ jobs:
             core-remaining-acceptance.xml core-other-tests.xml core-pinned.xml
             core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml
             core-workflow-human.xml core-workflow-actions.xml core-workflow-ballots.xml
-            core-workflow-interruptions.xml
+            core-workflow-interruptions.xml core-workflow-reversals.xml
         run: &check-reports |
           python - <<'PY'
           import os
@@ -246,12 +251,12 @@ jobs:
           core-other-tests.xml core-pinned.xml
           core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml
           core-workflow-human.xml core-workflow-actions.xml core-workflow-ballots.xml
-          core-workflow-interruptions.xml
+          core-workflow-interruptions.xml core-workflow-reversals.xml
       - run: >-
           python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
           coverage.remaining-acceptance coverage.other-tests coverage.pinned
           coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery
-          coverage.workflow-human coverage.workflow-actions coverage.workflow-ballots coverage.workflow-interruptions
+          coverage.workflow-human coverage.workflow-actions coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals
       - run: python -m coverage report --fail-under=85
       - name: Enforce coverage of each implemented package
         shell: bash
@@ -410,6 +415,10 @@ jobs:
             selection: >-
               tests/integration/test_workflow_interruptions.py
               -o faulthandler_timeout=150
+          - name: workflow-reversals
+            selection: >-
+              tests/integration/test_workflow_reversals.py
+              -o faulthandler_timeout=240
           - name: other-tests
             selection: >-
               --ignore=tests/integration/test_workflow_authority.py
@@ -423,6 +432,7 @@ jobs:
               --ignore=tests/integration/test_workflow_actions.py
               --ignore=tests/integration/test_workflow_ballots.py
               --ignore=tests/integration/test_workflow_interruptions.py
+              --ignore=tests/integration/test_workflow_reversals.py
               --ignore=tests/acceptance --ignore=tests/contract
               --ignore=tests/perf --ignore=tests/resilience --ignore=tests/security --ignore=tests/unit
               --ignore=tests/integration/test_budget_ledger.py --ignore=tests/integration/test_default_requirements.py
@@ -535,7 +545,7 @@ jobs:
             postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
             postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
             postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-ballots.xml
-            postgres-workflow-interruptions.xml
+            postgres-workflow-interruptions.xml postgres-workflow-reversals.xml
         run: *check-reports
       - run: >-
           uv run --no-sync python tools/check_postgres_run.py
@@ -543,13 +553,13 @@ jobs:
           postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
           postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
           postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-ballots.xml
-          postgres-workflow-interruptions.xml
+          postgres-workflow-interruptions.xml postgres-workflow-reversals.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
           coverage.suites-and-requirements coverage.governed-integration coverage.other-tests coverage.pinned
           coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery
-          coverage.workflow-human coverage.workflow-actions coverage.workflow-ballots coverage.workflow-interruptions
+          coverage.workflow-human coverage.workflow-actions coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
