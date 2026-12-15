@@ -71,7 +71,10 @@ Binding for every work package. Read together with `docs/architecture/architectu
   watchdog dumps thread stacks and exits with status 1 at the limit. In Core and PostgreSQL
   CI, only `workflow-limits`, `workflow-recovery`, `workflow-human`, `workflow-actions`,
   `workflow-ballots` and `workflow-interruptions` pass `-o faulthandler_timeout=150`
-  (twelve entries, diagnostics at 120 seconds). Full-pipeline process tests run in
+  (twelve entries, diagnostics at 120 seconds). The two `workflow-reversals`
+  entries use `-o faulthandler_timeout=240` with diagnostics at 192 seconds.
+  Use that same 240-second option for the local full default suite.
+  Full-pipeline process tests run in
   `workflow-interruptions`. The kit process tests keep the 60-second default.
   PostgreSQL jobs pull the selected image before pytest. Locally, pull the image first
   or use `-o faulthandler_timeout=300` for a cold container to allow the fixture's

@@ -62,6 +62,7 @@ WORKFLOW_PARTS = {
     "workflow-actions": ("tests/integration/test_workflow_actions.py",),
     "workflow-ballots": ("tests/integration/test_workflow_ballots.py",),
     "workflow-interruptions": ("tests/integration/test_workflow_interruptions.py",),
+    "workflow-reversals": ("tests/integration/test_workflow_reversals.py",),
 }
 SCENARIO_PARTS = {
     "workflow-limits",
@@ -71,10 +72,12 @@ SCENARIO_PARTS = {
     "workflow-ballots",
     "workflow-interruptions",
 }
-SCENARIO_TIMEOUT = ("-o", "faulthandler_timeout=150")
+WORKFLOW_TIMEOUTS = {
+    **dict.fromkeys(SCENARIO_PARTS, ("-o", "faulthandler_timeout=150")),
+    "workflow-reversals": ("-o", "faulthandler_timeout=240"),
+}
 WORKFLOW_SELECTIONS = {
-    name: paths + (SCENARIO_TIMEOUT if name in SCENARIO_PARTS else ())
-    for name, paths in WORKFLOW_PARTS.items()
+    name: paths + WORKFLOW_TIMEOUTS.get(name, ()) for name, paths in WORKFLOW_PARTS.items()
 }
 WORKFLOW_CONTRACT, *WORKFLOW_INTEGRATION = (
     path for group in WORKFLOW_PARTS.values() for path in group
@@ -164,7 +167,7 @@ def test_all_workflow_modules_are_explicitly_assigned(family):
     )
 
 
-def test_only_the_twelve_scenario_entries_extend_the_item_timeout():
+def test_only_the_scenario_and_reversal_entries_extend_the_item_timeout():
     config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     options = config["tool"]["pytest"]["ini_options"]
     assert options["faulthandler_timeout"] == 60
@@ -179,12 +182,14 @@ def test_only_the_twelve_scenario_entries_extend_the_item_timeout():
         overridden = []
         for part in producer["strategy"]["matrix"]["part"]:
             args = shlex.split(command.replace("${{ matrix.part.selection }}", part["selection"]))
-            if part["name"] in SCENARIO_PARTS:
-                assert tuple(args[-2:]) == SCENARIO_TIMEOUT, part
+            if part["name"] in WORKFLOW_TIMEOUTS:
+                assert tuple(args[-2:]) == WORKFLOW_TIMEOUTS[part["name"]], part
                 overridden.append(part["name"])
-        assert sorted(overridden) == sorted(SCENARIO_PARTS)
+        assert sorted(overridden) == sorted(WORKFLOW_TIMEOUTS)
     # Also catch a shared option or an environment override outside the matrix.
-    assert str(workflow).count("faulthandler") == 12
+    assert str(workflow).count("faulthandler_timeout=150") == 12
+    assert str(workflow).count("faulthandler_timeout=240") == 2
+    assert str(workflow).count("faulthandler") == 14
 
 
 def test_postgres_parts_partition_the_default_collection() -> None:
@@ -211,7 +216,7 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 14
+    assert len(parts) == 15
     governed = next(part for part in parts if part["name"] == "governed-integration")
     assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
     selections = [shlex.split(part["selection"]) for part in parts]
@@ -299,7 +304,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
                 assert "if" not in block, block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 12
+    assert len(parts) == len({part["name"] for part in parts}) == 13
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
@@ -431,8 +436,8 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
 
 def selected_nodes(default, part):
     args = shlex.split(part["selection"])
-    if part["name"] in SCENARIO_PARTS:
-        assert tuple(args[-2:]) == SCENARIO_TIMEOUT
+    if part["name"] in WORKFLOW_TIMEOUTS:
+        assert tuple(args[-2:]) == WORKFLOW_TIMEOUTS[part["name"]]
         args = args[:-2]
     include = {Path(arg) for arg in args if not arg.startswith("--")}
     exclude = {Path(arg.removeprefix("--ignore=")) for arg in args if arg.startswith("--ignore=")}

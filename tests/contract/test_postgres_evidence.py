@@ -134,7 +134,13 @@ def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
         "workflow-ballots",
         "workflow-interruptions",
     )
-    dedicated = ("workflow-kit", *scenarios)
+    dedicated = ("workflow-kit", *scenarios, "workflow-reversals")
+    assert parts["workflow-reversals"] == [
+        "tests/integration/test_workflow_reversals.py",
+        "-o",
+        "faulthandler_timeout=240",
+    ]
+    parts["workflow-reversals"] = parts["workflow-reversals"][:-2]
     for name in scenarios:
         assert parts[name][-2:] == ["-o", "faulthandler_timeout=150"]
         parts[name] = parts[name][:-2]

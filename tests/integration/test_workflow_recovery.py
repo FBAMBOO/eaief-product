@@ -251,12 +251,3 @@ async def test_s4_readback_disposition(world, tmp_path, script):
     from tests.workflow.outcomes import outcome
 
     await embedded_analysis(world, "action-" + script, tmp_path, exercise=outcome)
-
-
-@pytest.mark.case("compensation-bound")
-@pytest.mark.parametrize("case", ["zero", "deadline"])
-async def test_settled_mismatch_at_limit(world, tmp_path, case):
-    from tests.workflow.embedded import embedded_analysis
-    from tests.workflow.reversal import reversal
-
-    await embedded_analysis(world, "action-different", tmp_path, exercise=reversal(case))
