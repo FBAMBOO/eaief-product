@@ -125,6 +125,11 @@ async def interrupted_submission(w, ctx, tasks, op, command, s, sent):
     fresh = restart(s)
     reconciled = await fresh.reconcile(w.request(), reconcile(s, original), replay=False)
     assert reconciled.state == "verified" and reconciled.id == original.id
+    observed = (
+        s.instrument.calls(original.id).count(("submit",)),
+        s.instrument.effect_count(original.id),
+    )
+    assert observed == (1, 1), observed
     config = replace(tasks.config, actions=replace(s.options, broker=fresh))
     replacement = Engine(config)
     result = await replacement.tasks.resume(ctx, resume(w, op))

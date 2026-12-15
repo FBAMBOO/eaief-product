@@ -46,3 +46,21 @@ retains the three patches and the raw logs separately from this table.
 | Repeat a committed stage | Kill after RUN-03. The new process must enter only RUN-04. | `test_resume_full_pipeline[asyncio-{store}-RUN-01]` | Calling RUN-03 in the new process produced RUN-03 then RUN-04 on the same fence. The invocation trace failed even though the operation was idempotent. |
 | Submit twice | Kill after the broker observes submission, before RUN-16 commits. Reconcile with replay disabled. Require one submission and one effect. | `test_recover_after_broker_observed_submission[asyncio-{store}]` | A second submission during reconciliation failed the instrument's submit count. Effect deduplication alone would miss the call. |
 | Change the result | Kill after RUN-20. RUN-21 must retain the uninterrupted released result. | `test_resume_full_pipeline[asyncio-{store}-RUN-17]` | A qualified partial result after restart failed the comparison of semantic digests. |
+
+## Settlement and restart under ruling 195
+
+The same 11 controls passed before and after the isolated changes. Each paired
+row ran on SQLite and PostgreSQL 19. The two literal trials inspect source once
+each. All eight changes were detected. The raw logs and JUnit list the individual
+failed items separately from the restored controls.
+
+| Fault | Catching test | Raw result with fault | Restored control |
+|---|---|---|---|
+| Omit the settling stage's dispatch declaration | `test_compensated_replan_is_atomic` | InvalidValue on both stores instead of the dispatch conflict | Reject forged evidence and commit both edges once on replay. |
+| Classify the requested replan as an ordinary transition before validating its shape | `test_undeclared_replan_rolls_back_without_failing_the_task` | Missing InvalidValue twice | The same lease can run the valid step after rollback. |
+| Add a stage literal to the driver | `test_stage_names_belong_to_the_configured_pipeline` | Driver path reported | No pipeline name under the driver. |
+| Add a stage literal to the storage port | Same literal test | Port path reported | No pipeline name under the ports. |
+| Remove the absent-mode check | `test_settled_mismatch_at_limit[…-zero]` | invalid-value twice | Low-level intake fails with policy-denied. The independent governed sibling advances to scoped while the first task remains held. |
+| Remove the expiry advance from restart | `test_resume_full_pipeline[…-RUN-01]` | Two stale workers, no next entry | A live contender is refused without a checkpoint. The new process acquires a higher fence after expiry and finishes once. |
+| Resubmit a business-completed execution during reconciliation | `test_recover_after_broker_observed_submission` | Two submits and one effect on each store | One submit, one effect, one release. |
+| Same resubmission with a target that applies duplicates | Same submission test | Two submits and two effects on each store | With only the target change, both controls also have one submit and one effect. |

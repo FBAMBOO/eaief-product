@@ -4,6 +4,9 @@ import json
 import signal
 from datetime import timedelta
 
+import pytest
+
+from eaief.kernel.errors import StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import (
     Execution,
@@ -37,14 +40,37 @@ async def check_intake(w, records, *, committed):
             assert history == ((record,) if committed else ())
 
 
-async def restart(w, service, data, point, expected):
+async def abandoned_claim(w, local, history):
+    """The commit released its fence. Model a successor that claims but does no work."""
+    last = history[-1]
+    run = last.run
+    async with transaction(w.database.store, w.ctx) as unit:
+        leases = await unit.leases()
+        assert await leases.current(run) is None
+        claim = await leases.acquire(run, "abandoned", OPTIONS["lease_seconds"])
+    assert claim.fence > last.fence
+    with pytest.raises(StorageConflict, match="The resource is leased"):
+        if last.stage == "RUN-02":
+            # Intake has not yet published a task for Local.acquire to read.
+            async with transaction(w.database.store, w.ctx) as unit:
+                await (await unit.leases()).acquire(run, "contender", OPTIONS["lease_seconds"])
+        else:
+            await local.acquire(run, "contender")
+    assert await marks(w) == history
+    return claim.fence
+
+
+async def restart(w, local, service, data, point, expected):
     """Observe each entry before its service call, including the first one on restart."""
+    abandoned = data.pop("abandoned", None)
     ((code, trace),) = await workers(w, service, None, point, script=data)
     *entered, end = trace.splitlines()
     assert (code, end) == ((-signal.SIGKILL, point) if point else (0, "completed")), trace
     binding = json.loads(entered.pop()) if point == "RUN-02" else None
     calls = [json.loads(line) for line in entered]
     assert [name for name, _ in calls] == list(expected), calls
+    if abandoned is not None:
+        assert calls[0][1] > abandoned
     if point:
         history = await marks(w)
         if point == "RUN-01":
@@ -57,6 +83,8 @@ async def restart(w, service, data, point, expected):
                 (name, fence) for name, fence in calls
             ]
             assert tuple(m.stage for m in history) == action_stages(False)[: len(history)]
+            if history[-1].next_stage:
+                data["abandoned"] = await abandoned_claim(w, local, history)
         w.database.clock.advance(timedelta(seconds=OPTIONS["lease_seconds"] + 1))
     return binding
 
@@ -98,9 +126,9 @@ def chain(segment, *, internal=()):
                 prompt=prompt.model_dump_json(),
                 envelope=envelope.model_dump_json(),
             )
-            await restart(w, service, data, "RUN-01", path[:1])
+            await restart(w, tasks.workflow, service, data, "RUN-01", path[:1])
             await check_intake(w, (prompt, envelope, create), committed=False)
-            binding = await restart(w, service, data, "RUN-02", path[:2])
+            binding = await restart(w, tasks.workflow, service, data, "RUN-02", path[:2])
             data["binding"] = binding
             run = Ref(**binding["run"])
             task = Ref(**binding["task"])
@@ -138,11 +166,11 @@ def chain(segment, *, internal=()):
             for name in segment:
                 if name in path[:2]:
                     continue
-                await restart(w, service, data, name, (name,))
+                await restart(w, tasks.workflow, service, data, name, (name,))
                 if data.pop("binding", None):
                     await configure(w, engine, task)
             suffix = path[path.index(segment[-1]) + 1 :]
-            await restart(w, service, data, None, suffix)
+            await restart(w, tasks.workflow, service, data, None, suffix)
         if scene.template:
             from tests.workflow.rounds import account
 

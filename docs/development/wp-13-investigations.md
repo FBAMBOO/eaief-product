@@ -1421,3 +1421,63 @@ for that item. The new intake history check took 0.021 s in this run.
 The first delay was not reproduced and its cause remains unknown.
 The original overrun remains a stop under 186.3. No production timing
 change, regrouping or timeout change was applied.
+
+## Settlement configuration and restart controls (195)
+
+The two searches below extend the process-loss and transaction investigations
+above. Both use FBAMBOO/eaief-product at
+`68e16eca1989d979302d56ed9d849ebc48843967`.
+
+### Dispatch and settlement
+
+* Failure point. Searching for `RUN-16`, `RUN-17` and `dispatch_status` found
+  service-specific names in the generic writer and storage reader. The import
+  checks could not detect this dependency. The driver already reads the
+  configured `after_answer` and `resume_question` from each Stage. The engine
+  can likewise name the prepared dispatch on the Stage that settles it.
+  Including this optional declaration in the pipeline digest keeps a different
+  binding from taking over existing work. Undeclared pipelines keep their old
+  digest. A pipeline that adds the declaration needs its matching worker.
+* Containment. Searching for `InvalidValue`, `replan` and the atomic kill
+  case showed that checking an illegal state transition inside the failure
+  classifier can turn a bad replan into a failed task. Check the shape outside
+  that classifier, compare the declared predecessor to the stored checkpoint
+  and recheck the settlement in the transaction. The generic pipeline and a
+  malformed, timed replan at a real settlement both have rollback controls.
+  The syntax guard checks literal names, not computed strings. A first
+  representation of the digest tag used an inferred dictionary that strict
+  mypy rejected. A tagged string, like the other optional flags, type-checks.
+
+### A claim after a committed stop
+
+* Failure point. Searching for `acquire`, `release` and `committed` showed
+  that TaskIntake.begin releases its lease with the intake transaction and
+  Local._step releases its lease before the committed barrier. No passage
+  of time is needed to replace a released lease. Removing the clock advance
+  was therefore invisible to the earlier committed-stop test.
+* Containment. The lease implementation in `adapters/storage/coordination.py`
+  refuses every live claim, including another request from the same holder.
+  The workflow process tests and lease tests use distinct owners and fences.
+  Keep the SIGKILL at its original barrier. After a nonterminal commit, verify
+  there is no current lease, acquire a real successor lease and leave it live.
+  A contender must fail without a new checkpoint. Advance the clock past expiry
+  and require the next process to enter with a higher fence. At RUN-02 the
+  storage lease is probed directly because intake has yet to publish the task.
+  RUN-01 rolled back the run and a terminal stage has no next worker.
+
+### Submission observed before process loss
+
+* Failure point. Searching for `SUBMIT_OBSERVED`, `_status`, `_prepare` and
+  `AUTHORIZATIONS` in the execution service showed why relabelling a status
+  probe alone does not prove a duplicate call. The transfer gate checks the
+  journal point as well as the method. In the isolated mutation, recovery of
+  the observed business-completed execution prepares and journals an extra
+  submission, dispatches it through the tool and then reconciles normally.
+* Containment. The simulator and the independent S4 oracle count submissions
+  separately from effects. Check both immediately after reconciliation and
+  again after task completion. The original synthetic target deduplicates by
+  key. A second trial makes the synthetic target accept duplicate effects.
+  Neither observation predicts how any other target implements deduplication.
+
+The [fault rows](wp-13-action-mutations.md#settlement-and-restart-under-ruling-195)
+separate those measurements from the restored task results.
