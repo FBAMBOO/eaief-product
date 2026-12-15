@@ -1481,3 +1481,17 @@ above. Both use FBAMBOO/eaief-product at
 
 The [fault rows](wp-13-action-mutations.md#settlement-and-restart-under-ruling-195)
 separate those measurements from the restored task results.
+
+#### PostgreSQL part count after the reversal split
+
+With the eighth workflow part present, the combined guard run returned
+`assert 15 == 14` in `test_postgres_evidence_files_match_matrix_parts`
+(1 failed, 86 passed). The 15 distinct parts must each deliver evidence.
+Two searches of FBAMBOO/eaief-product at `041a1d6` traced the count and
+the indexed collection range in `test_postgres_evidence.py` and
+`test_proof_selection.py`, then the expected report and coverage counters
+and exact node comparisons. A partition check alone cannot prove that
+each actual pytest command collects the intended nodes. Keep the explicit
+cardinality and cover all 15 indices. The original guard and all 15
+command comparisons passed together (16 passed). The missing-input
+trials separately check that loss of evidence is still refused.
