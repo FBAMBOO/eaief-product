@@ -53,9 +53,11 @@ class DispatchStatus:
     settled: tuple[Ref, str] | None
 
 
-async def dispatch_status(unit: UnitOfWork, step: StageCheckpoint) -> DispatchStatus | None:
+async def dispatch_status(
+    unit: UnitOfWork, step: StageCheckpoint, dispatch_stage: str
+) -> DispatchStatus | None:
     """Read the dispatch and any reversal in the caller's snapshot. Never drive the broker."""
-    if step.stage != "RUN-16" or len(step.outputs) != 2:
+    if step.stage != dispatch_stage or len(step.outputs) != 2:
         raise StorageConflict("Inconsistent dispatch checkpoint.")
     address, expected = step.outputs[1]
     try:

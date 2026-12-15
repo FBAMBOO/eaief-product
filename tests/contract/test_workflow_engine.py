@@ -317,3 +317,21 @@ async def test_temporal_client_requires_confirmation_of_the_same_run(monkeypatch
     with pytest.raises(StorageConflict) as exc:
         await adapter.query(ctx, run)
     assert exc.value.__context__ is None and "Private sample" not in str(exc.value)
+
+
+@pytest.mark.case("pipeline-independent-driver")
+def test_stage_names_belong_to_the_configured_pipeline():
+    import ast
+    import re
+
+    package = Path(__file__).resolve().parents[2] / "src/eaief"
+    literals = {
+        (file.relative_to(package).as_posix(), node.lineno)
+        for directory in ("adapters/workflow", "ports")
+        for file in (package / directory).rglob("*.py")
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and re.search(r"\bRUN-\d+\b", node.value)
+    }
+    assert not literals

@@ -221,3 +221,30 @@ async def test_fresh_process_finishes_only_the_suffix(world, last):
     recovered, _, _, actual = await completed_history(stored, ctx, interrupted, KIT)
     assert recovered == await local.query(ctx, interrupted)
     assert actual == expected
+
+
+@pytest.mark.case("invalid-replan")
+async def test_undeclared_replan_rolls_back_without_failing_the_task(world):
+    from eaief.kernel.errors import InvalidValue
+
+    service, ctx = await setup(world)
+    bad = True
+
+    async def first(step):
+        if bad:
+            return Advance(TaskState.VALIDATING, replan=True)
+        return Advance(TaskState.SCOPED)
+
+    local = engine(world, service, (Stage("scope", "1", first), *pipeline([])[1:]))
+    op = await local.start(ctx, await intake(world, ctx), "replan")
+    lease = await local.acquire(op.run, "worker")
+    before = await rows(world, Task)
+    with pytest.raises(InvalidValue, match="configured earlier stage"):
+        await local.advance(ctx, op.run, lease)
+    assert await local.query(ctx, op.run) == op
+    assert await rows(world, Task) == before
+    assert not await rows(world, StageCheckpoint)
+    bad = False
+    fresh = await local.resume(ctx, op.run, lease)
+    assert fresh.status == "running" and fresh.task.revision == op.task.revision + 1
+    assert (await rows(world, Task))[0].state == TaskState.SCOPED

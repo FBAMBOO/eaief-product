@@ -137,7 +137,7 @@ If withdrawal cannot be confirmed, the task stays at dispatch. Recover
 the existing request and check its authority again before proceeding.
 
 At RUN-17, read the task with `Tasks.read`. A nonempty
-`pending_execution` identifies the execution that holds the run.
+`TaskView.pending_execution` identifies the execution that holds the run.
 Resolve it through the broker by reconciliation, compensation or
 manual disposition. An unverified corrective action also holds the run.
 While held, a task cannot end or replan. Other runs can progress while

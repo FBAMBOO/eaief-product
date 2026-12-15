@@ -62,8 +62,8 @@ class Step:
 class Advance:
     """Publish the result of this step and optionally park before the following one.
 
-    A replan returns to a configured earlier stage from enriching. Only RUN-17
-    may instead return VALIDATING with replan and one compensated dispatch
+    A replan returns to a configured earlier stage from enriching. Only a declared
+    settlement stage may instead return VALIDATING with replan and one compensated dispatch
     reference and digest from reconciling. Verify that evidence under the
     fence and commit both edges through validating to enriching, their events,
     the audit and one checkpoint atomically. Neither edge carries a reason.
@@ -110,6 +110,8 @@ class Stage:
     prepare: Prepare | None = None
     after_answer: int | None = None
     resume_question: bool = False
+    # Name the immediately preceding prepared dispatch whose execution this stage settles.
+    settles: str | None = None
 
 
 Barrier = Callable[[str, Ref], None]

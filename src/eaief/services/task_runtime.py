@@ -66,7 +66,7 @@ from eaief.services.requirements import Enrichment
 from eaief.services.requirements.profiles import select_profile
 from eaief.services.requirements.publication import PublishedGate, latest_gate
 from eaief.services.requirements.store import reference
-from eaief.services.task_actions import ActionSettings, ActionSteps
+from eaief.services.task_actions import DISPATCH_STAGE, ActionSettings, ActionSteps
 from eaief.services.task_clarification import Clarifications, close_clarification
 from eaief.services.task_intake import TaskIntake, select_mode
 from eaief.services.task_review import Reviews, close_review
@@ -263,6 +263,7 @@ class Tasks:
                     if name in ("RUN-12", "RUN-14", "RUN-15", "RUN-17")
                     else None,
                     resume_question=name == "RUN-15",
+                    settles=DISPATCH_STAGE if name == "RUN-17" else None,
                 )
                 for name in stages
             ),
@@ -525,7 +526,7 @@ class Tasks:
                     if name != "RUN-15":
                         admission = await _result(unit, row, "RUN-15", 2 * iteration)
                     if name == "RUN-17":
-                        dispatch = await _result(unit, row, "RUN-16", iteration)
+                        dispatch = await _result(unit, row, DISPATCH_STAGE, iteration)
                 if name == "RUN-15":
                     assert command_id
                     if row.waiting:
@@ -678,9 +679,9 @@ class Tasks:
                 reopened = await (await unit.security()).get("workflow-reopened", current.id)
                 epoch = int(str(reopened.unpack()["revision"])) if reopened else 0
                 dispatch = await _result(
-                    unit, current, "RUN-16", active.specification.revision - 1 + epoch
+                    unit, current, DISPATCH_STAGE, active.specification.revision - 1 + epoch
                 )
-                status = await dispatch_status(unit, dispatch)
+                status = await dispatch_status(unit, dispatch, DISPATCH_STAGE)
                 pending = status.pending if status else None
             return TaskView(active, operation, current.waiting, tuple(modes), gaps, pending)
 

@@ -157,7 +157,7 @@ class Changes:
     async def reverse_mismatch(
         self, task: Task, run: Ref, result: Advance, status: DispatchStatus | None
     ) -> Task:
-        """RUN-17 alone may take the two successful edges in this fenced transaction."""
+        """Only a declared settlement stage may take the two successful edges in this fenced transaction."""
         if task.state != TaskState.RECONCILING:
             raise InvalidValue("A replan requires a configured earlier stage.")
         if (

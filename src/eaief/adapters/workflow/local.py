@@ -129,6 +129,15 @@ class Local:
                 s.after_answer is not None and not 0 <= s.after_answer < index
                 for index, s in enumerate(stages)
             )
+            or any(
+                s.settles is not None
+                and (
+                    index == 0
+                    or stages[index - 1].name != s.settles
+                    or stages[index - 1].prepare is None
+                )
+                for index, s in enumerate(stages)
+            )
             or len({(s.name, s.iteration) for s in stages}) != len(stages)
             or any(not s.name.strip() or not s.version.strip() or s.iteration < 0 for s in stages)
         ):
@@ -136,6 +145,7 @@ class Local:
         self.options = options
         self.access = access
         self.stages = stages
+        self._has_settlement = any(s.settles is not None for s in stages)
         self.barrier = barrier
         self.pipeline = digest(
             [
@@ -148,6 +158,7 @@ class Local:
                         s.signal,
                         *(["resume-question"] if s.resume_question else []),
                         *([s.after_answer] if s.after_answer is not None else []),
+                        *([f"settles:{s.settles}"] if s.settles is not None else []),
                     ]
                     for s in stages
                 ],
@@ -234,18 +245,22 @@ class Local:
         self, unit: SecurityUnit, pos: Position
     ) -> DispatchStatus | None:
         """Read only the dispatch of this run and round, never an earlier execution."""
-        if pos.task.state not in (TaskState.RECONCILING, TaskState.VALIDATING):
+        if not self._has_settlement or pos.task.state not in (
+            TaskState.RECONCILING,
+            TaskState.VALIDATING,
+        ):
             return None
         if pos.run.pipeline_digest != self.pipeline:
             raise StorageConflict("Incompatible pipeline.")
         if not 0 < pos.run.cursor < len(self.stages):
             raise StorageConflict("Missing previous stage.")
         previous = self.stages[pos.run.cursor - 1]
-        if self.stages[pos.run.cursor].name != "RUN-17":
+        dispatch = self.stages[pos.run.cursor].settles
+        if dispatch is None:
             if pos.task.state == TaskState.RECONCILING:
                 raise StorageConflict("Missing dispatch.")
             return None
-        if previous.name != "RUN-16" or previous.prepare is None:
+        if previous.name != dispatch or previous.prepare is None:
             raise StorageConflict("Missing dispatch.")
         iteration = previous.iteration + pos.task.specification.revision - 1
         iteration += await _epoch(unit, pos.run.id)
@@ -265,7 +280,7 @@ class Local:
             or step.outputs[0] != (ref(pos.task), pos.task.digest)
         ):
             raise StorageConflict("Inconsistent previous stage.")
-        status = await dispatch_status(unit, step)
+        status = await dispatch_status(unit, step, dispatch)
         if status is None and pos.task.state == TaskState.RECONCILING:
             raise StorageConflict("Missing execution record.")
         return status
@@ -638,14 +653,14 @@ class Local:
                 task = await change.stop(task, run, reason)
                 outcome = "failed"
         else:
-            disposition = stage.name == "RUN-17" and task.state in (
+            disposition = stage.settles is not None and task.state in (
                 TaskState.RECONCILING,
                 TaskState.VALIDATING,
             )
             status = await self._pending_disposition(unit, pos) if disposition else None
             if result.replan and result.state != TaskState.ENRICHING:
                 if (
-                    stage.name != "RUN-17"
+                    stage.settles is None
                     or result != Advance(TaskState.VALIDATING, outputs=result.outputs, replan=True)
                     or stage.after_answer is None
                 ):

@@ -63,7 +63,15 @@ async def kill(w, ctx, tasks, op, view, root, lease):
     specs = [
         {
             key: getattr(stage, key)
-            for key in ("name", "version", "signal", "iteration", "after_answer", "resume_question")
+            for key in (
+                "name",
+                "version",
+                "signal",
+                "iteration",
+                "after_answer",
+                "resume_question",
+                "settles",
+            )
         }
         for stage in tasks.workflow.stages
     ]
@@ -242,6 +250,22 @@ def reversal(case):
                 ((execution_ref(child), child.digest),),
             ]:
                 await forged(tasks, ctx, op, lease, outputs)
+            # Even with a valid settlement, a replan cannot also park the stage.
+            from unittest.mock import patch
+
+            async def invalid(*args):
+                return Advance(
+                    TaskState.VALIDATING, outputs=(settled,), replan=True, wait_seconds=1
+                )
+
+            saved = await snapshot(w, ctx, before)
+            with (
+                patch.object(tasks.actions, "disposition", invalid),
+                pytest.raises(InvalidValue, match="configured earlier stage"),
+            ):
+                await local.advance(ctx, op.run, lease)
+            assert await snapshot(w, ctx, before) == saved
+            assert await tasks.read(ctx, op.task) == before
             lease = await kill(w, ctx, tasks, op, before, root, lease)
         await local.advance(ctx, op.run, lease)
         current = await tasks.read(ctx, op.task)
@@ -331,12 +355,40 @@ async def scheduling(w, ctx, tasks, op, held):
             ):
                 await local._pending_disposition(unit, pos)
 
-    # This independent sibling can publish RUN-03 while the first run holds.
+    from eaief.model import CreateTask, OriginalPrompt, RequestEnvelope
+    from eaief.services.requirements.store import reference
+    from tests.requirements.examples import meta, spec
+
+    # A low-level intake has no effective mode and must fail closed.
     other = await local.start(ctx, await intake(w, ctx), "sibling")
+    prompt = OriginalPrompt(**meta(w, "prm"), text="Assess a new inspection request.")
+    envelope = RequestEnvelope(
+        **meta(w, "req"),
+        prompt=reference(prompt),
+        principal=ctx.principal,
+        purpose=ctx.purpose,
+        control_mode=ctx.control_mode,
+        trace_id=ctx.trace_id,
+    )
+    create = CreateTask(
+        **meta(w, "cmd"),
+        prompt=reference(prompt),
+        request=reference(envelope),
+        idempotency_key="independent-inspection",
+    )
+    sibling = await tasks.create(ctx, create, prompt, envelope, spec(w, "Unregistered inspection"))
+    assert sibling.status == "running"
     tick = await local.tick("recovery")
     assert [run for run, _ in tick.failed] == [op.run], tick
     assert other.run in tick.processed
-    assert (await local.query(ctx, other.run)).task.revision > other.task.revision
+    denied = await local.query(ctx, other.run)
+    assert denied.task.revision > other.task.revision
+    assert denied.status == "failed" and denied.problem_code == "policy-denied", denied.problem_code
+    assert sibling.run in tick.processed
+    independent = await tasks.read(ctx, sibling.task)
+    assert independent.task.revision > sibling.task.revision
+    assert independent.task.state == "scoped" and independent.operation.status == "running"
+    assert independent.task.transition_reason is None and independent.operation.problem_code is None
     for _ in range(2):
         tick = await local.tick("recovery")
         assert op.run not in tick.processed and all(run != op.run for run, _ in tick.failed)

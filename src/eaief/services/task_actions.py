@@ -48,6 +48,8 @@ from eaief.services.requirements.store import reference
 from eaief.services.task_intake import select_mode
 from eaief.services.workflow import WorkflowAccess
 
+DISPATCH_STAGE = "RUN-16"
+
 Directive = Literal["block", "replan"]
 
 
@@ -501,7 +503,7 @@ class ActionSteps:
             raise StorageConflict("Missing execution record.")
         state = await self.broker.disposition(ctx, target)
         async with self.access.open(ctx, "query", dispatch.run, write=False) as (unit, _):
-            status = await dispatch_status(unit, dispatch)
+            status = await dispatch_status(unit, dispatch, DISPATCH_STAGE)
         if status is None or status.settled is None:
             raise StorageConflict("The execution requires reconciliation.")
         if state == ExecutionState.COMPENSATED:
