@@ -2,6 +2,7 @@
 
 import pytest
 
+from eaief.engine.runtime import ANALYSIS
 from eaief.engine.stages import STAGES
 from tests.oracles.workflow_history import action_stages
 from tests.workflow.embedded import embedded_analysis
@@ -18,7 +19,9 @@ async def test_recover_after_broker_observed_submission(world, tmp_path):
 
 
 # These operations belong to a retrieval round, not independent commits.
-ROUND_INTERNAL = {"RUN-06", "RUN-07", "RUN-09", "RUN-10"}
+ROUND_INTERNAL = {
+    name for name, stage in STAGES.items() if stage.phase == "enrichment" and name not in ANALYSIS
+}
 ROUND_STOPS = tuple(name for name in STAGES if name in ROUND_INTERNAL)
 ROUTE = tuple(name for name in STAGES if name not in ROUND_INTERNAL)
 SEGMENTS = tuple(ROUTE[i : i + 4] for i in range(0, len(ROUTE), 4))

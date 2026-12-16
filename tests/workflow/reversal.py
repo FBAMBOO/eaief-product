@@ -83,6 +83,12 @@ async def kill(w, ctx, tasks, op, view, root, lease):
     assert result == [(-signal.SIGKILL, "intermediate")]
     assert before == await snapshot(w, ctx, view)
     assert await tasks.read(ctx, op.task) == view
+    assert lease.expires_at > w.database.clock.now()
+    assert lease.holder != "contender"
+    with pytest.raises(StorageConflict, match="The resource is leased"):
+        await tasks.workflow.acquire(op.run, "contender")
+    assert before == await snapshot(w, ctx, view)
+    assert await tasks.read(ctx, op.task) == view
     w.database.clock.advance(timedelta(seconds=61))
     fresh = await tasks.workflow.acquire(op.run, "fresh")
     assert fresh.fence > lease.fence
@@ -137,6 +143,61 @@ async def forged(tasks, ctx, op, lease, evidence, *, pending=False):
         await tasks.workflow.advance(ctx, op.run, lease)
     assert await tasks.read(ctx, op.task) == view
     assert (view.pending_execution is not None) == pending
+
+
+async def reject_continuation(w, ctx, tasks, op, lease, view, settled):
+    """A reversal must block even when a faulty service tries to continue."""
+    from unittest.mock import patch
+
+    saved = await snapshot(w, ctx, view)
+    for result in (Advance(outputs=(settled,)), Advance(TaskState.BLOCKED)):
+        with (
+            patch.object(tasks.actions, "disposition", return_value=result),
+            pytest.raises(StorageConflict, match="A reversed action cannot be delivered"),
+        ):
+            await tasks.workflow.advance(ctx, op.run, lease)
+        assert await snapshot(w, ctx, view) == saved
+        assert await tasks.read(ctx, op.task) == view
+
+
+async def reject_wrong_settlement(w, ctx, tasks, op, lease, view, root, child):
+    """Isolate the writer from the broker's guarantees about the storage projection."""
+    from unittest.mock import patch
+
+    from eaief.ports.workflow_storage import DispatchStatus
+    from tests.requirements.examples import revise
+
+    saved = await snapshot(w, ctx, view)
+    verified = revise(root, state="verified")
+    for parent, target in ((verified, verified), (root, child)):
+        evidence = (execution_ref(target), target.digest)
+        status = DispatchStatus(parent, None, evidence)
+        with patch("eaief.adapters.workflow.local.dispatch_status", return_value=status):
+            await forged(tasks, ctx, op, lease, (evidence,))
+        assert await snapshot(w, ctx, view) == saved
+        assert await tasks.read(ctx, op.task) == view
+
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        from eaief.adapters.workflow.records import read
+
+        position = await read(unit, op.run)
+        repository = type(await unit.repository(Receipt))
+        original = repository.get
+
+        async def different(repo, ref):
+            row = await original(repo, ref)
+            if isinstance(row, Receipt) and row.execution.id == child.id:
+                assert row.comparison == "match"
+                return revise(row, comparison="different")
+            return row
+
+        with (
+            patch.object(repository, "get", different),
+            pytest.raises(StorageConflict, match="Inconsistent compensation receipt"),
+        ):
+            await tasks.workflow._pending_disposition(unit, position)
+        actual = await tasks.workflow._pending_disposition(unit, position)
+        assert actual.settled == (execution_ref(root), root.digest)
 
 
 async def second_round(w, ctx, tasks, op, s, sent, root, child):
@@ -243,6 +304,8 @@ def reversal(case):
         w.database.clock.advance(timedelta(seconds=61))
         lease = await local.acquire(op.run, "after-correction")
         if case == "kill":
+            await reject_wrong_settlement(w, ctx, tasks, op, lease, before, root, child)
+            await reject_continuation(w, ctx, tasks, op, lease, before, settled)
             for outputs in [
                 (),
                 (settled, settled),
@@ -310,6 +373,8 @@ async def reversed_verified(w, ctx, tasks, op, view, original, s, sent):
     assert tasks.actions.config.replans >= 1
     settled = (execution_ref(child), child.digest)
     lease = await tasks.workflow.acquire(op.run, "after-correction")
+
+    await reject_continuation(w, ctx, tasks, op, lease, view, settled)
 
     async def illegal(*args):
         return Advance(TaskState.VALIDATING, outputs=(settled,), replan=True)

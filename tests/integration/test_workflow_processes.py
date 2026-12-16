@@ -248,3 +248,59 @@ async def test_undeclared_replan_rolls_back_without_failing_the_task(world):
     fresh = await local.resume(ctx, op.run, lease)
     assert fresh.status == "running" and fresh.task.revision == op.task.revision + 1
     assert (await rows(world, Task))[0].state == TaskState.SCOPED
+
+
+@pytest.mark.case("undeclared-reconciliation")
+async def test_cancel_undeclared_reconciliation(world):
+    service, ctx = await setup(world)
+    stages = validation()
+
+    async def execute(step):
+        return Advance(TaskState.EXECUTING)
+
+    async def reconcile(step):
+        return Advance(TaskState.RECONCILING)
+
+    route = (
+        *stages[:3],
+        Stage("execute", "1", execute),
+        Stage("check", "1", reconcile),
+        *stages[3:],
+    )
+    local = engine(world, service, route)
+    run = (await local.start(ctx, await intake(world, ctx), "ordinary")).run
+    for _ in route[:5]:
+        await drive(local, service, run)
+    (task,) = await rows(world, Task)
+    assert task.state == "reconciling"
+    result = await local.cancel(ctx, run, "End this run")
+    assert result.status == "cancelled" and result.task.revision == task.revision + 1
+    (ended,) = await rows(world, Task)
+    assert (ended.state, ended.transition_reason) == ("cancelled", "cancellation")
+
+
+@pytest.mark.case("dispatch-declaration")
+async def test_dispatch_declaration_binds_the_pipeline(world):
+    from dataclasses import replace
+
+    from eaief.kernel.errors import ConfigurationError
+
+    service, _ = await setup(world)
+    first, second, last = pipeline([], wait=None)
+
+    async def prepare(item):
+        return first.apply
+
+    prepared = replace(first, prepare=prepare)
+    settlement = replace(second, settles=first.name)
+    for invalid in (
+        (settlement, prepared, last),
+        (prepared, replace(settlement, settles=last.name), last),
+        (first, settlement, last),
+    ):
+        with pytest.raises(ConfigurationError, match="unique, versioned"):
+            engine(world, service, invalid)
+    declared = engine(world, service, (prepared, settlement, last))
+    plain = engine(world, service, (prepared, second, last))
+    assert declared.pipeline != plain.pipeline
+    assert declared.pipeline == engine(world, service, declared.stages).pipeline

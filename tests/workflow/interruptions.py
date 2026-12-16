@@ -117,6 +117,7 @@ def chain(segment, *, internal=()):
     async def exercise(w, ctx, engine, scene, action, create, prompt, envelope, sent):
         path = action_stages(False)
         tasks = engine.tasks
+        assert tuple(stage.name for stage in tasks.workflow.stages) == path
         service = tasks.access.coordinators[0]
         data = await installation(w, ctx, engine, scene, action)
         expected = unconditional_digest(prompt, scene.s)
