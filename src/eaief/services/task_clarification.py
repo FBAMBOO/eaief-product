@@ -36,6 +36,10 @@ from eaief.services.verification.gate import confirm
 from eaief.services.workflow import WorkflowAccess
 
 
+def _fingerprint(command: ClarifyTask) -> str:
+    return digest(command.model_dump(mode="json"))
+
+
 async def _question(
     unit: SecurityUnit, task: Ref, target: Ref
 ) -> tuple[TaskSpecification, str, str]:
@@ -120,7 +124,7 @@ class Clarifications:
         address = Ref("other_registered", command.question, 1, ctx.tenant)
         policy = self.requirements.policy
         permit = await policy.enforce(ctx, "workflow.clarify", address, bind_identity=True)
-        fingerprint = digest(command.model_dump(mode="json"))
+        fingerprint = _fingerprint(command)
         child = replace(ctx, request_id=digest(["clarification", command.question]))
 
         async def answer_in(unit: SecurityUnit) -> TaskSpecification:
@@ -193,10 +197,27 @@ async def close_clarification(step: Step) -> Advance:
         or question.task.id != step.task.id
     ):
         raise StorageConflict("The clarification is for another task.")
+    receipt = await (await step.unit.idempotency("workflow.clarification")).lookup(question.id)
     entry = await (await step.unit.idempotency("workflow.clarified")).lookup(question.id)
     if entry is None:
+        if receipt is not None:
+            raise StorageConflict("Missing clarification revision.")
         report = await (await step.unit.repository(SufficiencyReport)).get(question.target)
         return Advance(TaskState.BLOCKED, outputs=((question.target, report.digest),))
+    if receipt is None:
+        raise StorageConflict("Missing clarification receipt.")
+    if receipt.fingerprint != entry.fingerprint:
+        raise StorageConflict("Inconsistent clarification bindings.")
+    try:
+        command = await (await step.unit.repository(ClarifyTask)).get(receipt.result)
+    except MissingRecord as exc:
+        raise StorageConflict("Missing clarification command.") from exc
+    if (
+        command.question != question.id
+        or command.task != question.task
+        or _fingerprint(command) != receipt.fingerprint
+    ):
+        raise StorageConflict("The answer does not match the clarification receipt.")
     spec = await (await step.unit.repository(TaskSpecification)).get(entry.result)
     if (
         spec.id != step.task.specification.id

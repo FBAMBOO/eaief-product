@@ -542,10 +542,24 @@ async def test_only_this_rounds_action_can_settle(world):
 
 
 @pytest.mark.case("bound-clarification")
-@pytest.mark.parametrize("damage", ["identity", "revision", "missing"])
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "identity",
+        "revision",
+        "missing",
+        "missing-deadline",
+        "no-receipt",
+        "unequal",
+        "question",
+        "task",
+        "fingerprint",
+    ],
+)
 async def test_accepted_clarification_requires_its_specification(world, monkeypatch, damage):
     """An accepted reply with inconsistent evidence is not an expired question."""
     from eaief.adapters.storage.coordination import RequestBindings
+    from eaief.kernel.canonical import digest
     from eaief.model import (
         ClarifyTask,
         HumanStep,
@@ -602,9 +616,25 @@ async def test_accepted_clarification_requires_its_specification(world, monkeypa
         answer="First inspector.",
     )
 
-    # Change only the revision binding at write time. Keep the command, receipt,
-    # new specification and every read through the real store.
-    replacement = reference(spec)
+    # Only the writer is faulted. Persist the records and reload them before resume.
+    # For the command substitutions both fingerprints match the substituted record.
+    saved = command
+    if damage in ("question", "task"):
+        target = (
+            {"question": w.service.ids.new("hst")}
+            if damage == "question"
+            else {"task": asdict(w.target("task", "tsk"))}
+        )
+        saved = revise(command, id=w.service.ids.new("cmd"), **target)
+        async with transaction(w.database.store, ctx) as unit:
+            await (await unit.repository(ClarifyTask)).append(saved, 0)
+    fingerprint = digest(saved.model_dump(mode="json"))
+    if damage == "fingerprint":
+        fingerprint = digest(["different answer"])
+    pointer_digest = digest(["another pointer"]) if damage == "unequal" else fingerprint
+    replacement = None
+    if damage == "revision":
+        replacement = reference(spec)
     if damage == "identity":
         other = revise(spec, id=w.service.ids.new("spc"))
         unrelated = revise(other, revision=2)
@@ -617,31 +647,43 @@ async def test_accepted_clarification_requires_its_specification(world, monkeypa
     bind = RequestBindings.bind
 
     async def substitute(index, entry):
-        if index.operation == "workflow.clarified" and entry.key == question.id:
-            intended.append(entry)
-            if damage == "missing":
-                return
-            entry = IdempotencyEntry(
-                key=entry.key, fingerprint=entry.fingerprint, result=replacement
-            )
+        if entry.key == question.id:
+            if index.operation == "workflow.clarification":
+                if damage == "no-receipt":
+                    return
+                entry = IdempotencyEntry(
+                    key=entry.key, fingerprint=fingerprint, result=reference(saved)
+                )
+            elif index.operation == "workflow.clarified":
+                intended.append(entry)
+                if damage in ("missing", "missing-deadline"):
+                    return
+                entry = IdempotencyEntry(
+                    key=entry.key, fingerprint=pointer_digest, result=replacement or entry.result
+                )
         await bind(index, entry)
 
     with monkeypatch.context() as patch:
         patch.setattr(RequestBindings, "bind", substitute)
         revised = await answers.answer(ctx, command)
     (expected,) = intended
+    assert expected.fingerprint == digest(command.model_dump(mode="json"))
     assert expected.result == reference(revised) and revised.revision == 2
     assert revised.fields.unpack() == {"inspector": command.answer}
     async with transaction(w.database.store, ctx, write=False) as unit:
         receipt = await (await unit.idempotency("workflow.clarification")).lookup(question.id)
         pointer = await (await unit.idempotency("workflow.clarified")).lookup(question.id)
-        assert receipt.fingerprint == expected.fingerprint
-        assert await (await unit.repository(ClarifyTask)).get(receipt.result) == command
+        if damage == "no-receipt":
+            assert receipt is None
+        else:
+            assert receipt.fingerprint == fingerprint
+            assert await (await unit.repository(ClarifyTask)).get(receipt.result) == saved
         assert await (await unit.repository(TaskSpecification)).get(expected.result) == revised
-        if damage == "missing":
+        if damage in ("missing", "missing-deadline"):
             assert pointer is None
         else:
-            assert pointer.result == replacement and pointer.fingerprint == expected.fingerprint
+            assert pointer.result == (replacement or expected.result)
+            assert pointer.fingerprint == pointer_digest
 
     async def history():
         async with transaction(w.database.store, ctx, write=False) as unit:
@@ -653,10 +695,16 @@ async def test_accepted_clarification_requires_its_specification(world, monkeypa
             )
 
     restarted = engine(w, service, stages)
+    assert w.database.clock.now() < question.expires_at
+    if damage == "no-receipt":
+        with pytest.raises(StorageConflict, match="still suspended"):
+            await restarted.acquire(run, "resumer")
+        w.database.clock.advance(timedelta(seconds=121))
     lease = await restarted.acquire(run, "resumer")
     before = await history()
     assert before[0][-1].state == "waiting_human" and before[2][-1].state == "open"
-    assert w.database.clock.now() < min(question.expires_at, before[1][-1].deadline)
+    assert w.database.clock.now() < before[1][-1].deadline
+    assert (w.database.clock.now() >= question.expires_at) == (damage == "no-receipt")
     refused = False
     try:
         await restarted.resume(service, run, lease)
@@ -672,3 +720,17 @@ async def test_accepted_clarification_requires_its_specification(world, monkeypa
         after[2][-1].state,
         len(after[3]) - len(before[3]),
     )
+    if damage == "missing":
+        ended = await restarted.cancel(ctx, run, "Withdraw the question")
+        assert ended.status == "cancelled"
+    elif damage == "missing-deadline":
+        w.database.clock.advance(before[1][-1].deadline - w.database.clock.now())
+        ended = await drive(restarted, service, run)
+        assert ended.status == "failed" and ended.problem_code == "operation-timeout"
+    else:
+        return
+    final = (await history())[0][-1]
+    assert final.state.value == ended.status
+    assert final.transition_reason == ("cancellation" if damage == "missing" else "deadline")
+    assert final.delivery is None and final.outcome is None
+    assert await restarted.query(ctx, run) == ended
