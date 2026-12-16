@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from eaief.adapters.storage.coordination import RequestBindings
 from eaief.adapters.storage.records import RevisionRepository
 from eaief.adapters.storage.security import SQLSecurity
 from eaief.adapters.workflow.records import Changes
@@ -11,6 +12,7 @@ from eaief.kernel.canonical import digest
 from eaief.kernel.errors import InvalidValue, PolicyDenied, StorageConflict
 from eaief.model import ApprovalRequest, Execution, JsonObject, RequestExecution, Validation
 from eaief.services import task_actions, task_runtime
+from tests.oracles.actions import external
 from tests.storage.examples import changed as amended
 from tests.workflow.action_checks import approve
 from tests.workflow.examples import rows
@@ -146,4 +148,34 @@ async def ballot(w, ctx, tasks, op, command, s, sent):
         with pytest.raises(StorageConflict, match="pending ballot changed"):
             await wake(ctx, op.run, waiting)
     assert await wake(ctx, op.run, waiting)
+    assert await wake(ctx, op.run, waiting)
+    lease = await tasks.workflow.acquire(op.run, "ballot-check")
+    before = await tasks.read(ctx, op.task)
+    lookup = RequestBindings.lookup
+    for damage in ("pending", "reference", "fingerprint"):
+
+        async def altered(repo, key, damage=damage):
+            entry = await lookup(repo, key)
+            if repo.operation != "workflow.approval" or key != waiting.id:
+                return entry
+            assert entry.result.revision > pending.revision
+            return task_actions.IdempotencyEntry(
+                key=key,
+                fingerprint=entry.fingerprint if damage == "reference" else pending.digest,
+                result=task_actions.request_ref(pending)
+                if damage != "fingerprint"
+                else entry.result,
+            )
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(RequestBindings, "lookup", altered)
+            with pytest.raises(StorageConflict, match="approval receipt"):
+                await wake(ctx, op.run, waiting)
+            with pytest.raises(StorageConflict, match="approval receipt"):
+                await tasks.workflow.advance(ctx, op.run, lease)
+        assert await tasks.read(ctx, op.task) == before
+    await tasks.workflow.advance(ctx, op.run, lease)
+    view = await tasks.read(ctx, op.task)
+    assert view.task.state == "executing" and view.task.outcome is None
+    assert view.task.delivery is None and external(s.instrument.path) == ([], [])
     assert not await rows(w, Execution)

@@ -6,7 +6,13 @@ from typing import Any, Literal
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.context import ControlMode, RequestContext
-from eaief.kernel.errors import ConfigurationError, InvalidValue, PolicyDenied, StorageConflict
+from eaief.kernel.errors import (
+    ConfigurationError,
+    InvalidValue,
+    MissingRecord,
+    PolicyDenied,
+    StorageConflict,
+)
 from eaief.kernel.refs import Ref
 from eaief.model import (
     ActionIntent,
@@ -96,6 +102,33 @@ class ActionSettings:
 
 def request_ref(request: ApprovalRequest) -> Ref:
     return Ref("approval_request", request.id, request.revision, request.tenant)
+
+
+async def _check_ballot_receipt(unit: SecurityUnit, question: HumanStep) -> None:
+    """A wake records a real ballot result, never authority to ignore a later change."""
+    receipt = await (await unit.idempotency("workflow.approval")).lookup(question.id)
+    if receipt is None:
+        return
+    current = await request_head(unit, question.target)
+    recorded = current
+    # An approval can be withdrawn, expire or be consumed after the signal.
+    if current.state in (
+        ApprovalState.REVOKED,
+        ApprovalState.EXPIRED,
+        ApprovalState.CONSUMED,
+    ) and receipt.result != request_ref(current):
+        try:
+            recorded = await (await unit.repository(ApprovalRequest)).get(receipt.result)
+        except MissingRecord as exc:
+            raise StorageConflict("Missing approval receipt evidence.") from exc
+        if (
+            recorded.id != current.id
+            or recorded.revision >= current.revision
+            or recorded.state != ApprovalState.APPROVED
+        ):
+            raise StorageConflict("Invalid historical approval receipt.")
+    if receipt.result != request_ref(recorded) or receipt.fingerprint != recorded.digest:
+        raise StorageConflict("Inconsistent approval receipt.")
 
 
 def check_binding(assessment: Assessment, request: ApprovalRequest) -> None:
@@ -353,6 +386,7 @@ class ActionSteps:
                 or question.created_by != ctx.principal
             ):
                 raise PolicyDenied()
+            await _check_ballot_receipt(unit, question)
         result = await self.broker.approvals.current_request(ctx, question.target)
         if result.state == ApprovalState.PENDING:
             return False
@@ -397,6 +431,7 @@ class ActionSteps:
                 or original.requester != ctx.principal
             ):
                 raise StorageConflict("The approval does not match this task.")
+            await _check_ballot_receipt(unit, question)
         result = await self.broker.approvals.current_request(ctx, question.target)
         if result.state == ApprovalState.PENDING:
             raise StorageConflict("The ballot is still open.")

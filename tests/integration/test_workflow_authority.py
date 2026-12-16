@@ -935,3 +935,65 @@ async def test_review_matches_the_recorded_command(world, monkeypatch, differenc
     assert await local.query(ctx, run) == ended
     assert (await t.gate.reader.read(ctx, t.task, target)).delivered_answer is None
     assert await result_of_read(reviews, ctx, address, text) == ("missing", 0)
+
+
+@pytest.mark.case("ballot-history")
+async def test_only_an_actual_approval_can_precede_a_revocation(world):
+    from eaief.kernel.canonical import digest
+    from eaief.model import ApprovalBinding, ApprovalRequest, HumanStep, IdempotencyEntry
+    from eaief.model.state_machines import ApprovalState
+    from eaief.ports import transaction
+    from eaief.services.approvals.decisions import change_request
+    from eaief.services.task_actions import _check_ballot_receipt, request_ref
+    from tests.requirements.examples import meta, revise
+
+    w = world
+    now = w.database.clock.now()
+    original = ApprovalRequest(
+        **meta(w, "arq"),
+        binding=ApprovalBinding(
+            intent_digest=digest("Inspect"),
+            plan=w.target("plan", "pln"),
+            policy_decision=w.target("policy_decision", "pol"),
+        ),
+        requester=w.ctx.principal,
+        approvers=(w.target(prefix="pri").id,),
+        quorum=1,
+        expires_at=now + timedelta(seconds=90),
+        state=ApprovalState.PENDING,
+    )
+    async with transaction(w.database.store, w.ctx) as unit:
+        repo = await unit.repository(ApprovalRequest)
+        await repo.append(original, 0)
+        approved = await change_request(unit, original, ApprovalState.APPROVED, w.ctx, now)
+        revoked = await change_request(unit, approved, ApprovalState.REVOKED, w.ctx, now)
+        foreign = revise(approved, id=w.service.ids.new("arq"), revision=1)
+        await repo.append(foreign, 0)
+        later = revise(approved, revision=4)
+        await repo.append(later, revoked.revision)
+        absent = revise(approved, id=w.service.ids.new("arq"), revision=1)
+        index = await unit.idempotency("workflow.approval")
+        for record in (original, foreign, later, absent, approved, revoked):
+            question = HumanStep(
+                **meta(w, "hst"),
+                task=w.target("task", "tsk"),
+                run=w.target(prefix="wfr"),
+                stage="ballot",
+                kind="approval",
+                target=request_ref(original),
+                asked_digest=original.digest,
+                eligibility=original.binding.policy_decision,
+                expires_at=original.expires_at,
+                on_expiry="block",
+                state="open",
+            )
+            await index.bind(
+                IdempotencyEntry(
+                    key=question.id, fingerprint=record.digest, result=request_ref(record)
+                )
+            )
+            if record in (approved, revoked):
+                await _check_ballot_receipt(unit, question)
+            else:
+                with pytest.raises(StorageConflict, match="approval receipt"):
+                    await _check_ballot_receipt(unit, question)
