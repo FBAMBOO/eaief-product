@@ -1815,9 +1815,47 @@ instead escape the stage classifier and roll the transaction back.
   exit would be inappropriate here. A transaction conflict can preserve
   the prior task and the command for investigation.
 
-**Decision pending.** The smallest proposed correction is to read both
-bindings in the same step transaction and reject a one-sided pair or
-unequal fingerprints. Keep the current specification identity and
-revision checks. Only the genuinely unanswered expiry path should block.
-This changes clarification handling outside 198.3. No such correction
-was applied and no post-fix result is claimed.
+### Adopted under ruling 199
+
+The stage now reads the receipt and revision pointer together before
+choosing an edge. A single entry or different fingerprints raises
+`StorageConflict`. The command must resolve, name this task and question,
+and reproduce the receipt fingerprint. Both writer and reader use the same
+canonical command hash. The existing specification checks run last.
+If both entries are absent, expiry still blocks the task when due. The driver's
+suspension and transaction logic is unchanged. The paired check was
+adopted because it resolves contradictory evidence before publication,
+while preserving both legitimate paths.
+
+The extended short-pipeline trials used SQLite and PostgreSQL 19 with
+coverage. Before the change at `207692e`, the other-task fixture first
+passed a Ref to a JSON helper and stopped during serialization. Converting
+the fixture reference to a mapping let both cells exercise the original
+reader. Only the corrected cells count below.
+
+| Evidence | Raw observation before | Raw observation after |
+|---|---|---|
+| Receipt only | Blocked on revision 1, answered | Conflict, unchanged |
+| Pointer only | Suspended until expiry, then enriching on 2, expired | Suspended until expiry, then conflict, unchanged |
+| Different fingerprints | Enriching on 2, answered | Conflict, unchanged |
+| Another question, fingerprints matching that command | Enriching on 2, answered | Conflict, unchanged |
+| Another task, fingerprints matching that command | Enriching on 2, answered | Conflict, unchanged |
+| Equal fingerprints unrelated to the command | Enriching on 2, answered | Conflict, unchanged |
+| Wrong specification identity or revision | Conflict | Conflict, unchanged |
+| Neither entry before both deadlines | Suspended | Suspended |
+| Neither entry at expiry | Blocked on 1, expired | Blocked on 1, expired |
+| Complete accepted answer | Enriching on 2, answered | Enriching on 2, answered |
+
+Each wrong advance added one revision and one checkpoint. In every
+conflict the test compares the full task, run and question histories and
+checkpoint ids before and after resume. After a missing-pointer conflict
+the separate cancellation case ends cancelled and the run deadline case
+ends failed with reason `deadline`. The unchanged
+`test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expiry`
+calls `assert_suspended` before either deadline with neither entry.
+That helper checks acquire and resume under a valid lease for both actors.
+All 22 selected cases passed after correction.
+
+**Delivered results.** No malformed pair produced a delivery or outcome
+in either version. Both subsequent endings also had no delivery or outcome.
+The valid answer retained its verbatim content and the prior prompt.

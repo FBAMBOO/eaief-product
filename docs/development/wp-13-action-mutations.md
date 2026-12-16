@@ -135,3 +135,27 @@ order trial instead moves the one call ahead of the query on both stores.
 The diagnostic output for the extra call is kept separately. A source
 selector for the prepared-stage fault initially matched no code. Only the
 corrected trial ran that fault.
+
+## Clarification evidence and checkpoint readers (199.4 and 199.6)
+
+Each isolated mutation failed on both SQLite and PostgreSQL 19. The
+same 16 unmodified cells passed before and after. The first six rows
+use `test_accepted_clarification_requires_its_specification`. The expected
+conflict leaves the question open and all histories unchanged. Valid
+answer and genuine expiry controls passed separately on both stores.
+
+| Check removed or weakened | Catching case or test | Raw result with fault | Control |
+|---|---|---|---|
+| Receipt without pointer | `missing` | Blocked on 1 with an answered question | Conflict, later cancellation succeeds |
+| Pointer without receipt | `no-receipt` | AttributeError, task failed instead of rollback | Conflict after question expiry |
+| Receipt and pointer fingerprint equality | `unequal` | Enriched on 2 | Conflict |
+| Command question | `question` | Enriched on 2 | Conflict |
+| Command task | `task` | Enriched on 2 | Conflict |
+| Recomputed command fingerprint | `fingerprint` | Enriched on 2 | Conflict |
+| Allow fewer than four proposal outputs | `test_only_this_rounds_action_can_settle` | A three-output checkpoint passed with the correct final request | Reject short proposal, accept full proposal |
+| Compare only the run id in `_result` | `test_stage_reader_requires_its_evidence[RUN-14-4]` | Revision 2 passed as the run anchor | Reject revision 2, accept revision 1 |
+
+The whole-anchor check applies to every `_result` reader. All eight
+reader selections exercised the altered revision in their controls.
+Neither the malformed clarification cases nor the isolated checkpoint
+reads delivered an answer.
