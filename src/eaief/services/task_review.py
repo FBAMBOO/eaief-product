@@ -49,6 +49,50 @@ async def escalation(unit: SecurityUnit, task: Ref, target: Ref, expected: str) 
     return row
 
 
+def _fingerprint(command: DecideReview) -> str:
+    return digest([command.created_by, command.model_dump(mode="json")])
+
+
+async def _adverse(unit: SecurityUnit, delivery: Ref) -> bool:
+    claims = await (await delivery_data(unit)).claims(delivery)
+    return any(c.material and c.outcome in {"contradicted", "unsupported"} for c in claims)
+
+
+async def _verify_decision(unit: SecurityUnit, step: HumanStep, decision: ReviewDecision) -> None:
+    """Check the recorded decision independently of any outcome derived from it."""
+    try:
+        command = await (await unit.repository(DecideReview)).get(decision.command)
+        eligible = await (await unit.repository(PolicyDecision)).get(step.eligibility)
+    except MissingRecord as exc:
+        raise StorageConflict("Missing review evidence.") from exc
+    receipt = await (await unit.idempotency("workflow.review")).lookup(step.id)
+    if (
+        receipt is None
+        or receipt.result != reference(decision)
+        or receipt.fingerprint != _fingerprint(command)
+    ):
+        raise StorageConflict("The review receipt does not match the decision.")
+    if (
+        decision.step != reference(step)
+        or decision.delivery != step.target
+        or decision.delivery_digest != step.asked_digest
+    ):
+        raise StorageConflict("The stored review does not match the step.")
+    if (
+        command.step != reference(step)
+        or command.task != step.task
+        or command.delivery != step.target
+        or command.delivery_digest != step.asked_digest
+        or command.decision != decision.decision
+        or command.reason != decision.reason
+    ):
+        raise StorageConflict("The stored review does not match the command.")
+    if decision.created_by != command.created_by or command.created_by != eligible.principal:
+        raise StorageConflict("The review author does not match the eligible reviewer.")
+    if decision.decision == "release" and await _adverse(unit, decision.delivery):
+        raise StorageConflict("The stored release conflicts with the material assessment.")
+
+
 class Reviews:
     """Use existing raw read checks, then narrow review to a designated live reviewer."""
 
@@ -188,7 +232,7 @@ class Reviews:
         async with transaction(self.access.store, ctx, write=False) as unit:
             bound = await (await unit.repository(HumanStep)).get(command.step)
         permit, _ = await self._authorize(ctx, command.task, command.delivery, bound.run, bound)
-        fingerprint = digest([ctx.principal, command.model_dump(mode="json")])
+        fingerprint = _fingerprint(command)
         async with transaction(self.access.store, ctx) as unit:
             await confirm(unit, ctx, permit)
             bindings = await unit.idempotency("workflow.review")
@@ -196,7 +240,9 @@ class Reviews:
             if prior is not None:
                 if prior.fingerprint != fingerprint:
                     raise StorageConflict("This step already has a decision.")
-                return await (await unit.repository(ReviewDecision)).get(prior.result)
+                recorded = await (await unit.repository(ReviewDecision)).get(prior.result)
+                await _verify_decision(unit, bound, recorded)
+                return recorded
             step = await (await unit.repository(HumanStep)).get(command.step)
             if (step.task, step.target, step.asked_digest) != (
                 command.task,
@@ -205,10 +251,8 @@ class Reviews:
             ):
                 raise StorageConflict("The decision does not match the question.")
             await self._open(unit, ctx, step, permit)
-            if command.decision == "release":
-                claims = await (await delivery_data(unit)).claims(command.delivery)
-                if any(c.material and c.outcome in {"contradicted", "unsupported"} for c in claims):
-                    raise PolicyDenied("The gate found an adverse material assessment.")
+            if command.decision == "release" and await _adverse(unit, command.delivery):
+                raise PolicyDenied("The gate found an adverse material assessment.")
             decision = ReviewDecision(
                 id=self.access.ids.new("rvd"),
                 tenant=ctx.tenant,
@@ -255,6 +299,7 @@ class Reviews:
                 or task.outcome != "released_by_review"
             ):
                 raise MissingRecord("No review release.")
+            await _verify_decision(unit, step, decision)
         view = await self.reader.read(ctx, step.task, step.target, raw=True)
         if not isinstance(view, RawDeliveryView) or view.raw_answer is None:
             raise MissingRecord("No review release.")
@@ -276,12 +321,7 @@ async def close_review(step: Step) -> Advance:
     if prior is None:
         return Advance(TaskState.PARTIAL, outcome="review_expired", delivery=opened.target)
     decision = await (await step.unit.repository(ReviewDecision)).get(prior.result)
-    if (decision.step, decision.delivery, decision.delivery_digest) != (
-        address,
-        opened.target,
-        opened.asked_digest,
-    ):
-        raise StorageConflict("The stored review does not match the step.")
+    await _verify_decision(step.unit, opened, decision)
     return Advance(
         TaskState.PARTIAL,
         outcome="released_by_review" if decision.decision == "release" else "withheld_by_review",
