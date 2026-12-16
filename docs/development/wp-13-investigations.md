@@ -1746,3 +1746,78 @@ The execution broker calls admission and reuses its bound execution
 on replay. These checks constrain a new submission and key reuse.
 They cannot attest to the history of a consistently rewritten set of
 stored records. That substitution was not attempted.
+
+## Accepted clarification with no revision pointer (185.7, stop under 198.6)
+
+### Trigger and expected result
+
+The survey of the two specification checks in `close_clarification`
+also exercised the branch just before them. A requester answered an open
+question before either deadline. During the write a test omitted just
+the `workflow.clarified` binding. The command, its `workflow.clarification`
+receipt and specification revision 2 were present on readback. No reader,
+lease or clock was patched. The normal writer binds both entries in one
+transaction. The trial models a faulty producer or damaged evidence.
+It does not show that a normal interrupted write can separate the two.
+
+Under 174.38 a valid reply returns the task to enrichment on the revised
+specification. When the accepted reply cannot be paired with that revision,
+resume should raise `StorageConflict` and roll back. The task should stay
+`waiting_human`, the question open, and the run and checkpoints unchanged.
+
+### Observations at cf99c5c
+
+The original experiment varied the writer in the short clarification
+workflow. The committed reproducer in
+`test_workflow_authority.py::test_accepted_clarification_requires_its_specification`
+repeats the three damaged cases. The unchanged
+`test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expiry`
+provides the accepted and expired controls. Both selections ran with
+coverage on SQLite and PostgreSQL 19. Each returned two failures and
+eight passes. Both failures were the missing pointer, one per store.
+
+| Evidence at resume | Raw result on both stores |
+|---|---|
+| Receipt but no revision pointer | No conflict. Task blocked on specification 1, question answered, one new task revision and one new checkpoint. |
+| Pointer to a different specification at revision 2 | Conflict. Histories unchanged. |
+| Pointer back to revision 1 of this specification | Conflict. Histories unchanged. |
+| Valid answer and revision 2 | Enriching on revision 2. Answer preserved verbatim. |
+| No accepted answer at genuine expiry | Blocked on revision 1. Question expired. |
+
+**Delivered result.** Both missing-pointer cases had no delivery and
+no outcome. The committed change of state is the defect.
+
+### Failure and containment
+
+`Local._suspended` and `Local._step` use the answer receipt to wake
+the run and record the answer. The production RUN-12 handler for a
+waiting task is the same `close_clarification` used by the short
+workflow. It looks up the revision pointer alone. An absent pointer
+returns a blocking advance before either specification check. The
+driver accepts this legal edge. A storage error from the handler would
+instead escape the stage classifier and roll the transaction back.
+
+* Failure search used `temporalio/temporal GetUpdateOutcome completion
+  missing event mutable state tests`. Temporal v1.26.2
+  [resolves a known update through its completion event](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/workflow/mutable_state_impl.go#L1107-L1142).
+  It distinguishes an unknown update from missing or inconsistent
+  completion evidence. Its [test](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/workflow/mutable_state_impl_test.go#L1746-L1757)
+  compares the committed outcome and checks an unknown id. This is a
+  model for distinguishing the two reads, with no clarification or
+  expiry policy.
+* Containment search used `etcd-io/etcd storage mvcc missing revision
+  index failed to find revision backend read transaction error range
+  kvstore_txn.go`. In etcd v3.5.17 the
+  [range reader](https://github.com/etcd-io/etcd/blob/v3.5.17/server/mvcc/kvstore_txn.go#L144-L178)
+  allows an empty index result and rejects a missing value promised
+  by an index. Its [range test](https://github.com/etcd-io/etcd/blob/v3.5.17/server/mvcc/kvstore_test.go#L180-L248)
+  controls the index and backing responses separately. A fatal process
+  exit would be inappropriate here. A transaction conflict can preserve
+  the prior task and the command for investigation.
+
+**Decision pending.** The smallest proposed correction is to read both
+bindings in the same step transaction and reject a one-sided pair or
+unequal fingerprints. Keep the current specification identity and
+revision checks. Only the genuinely unanswered expiry path should block.
+This changes clarification handling outside 198.3. No such correction
+was applied and no post-fix result is claimed.
