@@ -744,3 +744,146 @@ async def test_accepted_clarification_requires_its_specification(world, monkeypa
     assert final.transition_reason == ("cancellation" if damage == "missing" else "deadline")
     assert final.delivery is None and final.outcome is None
     assert await restarted.query(ctx, run) == ended
+
+
+@pytest.mark.case("bound-human-review")
+@pytest.mark.parametrize("difference", ["step", "delivery", "digest", "decision"])
+async def test_review_matches_the_recorded_command(world, monkeypatch, difference):
+    """Verify the stored decision against the question and the reviewer's command."""
+    from eaief.adapters.storage.records import RevisionRepository
+    from eaief.kernel.canonical import digest
+    from eaief.kernel.errors import MissingRecord
+    from eaief.model import (
+        DecideReview,
+        HumanStep,
+        OriginalPrompt,
+        RequestEnvelope,
+        ReviewDecision,
+        TaskState,
+    )
+    from eaief.ports import transaction
+    from eaief.ports.workflow import Advance, Stage
+    from eaief.services.requirements.store import reference
+    from eaief.services.task_review import Reviews, close_review
+    from tests.acceptance.test_verification_delivery import part, publish, raw, release, scene
+    from tests.acceptance.test_verification_witnesses import observe
+    from tests.integration.test_workflow_processes import validation
+    from tests.requirements.examples import meta, revise
+
+    w = world
+    t = await scene(w)
+    service, reviewer = await setup(w)
+    ctx = w.request()
+    text = raw(part(t, value="X"))
+    destinations = {t.ctx.destinations[t.adapter].resource.id: "restricted"}
+    await w.install(permit("*"), destinations=destinations)
+    observation = await observe(w, t.ctx, t.adapter, t.package, text)
+    await w.install(
+        permit("*"),
+        permit("delivery.disposition", id="review", obligations=["escalate"]),
+        destinations=destinations,
+    )
+    target, row, _, _ = await publish(t, release(t, observation))
+    assert row.disposition == "escalated" and row.delivered_answer is None
+    prompt = OriginalPrompt(**meta(w, "prm"), text="Read the stored inspection.")
+    envelope = RequestEnvelope(
+        **meta(w, "req"),
+        prompt=reference(prompt),
+        principal=ctx.principal,
+        purpose=ctx.purpose,
+        trace_id=ctx.trace_id,
+        control_mode=ctx.control_mode,
+    )
+    task = Task(
+        **(meta(w, "tsk") | {"id": t.task.id}),
+        request=reference(envelope),
+        specification=reference(t.s),
+        state=TaskState.RECEIVED,
+    )
+    async with transaction(w.database.store, ctx) as unit:
+        for item in (prompt, envelope, task):
+            await (await unit.repository(type(item))).append(item, 0)
+
+    async def wait(step):
+        return Advance(human=question)
+
+    stages = (*validation()[:-1], Stage("RUN-20", "1", wait), Stage("RUN-21", "1", close_review))
+    local = engine(w, service, stages)
+    run = (await local.start(ctx, task, "review")).run
+    reviews = Reviews(local.access, t.gate.reader)
+    question = await reviews.prepare(reviewer, run, t.task, target, row.digest, 120)
+    for _ in range(len(stages) - 1):
+        await drive(local, ctx, run)
+    command = DecideReview(
+        **(meta(w, "cmd") | {"created_by": reviewer.principal}),
+        task=t.task,
+        step=reference(question),
+        delivery=target,
+        delivery_digest=row.digest,
+        decision="withhold",
+        reason="Do not release this inspection.",
+        idempotency_key="review",
+    )
+
+    # Alter only the decision at append. The command and its receipt are genuine.
+    changes = {
+        "step": {"step": asdict(w.target(prefix="hst"))},
+        "delivery": {"delivery": asdict(w.target(prefix="dlv"))},
+        "digest": {"delivery_digest": digest(["different delivery"])},
+        "decision": {"decision": "release"},
+    }[difference]
+    append = RevisionRepository.append
+
+    async def write(repo, record, expected_revision):
+        if isinstance(record, ReviewDecision):
+            record = revise(record, **changes)
+        await append(repo, record, expected_revision)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(RevisionRepository, "append", write)
+        accepted = await reviews.decide(reviewer, command)
+    assert accepted.decision == "withhold"
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        receipt = await (await unit.idempotency("workflow.review")).lookup(question.id)
+        assert receipt.fingerprint == digest([reviewer.principal, command.model_dump(mode="json")])
+        assert receipt.result == reference(accepted)
+        saved = await (await unit.repository(ReviewDecision)).get(receipt.result)
+        assert saved == revise(accepted, **changes)
+        assert await (await unit.repository(DecideReview)).get(saved.command) == command
+
+    async def history():
+        async with transaction(w.database.store, ctx, write=False) as unit:
+            return (
+                await (await unit.repository(Task)).history(task.id),
+                await (await unit.repository(WorkflowRun)).history(run.id),
+                await (await unit.repository(HumanStep)).history(question.id),
+                sorted(m.id for m in await (await unit.repository(StageCheckpoint)).list()),
+            )
+
+    lease = await local.acquire(run, "resumer")
+    before = await history()
+    assert before[0][-1].state == "validating" and before[2][-1].state == "open"
+    refused = False
+    try:
+        await local.resume(service, run, lease)
+    except StorageConflict:
+        refused = True
+    after = await history()
+    current = after[0][-1]
+    ordinary = await t.gate.reader.read(ctx, t.task, target)
+    assert ordinary.delivered_answer is None
+    try:
+        view = await reviews.released(ctx, receipt.result)
+    except MissingRecord:
+        revealed = False
+    else:
+        assert view.original.raw_answer == text
+        revealed = True
+    assert refused and after == before and not revealed, (
+        current.state.value,
+        current.outcome,
+        current.delivery == target,
+        after[2][-1].state,
+        len(after[3]) - len(before[3]),
+        revealed,
+    )
