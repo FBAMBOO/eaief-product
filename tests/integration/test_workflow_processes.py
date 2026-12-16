@@ -292,15 +292,28 @@ async def test_dispatch_declaration_binds_the_pipeline(world):
         return first.apply
 
     prepared = replace(first, prepare=prepare)
-    settlement = replace(second, settles=first.name)
+    settlement = replace(second, settles=first.name, proposal="proposal")
+    proposal = replace(prepared, name="proposal")
+    other = replace(prepared, name="alternative")
     for invalid in (
         (settlement, prepared, last),
         (prepared, replace(settlement, settles=last.name), last),
         (first, settlement, last),
+        (proposal, prepared, replace(settlement, proposal=None), last),
+        (proposal, prepared, replace(settlement, settles=None), last),
+        (proposal, prepared, replace(settlement, proposal=last.name), last),
+        (replace(proposal, prepare=None), prepared, settlement, last),
+        (proposal, prepared, replace(settlement, settles=last.name), last),
+        (proposal, first, settlement, last),
     ):
         with pytest.raises(ConfigurationError, match="unique, versioned"):
             engine(world, service, invalid)
-    declared = engine(world, service, (prepared, settlement, last))
-    plain = engine(world, service, (prepared, second, last))
+    declared = engine(world, service, (proposal, other, prepared, settlement, last))
+    alternate = replace(settlement, proposal=other.name)
+    assert (
+        declared.pipeline
+        != engine(world, service, (proposal, other, prepared, alternate, last)).pipeline
+    )
+    plain = engine(world, service, (proposal, other, prepared, second, last))
     assert declared.pipeline != plain.pipeline
     assert declared.pipeline == engine(world, service, declared.stages).pipeline

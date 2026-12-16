@@ -71,6 +71,7 @@ async def kill(w, ctx, tasks, op, view, root, lease):
                 "after_answer",
                 "resume_question",
                 "settles",
+                "proposal",
             )
         }
         for stage in tasks.workflow.stages

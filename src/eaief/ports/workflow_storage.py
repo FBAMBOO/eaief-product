@@ -53,8 +53,24 @@ class DispatchStatus:
     settled: tuple[Ref, str] | None
 
 
+async def proposed_action(
+    unit: UnitOfWork, proposal: StageCheckpoint, task: Ref
+) -> RequestExecution:
+    """Resolve the independent proposal evidence before interpreting a dispatch."""
+    if len(proposal.outputs) < 4:
+        raise StorageConflict("Inconsistent proposal checkpoint.")
+    address, expected = proposal.outputs[-1]
+    try:
+        request = await (await unit.repository(RequestExecution)).get(address)
+    except MissingRecord as exc:
+        raise StorageConflict("Missing proposed action.") from exc
+    if request.digest != expected or request.intent.task != task:
+        raise StorageConflict("The proposed action changed.")
+    return request
+
+
 async def dispatch_status(
-    unit: UnitOfWork, step: StageCheckpoint, dispatch_stage: str
+    unit: UnitOfWork, step: StageCheckpoint, dispatch_stage: str, request: RequestExecution
 ) -> DispatchStatus | None:
     """Read the dispatch and any reversal in the caller's snapshot. Never drive the broker."""
     if step.stage != dispatch_stage or len(step.outputs) != 2:
@@ -65,6 +81,8 @@ async def dispatch_status(
             command = await (await unit.repository(RequestExecution)).get(address)
             if command.digest != expected or command.intent.task.id != step.outputs[0][0].id:
                 raise StorageConflict("Inconsistent refused request.")
+            if command != request:
+                raise StorageConflict("Dispatch does not match the proposed action.")
             return None
 
         data = await action_data(unit)
@@ -79,6 +97,13 @@ async def dispatch_status(
         saved = await repo.get(address)
         if saved.digest != expected or saved.compensates is not None:
             raise StorageConflict("Inconsistent execution evidence.")
+        intent = request.intent
+        if (
+            saved.intent != Ref("other_registered", intent.id, intent.revision, intent.tenant)
+            or saved.plan != intent.plan
+            or saved.idempotency_key != request.idempotency_key
+        ):
+            raise StorageConflict("Dispatch does not match the proposed action.")
         parent, original = await latest(address)
         link = await data.latest("execution-compensation", parent.id)
         if link is None:

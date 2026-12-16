@@ -41,7 +41,6 @@ from eaief.model import (
     ProjectContext,
     ReleaseResult,
     RequestEnvelope,
-    RequestExecution,
     ResumeTask,
     ReviewDecision,
     RunTask,
@@ -59,7 +58,7 @@ from eaief.ports.delivery_storage import delivery_data
 from eaief.ports.storage import SecurityUnit, require_lease
 from eaief.ports.workflow import Advance as Advance
 from eaief.ports.workflow import Invocation, Publish, Stage, Step
-from eaief.ports.workflow_storage import dispatch_status, workflow_data
+from eaief.ports.workflow_storage import dispatch_status, proposed_action, workflow_data
 from eaief.services.budget import BudgetedCalls, CallBudget
 from eaief.services.policy import Enforcement as Enforcement
 from eaief.services.requirements import Enrichment
@@ -181,7 +180,7 @@ async def _result(
     checkpoint = await (await unit.repository(StageCheckpoint)).get(stored.result)
     if (
         checkpoint.digest != stored.fingerprint
-        or checkpoint.run.id != row.id
+        or checkpoint.run != Ref("other_registered", row.id, 1, row.tenant)
         or checkpoint.stage != name
         or checkpoint.iteration != iteration
     ):
@@ -273,6 +272,7 @@ class Tasks:
                     else None,
                     resume_question=name == "RUN-15",
                     settles=DISPATCH_STAGE if name == "RUN-17" else None,
+                    proposal="RUN-14" if name == "RUN-17" else None,
                 )
                 for name in stages
             ),
@@ -528,10 +528,7 @@ class Tasks:
             if name in ("RUN-15", "RUN-16", "RUN-17"):
                 async with self.access.open(ctx, "query", run, write=False) as (unit, _):
                     plan_stage = await _result(unit, row, "RUN-14", iteration)
-                    action_ref, expected = plan_stage.outputs[-1]
-                    action = await (await unit.repository(RequestExecution)).get(action_ref)
-                    if action.digest != expected or action.intent.task != task:
-                        raise StorageConflict("The proposed action changed.")
+                    action = await proposed_action(unit, plan_stage, task)
                     if name != "RUN-15":
                         admission = await _result(unit, row, "RUN-15", 2 * iteration)
                     if name == "RUN-17":
@@ -687,10 +684,11 @@ class Tasks:
             ):
                 reopened = await (await unit.security()).get("workflow-reopened", current.id)
                 epoch = int(str(reopened.unpack()["revision"])) if reopened else 0
-                dispatch = await _result(
-                    unit, current, DISPATCH_STAGE, active.specification.revision - 1 + epoch
-                )
-                status = await dispatch_status(unit, dispatch, DISPATCH_STAGE)
+                iteration = active.specification.revision - 1 + epoch
+                dispatch = await _result(unit, current, DISPATCH_STAGE, iteration)
+                proposal = await _result(unit, current, "RUN-14", iteration)
+                request = await proposed_action(unit, proposal, _task(current))
+                status = await dispatch_status(unit, dispatch, DISPATCH_STAGE, request)
                 pending = status.pending if status else None
             return TaskView(active, operation, current.waiting, tuple(modes), gaps, pending)
 

@@ -112,6 +112,9 @@ class Stage:
     resume_question: bool = False
     # Name the immediately preceding prepared dispatch whose execution this stage settles.
     settles: str | None = None
+    # Name the earlier prepared proposal whose last output identifies this round's action.
+    # A settlement needs both names. Ordinary stages declare neither.
+    proposal: str | None = None
 
 
 Barrier = Callable[[str, Ref], None]

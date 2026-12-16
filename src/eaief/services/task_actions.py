@@ -490,21 +490,17 @@ class ActionSteps:
         self, item: Invocation, command: RequestExecution, dispatch: StageCheckpoint
     ) -> Advance:
         ctx = item.context
-        target, recorded = dispatch.outputs[-1]
-        if (
-            dispatch.run == item.lease.resource
-            and item.task.state == TaskState.VALIDATING
-            and target == reference(command)
-            and recorded == command.digest
-        ):
-            # RUN-16 recorded the refused request. No execution was created.
-            return Advance(TaskState.BLOCKED)
-        if dispatch.run != item.lease.resource or target.kind != "execution":
+        if dispatch.run != item.lease.resource:
             raise StorageConflict("Missing execution record.")
-        state = await self.broker.disposition(ctx, target)
         async with self.access.open(ctx, "query", dispatch.run, write=False) as (unit, _):
-            status = await dispatch_status(unit, dispatch, DISPATCH_STAGE)
-        if status is None or status.settled is None:
+            status = await dispatch_status(unit, dispatch, DISPATCH_STAGE, command)
+        if status is None:
+            if item.task.state != TaskState.VALIDATING:
+                raise StorageConflict("Missing execution record.")
+            return Advance(TaskState.BLOCKED)
+        target, _ = dispatch.outputs[-1]
+        state = await self.broker.disposition(ctx, target)
+        if status.settled is None:
             raise StorageConflict("The execution requires reconciliation.")
         if state == ExecutionState.COMPENSATED:
             evidence = (status.settled,)

@@ -48,6 +48,7 @@ from eaief.ports.workflow_storage import (
     DispatchStatus,
     WorkflowStore,
     dispatch_status,
+    proposed_action,
     workflow_data,
 )
 
@@ -130,11 +131,19 @@ class Local:
                 for index, s in enumerate(stages)
             )
             or any(
-                s.settles is not None
-                and (
-                    index == 0
-                    or stages[index - 1].name != s.settles
-                    or stages[index - 1].prepare is None
+                (s.settles is None) != (s.proposal is None)
+                or (
+                    s.settles is not None
+                    and (
+                        index == 0
+                        or stages[index - 1].name != s.settles
+                        or stages[index - 1].prepare is None
+                        or sum(
+                            prior.name == s.proposal and prior.prepare is not None
+                            for prior in stages[: index - 1]
+                        )
+                        != 1
+                    )
                 )
                 for index, s in enumerate(stages)
             )
@@ -159,6 +168,7 @@ class Local:
                         *(["resume-question"] if s.resume_question else []),
                         *([s.after_answer] if s.after_answer is not None else []),
                         *([f"settles:{s.settles}"] if s.settles is not None else []),
+                        *([f"proposal:{s.proposal}"] if s.proposal is not None else []),
                     ]
                     for s in stages
                 ],
@@ -262,26 +272,37 @@ class Local:
             return None
         if previous.name != dispatch or previous.prepare is None:
             raise StorageConflict("Missing dispatch.")
-        iteration = previous.iteration + pos.task.specification.revision - 1
-        iteration += await _epoch(unit, pos.run.id)
+        offset = pos.task.specification.revision - 1 + await _epoch(unit, pos.run.id)
         index = await unit.idempotency("workflow.stage")
-        entry = await index.lookup(digest([pos.run.id, previous.name, iteration]))
-        if entry is None:
-            raise StorageConflict("Missing previous stage.")
-        try:
-            step = await (await unit.repository(StageCheckpoint)).get(entry.result)
-        except MissingRecord as exc:
-            raise StorageConflict("Missing previous stage.") from exc
-        if (
-            step.digest != entry.fingerprint
-            or step.run != anchor(pos.run)
-            or step.stage != previous.name
-            or step.iteration != iteration
-            or len(step.outputs) != 2
-            or step.outputs[0] != (ref(pos.task), pos.task.digest)
-        ):
+
+        async def checkpoint(stage: Stage) -> StageCheckpoint:
+            iteration = stage.iteration + offset
+            entry = await index.lookup(digest([pos.run.id, stage.name, iteration]))
+            if entry is None:
+                raise StorageConflict("Missing previous stage.")
+            try:
+                row = await (await unit.repository(StageCheckpoint)).get(entry.result)
+            except MissingRecord as exc:
+                raise StorageConflict("Missing previous stage.") from exc
+            if (
+                row.digest != entry.fingerprint
+                or row.run != anchor(pos.run)
+                or row.stage != stage.name
+                or row.iteration != iteration
+            ):
+                raise StorageConflict("Inconsistent previous stage.")
+            return row
+
+        step = await checkpoint(previous)
+        if len(step.outputs) != 2 or step.outputs[0] != (ref(pos.task), pos.task.digest):
             raise StorageConflict("Inconsistent previous stage.")
-        status = await dispatch_status(unit, step, dispatch)
+        name = self.stages[pos.run.cursor].proposal
+        proposal = next(
+            s for s in self.stages[: pos.run.cursor - 1] if s.name == name and s.prepare is not None
+        )
+        task = Ref("task", pos.task.id, 1, pos.task.tenant)
+        request = await proposed_action(unit, await checkpoint(proposal), task)
+        status = await dispatch_status(unit, step, dispatch, request)
         if status is None and pos.task.state == TaskState.RECONCILING:
             raise StorageConflict("Missing execution record.")
         return status
