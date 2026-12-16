@@ -539,3 +539,136 @@ async def test_only_this_rounds_action_can_settle(world):
             else:
                 outcomes[label] = "refused request" if accepted is None else "settled"
         assert outcomes == dict.fromkeys(wrong, "conflict"), outcomes
+
+
+@pytest.mark.case("bound-clarification")
+@pytest.mark.parametrize("damage", ["identity", "revision", "missing"])
+async def test_accepted_clarification_requires_its_specification(world, monkeypatch, damage):
+    """An accepted reply with inconsistent evidence is not an expired question."""
+    from eaief.adapters.storage.coordination import RequestBindings
+    from eaief.model import (
+        ClarifyTask,
+        HumanStep,
+        IdempotencyEntry,
+        Predicate,
+        TaskSpecification,
+        TaskState,
+    )
+    from eaief.ports import transaction
+    from eaief.ports.workflow import Advance, Stage
+    from eaief.services.requirements.store import reference
+    from eaief.services.task_clarification import Clarifications, close_clarification
+    from tests.requirements.examples import gate, meta, profile, requirement, revise, workshop
+
+    w = world
+    _, requirements = await workshop(w)
+    service, _ = await setup(w)
+    await w.install(permit("*"))
+    ctx = w.request()
+    task = await intake(w, ctx)
+    (spec,) = await rows(w, TaskSpecification)
+    member = requirement(
+        w,
+        priority="conditional",
+        condition=Predicate(field="inspector", operator="ne", operand="vacant"),
+    )
+    await requirements.profiles.install(w.request(), profile(w, spec, (member,)), (member,))
+    report = await requirements.evaluate(w.request(), gate(w, reference(task)))
+    assert report.decision == "awaiting_input"
+
+    async def ask(step):
+        return Advance(TaskState.WAITING_HUMAN, human=question)
+
+    first, second, last = pipeline([], wait=None)
+    stages = (
+        first,
+        second,
+        Stage("RUN-11", "1", ask),
+        Stage("clarify", "1", close_clarification),
+        last,
+    )
+    local = engine(w, service, stages)
+    run = (await local.start(ctx, task, "clarification")).run
+    for _ in range(2):
+        await drive(local, ctx, run)
+    answers = Clarifications(local.access, requirements, lifetime=120)
+    question = await answers.prepare(ctx, run, reference(task), reference(report))
+    await drive(local, ctx, run)
+    command = ClarifyTask(
+        **meta(w, "cmd"),
+        task=reference(task),
+        question=question.id,
+        idempotency_key="reply",
+        answer="First inspector.",
+    )
+
+    # Change only the revision binding at write time. Keep the command, receipt,
+    # new specification and every read through the real store.
+    replacement = reference(spec)
+    if damage == "identity":
+        other = revise(spec, id=w.service.ids.new("spc"))
+        unrelated = revise(other, revision=2)
+        async with transaction(w.database.store, ctx) as unit:
+            repo = await unit.repository(TaskSpecification)
+            await repo.append(other, 0)
+            await repo.append(unrelated, 1)
+        replacement = reference(unrelated)
+    intended = []
+    bind = RequestBindings.bind
+
+    async def substitute(index, entry):
+        if index.operation == "workflow.clarified" and entry.key == question.id:
+            intended.append(entry)
+            if damage == "missing":
+                return
+            entry = IdempotencyEntry(
+                key=entry.key, fingerprint=entry.fingerprint, result=replacement
+            )
+        await bind(index, entry)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(RequestBindings, "bind", substitute)
+        revised = await answers.answer(ctx, command)
+    (expected,) = intended
+    assert expected.result == reference(revised) and revised.revision == 2
+    assert revised.fields.unpack() == {"inspector": command.answer}
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        receipt = await (await unit.idempotency("workflow.clarification")).lookup(question.id)
+        pointer = await (await unit.idempotency("workflow.clarified")).lookup(question.id)
+        assert receipt.fingerprint == expected.fingerprint
+        assert await (await unit.repository(ClarifyTask)).get(receipt.result) == command
+        assert await (await unit.repository(TaskSpecification)).get(expected.result) == revised
+        if damage == "missing":
+            assert pointer is None
+        else:
+            assert pointer.result == replacement and pointer.fingerprint == expected.fingerprint
+
+    async def history():
+        async with transaction(w.database.store, ctx, write=False) as unit:
+            return (
+                await (await unit.repository(Task)).history(task.id),
+                await (await unit.repository(WorkflowRun)).history(run.id),
+                await (await unit.repository(HumanStep)).history(question.id),
+                sorted(m.id for m in await (await unit.repository(StageCheckpoint)).list()),
+            )
+
+    restarted = engine(w, service, stages)
+    lease = await restarted.acquire(run, "resumer")
+    before = await history()
+    assert before[0][-1].state == "waiting_human" and before[2][-1].state == "open"
+    assert w.database.clock.now() < min(question.expires_at, before[1][-1].deadline)
+    refused = False
+    try:
+        await restarted.resume(service, run, lease)
+    except StorageConflict:
+        refused = True
+    after = await history()
+    current = after[0][-1]
+    assert current.delivery is None and current.outcome is None
+    assert refused and after == before, (
+        current.state.value,
+        current.revision - before[0][-1].revision,
+        current.specification.revision,
+        after[2][-1].state,
+        len(after[3]) - len(before[3]),
+    )
