@@ -1650,3 +1650,99 @@ and key against independently stored action evidence in the shared read
 path and check the prepared command before broker disposition. Retain
 the old receipt as history. No correction to this behavior has been
 implemented or independently verified.
+
+## Binding a dispatch to the proposal of its round (198)
+
+### Failure and containment research
+
+The trigger, original two-store result and local code searches are in
+[Prior execution substituted after a replan](#prior-execution-substituted-after-a-replan-19762).
+Two additional searches looked for independent implementations.
+
+* Point of failure. Searching GitHub for Temporal activity completion,
+  scheduled event id, attempt and stale task led to
+  [temporalio/temporal v1.26.2, RespondActivityTaskCompleted](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/api/respondactivitytaskcompleted/api.go#L83-L108)
+  and [its history tests](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/history_engine_test.go#L2762-L2810).
+  The service looks up the scheduled activity in mutable history and
+  checks identity and attempt before recording completion. The test
+  rejects another completion for an already completed activity. Use
+  an independent lookup before interpreting the result. The by-id
+  exception in that API would not establish the plan revision here.
+* Point of containment. Searching GitHub for Kubernetes storage
+  preconditions, UID, resource version and stale delete led to
+  [kubernetes/kubernetes v1.31.0, Preconditions.Check](https://github.com/kubernetes/kubernetes/blob/v1.31.0/staging/src/k8s.io/apiserver/pkg/storage/interfaces.go#L118-L160)
+  and [RunTestPreconditionalDeleteWithOnlySuggestionPass](https://github.com/kubernetes/kubernetes/blob/v1.31.0/staging/src/k8s.io/apiserver/pkg/storage/testing/store_tests.go#L591-L620).
+  The old suggestion can satisfy the check while the stored object
+  has changed. Rechecking the stored identity prevents the delete
+  and leaves the updated object intact. The test is for a storage
+  precondition. It cannot decide which business action or compensation
+  belongs to this round.
+
+### Reproduction at 534a09a
+
+Stop the test driver after the second dispatch has committed. The
+checkpoint names the first round's execution with its genuine digest
+and a matching index fingerprint. Keep the actual reader, broker and
+writer. The two endings need separate stores because a successful
+ending changes the run. On SQLite and PostgreSQL 19, all four diagnostic
+items failed. The task view reported no pending execution. Cancellation
+added a cancelled revision with reason cancellation. Deadline expiry
+added a failed revision with reason deadline. Neither produced a task
+outcome or a delivery. No test shows a normal writer producing the
+substitution.
+
+### Adopted change
+
+The configured settlement names both its prepared dispatch and the
+earlier prepared proposal. Both declarations enter the pipeline digest.
+The service and the driver independently resolve the proposal through
+the stage index in their current transaction and check the stored
+fingerprint, run, stage and iteration. The proposal tail identifies the
+request. Verify its digest and task, then require that request in
+`dispatch_status`. The original execution must match its intent, exact
+plan revision and key. A refused request must equal that request.
+The service checks this before contacting the broker. The query and
+fenced writer make the same check before exposing a hold or taking
+an edge. The control compares the proposal checkpoint ids observed
+in both paths. The broker, Advance, task transitions and contract
+vocabulary are unchanged.
+
+### Raw results and delivered results
+
+The corrected targeted run passed 10 cases on SQLite and PostgreSQL 19,
+including the four original two-round items. Each stale case refused
+advancement before asking the broker, refused the read, cancellation and
+deadline, and preserved the task and run histories, operation, attempt
+and checkpoints. Each current case identified the second execution
+as pending. Both paths retained the second mismatch, with one submission
+and no outcome or delivery. These results support the binding check.
+
+The stored-row test exercises the projection without another full
+pipeline. The first fixture supplied a string where the execution model
+requires its state enum. Using the enum let both stores reach the reader.
+These are projection results, with no delivery attempted.
+
+| Stored substitution | Before on each store | After on each store |
+|---|---|---|
+| Another task's execution in the tenant | Accepted as settled | Conflict |
+| Same plan revision, different key | Accepted as settled | Conflict |
+| First round's refused request | Accepted as a refusal of the second round | Conflict |
+| Compensating child of the first execution | Conflict | Conflict |
+| Only the intent changed | Accepted as settled | Conflict |
+| Only the plan revision changed | Accepted as settled | Conflict |
+
+The unchanged verified execution still settled and the current refused
+request still represented no execution. The old child check remains
+necessary even for an otherwise matching proposal.
+
+### Limit of the evidence
+
+The proposal checkpoint is the root of this comparison. Consistent
+replacement of the proposal itself together with matching downstream
+evidence is outside this correction. From reading
+`services/planning/intents.py`, admission checks current plan authority,
+intent identity, action content, the key and any existing execution.
+The execution broker calls admission and reuses its bound execution
+on replay. These checks constrain a new submission and key reuse.
+They cannot attest to the history of a consistently rewritten set of
+stored records. That substitution was not attempted.

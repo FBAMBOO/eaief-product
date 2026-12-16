@@ -102,3 +102,36 @@ The paired count tests use a matching index entry in every trial. The
 unchanged positive dispatch is `test_action_at_the_task_boundary` with
 `action-unconditional`. See the [shape scan](wp-13-investigations.md#truncated-checkpoint-outputs-1974)
 for the full reader inventory.
+
+## Binding the proposal to the dispatch (198)
+
+Each row is an isolated fault on SQLite and PostgreSQL 19. The stored-row
+item is `test_only_this_rounds_action_can_settle`. The declaration item
+is `test_dispatch_declaration_binds_the_pipeline`. The paired two-round
+items are `test_replanned_dispatch_belongs_to_the_current_action` with
+`previous` and `current`. All rows below fail on both stores. In the
+unmodified pipeline the stale cases remain reconciling through resume,
+read, cancel and deadline. The control identifies the live second
+execution. Neither action is delivered.
+
+| Fault | Catching item | Raw observation with fault | Unchanged control |
+|---|---|---|---|
+| Omit the intent reference | Stored row | The other intent settled. | Only the current intent settles. |
+| Compare plan id without revision | Stored row | The first revision settled. | Verify the exact plan reference. |
+| Omit the execution key | Stored row | A different key settled. | The proposed key matches. |
+| Omit the proposal task | Stored row | No conflict when resolving a proposal for another task. | The matching task resolves its request. |
+| Omit the proposal digest | Stored row | No conflict on the earlier digest. | The saved digest resolves the proposed request. |
+| Accept any refused request of this task | Stored row | A prior refusal was accepted. | Only the current refusal yields no execution. |
+| Ask the broker before checking the binding | Previous | One broker call instead of zero. | Reject the stale pair before calling. The current case calls once. |
+| Resolve proposal iteration zero in the view | Previous | The read did not raise. | Reject a stale pair. The current view reports the second execution. |
+| Resolve the first proposal in the driver | Previous | The cancellation did not raise. | Cancellation and deadline both preserve the history. |
+| Allow a proposal without settlement | Declaration | No configuration error. | Reject the unpaired declaration. |
+| Allow an unprepared proposal | Declaration | No configuration error. | The proposal precedes dispatch and has preparation. |
+| Omit the proposal name from the pipeline digest | Declaration | Two different declarations have the same digest. | Distinguish both valid configurations. |
+
+The first service experiment made an extra broker call inside the query
+transaction. That changed the failure point on PostgreSQL. The recorded
+order trial instead moves the one call ahead of the query on both stores.
+The diagnostic output for the extra call is kept separately. A source
+selector for the prepared-stage fault initially matched no code. Only the
+corrected trial ran that fault.
