@@ -64,3 +64,41 @@ failed items separately from the restored controls.
 | Remove the expiry advance from restart | `test_resume_full_pipeline[…-RUN-01]` | Two stale workers, no next entry | A live contender is refused without a checkpoint. The new process acquires a higher fence after expiry and finishes once. |
 | Resubmit a business-completed execution during reconciliation | `test_recover_after_broker_observed_submission` | Two submits and one effect on each store | One submit, one effect, one release. |
 | Same resubmission with a target that applies duplicates | Same submission test | Two submits and two effects on each store | With only the target change, both controls also have one submit and one effect. |
+
+## Restart, settlement and stored evidence (196.3 and 197)
+
+The paired trials use SQLite and PostgreSQL 19. The registry trial checks
+the route once, independently of storage. The restart controls passed 3/3
+on each side. The settlement controls passed 8/8 on each side. The original
+B1, B7 and B10 probes had all survived on both stores. To reach the writer
+directly, exercise the storage projection separately from the normal broker.
+`atomic` below denotes `test_compensated_replan_is_atomic`. `declaration`
+denotes `test_dispatch_declaration_binds_the_pipeline`.
+
+| Change in the trial copy | Catching item | Raw result | Control |
+|---|---|---|---|
+| 196.3.1 Remove the post-kill advance | atomic | Live lease conflict twice at fresh acquire | Refuse a different holder with the snapshot intact, expire and reacquire with a higher fence. |
+| 196.3.2 Give RUN-06 a checkpoint in the engine route | test_registry_has_a_stop_for_each_durable_stage | Index 5 now RUN-06 instead of RUN-08 | Derive internal stops from enrichment stages absent from the configured pipeline. Check the independent durable route and the actual driver. |
+| B1 Omit the original state check | atomic | Two missing conflicts | Reject a verified original offered as its own reversal. Keep the view and history. |
+| B2a Omit original and settlement id equality | atomic | Two missing conflicts | A compensated original and a child reference isolate the id check. Only the original can support this replan. |
+| B7 Omit the required block with evidence | atomic | Two missing conflicts | Reject continuation and missing evidence for a compensated original. |
+| B7 Same omission after reversing a verified original | test_s4_unresolved_disposition, completed correction | Two missing conflicts | Reject continuation and block with the child evidence. |
+| B8 Ignore a bad settlement declaration | declaration | Two missing configuration errors | Reject the misdeclared pipeline. |
+| B9 Drop the declaration from the pipeline digest | declaration | Digest collision on both stores | Distinguish declared and undeclared pipelines. |
+| B10 Ignore absence of settlement support | test_cancel_undeclared_reconciliation | Missing dispatch twice | End undeclared reconciliation normally. |
+| B11 Ignore a nonmatching receipt | atomic | Two missing conflicts | Reject a mismatched comparison. Accept the original verified match. |
+| 197.4.1 Omit the length guard in the driver | test_missing_dispatch_outputs_remain_a_conflict | IndexError twice | Cancel reports a conflict with no change to the task or run. |
+
+| 197.4.2 Disable the common minimum count | test_stage_reader_requires_its_evidence and test_missing_dispatch_outputs_remain_a_conflict | 16 missing conflicts. The two drives log IndexError and report the driver's later conflict. | All eight consumer cases reject empty and one-short checkpoints, accept the minimum and allow a valid action through. |
+
+The verified parent with a verified compensating child is also tested
+directly in the atomic case. With both checks enabled the parent's state
+decides first. For a separate experiment use only that pair, omit the
+parent state check and keep the id comparison. Both cases still refuse.
+Removing the id comparison as well loses the conflict on both stores.
+The additional compensated-parent case catches the id mutation alone.
+
+The paired count tests use a matching index entry in every trial. The
+unchanged positive dispatch is `test_action_at_the_task_boundary` with
+`action-unconditional`. See the [shape scan](wp-13-investigations.md#truncated-checkpoint-outputs-1974)
+for the full reader inventory.

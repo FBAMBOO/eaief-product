@@ -169,7 +169,9 @@ async def reject_wrong_settlement(w, ctx, tasks, op, lease, view, root, child):
 
     saved = await snapshot(w, ctx, view)
     verified = revise(root, state="verified")
-    for parent, target in ((verified, verified), (root, child)):
+    # A verified parent also fails the state test. Keep a compensated parent
+    # alongside it so the child id is the only reason for refusal in that case.
+    for parent, target in ((verified, verified), (verified, child), (root, child)):
         evidence = (execution_ref(target), target.digest)
         status = DispatchStatus(parent, None, evidence)
         with patch("eaief.adapters.workflow.local.dispatch_status", return_value=status):
