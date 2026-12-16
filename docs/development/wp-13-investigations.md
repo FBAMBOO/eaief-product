@@ -1920,9 +1920,56 @@ not deliver an answer. No external target was involved.
   in in-toto v3.0.0. Comparing the relevant values before trusting a
   projection transfers here. Artifact thresholds and voting do not.
 
-**Pending ruling.** Resolve the bound command and verify the receipt,
-reviewer, step, task, delivery, digest and recorded decision against it
-before publishing or revealing a review result. The replay path also
-returns the recorded decision and should use the same check. Replay
-exposure is a reading of the code only. No review correction was made.
-The observed outcome and revealed answer exclude this case from 199.5.
+### Adopted under ruling 200
+
+The stage, review view and replay now verify the same decision against
+the accepted command, the receipt under the question id and the
+eligibility record. The command supplies the author for the shared
+fingerprint function. On entry the writer already requires this author
+to be the requesting principal. Releases also require the stored material
+claims to pass the writer's adverse-claim test. The requester check in
+the view still comes first. The verifier runs before content access.
+The writer still persists the same fields.
+
+The following observations are from the short workflow on SQLite and
+PostgreSQL 19 with coverage. Before correction at `041e0f9`, 32 of the
+first 46 items failed. A focused run also captured the replay value,
+a second command with another step and a historical release with a lost
+receipt. These are overlapping selections. The corrected selection
+passed 48/48 before and after 21 isolated mutations.
+
+| Evidence | Original result on each store | Corrected result on each store |
+|---|---|---|
+| Stored release for a withhold command | Published release, replay returned release | Both conflict |
+| Stored withhold for release | Published withhold | Conflict |
+| Wrong reason, alternate command, command for a different step or task | Published withhold | Conflict |
+| Changed command delivery or digest | Published withhold | Conflict |
+| Changed decision step, delivery or digest | Conflict | Conflict |
+| Changed decision author, or both authors different from the eligible principal | Published withhold | Conflict |
+| Receipt hash differs, or command absent | Published withhold | Conflict |
+| Matching release records despite an adverse material claim | Published release | Conflict |
+| Replaced decision policy reference alone | Published the same release | Same result and view, no change to policy resolution |
+| Previously released task with a contradictory decision or a missing or redirected receipt | Read and returned content | Conflict before the content reader |
+| Decision and command without an index entry | Suspended until expiry, then review expired | Same |
+| Valid release and withhold | Each committed and replayed the chosen decision | Same |
+
+For the adverse case the genuine release request was first denied by
+the writer. Only the test producer stored the contradictory records.
+The historical fixture supplies an already published task to isolate
+the reader. With the verifier enabled every refused closure preserved
+task, run and question histories and the checkpoint list. The two
+independent subsequent endings, cancellation and run deadline, both
+ended the task without a delivery or outcome.
+
+**Delivered results.** The ordinary view returned no answer throughout.
+Before correction the contradictory and adverse releases and the
+historical cases revealed the synthetic response through the review
+view. After correction none revealed it, including after either ending.
+A genuine release still returned the original response. Withhold and
+expiry revealed nothing.
+
+**Limit.** A decision and command stored without the receipt cannot be
+found through the question's index. The step remains suspended until
+expiry and the answer stays withheld. The historical read with a lost
+receipt tests a separate condition where the task already names a
+release. No change to expiry behavior was made.

@@ -159,3 +159,42 @@ The whole-anchor check applies to every `_result` reader. All eight
 reader selections exercised the altered revision in their controls.
 Neither the malformed clarification cases nor the isolated checkpoint
 reads delivered an answer.
+
+## Review decision evidence (200.3 and 200.4)
+
+Each row is one isolated change to `services/task_review.py`. The case
+suffix identifies `test_review_matches_the_recorded_command` in
+`tests/integration/test_workflow_authority.py`. Both SQLite and PostgreSQL
+19 caught every change. The unchanged selection passed all 48 items
+before and after these trials. It includes the original release and
+withhold controls and the two paths ending the run after a conflict.
+
+| Fault | Case | Raw observation with fault | Restored control |
+|---|---|---|---|
+| Dereference absent receipt | receipt-lost | AttributeError | Conflict before reading |
+| Ignore indexed decision id | receipt-target | Revealed answer | Conflict before reading |
+| Ignore receipt fingerprint | fingerprint | Committed withhold | Conflict and rollback |
+| Accept changed decision step | step | Committed withhold | Conflict and rollback |
+| Accept changed decision delivery | delivery | Withheld against a different target | Conflict and rollback |
+| Accept changed decision digest | digest | Committed withhold | Conflict and rollback |
+| Accept changed command step | question | Committed withhold | Conflict and rollback |
+| Accept changed command task | task | Committed withhold | Conflict and rollback |
+| Accept changed command delivery | target | Committed withhold | Conflict and rollback |
+| Accept changed command digest | target-digest | Committed withhold | Conflict and rollback |
+| Ignore the commanded decision | decision | Released and replay returned release | Both refuse |
+| Ignore the commanded reason | reason | Committed withhold | Conflict and rollback |
+| Ignore different decision author | author | Committed withhold | Conflict and rollback |
+| Ignore eligible principal | eligibility | Committed withhold for another actor | Conflict and rollback |
+| Omit adverse material check on resolution | adverse | Committed release | Conflict and rollback |
+| Omit replay verification | decision | Replay returned release | Replay conflicts |
+| Omit verification at closure | decision | Committed release despite replay conflict | No checkpoint |
+| Propagate missing command directly | absent | MissingRecord | StorageConflict |
+| Omit verification on read | historical | Revealed answer | Conflict, no raw read |
+| Verify only after reading | historical | Conflict after one raw read | Conflict, zero reads |
+| Verify before requester check | historical | Conflict for the wrong requester | MissingRecord, zero reads |
+
+The step and command are each compared with the same question and
+delivery. The author checks establish equality between the decision,
+the command and the eligible principal. This allows each fault to be
+tested separately. The evidence archive retains both the original
+unmodified results and the failing item ids for each trial.
