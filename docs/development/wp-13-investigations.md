@@ -1575,3 +1575,78 @@ the minimum count. The dispatch test is
 The RUN-16 lookups in task_runtime.py 538 and 690 use the same reader.
 No stored inputs or events are indexed or unpacked in this scope. The
 writer's in-memory `Advance` and event accumulator are outside this scan.
+
+## Prior execution substituted after a replan (197.6.2)
+
+### Trigger and expected behavior
+
+The synthetic approved action produces an effect mismatch. A verified
+compensation settles it, and the next plan revision has a fresh approval,
+intent, key and submission. This second submission also produces a mismatch.
+At the second dispatch only, a faulty checkpoint producer keeps the current
+task anchor and copies the first dispatch's genuine execution reference
+and digest. It saves the resulting two-output checkpoint and its matching
+index fingerprint. The test changes no reader, broker decision, execution
+journal or settlement guard.
+
+The unresolved second action must remain in reconciliation. A corrupt
+binding must raise a storage conflict before a RUN-17 commit. The current
+action's task revision, outcome and delivery must not change.
+
+### Searches
+
+Both searches use FBAMBOO/eaief-product at
+`26d821d9bee881b2ae3c717e21c31abedccbaea8`. The 197.4 output counts
+are present in the reproduction. Both outputs exist.
+
+* Point of failure. Searches for `dispatch_status`, `intent.plan`,
+  `intent.task`, `plan !=` and `def disposition` lead to the action
+  proposal, task preparation, broker disposition and execution reports.
+  The proposal binds the request to the plan revision and intent.
+  `ActionSteps.disposition` asks the broker about the execution named by
+  the dispatch but takes the replan bound from the current command. The
+  broker resolves the genuine earlier compensation. It cannot tell which
+  workflow iteration the caller meant. Execution reports already compare
+  intent, plan and idempotency key to an independent expected row. That
+  comparison protects tool results, outside this checkpoint read.
+* Point of containment. Searches for `_pending_disposition`, `_ending`,
+  `status.settled`, `original.state` and `reverse_mismatch` lead to the
+  local writer, the storage projection and `tests/workflow/reversal.py`.
+  The writer checks the indexed stage and current task anchor. The port
+  checks the selected execution's digest, journal, compensation and
+  receipt. These checks agree with each other for the earlier action.
+  `second_round` proves fresh admission and keeps the first receipt and
+  execution, but does not substitute the earlier pair.
+
+### Raw and delivered observations
+
+The first diagnostic supplied typed reference objects to the canonical
+JSON helper and failed in the fixture. Rebuilding the two pairs from the
+JSON model dumps reached the real writer. Do not count the fixture errors
+as product failures.
+
+With coverage, two workers, SQLite and PostgreSQL 19,
+`test_replanned_dispatch_belongs_to_the_current_action` produced two
+failures and two passes. Each `previous` case returned without conflict,
+advanced RUN-17, and added one task revision from reconciling to blocked.
+Both `current` cases raised a conflict and retained the current pending
+execution without a new checkpoint or task revision. On all four paths
+there was one submission for the second execution, no delivery and no
+outcome. The failure is a committed state change despite outstanding work.
+This test simulates a bad producer. It does not establish that the normal
+writer emits stale evidence.
+
+The four diagnostic items took 138.410–150.394 seconds under concurrent
+fault trials. They exceed 120 seconds in this sample. This is not a quiet,
+whole-group measurement and cannot qualify the candidate for publication.
+
+### Decision
+
+Stop publication under 197.6.2. The 197.4 guards concern missing outputs
+and must not be expanded without a ruling. Proposed next check for 197.6.1:
+bind the selected execution to the expected action of the current round
+before interpreting its settlement. Compare the exact plan revision, intent
+and key against independently stored action evidence in the shared read
+path and check the prepared command before broker disposition. Retain
+the old receipt as history. No correction to this behavior has been
+implemented or independently verified.
