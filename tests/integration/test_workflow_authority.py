@@ -383,11 +383,14 @@ async def test_stage_reader_requires_its_evidence(world, stage, minimum):
     async with transaction(world.database.store, ctx) as unit:
         index = await unit.idempotency("workflow.stage")
         repo = await unit.repository(StageCheckpoint)
-        for iteration, size in enumerate((0, minimum - 1, minimum)):
+        # Same run id with a later revision must not stand in for the immutable run anchor.
+        cases = ((0, run), (minimum - 1, run), (minimum, run), (minimum, replace(run, revision=2)))
+        for iteration, (size, owner) in enumerate(cases):
             checkpoint = revise(
                 source,
                 id=world.service.ids.new("wcp"),
                 stage=stage,
+                run=asdict(owner),
                 iteration=iteration,
                 outputs=[anchor] * size,
             )
@@ -399,7 +402,10 @@ async def test_stage_reader_requires_its_evidence(world, stage, minimum):
                     result=ref(checkpoint),
                 )
             )
-            if size < minimum:
+            if owner != run:
+                with pytest.raises(StorageConflict, match="Required stage has changed"):
+                    await _result(unit, row, stage, iteration)
+            elif size < minimum:
                 with pytest.raises(StorageConflict, match="Inconsistent"):
                     await _result(unit, row, stage, iteration)
             else:
@@ -476,7 +482,7 @@ async def test_only_this_rounds_action_can_settle(world):
         for item in (proposed, first, valid, *wrong.values()):
             await store(item)
 
-        async def proposal(expected):
+        async def proposal(expected, size=4):
             mark = StageCheckpoint(
                 **case.ex.envelope("wcp"),
                 run=run,
@@ -493,13 +499,17 @@ async def test_only_this_rounds_action_can_settle(world):
                     (plan, case.plan.digest),
                     (world.target("validation", "val"), task.digest),
                     (ref("other_registered", proposed), expected),
-                ),
+                )[-size:],
             )
             await store(mark)
             return await (await unit.repository(StageCheckpoint)).get(ref("other_registered", mark))
 
         source = await proposal(proposed.digest)
         assert await proposed_action(unit, source, case.task) == proposed
+        # Keep the final request and its digest correct even in the short checkpoint.
+        short = await proposal(proposed.digest, size=3)
+        with pytest.raises(StorageConflict, match="Inconsistent proposal checkpoint"):
+            await proposed_action(unit, short, case.task)
         with pytest.raises(StorageConflict, match="proposed action changed"):
             await proposed_action(unit, source, foreign.task)
         with pytest.raises(StorageConflict, match="proposed action changed"):
