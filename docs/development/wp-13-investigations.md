@@ -1859,3 +1859,70 @@ All 22 selected cases passed after correction.
 **Delivered results.** No malformed pair produced a delivery or outcome
 in either version. Both subsequent endings also had no delivery or outcome.
 The valid answer retained its verbatim content and the prior prompt.
+
+## Stored release disagrees with the reviewer's command (199.7.2)
+
+### Trigger and expected behavior
+
+While testing the refusal at `services/task_review.py:284` under 185.7,
+`test_review_matches_the_recorded_command` varied one field of a stored
+`ReviewDecision` at append. An eligible reviewer had decided to withhold
+a synthetic escalated response. The test reads back the command, receipt,
+fingerprint and decision after restoring the normal writer. In the
+`decision` case the record says release while the command and its
+fingerprint still say withhold. The decision digest was computed normally
+for the altered value. The decision id, reviewer, step, delivery and
+delivery digest did not change. No read or access check was patched.
+
+This needs a faulty producer or inconsistent stored evidence. The normal
+writer constructs the record from the accepted command in one transaction.
+There is no evidence it produces this disagreement. Under 174.40 and
+175.13 a review must preserve what the eligible reviewer decided.
+Resume should reject the inconsistency before publication and preserve
+the open question, task, run and checkpoints. No reviewed answer should
+be available to the requester.
+
+### Raw and delivered results
+
+The short workflow ran on SQLite and PostgreSQL 19 with coverage. The
+two `decision` cases failed. All ten controls passed in the same selection.
+
+| Stored evidence | Resume and storage, each store | What the requester could read |
+|---|---|---|
+| Wrong step, delivery or delivery digest | Conflict and unchanged histories for each | Neither view returned an answer |
+| Decision changed from withhold to release | No conflict. One new checkpoint, question answered, task partial with the target and outcome `released_by_review` | Ordinary delivery had no answer. The separate `Reviews.released` view returned the original synthetic answer exactly. |
+| Unaltered withhold control | `withheld_by_review` | Neither view returned an answer |
+| Unaltered release control | `released_by_review` | Only the reviewed view returned the original answer |
+
+The last two rows use the unchanged
+`test_review_requires_live_raw_access_and_exact_current_escalation`.
+The defect is an erroneous release by review. The ordinary gate did
+not deliver an answer. No external target was involved.
+
+### Failure and containment
+
+* **Failure.** `close_review` compares the step, delivery and digest and
+  then takes the result from the decision alone. It does not compare
+  the command or its fingerprint. The failure search for
+  `temporalio/temporal GetUpdateOutcome history update completed event`
+  revisited the event lookup in the earlier clarification investigation.
+  Temporal v1.26.2 [loads the referenced completion and checks its type](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/workflow/mutable_state_impl.go#L1107-L1142).
+  Its [test compares a committed outcome with the event and tries an unknown id](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/workflow/mutable_state_impl_test.go#L1746-L1757).
+  Loading and checking an independent record is useful here. A matching
+  record type alone does not prove a human authorized release.
+* **Containment.** `Reviews.released` checks the requester, release,
+  task reference and outcome, then reads raw content under current access
+  and checks the escalation. The task outcome comes from the same
+  decision. It cannot independently confirm the response. A search for
+  `in-toto verifylib verify link threshold products materials mismatch`
+  found [agreement checks before reducing multiple records](https://github.com/in-toto/in-toto/blob/v3.0.0/in_toto/verifylib.py#L1265-L1301)
+  and [unequal and equal controls](https://github.com/in-toto/in-toto/blob/v3.0.0/tests/test_verifylib.py#L1270-L1310)
+  in in-toto v3.0.0. Comparing the relevant values before trusting a
+  projection transfers here. Artifact thresholds and voting do not.
+
+**Pending ruling.** Resolve the bound command and verify the receipt,
+reviewer, step, task, delivery, digest and recorded decision against it
+before publishing or revealing a review result. The replay path also
+returns the recorded decision and should use the same check. Replay
+exposure is a reading of the code only. No review correction was made.
+The observed outcome and revealed answer exclude this case from 199.5.
