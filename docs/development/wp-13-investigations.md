@@ -1495,3 +1495,83 @@ each actual pytest command collects the intended nodes. Keep the explicit
 cardinality and cover all 15 indices. The original guard and all 15
 command comparisons passed together (16 passed). The missing-input
 trials separately check that loss of evidence is still refused.
+
+## Truncated checkpoint outputs (197.4)
+
+A faulty producer stored a RUN-16 checkpoint with no outputs and bound its
+real digest in the workflow stage index. The task was reconciling an effect
+mismatch. Read, cancel and advance must report a storage conflict without
+changing task or run history, consuming an attempt or publishing a result.
+
+### Point of failure
+
+In FBAMBOO/eaief-product at `26d821d9bee881b2ae3c717e21c31abedccbaea8`,
+the searches for `step.outputs`, `_result`, `_pending_disposition`,
+`dispatch.outputs` and `Stage failed` trace two consumers. The writer in
+`adapters/workflow/local.py` puts the task first. The model in
+`model/workflow.py` validates each pair but allows an empty tuple. A matching
+fingerprint therefore establishes neither an anchor nor action evidence.
+The cancellation path indexed the anchor before checking the shape.
+`services/task_runtime.py` checked the index and stage coordinates, then
+passed the checkpoint to `ActionSteps.disposition`, which indexed the tail.
+The action service and the driver's generic exception handler have different
+responsibilities. Rejecting the short row before preparation preserves the
+cause without teaching that handler to translate arbitrary indexing errors.
+
+### Point of containment
+
+In the same revision, the parallel search for `dispatch_status`,
+`Inconsistent dispatch checkpoint`, `except StorageError` and
+`Missing previous stage` found the exact two-output check in
+`ports/workflow_storage.py`, the storage-error exits in `Local` and the
+rollback assertions in `tests/workflow/reversal.py`. The port already
+protected the view but the earlier reads bypassed it. Check the exact shape
+in the driver before reading the anchor. Check the minimum evidence count
+in the common service reader, including the task anchor. Some producers
+also include an observation, a rebuilt context or an approval request.
+Requiring the minimum permits those records. The count alone cannot prove
+that a well-formed reference belongs to the right action.
+
+### Raw observations
+
+On SQLite and PostgreSQL 19 the original read raised `StorageConflict`.
+Cancel raised `IndexError`. Run logged `Stage failed` with
+`error=IndexError` and raised an indexing error. A driver-only diagnostic
+fixed the first access but left the preparation log. On the branch before
+the correction the focused run produced 18 failures and two passes. The
+16 function cases accepted the short row and the two run cases raised the
+wrong error. At the corrected reader all 20 passed with coverage, including
+the two valid unconditional action controls.
+
+### Delivered observations and choice
+
+The original failure released no result. The corrected dispatch case checks
+the unchanged reconciling task, run attempt, histories and checkpoints, no
+outcome or delivery, and a single original submission. All three paths now
+return a conflict without a stage-failure log. The valid action still
+completes and releases its result. Keep the two checks because they cover
+different entry points. No change to the stage contract or error types.
+
+### Appendix to the refusal survey · stored evidence reads
+
+This scan covers subscripts and pair unpacking in the workflow adapter,
+workflow ports and task services at `e653cbc`. The model enforces typed
+reference and digest pairs. Counts include the anchor. The reader test is
+`test_stage_reader_requires_its_evidence`, run with zero, one short and
+the minimum count. The dispatch test is
+`test_missing_dispatch_outputs_remain_a_conflict`. Both run on both stores.
+
+| Site | Required evidence | Guard | Test |
+|---|---|---|---|
+| local.py 281 | dispatch anchor at 0 | exact pair count 2 before anchor equality | dispatch, cancel |
+| workflow_storage.py 62 | address and digest at 1 | exact count 2 at 60 | dispatch, read and valid unconditional action |
+| workflow_storage.py 66 | task reference at 0 in a refused request | same count and typed pair | test_action_refusal_at_publication |
+| task_runtime.py 411 | RUN-08 report at tail | _result requires 3 | reader RUN-08 |
+| task_runtime.py 431 | RUN-12 context, RUN-13 observation or context, RUN-18 observation or RUN-19 delivery | _result requires 2, 2, 3 or 2 | reader RUN-12, 13, 18 and 19 |
+| task_runtime.py 531 | RUN-14 request at tail | _result requires 4 | reader RUN-14 |
+| task_actions.py 423, 426 | RUN-15 admission policy and optional ballot | _result requires 3, typed iteration, explicit policy check | reader RUN-15 and ballot paths |
+| task_actions.py 493 | RUN-16 execution or refused request at tail | _result requires 2 before disposition | reader RUN-16 and dispatch, run |
+
+The RUN-16 lookups in task_runtime.py 538 and 690 use the same reader.
+No stored inputs or events are indexed or unpacked in this scope. The
+writer's in-memory `Advance` and event accumulator are outside this scan.
