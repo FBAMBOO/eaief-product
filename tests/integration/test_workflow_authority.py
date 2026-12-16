@@ -348,3 +348,59 @@ async def test_successor_fence_blocks_an_expired_holder_before_work(world):
     await flow.resume(ctx, run, new)
     (step,) = await rows(world, StageCheckpoint)
     assert step.fence == new.fence and [name for name, _ in calls] == ["scope"]
+
+
+@pytest.mark.case("stored-stage-output-shape")
+@pytest.mark.parametrize(
+    "stage,minimum",
+    [
+        ("RUN-08", 3),
+        ("RUN-12", 2),
+        ("RUN-13", 2),
+        ("RUN-14", 4),
+        ("RUN-15", 3),
+        ("RUN-16", 2),
+        ("RUN-18", 3),
+        ("RUN-19", 2),
+    ],
+)
+async def test_stage_reader_requires_its_evidence(world, stage, minimum):
+    """Index a real stored checkpoint with a matching digest even when truncated."""
+    from eaief.adapters.workflow.records import ref
+    from eaief.kernel.canonical import digest
+    from eaief.model import IdempotencyEntry
+    from eaief.ports import transaction
+    from eaief.services.task_runtime import _result
+    from tests.requirements.examples import revise
+
+    service, ctx = await setup(world)
+    local = engine(world, service, pipeline([], wait=None))
+    run = (await local.start(ctx, await intake(world, ctx), "reader")).run
+    await drive(local, service, run)
+    (source,) = await rows(world, StageCheckpoint)
+    (row,) = await rows(world, WorkflowRun)
+    anchor = source.model_dump(mode="json")["outputs"][0]
+    async with transaction(world.database.store, ctx) as unit:
+        index = await unit.idempotency("workflow.stage")
+        repo = await unit.repository(StageCheckpoint)
+        for iteration, size in enumerate((0, minimum - 1, minimum)):
+            checkpoint = revise(
+                source,
+                id=world.service.ids.new("wcp"),
+                stage=stage,
+                iteration=iteration,
+                outputs=[anchor] * size,
+            )
+            await repo.append(checkpoint, 0)
+            await index.bind(
+                IdempotencyEntry(
+                    key=digest([row.id, stage, iteration]),
+                    fingerprint=checkpoint.digest,
+                    result=ref(checkpoint),
+                )
+            )
+            if size < minimum:
+                with pytest.raises(StorageConflict, match="Inconsistent"):
+                    await _result(unit, row, stage, iteration)
+            else:
+                assert await _result(unit, row, stage, iteration) == checkpoint

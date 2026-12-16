@@ -186,6 +186,15 @@ async def _result(
         or checkpoint.iteration != iteration
     ):
         raise StorageConflict("Required stage has changed.")
+    # Each consumed result starts with the task anchor. Enrichment, proposal,
+    # admission and final generation also require evidence before the last pair.
+    minimum = {"RUN-08": 3, "RUN-14": 4, "RUN-15": 3, "RUN-18": 3}.get(name, 2)
+    if len(checkpoint.outputs) < minimum:
+        raise StorageConflict(
+            "Inconsistent dispatch checkpoint."
+            if name == DISPATCH_STAGE
+            else "Inconsistent stage outputs."
+        )
     return checkpoint
 
 

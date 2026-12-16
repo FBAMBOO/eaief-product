@@ -77,3 +77,76 @@ async def test_settled_mismatch_at_limit(world, tmp_path, case):
     from tests.workflow.reversal import reversal
 
     await embedded_analysis(world, "action-different", tmp_path, exercise=reversal(case))
+
+
+@pytest.mark.case("missing-dispatch-outputs")
+async def test_missing_dispatch_outputs_remain_a_conflict(world, tmp_path, caplog):
+    from unittest.mock import patch
+
+    from eaief.adapters.workflow.records import Changes
+    from eaief.kernel.canonical import digest
+    from eaief.kernel.errors import StorageConflict
+    from eaief.model import Execution, StageCheckpoint, Task
+    from eaief.ports import transaction
+    from tests.requirements.examples import revise
+    from tests.workflow.examples import rows
+
+    async def exercise(w, ctx, tasks, op, command, action, sent):
+        save = Changes.save
+
+        async def omit_outputs(change, row):
+            if isinstance(row, StageCheckpoint) and row.stage == "RUN-16":
+                assert len(row.outputs) == 2
+                row = revise(row, outputs=())
+            return await save(change, row)
+
+        async def mismatch(hand):
+            if hand.phase == "submit":
+                action.instrument.script[hand.idempotency_key, "submit"] = "different"
+
+        # Only the producer is faulty. Persist the checkpoint and its matching index.
+        action.instrument.before = mismatch
+        with (
+            patch.object(Changes, "save", omit_outputs),
+            pytest.raises(StorageConflict, match="Inconsistent dispatch"),
+        ):
+            await tasks.run(ctx, command)
+        action.instrument.before = None
+        assert not any(record.getMessage().startswith("Stage failed.") for record in caplog.records)
+
+        marks = await rows(w, StageCheckpoint)
+        (step,) = [m for m in marks if m.run == op.run and m.stage == "RUN-16"]
+        assert step.outputs == ()
+        async with transaction(w.database.store, ctx, write=False) as unit:
+            entry = await (await unit.idempotency("workflow.stage")).lookup(
+                digest([op.run.id, step.stage, step.iteration])
+            )
+            assert entry.result.id == step.id and entry.fingerprint == step.digest
+        (task,) = [t for t in await rows(w, Task) if t.id == op.task.id]
+        assert task.state == "reconciling" and task.delivery is None and task.outcome is None
+        from eaief.model import WorkflowRun
+
+        async def histories():
+            async with transaction(w.database.store, ctx, write=False) as unit:
+                return (
+                    await (await unit.repository(Task)).history(task.id),
+                    await (await unit.repository(WorkflowRun)).history(op.run.id),
+                )
+
+        history = await histories()
+        assert history[1][-1].attempt == step.attempt
+        before = await tasks.workflow.query(ctx, op.run)
+        assert before.status == "running"
+        with pytest.raises(StorageConflict, match="Inconsistent dispatch"):
+            await tasks.read(ctx, op.task)
+        with pytest.raises(StorageConflict, match="Inconsistent previous"):
+            await tasks.workflow.cancel(ctx, op.run, "Stop the inspection")
+        assert await tasks.workflow.query(ctx, op.run) == before
+        assert await histories() == history
+        assert [t for t in await rows(w, Task) if t.id == op.task.id] == [task]
+        assert await rows(w, StageCheckpoint) == marks
+        (original,) = await rows(w, Execution)
+        assert original.state == "effect_mismatch"
+        assert action.instrument.calls(original.id).count(("submit",)) == 1
+
+    await embedded_analysis(world, "action-different", tmp_path, exercise=exercise)

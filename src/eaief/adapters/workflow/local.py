@@ -277,6 +277,7 @@ class Local:
             or step.run != anchor(pos.run)
             or step.stage != previous.name
             or step.iteration != iteration
+            or len(step.outputs) != 2
             or step.outputs[0] != (ref(pos.task), pos.task.digest)
         ):
             raise StorageConflict("Inconsistent previous stage.")
