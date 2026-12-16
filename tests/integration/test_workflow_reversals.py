@@ -209,14 +209,50 @@ async def test_replanned_dispatch_belongs_to_the_current_action(world, tmp_path,
                     row = revise(row, outputs=[anchor, stale_pair])
             return await save(change, row)
 
+        from eaief.adapters.workflow.records import read
+        from eaief.model import WorkflowRun
+        from eaief.ports.workflow_storage import proposed_action
+
+        async def snapshot():
+            async with transaction(w.database.store, ctx, write=False) as unit:
+                return (
+                    await (await unit.repository(Task)).history(op.task.id),
+                    await (await unit.repository(WorkflowRun)).history(op.run.id),
+                    await read(unit, op.run),
+                    sorted(
+                        (
+                            m
+                            for m in await (await unit.repository(StageCheckpoint)).list()
+                            if m.run == op.run
+                        ),
+                        key=lambda m: m.sequence,
+                    ),
+                )
+
+        before = []
+        advance = tasks.workflow.advance
+
+        async def observe(*args):
+            result = await advance(*args)
+            if issued:
+                before.append(await snapshot())
+            return result
+
         s.instrument.before = mismatch
         conflict = None
-        with patch.object(Changes, "save", save_dispatch):
+        with (
+            patch.object(Changes, "save", save_dispatch),
+            patch.object(tasks.workflow, "advance", observe),
+            patch.object(s.broker, "disposition", wraps=s.broker.disposition) as broker,
+        ):
             try:
                 await tasks.resume(ctx, resume(w, op))
             except StorageConflict as error:
                 conflict = str(error)
         s.instrument.before = None
+        (saved,) = before
+        assert saved == await snapshot()
+        assert saved[2].run.attempt == issued[0].attempt
         (current,) = [e for e in await rows(w, Execution) if not e.compensates and e.id != first.id]
         assert current.state == "effect_mismatch" and current.plan.revision == 2
         assert first.plan.revision == 1 and first.plan.id == current.plan.id
@@ -244,8 +280,43 @@ async def test_replanned_dispatch_belongs_to_the_current_action(world, tmp_path,
         assert (after == dispatched, bool(next_steps), conflict is None) == (True, False, False), (
             observed
         )
-        if not stale:
-            view = await tasks.read(ctx, op.task)
-            assert view.pending_execution == execution_ref(current)
+        if stale:
+            message = "Dispatch does not match the proposed action"
+            assert message in conflict
+            broker.assert_not_awaited()
+            with pytest.raises(StorageConflict, match=message):
+                await tasks.read(ctx, op.task)
+            assert await snapshot() == saved
+            with pytest.raises(StorageConflict, match=message):
+                await tasks.workflow.cancel(ctx, op.run, "Stop this task")
+            assert await snapshot() == saved
+            w.database.clock.advance(timedelta(days=1))
+            lease = await tasks.workflow.acquire(op.run, "expired")
+            with pytest.raises(StorageConflict, match=message):
+                await tasks.workflow.advance(ctx, op.run, lease)
+            assert await snapshot() == saved
+            assert s.instrument.calls(current.id).count(("submit",)) == 1
+        else:
+            broker.assert_awaited_once_with(broker.await_args.args[0], execution_ref(current))
+            (proposal,) = [
+                m for m in marks if m.stage == "RUN-14" and m.iteration == stored.iteration
+            ]
+            with (
+                patch(
+                    "eaief.services.task_runtime.proposed_action", wraps=proposed_action
+                ) as service,
+                patch(
+                    "eaief.adapters.workflow.local.proposed_action", wraps=proposed_action
+                ) as driver,
+            ):
+                view = await tasks.read(ctx, op.task)
+                assert view.pending_execution == execution_ref(current)
+                async with transaction(w.database.store, ctx, write=False) as unit:
+                    status = await tasks.workflow._pending_disposition(
+                        unit, await read(unit, op.run)
+                    )
+                assert status.pending == view.pending_execution
+                assert service.await_count == driver.await_count == 1
+                assert service.await_args.args[1].id == driver.await_args.args[1].id == proposal.id
 
     await embedded_analysis(world, "action-approved", tmp_path, exercise=exercise)

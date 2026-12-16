@@ -404,3 +404,138 @@ async def test_stage_reader_requires_its_evidence(world, stage, minimum):
                     await _result(unit, row, stage, iteration)
             else:
                 assert await _result(unit, row, stage, iteration) == checkpoint
+
+
+@pytest.mark.case("dispatch-binding")
+async def test_only_this_rounds_action_can_settle(world):
+    """Keep the round and anchor fixed while substituting individual pieces of evidence."""
+    from eaief.model import ActionIntent, Execution, JsonObject, RequestExecution
+    from eaief.model.state_machines import ExecutionState
+    from eaief.ports import transaction
+    from eaief.ports.action_storage import ActionLink, action_data
+    from eaief.ports.workflow_storage import dispatch_status, proposed_action
+    from tests.governed_actions import setup as action_case
+
+    case = await action_case(world)
+    ref = case.ref
+    prior_plan = ref("plan", case.plan)
+    plan = replace(prior_plan, revision=2)
+    current = case.intent(plan=plan, idempotency_key="second")
+    prior = case.intent(plan=prior_plan, idempotency_key="first")
+    foreign = case.intent(task=world.target("task", "tsk"), plan=world.target("plan", "pln"))
+    run = world.target(prefix="wfr")
+
+    def request(intent):
+        return RequestExecution(
+            **case.ex.envelope("cmd"), intent=intent, idempotency_key=intent.idempotency_key
+        )
+
+    proposed, refused = request(current), request(prior)
+
+    def execution(intent, **fields):
+        return Execution(
+            **case.ex.envelope("exe"),
+            intent=ref("other_registered", intent),
+            plan=fields.pop("plan", intent.plan),
+            decision=world.target("policy_decision", "pol"),
+            approvals=(),
+            state=ExecutionState.VERIFIED,
+            idempotency_key=fields.pop("key", intent.idempotency_key),
+            fence=1,
+            **fields,
+        )
+
+    first = execution(prior)
+    reversal = case.intent()
+    child = execution(reversal, compensates=ref("execution", first))
+    another = case.intent(plan=plan, idempotency_key="second")
+    valid = execution(current)
+    wrong = {
+        "other task": execution(foreign),
+        "same plan, other key": execution(current, key="other key"),
+        "previous refused request": refused,
+        "earlier compensation": child,
+        "only plan revision": execution(current, plan=prior_plan),
+        "only intent": execution(another),
+    }
+    async with transaction(world.database.store, world.ctx) as unit:
+
+        async def store(value):
+            await (await unit.repository(type(value))).append(value, 0)
+            if isinstance(value, Execution):
+                await (await action_data(unit)).append(
+                    "execution-journal",
+                    value.id,
+                    ActionLink(1, ref("execution", value), JsonObject({})),
+                )
+
+        task = await (await unit.repository(Task)).get(case.task)
+        for intent in (current, prior, foreign, reversal, another):
+            assert isinstance(intent, ActionIntent)
+            await store(intent)
+        for item in (proposed, first, valid, *wrong.values()):
+            await store(item)
+
+        async def proposal(expected):
+            mark = StageCheckpoint(
+                **case.ex.envelope("wcp"),
+                run=run,
+                stage="proposal",
+                iteration=2,
+                attempt=1,
+                sequence=1,
+                fence=1,
+                inputs=(),
+                events=(),
+                outcome="advanced",
+                outputs=(
+                    (case.task, task.digest),
+                    (plan, case.plan.digest),
+                    (world.target("validation", "val"), task.digest),
+                    (ref("other_registered", proposed), expected),
+                ),
+            )
+            await store(mark)
+            return await (await unit.repository(StageCheckpoint)).get(ref("other_registered", mark))
+
+        source = await proposal(proposed.digest)
+        assert await proposed_action(unit, source, case.task) == proposed
+        with pytest.raises(StorageConflict, match="proposed action changed"):
+            await proposed_action(unit, source, foreign.task)
+        with pytest.raises(StorageConflict, match="proposed action changed"):
+            await proposed_action(unit, await proposal(refused.digest), case.task)
+
+        async def inspect(item):
+            kind = "execution" if isinstance(item, Execution) else "other_registered"
+            mark = StageCheckpoint(
+                **case.ex.envelope("wcp"),
+                run=run,
+                stage="dispatch",
+                iteration=2,
+                attempt=1,
+                sequence=2,
+                fence=1,
+                inputs=(),
+                events=(),
+                outcome="advanced",
+                outputs=((case.task, task.digest), (ref(kind, item), item.digest)),
+            )
+            await store(mark)
+            step = await (await unit.repository(StageCheckpoint)).get(ref("other_registered", mark))
+            return await dispatch_status(unit, step, "dispatch", proposed)
+
+        status = await inspect(valid)
+        assert status.original == valid and status.settled == (
+            ref("execution", valid),
+            valid.digest,
+        )
+        assert await inspect(proposed) is None
+        outcomes = {}
+        for label, item in wrong.items():
+            try:
+                accepted = await inspect(item)
+            except StorageConflict:
+                outcomes[label] = "conflict"
+            else:
+                outcomes[label] = "refused request" if accepted is None else "settled"
+        assert outcomes == dict.fromkeys(wrong, "conflict"), outcomes
