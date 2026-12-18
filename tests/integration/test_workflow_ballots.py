@@ -47,3 +47,25 @@ async def test_approval_no_longer_suffices_at_broker_entry(world, tmp_path, chan
     from tests.workflow.submission import submission
 
     await embedded_analysis(world, "action-" + change, tmp_path, exercise=submission)
+
+
+@pytest.mark.case("ballot-history")
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param("a", id="consumed"),
+        pytest.param("b", id="expired"),
+        pytest.param("c", id="rejected after quorum"),
+        pytest.param("d", id="approval withdrawn"),
+        pytest.param("e", id="further ballot"),
+        pytest.param("f", id="wake records a rejection"),
+        pytest.param("public", id="consumed then resumed"),
+    ],
+)
+async def test_recorded_ballot_follows_ordinary_histories(world, tmp_path, name):
+    """A recorded ballot result never refuses an approval history the services produce."""
+    from tests.workflow.ballot_histories import EXPECTED, history
+
+    trail = []
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=history(name, trail))
+    assert trail == EXPECTED[name]
