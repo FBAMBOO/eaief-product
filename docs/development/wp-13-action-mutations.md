@@ -198,3 +198,38 @@ delivery. The author checks establish equality between the decision,
 the command and the eligible principal. This allows each fault to be
 tested separately. The evidence archive retains both the original
 unmodified results and the failing item ids for each trial.
+
+## Ballot receipt evidence (201.4.2 and 203.2.3)
+
+Each row is one isolated change to `services/task_actions.py`: the six
+comparisons of `_check_ballot_receipt` and its two call sites. Every
+change was run against both detecting tests on SQLite and PostgreSQL 19
+(four items) and was caught on both stores. The unchanged four items
+passed before the first change and after the last, and the tree was
+clean after every restore. `test_only_an_actual_approval_can_precede_a_revocation`
+(`tests/integration/test_workflow_authority.py`) calls the helper
+directly, so it cannot see a call site, and with either the reference
+or the fingerprint comparison removed the other one still refuses each
+of its damaged receipts. The call sites, the
+reference and the fingerprint are detected by
+`test_action_ballot_belongs_to_current_request`
+(`tests/integration/test_workflow_ballots.py`), whose `ballot` exercise in
+`tests/workflow/planning_checks.py` damages a stored receipt and expects
+a conflict from both `wake` and the stage's `advance`.
+
+| Check removed or weakened | Catching test, both stores | Raw result with fault | Restored control |
+|---|---|---|---|
+| Same request id (`recorded.id != current.id`) | `test_only_an_actual_approval_can_precede_a_revocation` | DID NOT RAISE StorageConflict for a receipt naming another request (authority.py:998) | Conflict |
+| Revision order (`recorded.revision >= current.revision`) | same | DID NOT RAISE for a receipt naming a revision after the head's | Conflict |
+| Recorded state (`recorded.state != APPROVED`) | same | DID NOT RAISE for a receipt naming the pending revision | Conflict |
+| Reference (`receipt.result != request_ref(recorded)`) | `test_action_ballot_belongs_to_current_request` | `wake` accepted a receipt naming the pending revision with the approved digest (planning_checks.py:172) | Conflict from `wake` and `advance` |
+| Fingerprint (`receipt.fingerprint != recorded.digest`) | same | `wake` accepted a receipt with the pending digest (planning_checks.py:172) | Conflict from `wake` and `advance` |
+| Absent record (`MissingRecord` raised as `StorageConflict`) | `test_only_an_actual_approval_can_precede_a_revocation` | `MissingRecord: Revision unavailable.` escaped for a receipt naming an absent request (authority.py:999) | StorageConflict |
+| Call in `wake` | `test_action_ballot_belongs_to_current_request` | `wake` accepted the damaged receipt (planning_checks.py:172) | Conflict |
+| Call in `after_ballot` | same | `advance` accepted the damaged receipt (planning_checks.py:174) | Conflict |
+
+The ordinary histories of 201.4.1 are the positive controls:
+`test_recorded_ballot_follows_ordinary_histories` gives the same trail
+at `35e7390` and with the check on SQLite, PostgreSQL 14 and
+PostgreSQL 19. They were not run under the changes above and are not
+counted as detecting tests.

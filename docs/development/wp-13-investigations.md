@@ -1973,3 +1973,119 @@ found through the question's index. The step remains suspended until
 expiry and the answer stays withheld. The historical read with a lost
 receipt tests a separate condition where the task already names a
 release. No change to expiry behavior was made.
+
+## Ballot receipt names a revision that was never the result (200.6, 201.3; 199.5 correction 1)
+
+### Trigger and expected behavior
+
+Found in the 200.6 survey of `after_ballot` and `wake` against the
+approval service. After Lee and Robin approve the `action-approved`
+ballot, a wake stores the `workflow.approval` receipt under the question
+id. In the trial the stored receipt names the pending revision 1 of the
+request (reference and digest of revision 1, or one of the two) while
+the request is approved at revision 2. The approval service's current
+request is unchanged. This needs a faulty producer or a damaged index
+row; the ordinary writer binds the reference and digest of the result it
+has just read in the same transaction, and no evidence shows it storing
+another revision.
+
+Expected: the stage follows the approval service's current request, as
+designed, and the receipt is the record of what the wake saw, so a
+receipt naming a revision that was never the result is refused with
+`StorageConflict` by `wake` and by the stage's `after_ballot`, with the
+task view unchanged. A receipt naming an earlier approved revision after
+the request was later consumed, expired or revoked is the ordinary
+history and must still be accepted.
+
+### Raw and delivered results before the check
+
+| Run | Raw result | Delivered |
+|---|---|---|
+| Retained trial at the commit before (`/data/tmp/wp13-200-MN25P4Nq/ballot-red`, SQLite and PostgreSQL 19, "2 failed in 49.83s") | `wake` returned `True` for the damaged receipt; the next advance moved the task to `executing` on the request approved at revision 2; one question answered; no execution; one model call | Nothing: outcome `None`, no delivery |
+| Fresh at `35e7390` with the committed damage test (SQLite and PostgreSQL 19, 18 December 2026) | `DID NOT RAISE StorageConflict` at `planning_checks.py:172` (the damaged receipt was accepted by `wake`) on both stores | Not reached |
+
+The outcome was correct and the stored receipt was wrong without
+anything noticing. The value of the check is reconstruction: a history
+whose receipt names a revision that was never the result cannot be
+rebuilt from its references.
+
+### Failure and containment
+
+* **Failure.** `wake` binds the receipt only when none exists and never
+  reads it again; `after_ballot` decides from the approval service
+  alone. Nothing compares the stored receipt with the request history.
+* **Containment.** The signal writer's position test (`waiting`,
+  principal, request head) and `after_ballot`'s binding test compare the
+  question and the request, not the receipt.
+* **Searches.** No new search. The stored-record comparisons recorded in
+  *Stored release disagrees with the reviewer's command (199.7.2)* cover
+  this failure: Temporal v1.26.2 loads the referenced completion and
+  checks it against the event before using it (point of failure), and
+  in-toto v3.0.0 compares the relevant values of independent records
+  before trusting a projection (point of containment). The same limits
+  apply: a matching record proves consistency, not that a human
+  authorised the result.
+
+### Adopted under rulings 201 and 203
+
+`_check_ballot_receipt` (`services/task_actions.py`, +36/−1 at
+`3a53d2b`) runs inside the read transaction of `wake` and `after_ballot`.
+With no receipt it does nothing. When the current request was revoked,
+expired or consumed and the receipt names another revision, the named
+revision must exist (otherwise `Missing approval receipt evidence.`),
+belong to the same request, precede the head and be `approved`
+(otherwise `Invalid historical approval receipt.`). In every case the
+receipt's reference and fingerprint must equal those of the revision it
+names (otherwise `Inconsistent approval receipt.`). It is a read-side
+comparison raising `StorageConflict` in a module this pull request
+changes; nothing a valid path stores or returns changes.
+
+**Damaged receipts (the original failure), at the candidate.** The three
+damages of `test_action_ballot_belongs_to_current_request` (`pending`,
+`reference`, `fingerprint`) each raise the conflict from `wake` and from
+`advance`, and the task view is unchanged after each. The undamaged
+advance then moves the task to `executing` with no outcome, no delivery
+and no external effect. Both stores pass. The function-level
+`test_only_an_actual_approval_can_precede_a_revocation` refuses a
+receipt naming the pending, a foreign, a later or an absent revision and
+accepts the approved revision before and after its revocation.
+
+**Ordinary histories (the positive controls, 201.4.1 and 203.5.1).**
+`test_recorded_ballot_follows_ordinary_histories` drives each history
+through the real services and asserts the whole trail. The same file
+ran once at `35e7390` (scratch worktree, product code of that commit)
+and once at the candidate, on SQLite, PostgreSQL 14.25 and
+PostgreSQL 19.0: 7 passed in each of the six runs, and the recorded
+trails are byte-identical across all six. "Resume" is one `acquire` and
+`advance` of the ballot stage after the second wake; it is `running`
+with problem code `null` everywhere.
+
+| History | Second `wake`, 35e7390 | Second `wake`, candidate | Resume, 35e7390 | Resume, candidate | Task / request / executions / human step, both commits |
+|---|---|---|---|---|---|
+| (a) consumed by the execution | `StorageConflict` "The pending ballot changed." | same | not suspended | not suspended | `validating` / `consumed` r3 / 1 / `answered` |
+| (b) expired | `True` | `True` | not suspended | not suspended | `enriching` / `expired` r3 / 0 / `answered` |
+| (c) revoked by a rejection after quorum | `True` | `True` | suspended | suspended | `blocked` / `revoked` r3 / 0 / `answered` |
+| (d) revoked by withdrawing an approving ballot | `True` | `True` | suspended | suspended | `blocked` / `revoked` r3 / 0 / `answered` |
+| (e) a further ballot that changes nothing | `True` | `True` | not suspended | not suspended | `executing` / `approved` r2 / 0 / `answered` |
+| (f) the wake records a rejection | `True` | `True` | suspended | suspended | `blocked` / `rejected` r2 / 0 / `answered` |
+| (a) then the public `ResumeTask` after consumption | no wake issued (`waiting` is `None`) | same | `tasks.run` returned the operation `completed`, no conflict | same | `completed` (outcome `released`) / `consumed` r3 / 1 / `answered` |
+
+The historical branch is taken in (a) to (d) and accepts each time. In
+(a) the conflict comes from the signal writer's position test, not from
+the receipt check, and it is the same at `35e7390`; ruling 203.3 records
+why the late direct `wake` is correctly refused and why the public path,
+shown in the last row, does not issue it.
+
+Raw and delivered results are the same in every ordinary history at both
+commits: no outcome until the public resume completes the task with one
+execution, and no delivery in (a) to (f). The check is kept (201.4.1 as
+amended by 203.3.2). Mutation rows: *Ballot receipt evidence (201.4.2
+and 203.2.3)* in `wp-13-action-mutations.md`.
+
+### Limit
+
+A receipt that is consistent with a genuine earlier approved revision of
+the same request is accepted even if a producer substituted it on
+purpose; the check proves that the receipt names a revision that was an
+approval, not which wake wrote it. Histories with more than one replan
+and a wake by a principal other than the requester were not exercised.
