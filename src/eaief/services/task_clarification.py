@@ -224,6 +224,24 @@ async def close_clarification(step: Step) -> Advance:
         or spec.revision != step.task.specification.revision + 1
     ):
         raise StorageConflict("The answer is for another specification.")
+    # The specification is the one the command produced: the previous content with the asked
+    # field set to the answer, written by the command's author, who is the run's principal.
+    previous = await (await step.unit.repository(TaskSpecification)).get(step.task.specification)
+    report = await (await step.unit.repository(SufficiencyReport)).get(question.target)
+    asked = report.awaited_input[0] if report.awaited_input else ""
+    field = asked.removeprefix("Clarify field ").removesuffix(".")
+    fields = previous.fields.unpack() if previous.fields is not None else {}
+    values = {k: getattr(previous, k) for k in TaskSpecification.model_fields if k != "digest"}
+    values.update(
+        fields=JsonObject(fields | {field: command.answer}),
+        ambiguities=tuple(a for a in previous.ambiguities if a.field != field),
+    )
+    if (
+        spec.digest != TaskSpecification(**values).digest
+        or command.created_by != step.run.principal
+        or spec.created_by != step.run.principal
+    ):
+        raise StorageConflict("The specification is not the one the answer produced.")
     return Advance(
         TaskState.ENRICHING, outputs=((entry.result, spec.digest),), specification=entry.result
     )

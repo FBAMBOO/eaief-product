@@ -586,3 +586,126 @@ async def test_closing_requires_the_suspended_clarification(world):
         await close()
     assert not await rows(w, ClarifyTask)
     assert len(await rows(w, HumanStep)) == 4
+
+
+@pytest.mark.case("bound-clarification")
+@pytest.mark.parametrize("fault", ["ordinary", "answer", "author", "content", "spec-author"])
+async def test_accepted_clarification_uses_the_specification_its_answer_produced(world, fault):
+    """209.4.3 (L-1): the specification an accepted answer points to is the one it produced.
+
+    Only a writer is faulted, as in the test above. ``answer`` (B2) and ``author`` (B5) bind both
+    receipts to a stored command that is consistent in itself, with another answer or another
+    author; ``content`` (B6) and ``spec-author`` store specification revision 2 with a value the
+    requester did not give or under another author. ``ordinary`` is the positive control: the
+    answer, its identical replay and the resume onto the answered specification.
+    """
+    import json
+    from unittest.mock import patch
+
+    from eaief.adapters.storage.coordination import RequestBindings
+    from eaief.adapters.storage.records import RevisionRepository
+    from eaief.kernel.canonical import digest
+    from eaief.kernel.errors import EAIEFError
+    from eaief.model import ClarifyTask, HumanStep, IdempotencyEntry, TaskSpecification
+    from eaief.ports import transaction
+    from eaief.services.requirements.store import reference
+    from tests.requirements.examples import gate, meta, revise
+
+    w = world
+    s = await _scene(w)
+    ctx, question = s.ctx, s.question
+    command = ClarifyTask(
+        **meta(w, "cmd"),
+        task=reference(s.task),
+        question=question.id,
+        idempotency_key="reply",
+        answer="First inspector.",
+    )
+    stored = None
+    if fault in ("answer", "author"):
+        change = (
+            {"answer": "Second inspector."}
+            if fault == "answer"
+            else {"created_by": s.other.principal}
+        )
+        stored = revise(command, id=w.service.ids.new("cmd"), **change)
+        await _store(s, stored)
+    bind, append = RequestBindings.bind, RevisionRepository.append
+
+    async def substitute(index, entry):
+        if stored is not None and entry.key == question.id:
+            result = reference(stored) if index.operation == "workflow.clarification" else None
+            entry = IdempotencyEntry(
+                key=entry.key,
+                fingerprint=digest(stored.model_dump(mode="json")),
+                result=result or entry.result,
+            )
+        await bind(index, entry)
+
+    async def write(repo, record, expected_revision):
+        if isinstance(record, TaskSpecification) and record.revision == 2:
+            if fault == "content":
+                record = revise(record, fields=record.fields.unpack() | {"inspector": "vacant"})
+            elif fault == "spec-author":
+                record = revise(record, created_by=s.other.principal)
+        await append(repo, record, expected_revision)
+
+    raw = {}
+    with patch.object(RequestBindings, "bind", substitute):
+        with patch.object(RevisionRepository, "append", write):
+            replies = [await s.answers.answer(ctx, command)]
+            if fault == "ordinary":
+                replies.append(await s.answers.answer(ctx, command))
+    raw["answer"] = [[r.id, r.revision, r.fields.unpack()] for r in replies]
+
+    async def delivered():
+        async with transaction(w.database.store, ctx, write=False) as unit:
+            tasks = await (await unit.repository(Task)).history(s.task.id)
+            specs = await (await unit.repository(TaskSpecification)).history(s.spec.id)
+            return {
+                "task": [t.state.value for t in tasks],
+                "task_specification": tasks[-1].specification.revision,
+                "outcome": tasks[-1].outcome,
+                "delivery": tasks[-1].delivery is not None,
+                "run": len(await (await unit.repository(WorkflowRun)).history(s.run.id)),
+                "question": (await (await unit.repository(HumanStep)).history(question.id))[
+                    -1
+                ].state,
+                "specifications": [
+                    [p.revision, p.created_by == ctx.principal, p.fields and p.fields.unpack()]
+                    for p in specs
+                ],
+                "checkpoints": len(await (await unit.repository(StageCheckpoint)).list()),
+            }
+
+    before = await delivered()
+    restarted = engine(w, s.service, s.stages)
+    try:
+        lease = await restarted.acquire(s.run, "resumer")
+        status = await restarted.resume(s.service, s.run, lease)
+        raw["resume"] = {"returned": status.status, "problem": status.problem_code}
+    except EAIEFError as exc:
+        raw["resume"] = {"raised": type(exc).__name__, "message": str(exc)}
+    after = await delivered()
+    # Recorded, not asserted: a later sufficiency check reads the specification pointer that
+    # the answer set (``task-specification``), not the task's own pointer.
+    sufficiency = await s.requirements.evaluate(w.request(), gate(w, reference(s.task)))
+    after["sufficiency"] = sufficiency.decision
+    print("RAW-L1", fault, json.dumps({"raw": raw, "before": before, "after": after}))
+    assert all(r == replies[0] for r in replies)
+    assert replies[0].revision == 2
+    assert replies[0].fields.unpack() == {"inspector": command.answer}
+    assert after["outcome"] is None and not after["delivery"]
+    if fault == "ordinary":
+        assert raw["resume"] == {"returned": "running", "problem": None}
+        assert after["task"][-1] == "enriching" and after["task_specification"] == 2
+        assert after["question"] == "answered"
+        assert after["specifications"][-1] == [2, True, {"inspector": command.answer}]
+        return
+    assert raw["resume"] == {
+        "raised": "StorageConflict",
+        "message": "The specification is not the one the answer produced.",
+    }
+    assert {k: after[k] for k in before} == before
+    assert before["task"][-1] == "waiting_human" and before["task_specification"] == 1
+    assert before["question"] == "open"
