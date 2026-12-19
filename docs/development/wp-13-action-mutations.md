@@ -166,7 +166,9 @@ reads delivered an answer.
 
 Each row is one isolated change to `services/task_review.py`. The case
 suffix identifies `test_review_matches_the_recorded_command` in
-`tests/integration/test_workflow_authority.py`. Both SQLite and PostgreSQL
+`tests/integration/test_workflow_authority.py` when these rows were run;
+it moved unchanged to `tests/integration/test_workflow_reviews.py` under
+ruling 205.3. Both SQLite and PostgreSQL
 19 caught every change. The unchanged selection passed all 48 items
 before and after these trials. It includes the original release and
 withhold controls and the two paths ending the run after a conflict.

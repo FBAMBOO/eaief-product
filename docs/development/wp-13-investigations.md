@@ -1866,7 +1866,9 @@ The valid answer retained its verbatim content and the prior prompt.
 ### Trigger and expected behavior
 
 While testing the refusal at `services/task_review.py:284` under 185.7,
-`test_review_matches_the_recorded_command` varied one field of a stored
+`test_review_matches_the_recorded_command` (then in
+`test_workflow_authority.py`; moved unchanged to `test_workflow_reviews.py`
+under ruling 205.3) varied one field of a stored
 `ReviewDecision` at append. An eligible reviewer had decided to withhold
 a synthetic escalated response. The test reads back the command, receipt,
 fingerprint and decision after restoring the normal writer. In the
@@ -2093,3 +2095,55 @@ the same request is accepted even if a producer substituted it on
 purpose; the check proves that the receipt names a revision that was an
 approval, not which wake wrote it. Histories with more than one replan
 and a wake by a principal other than the requester were not exercised.
+
+## Kit item at 46.5 seconds on PostgreSQL 14 (205.5)
+
+Recorded under ruling 205.5 from retained output only. No diagnostic run
+was made.
+
+### Trigger, expected and observed
+
+- **Trigger.** The repeat whole-group run of `workflow-kit` at `af3d107`
+  under ruling 204.6.2, on PostgreSQL 14.25.0 started for the run (port
+  48639). The command was `-n 2 --dist=worksteal` with coverage and the
+  ci.yml kit selection. It ran from 01:24:17 to 01:36:07 UTC on
+  2026-12-19.
+- **Expected.** Every kit item at or below 30 seconds.
+- **Observed.**
+  `test_workflow_authority.py::test_review_matches_the_recorded_command[asyncio-postgres-author]`
+  passed in 46.499 seconds. In the other five whole-group kit runs since
+  the function was added, the same item took 19.503 seconds (pass 1,
+  PostgreSQL 14), 16.560 (pass 1, PostgreSQL 19), 16.203 (pass 2,
+  PostgreSQL 19), 21.393 (r204, PostgreSQL 14) and 17.964 (r204,
+  PostgreSQL 19). The next-slowest item in the same run took 24.957
+  seconds. All 130 items passed in 704.01 seconds, and the serial sum was
+  1,381.994 seconds, against 1,417.603 seconds in the first r204 run on
+  PostgreSQL 14.
+
+### Retained data
+
+- **JUnit.** The file records only the total of 46.499 seconds. It has no
+  setup, call or teardown split, and the test case has an empty properties
+  element.
+- **Durations report** (`--durations=25`). The call phase took 42.61
+  seconds, so setup and teardown together took 3.889 seconds. Neither
+  phase is in the 25 slowest, so they are not retained separately.
+- **Load averages** (1, 5 and 15 minutes). They were 1.32, 1.86 and 1.96
+  at the start and 1.99, 2.23 and 2.11 at the end. No other pytest process
+  was running at the start.
+- **Log.** Apart from the progress dots, coverage and the durations table,
+  the log has nothing for the item: no warning, no suspended-frame report
+  and no watchdog dump. The suspended-frame report fires at 48 seconds and
+  the watchdog at 60.
+- **Server log.** The PostgreSQL server log was deleted with the server's
+  data directory when the run ended.
+
+The retained data does not resolve the extra time of about 25 seconds in
+the call phase into individual waits. It cannot show whether it was a
+single wait of more than 15 seconds.
+
+### Disposition
+
+Ruling 205.2 attributes the kit ceiling breaches to placement. The 44
+review-command items move to `workflow-reviews` (205.3), with a 75-second
+item ceiling. The cause of this one excess is not diagnosed.
