@@ -140,7 +140,9 @@ corrected trial ran that fault.
 
 Each isolated mutation failed on both SQLite and PostgreSQL 19. The
 same 16 unmodified cells passed before and after. The first six rows
-use `test_accepted_clarification_requires_its_specification`. The expected
+use `test_accepted_clarification_requires_its_specification` (in
+`test_workflow_authority.py` when these rows were run; moved unchanged to
+`test_workflow_clarification_receipts.py` under ruling 204.4). The expected
 conflict leaves the question open and all histories unchanged. Valid
 answer and genuine expiry controls passed separately on both stores.
 
@@ -229,7 +231,9 @@ a conflict from both `wake` and the stage's `advance`.
 | Call in `after_ballot` | same | `advance` accepted the damaged receipt (planning_checks.py:174) | Conflict |
 
 The ordinary histories of 201.4.1 are the positive controls:
-`test_recorded_ballot_follows_ordinary_histories` gives the same trail
+`test_recorded_ballot_follows_ordinary_histories` (in
+`test_workflow_ballots.py` when these rows were run; moved unchanged to
+`test_workflow_ballot_histories.py` under ruling 204.4) gives the same trail
 at `35e7390` and with the check on SQLite, PostgreSQL 14 and
 PostgreSQL 19. They were not run under the changes above and are not
 counted as detecting tests.

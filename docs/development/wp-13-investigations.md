@@ -1770,7 +1770,8 @@ resume should raise `StorageConflict` and roll back. The task should stay
 The original experiment varied the writer in the short clarification
 workflow. The committed reproducer in
 `test_workflow_authority.py::test_accepted_clarification_requires_its_specification`
-repeats the three damaged cases. The unchanged
+(moved unchanged to `test_workflow_clarification_receipts.py` under ruling
+204.4) repeats the three damaged cases. The unchanged
 `test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expiry`
 provides the accepted and expired controls. Both selections ran with
 coverage on SQLite and PostgreSQL 19. Each returned two failures and
@@ -2052,7 +2053,10 @@ accepts the approved revision before and after its revocation.
 
 **Ordinary histories (the positive controls, 201.4.1 and 203.5.1).**
 `test_recorded_ballot_follows_ordinary_histories` drives each history
-through the real services and asserts the whole trail. The same file
+through the real services and asserts the whole trail. It was run in
+`test_workflow_ballots.py` and moved unchanged to
+`test_workflow_ballot_histories.py` (part `workflow-receipts`) under
+ruling 204.4; the 14 item ids are the same apart from the module path. The same file
 ran once at `35e7390` (scratch worktree, product code of that commit)
 and once at the candidate, on SQLite, PostgreSQL 14.25 and
 PostgreSQL 19.0: 7 passed in each of the six runs, and the recorded

@@ -70,10 +70,13 @@ Binding for every work package. Read together with `docs/architecture/architectu
   suspended asyncio frames at 80% of the item limit (48 seconds by default). The native
   watchdog dumps thread stacks and exits with status 1 at the limit. In Core and PostgreSQL
   CI, only `workflow-limits`, `workflow-recovery`, `workflow-human`, `workflow-actions`,
-  `workflow-ballots` and `workflow-interruptions` pass `-o faulthandler_timeout=150`
-  (twelve entries, diagnostics at 120 seconds). The two `workflow-reversals`
-  entries use `-o faulthandler_timeout=240` with diagnostics at 192 seconds.
-  Use that same 240-second option for the local full default suite.
+  `workflow-ballots`, `workflow-interruptions` and `workflow-receipts` pass
+  `-o faulthandler_timeout=150` (fourteen entries, diagnostics at 120 seconds). The two
+  `workflow-reversals` entries use `-o faulthandler_timeout=300` with diagnostics at
+  240 seconds (rulings 198.5 and 204.5). Use `-o faulthandler_timeout=240` for the local
+  full default suite. In a publication gate the slowest local item of a part stays within
+  its ceiling: 30 seconds in `workflow-kit`, 75 seconds in the seven parts above and
+  150 seconds in `workflow-reversals`.
   Full-pipeline process tests run in
   `workflow-interruptions`. The kit process tests keep the 60-second default.
   PostgreSQL jobs pull the selected image before pytest. Locally, pull the image first
