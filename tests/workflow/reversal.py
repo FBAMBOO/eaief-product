@@ -32,6 +32,7 @@ from tests.oracles.workflow_history import (
     _check_edges,
     action_stages,
     completed_history,
+    suspended_history,
 )
 from tests.workflow.action_checks import approve, resume
 from tests.workflow.examples import rows
@@ -339,6 +340,12 @@ def reversal(case):
             case, ["validating", "enriching"]
         )
         await check_commit(w, ctx, op, before, current, settled, states)
+        if case == "zero":
+            # Rebuild the blocked run from the store: the route ends at the settlement.
+            route = action_stages(False)
+            await suspended_history(
+                w.database.store, ctx, current, route[: route.index("RUN-17") + 1], ()
+            )
         assert len(sent) == len(await rows(w, Plan)) == len(await rows(w, RequestExecution)) == 1
         if case == "approval":
             await second_round(w, ctx, tasks, op, s, sent, root, child)

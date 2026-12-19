@@ -287,6 +287,11 @@ async def embedded_analysis(
         fresh = Engine(runtime)
         tick = await fresh.tasks.recover()
         assert tick.processed == (op.run,) and not tick.failed
+        from tests.oracles.workflow_history import ANALYSIS, suspended_history
+
+        # The recovered prefix is rebuilt from the store before anything else runs.
+        recovered = await fresh.tasks.read(ctx, op.task)
+        await suspended_history(w.database.store, ctx, recovered, ANALYSIS[:3], ())
         await fresh.close()
         return
     if case in {"rebuild", "still-invalid"}:
@@ -344,6 +349,9 @@ async def embedded_analysis(
         if case == "unassessed":
             assert report.decision == "not_evaluated"
             assert view.task.transition_reason == "unassessed"
+            from tests.oracles.workflow_history import ANALYSIS, suspended_history
+
+            await suspended_history(w.database.store, ctx, view, ANALYSIS[:7], ())
             return
         assert report.decision == "blocked"
         assert view.task.transition_reason is None
@@ -351,6 +359,10 @@ async def embedded_analysis(
         assert len(projections) == 2 and projections[0] == projections[1]
         assert (await engine.tasks.read(ctx, op.task)).task.state == "blocked"
         assert not sent and not await rows(w, ModelObservation)
+        from tests.oracles.workflow_history import ANALYSIS, suspended_history
+
+        view = await engine.tasks.read(ctx, op.task)
+        await suspended_history(w.database.store, ctx, view, ANALYSIS[:9], ())
         return
     if case == "rebuild":
         assert len(projections) == len(set(projections)) == 2
@@ -421,6 +433,9 @@ async def embedded_analysis(
         or case.startswith("041-")
         or case
         in {
+            "supported",
+            "unsupported",
+            "rebuild",
             "s2-earlier",
             "s2-later",
             "s2-earlier-model",
@@ -478,6 +493,13 @@ async def embedded_analysis(
     elif case in {"supported", "rebuild"}:
         assert (view.task.state, view.task.outcome) == ("completed", "released")
         assert delivered.delivered_answer == seen.output
+        from eaief.ports.delivery_storage import delivery_data
+        from tests.oracles.s1_trace import trace_delivery
+
+        async with transaction(w.database.store, ctx, write=False) as unit:
+            present, chains = await trace_delivery(unit, view.task.delivery)
+            slots = await (await delivery_data(unit)).claims(view.task.delivery)
+        assert present == sum(slot.present for slot in slots) > 0 and chains
     else:
         assert (view.task.state, view.task.outcome) == ("partial", "withheld")
         assert delivered.delivered_answer is None

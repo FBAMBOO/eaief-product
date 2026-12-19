@@ -2320,3 +2320,72 @@ not before. It refuses the same input before any record is returned.
   so the detection is taken from the run log.
 - The trials ran on SQLite only, as 185.7 asks. The new tests run on
   both stores in the gate.
+
+## Reconstruction audit over reference and interruption runs (195.7)
+
+174.47 and 174.48 require the oracle in `tests/oracles/workflow_history.py`
+to rebuild every reference task and every interrupted run from the store
+alone. The audit checks this against what the tests actually run, not
+against a reading of the code.
+
+### Method
+
+A pytest plugin, kept with the raw evidence and not part of the
+repository, wrapped two sets of calls:
+
+- the engine's `start`, `resume` and `cancel` and the service's `run`,
+  `resume` and `cancel`, recording each run and the status the engine
+  reported;
+- the four reconstruction checks: `completed_history`,
+  `suspended_history`, `_receipts` and the S1 `trace_delivery`.
+
+It recorded, for each test item, which run each oracle call covered.
+No assertion was changed. The SQLite cells of
+`tests/contract/test_workflow_engine.py` and
+`tests/integration/test_workflow_*.py` ran with the plugin: 280 passed
+in 1,145 s. A run whose operations happen only in a killed worker
+subprocess shows no engine status, so its row is taken from the oracle
+call made after resume.
+
+### Findings and changes
+
+The audit found five gaps. Each was closed by a test-only change that
+adds an oracle call; no assertion was weakened.
+
+| Test | Before | Change |
+|---|---|---|
+| `test_workflow_recovery.py::test_embedded_analysis_uses_the_gate_and_one_budgeted_call[supported, unsupported, rebuild]` | Completed runs with no rebuild. `supported` is the README quick start. | `completed_history` on the analysis route, compared with the operation, task and modes the engine returned. `supported` and `rebuild` also get the AC-17 trace of every present claim. |
+| same, `[unassessed]`, `[still-invalid]` | Blocked runs with no rebuild | `suspended_history` on `ANALYSIS[:7]` and `ANALYSIS[:9]` |
+| same, `[close]` | Recovered prefix after a closed engine not rebuilt | `suspended_history` on `ANALYSIS[:3]` after recovery |
+| `test_workflow_recovery.py::test_resume_after_downtime_preserves_step_and_requester` | Completed after a timer fired during downtime, no rebuild | `completed_history` on the kit route, compared with the engine's query and the stored task |
+| `test_workflow_reversals.py::test_compensation_after_last_replan` and `test_settled_mismatch_at_limit[zero]` | Blocked after compensation, checked by `check_commit` only (RUN-17, edges, audits) | `suspended_history` on the route derived from `action_stages`, including the replanned round and its expired and answered ballots |
+
+Each expected route is derived from `ANALYSIS` or `action_stages`. The
+blocked prefixes were read once from the store and checked against the
+stage at which each case is built to stop: assessment for `unassessed`,
+context for `still-invalid`, scoping for `close`. All the changed items
+pass on SQLite. The longest is `test_settled_mismatch_at_limit[deadline]`,
+which is unchanged, at 46 s single-process. The gate runs them on
+PostgreSQL 14 and 19.
+
+### Coverage after the change
+
+| Ending | Runs | Rebuilt by |
+|---|---|---|
+| Completed: S1 (041 ×4, plus `supported`, `unsupported` and `rebuild`), S2 (×4), the S2 clarification, S4 (`action-approved`, `action-unconditional`), the five kill segments and their control, the round interruption and its baseline, the submission kill, the reversal with a new ballot, downtime and the three fresh-process kit cases | 28 | `completed_history` (the kit cases on the kit route). Receipts are resolved for every S4 run. Every present S1 claim is traced through AC-17, in the 041 cases and in `supported` and `rebuild`. |
+| Suspended or blocked: S4 expiry and risk, S2 missing, the S1 recovery cases `unassessed`, `still-invalid` and `close`, the two blocked reversals | 8 | `suspended_history` |
+| Cancelled or failed: four cancellations, two deadline cases in `test_workflow_processes.py`, `test_settled_mismatch_at_limit[deadline]` | 7 | Not rebuilt. No oracle reconstructs a cancelled or failed history. Each test checks its own snapshot, edges and audits (`check_commit` for the reversal). |
+| Still running after a refused step: `test_replanned_dispatch_belongs_to_the_current_action[*]`, `test_settled_round_resumes_without_a_second_call_or_charge`, the refusal cases of `test_action_refusal_at_publication` | — | Not rebuilt. Each compares a store snapshot before and after the refused step. The enrichment round test builds its task directly, with no intake route to rebuild. |
+
+The completed digests are compared with an answer key in the 041 cases
+(`check_041`) and in the interruption suites (`unconditional_digest`).
+The audit chain is verified by `_check_audits` in every rebuild.
+
+### Limits
+
+- No oracle rebuilds a cancelled or failed history. Adding one would
+  extend the 174.47 oracle beyond completed and suspended paths, so it
+  is brought to the Architect, not added here.
+- The public conformance kit (`test_public_workflow_kit`) cannot import
+  the oracle, by design. The kit route is rebuilt by the process and
+  downtime tests instead.

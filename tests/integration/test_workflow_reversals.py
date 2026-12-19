@@ -63,6 +63,18 @@ async def test_compensation_after_last_replan(world, tmp_path):
         await check_commit(
             w, ctx, op, held, blocked, (execution_ref(root), root.digest), ["blocked"]
         )
+        from tests.oracles.workflow_history import action_stages, suspended_history
+
+        # One expired ballot spends the replan; the second round settles and blocks.
+        route = action_stages(True)
+        replan = route[route.index("RUN-05") : route.index("RUN-17") + 1]
+        await suspended_history(
+            w.database.store,
+            ctx,
+            blocked,
+            route[: route.index("RUN-16")] + replan,
+            [("approval", "expired"), ("approval", "answered")],
+        )
         assert list(await rows(w, Plan)) == [plan]
         assert await rows(w, RequestExecution) == requests
         assert len(sent) == 2 and s.instrument.calls(root.id).count(("submit",)) == 1

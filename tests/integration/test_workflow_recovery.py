@@ -55,6 +55,11 @@ async def test_resume_after_downtime_preserves_step_and_requester(world):
         "workflow_run" not in r.details.unpack() for r in audits if r.action == "workflow.start"
     )
     assert await w.chain() > len(continued)
+    from tests.oracles.workflow_history import KIT, completed_history
+
+    # The run resumed after downtime is rebuilt from the store alone.
+    saved, rebuilt, _, _ = await completed_history(w.database.store, ctx, run, KIT)
+    assert saved == await restarted.query(ctx, run) and rebuilt == current
 
 
 @pytest.mark.case("startup-and-claim")
