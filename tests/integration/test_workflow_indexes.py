@@ -108,3 +108,67 @@ async def test_due_and_checkpoint_lookups_have_native_indexes(database):
                 plan = raw if isinstance(raw, str) else json.dumps(raw)
                 assert "Index Name" in plan and "Seq Scan" not in plan, plan
             print(database.name, name, condition, plan)
+
+
+@pytest.mark.case("task-index-reader")
+async def test_task_index_requires_its_run(world, tmp_path):
+    """200.6: the task index and the stored mode history must belong to the task being read."""
+    from dataclasses import asdict, replace
+
+    from eaief.adapters.workflow.records import ref
+    from eaief.kernel.canonical import digest
+    from eaief.kernel.errors import MissingRecord, StorageConflict
+    from eaief.model import IdempotencyEntry, ModeDecision, Task, WorkflowRun
+    from eaief.ports import transaction
+    from eaief.ports.workflow_storage import workflow_data
+    from tests.requirements.examples import revise
+    from tests.workflow.embedded import embedded_analysis
+    from tests.workflow.examples import rows
+
+    async def check(w, ctx, engine, t, action, create, prompt, envelope, sent):
+        op = await engine.tasks.create(ctx, create, prompt, envelope, t.s)
+        view = await engine.tasks.read(ctx, op.task)
+        assert view.operation == op and view.task.id == op.task.id and view.modes
+        unavailable = (
+            replace(op.task, kind="other_registered"),
+            replace(op.task, tenant=w.service.ids.new("tnt")),
+        )
+        for target in unavailable:
+            with pytest.raises(MissingRecord, match="Task unavailable"):
+                await engine.tasks.read(ctx, target)
+        other = replace(op.task, id=w.service.ids.new("tsk"))
+        later = replace(op.run, revision=2)
+        async with transaction(w.database.store, ctx) as unit:
+            index = await unit.idempotency("workflow.task")
+            entry = await index.lookup(op.task.id)
+            assert entry is not None and entry.result == op.run
+            revised = replace(op.task, id=w.service.ids.new("tsk"))
+            for key, result in ((other.id, op.run), (revised.id, later)):
+                fingerprint = digest([key])
+                await index.bind(IdempotencyEntry(key=key, fingerprint=fingerprint, result=result))
+        # The run of another task, reached through this task's index entry.
+        with pytest.raises(MissingRecord, match="Task unavailable"):
+            await engine.tasks.read(ctx, other)
+        # An entry naming a later revision instead of the immutable run anchor.
+        with pytest.raises(MissingRecord, match="Workflow unavailable"):
+            await engine.tasks.read(ctx, revised)
+        # A history entry that names another task, then one that repeats itself.
+        (run,) = await rows(w, WorkflowRun)
+        (task,) = await rows(w, Task)
+        (mode,) = await rows(w, ModeDecision)
+        for change in ("other-task", "cycle"):
+            fresh = w.service.ids.new("deg")
+            itself = {"kind": "other_registered", "id": fresh, "revision": 1, "tenant": mode.tenant}
+            fields = {"task": asdict(other)} if change == "other-task" else {"previous": itself}
+            decision = revise(mode, id=fresh, **fields)
+            async with transaction(w.database.store, ctx) as unit:
+                await (await unit.repository(ModeDecision)).append(decision, 0)
+                task = revise(task, revision=task.revision + 1, mode_decision=asdict(ref(decision)))
+                await (await unit.repository(Task)).append(task, task.revision - 1)
+                run = revise(run, revision=run.revision + 1, task=asdict(ref(task)))
+                await (await unit.repository(WorkflowRun)).append(run, run.revision - 1)
+                await (await workflow_data(unit)).track(run, None)
+            with pytest.raises(StorageConflict, match="Invalid control history"):
+                await engine.tasks.read(ctx, op.task)
+
+    await embedded_analysis(world, "cancelled", tmp_path, interruption=check)

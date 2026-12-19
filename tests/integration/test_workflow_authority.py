@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 
+from eaief.kernel.context import ControlMode
 from eaief.kernel.errors import SnapshotConflict, StorageConflict
 from eaief.kernel.plugins import discover_plugins
 from eaief.kernel.refs import Ref
@@ -297,6 +298,120 @@ async def test_governed_intake_preserves_original_before_publication(world, case
     await w.chain()
 
 
+async def _pending_intake(w, *, digest=None):
+    """Begin one governed intake and return its service, request and binding."""
+    from eaief.model import AdapterManifest, CreateTask, OriginalPrompt, RequestEnvelope
+    from eaief.ports import transaction
+    from eaief.services.requirements.store import reference
+    from eaief.services.task_intake import TaskIntake
+    from tests.requirements.examples import meta, spec, workshop
+
+    _, requirements = await workshop(w)
+    coordinator, _ = await setup(w)
+    await w.install(permit("*"))
+    ctx = w.request()
+    prompt = OriginalPrompt(**meta(w, "prm"), text="Count the inspected components.")
+    request = RequestEnvelope(
+        **meta(w, "req"),
+        prompt=reference(prompt),
+        principal=ctx.principal,
+        purpose=ctx.purpose,
+        control_mode=ctx.control_mode,
+        trace_id=ctx.trace_id,
+    )
+    command = CreateTask(
+        **meta(w, "cmd"),
+        idempotency_key="intake",
+        prompt=reference(prompt),
+        request=reference(request),
+    )
+    manifest = AdapterManifest(
+        **meta(w, "adp"),
+        name="local",
+        version="1",
+        port="WorkflowEngine",
+        capabilities=("checkpoints",),
+        control_modes=tuple(ControlMode),
+        observable_fields=(),
+        limitations=(),
+    )
+    async with transaction(w.database.store, ctx) as unit:
+        await (await unit.repository(AdapterManifest)).append(manifest, 0)
+    local = engine(w, coordinator, pipeline([], wait=None))
+
+    def service(pipeline_digest):
+        return TaskIntake(
+            local.access,
+            requirements,
+            lease_seconds=60,
+            task_seconds=300,
+            pipeline_digest=pipeline_digest,
+            minimum=ControlMode.AGENT_AUTONOMOUS,
+            manifest=Ref("adapter", manifest.id, 1, ctx.tenant),
+        )
+
+    intake_service = service(local.pipeline)
+    specification = spec(w)
+    pending = await intake_service.begin(ctx, command, prompt, request, specification)
+    return service, intake_service, ctx, pending, specification
+
+
+@pytest.mark.case("create-replay-binding")
+@pytest.mark.parametrize(
+    "change", ["principal", "task", "operation", "run", "pipeline", "request", "control"]
+)
+async def test_create_replay_requires_its_binding(world, change):
+    """200.6: the replayed create binding must still name this requester, task and request."""
+    from eaief.adapters.workflow.records import ref
+    from eaief.model import Operation
+    from eaief.ports import transaction
+    from eaief.ports.workflow_storage import workflow_data
+    from tests.requirements.examples import revise
+
+    w = world
+    service, intake_service, ctx, pending, specification = await _pending_intake(w)
+    binding, actor, used = pending, ctx, intake_service
+    if change == "principal":
+        other = w.target(prefix="pri")
+        await w.identity.create_principal(w.request(), other, "Second requester")
+        actor = replace(w.request(), principal=other.id)
+    elif change == "task":
+        binding = replace(pending, task=replace(pending.task, id=w.service.ids.new("tsk")))
+    elif change == "operation":
+        binding = replace(
+            pending, operation=replace(pending.operation, id=w.service.ids.new("opr"))
+        )
+    elif change == "request":
+        binding = replace(pending, request=replace(pending.request, id=w.service.ids.new("req")))
+    elif change == "pipeline":
+        used = service("0" * 64)
+    elif change == "run":
+        # A stored operation revision that names another run, reached by the run's current head.
+        (position,) = await rows(w, WorkflowRun)
+        (operation,) = await rows(w, Operation)
+        async with transaction(w.database.store, ctx) as unit:
+            moved = revise(
+                operation,
+                revision=operation.revision + 1,
+                run=asdict(replace(pending.run, id=w.service.ids.new("wfr"))),
+            )
+            await (await unit.repository(Operation)).append(moved, operation.revision)
+            later = revise(position, revision=position.revision + 1, operation=asdict(ref(moved)))
+            await (await unit.repository(WorkflowRun)).append(later, position.revision)
+            await (await workflow_data(unit)).track(later, None)
+    if change == "control":
+        op = await used.finish(actor, binding, spec=specification)
+        assert op.status == "running"
+        assert await used.finish(actor, binding, spec=specification) == op
+        return
+    message = (
+        "The intake request changed." if change == "request" else "The intake binding changed."
+    )
+    with pytest.raises(StorageConflict, match=message):
+        await used.finish(actor, binding, spec=specification)
+    assert not await rows(w, Task)
+
+
 @pytest.mark.case("signal-status")
 async def test_closed_operation_rejects_an_otherwise_current_signal(world, monkeypatch):
     from importlib import import_module
@@ -410,6 +525,30 @@ async def test_stage_reader_requires_its_evidence(world, stage, minimum):
                     await _result(unit, row, stage, iteration)
             else:
                 assert await _result(unit, row, stage, iteration) == checkpoint
+        # 200.6: the entry must name this stage and iteration, and its fingerprint the record.
+        other = "RUN-02" if stage != "RUN-02" else "RUN-01"
+        changes = ({"stage": other}, {"iteration": 40}, {"fingerprint": digest(["other"])})
+        for iteration, change in enumerate(changes, start=len(cases)):
+            fields = {k: v for k, v in change.items() if k != "fingerprint"}
+            checkpoint = revise(
+                source,
+                id=world.service.ids.new("wcp"),
+                run=asdict(run),
+                outputs=[anchor] * minimum,
+                **({"stage": stage, "iteration": iteration} | fields),
+            )
+            await repo.append(checkpoint, 0)
+            await index.bind(
+                IdempotencyEntry(
+                    key=digest([row.id, stage, iteration]),
+                    fingerprint=change.get("fingerprint", checkpoint.digest),
+                    result=ref(checkpoint),
+                )
+            )
+            with pytest.raises(StorageConflict, match="Required stage has changed"):
+                await _result(unit, row, stage, iteration)
+        with pytest.raises(StorageConflict, match="Required stage output unavailable"):
+            await _result(unit, row, stage, len(cases) + len(changes))
 
 
 @pytest.mark.case("dispatch-binding")

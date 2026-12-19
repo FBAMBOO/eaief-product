@@ -2147,3 +2147,68 @@ single wait of more than 15 seconds.
 Ruling 205.2 attributes the kit ceiling breaches to placement. The 44
 review-command items move to `workflow-reviews` (205.3), with a 75-second
 item ceiling. The cause of this one excess is not diagnosed.
+
+## Remaining readers of 200.6 (3b-2c-2)
+
+Ruling 200.6 asks for each reader that turns a stored answer or receipt
+into a state, an outcome or a view to be checked against its command.
+`after_ballot` and `wake` were closed under 201 and 203. This section
+covers the other four at `984fb12`. No reader needed a correction under
+199.5 or 200.5; the work is test-only.
+
+Each new case alters one stored value through the repository or index
+API and asserts the exact refusal. Each was then checked by a
+single-condition trial: the condition was replaced by `False` in a
+copied source tree and the SQLite items were run, with unchanged
+controls before and after (16 items each, all passed). The raw output
+is kept in the evidence archive under `survey/trials/reader-*`.
+
+| Reader | Condition | Result | Detected by |
+|---|---|---|---|
+| `task_intake._current` (`workflow.create`) | `run.principal != ctx.principal` (153.1) | test added | `test_create_replay_requires_its_binding[principal]` |
+| | `run.task.id != intake.task.id` (153.2) | test added | `…[task]` |
+| | `operation.id != intake.operation.id` (153.3) | test added | `…[operation]` |
+| | `operation.run != intake.run` (153.4) | test added | `…[run]` |
+| | `run.pipeline_digest != self.pipeline_digest` (153.5) | test added | `…[pipeline]` |
+| | `command.request != intake.request` (156.1) | test added | `…[request]` |
+| stage index `_result` (`workflow.stage`) | entry absent (179.1) | test added | `test_stage_reader_requires_its_evidence[*]` |
+| | digest against fingerprint (187.1) | test added | same, all eight stages |
+| | run anchor (187.2) | existing | same |
+| | stage name (187.3) | test added | same |
+| | iteration (187.4) | test added | same |
+| | minimum outputs (192.1) | existing | same |
+| task index in `Tasks.read` (`workflow.task`) | reference kind (656.1) | test added | `test_task_index_requires_its_run` |
+| | tenant (656.2) | test added | same |
+| | entry absent (660.1) | existing | `test_workflow_s1.py::test_embedded_analysis_uses_the_gate_and_one_budgeted_call[cancelled]` |
+| | other principal (665.1) | existing | same |
+| | run of another task (665.2) | test added | `test_task_index_requires_its_run` |
+| | mode history names another task (673.1) | test added | same |
+| | mode history repeats itself (673.2) | test added | same; with the check removed the read loops until the 240-second watchdog |
+| review and clarification views | see below | closed by existing checks | `test_review_matches_the_recorded_command[*]`, `test_accepted_clarification_requires_its_specification[*]`, the ballot and ballot-history tests |
+
+The positive control of each new test is the unaltered read: the
+replayed create finishes once and replays to the same operation, the
+stage reader returns the indexed checkpoint, and the task view returns
+the created operation with its mode history. All three tests also
+passed on PostgreSQL 14 and 19 (16 items on each).
+
+`Tasks.read` exposes only the run's `waiting` reference and the gaps of
+a current gate. The content views behind it are `Reviews.read`,
+`Reviews.released`, `close_review`, `Clarifications.answer` and
+`close_clarification`. Their index readers are the 199.3 and 200.3
+resolvers and the ballot receipt check, which the tests above hold.
+The remaining comparisons in these paths that no test reached are
+step and run-row comparisons. They are classified with the 185.7
+survey below.
+
+Limits, not corrected:
+
+- The stage index reader compares the indexed checkpoint with the run
+  anchor, stage, iteration and digest. A fabricated checkpoint that is
+  consistent in all four, written together with its index entry, is
+  accepted. Detecting it would need a comparison with the committed
+  checkpoint chain, which the storage port does not offer.
+- `Tasks.read` takes the operation from the run row and does not check
+  that the operation names the same task and run. Changing this reads
+  a primary record rather than an index, which is outside 200.6 as
+  written. It is brought to the Architect.
