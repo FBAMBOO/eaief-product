@@ -2545,3 +2545,40 @@ directed at, not what driving that run would have done.
   detect it (ruling 208.6). It is listed with the open limits in the PR
   body. Whether the storage port should carry a committed chain goes to
   the final WP-13 ruling as a candidate.
+
+## The workflow-runtime part (208.4)
+
+Ruling 208.4 moves five 185.7 survey functions, with their helpers and
+unchanged, from `test_workflow_s1.py` to `test_workflow_runtime.py`:
+- `test_runtime_refuses_an_incoherent_installation`;
+- `test_runtime_entry_points_refuse_foreign_or_unbound_targets`;
+- `test_analysis_stage_driver_refuses_inconsistent_inputs`;
+- `test_action_stage_driver_requires_a_final_recorded_model_answer`;
+- `test_delegated_planning_requires_an_agent`.
+
+They run as the `workflow-runtime` part in both families.
+`test_workflow_s1.py` keeps the four embedded S1 cases and stays in
+`workflow-limits`.
+
+The analysis driver item was the longest in `workflow-limits`: 72.9 s
+on SQLite in the PostgreSQL 14 job, against the 75 s ceiling. It is now
+split into one case per stage. Each case drives a fresh run to its
+stage, asserts its refusals and ends with its own control:
+
+| Case | Refusals | Control |
+|---|---|---|
+| `run-03-publication` | 447.1, 447.2, 479.1, 372.2 | the configured installation publishes RUN-03 (`scoped`) before and after the refusals |
+| `run-11-gate` | 419.1, 419.2, 419.3, 576.1 | RUN-11 drives before the changes and again after the published gate is restored |
+| `run-13-model` | 604.1, 604.2 | the configured model's answer advances the same run to RUN-18 |
+| `run-14-predecessor` | 635 (no condition; the message is asserted) | the same cursor drives under its own name, RUN-18 |
+| `run-21-delivery` | 452.1 | the same run completes and its delivery is released |
+
+**Fault trials** (`trial.py`, a copied `src/eaief` at the split, the five
+SQLite cases):
+- the control trial passed 5 of 5;
+- each of the 11 conditions, replaced by `False`, failed exactly the
+  case named for it in the table and no other case.
+
+**Collection.** 4,366 items before the move and 4,366 after it, with
+the same ids apart from the module. After the split there are 4,374:
+the two analysis driver items become ten.

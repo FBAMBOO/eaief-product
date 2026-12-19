@@ -321,149 +321,209 @@ class _Model:
         return chunk if self.change is None else self.change(chunk)
 
 
+async def _publication(w, ctx, config, tasks, op, driver, monkeypatch):
+    """RUN-03: the publication refuses another run generation or fence (447.x), 479.1, 372.2."""
+    from dataclasses import replace
+
+    from eaief import Engine
+    from eaief.kernel.context import ControlMode
+    from eaief.kernel.errors import InvalidValue, PolicyDenied, StorageConflict
+    from eaief.kernel.refs import Ref
+    from eaief.model import AdapterManifest
+    from eaief.ports import transaction
+    from eaief.ports.workflow import Step
+    from tests.requirements.examples import meta, revise
+
+    publish, item = await driver.drive("RUN-03")
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        step = Step(unit, item.context, item.task, item.run, item.lease.fence)
+        assert (await publish(step)).state == "scoped"
+        later = revise(item.run, revision=item.run.revision + 1)
+        for changed in (replace(step, run=later), replace(step, fence=step.fence + 1)):
+            with pytest.raises(StorageConflict, match="Mismatched stage generation"):
+                await publish(changed)
+    # 479.1: an intake stage has no stored gate assessment to drive.
+    with pytest.raises(InvalidValue, match="no stored gate assessment"):
+        await driver.drive("RUN-02")
+    # 372.2: a reinstalled manifest that can only honor a lower mode than the active one.
+    lower = AdapterManifest(
+        **meta(w, "adp"),
+        name="local",
+        version="1",
+        port="WorkflowEngine",
+        capabilities=("checkpoints",),
+        control_modes=(ControlMode.HYBRID,),
+        observable_fields=(),
+        limitations=(),
+    )
+    async with transaction(w.database.store, ctx) as unit:
+        await (await unit.repository(AdapterManifest)).append(lower, 0)
+    assert item.task.effective_mode == ControlMode.EAIEF_CONTROLLED
+    reinstalled = Engine(
+        replace(
+            config,
+            manifest=Ref("adapter", lower.id, 1, ctx.tenant),
+            minimum=ControlMode.HYBRID,
+        )
+    ).tasks
+    with pytest.raises(PolicyDenied, match="can no longer honor the active control mode"):
+        await driver.drive("RUN-03", reinstalled)
+    # Control: the configured installation still publishes the same stage.
+    publish, item = await driver.drive("RUN-03")
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        step = Step(unit, item.context, item.task, item.run, item.lease.fence)
+        assert (await publish(step)).state == "scoped"
+
+
+async def _gate(w, ctx, config, tasks, op, driver, monkeypatch):
+    """RUN-11: the stored report must still be the current published gate (419.x), 576.1."""
+    from dataclasses import asdict, replace
+
+    from eaief import Engine
+    from eaief.kernel.canonical import canonical_json
+    from eaief.kernel.errors import StorageConflict
+    from eaief.model import GatePublication, JsonObject, SufficiencyReport
+    from eaief.model.context_address import gate_key
+    from eaief.ports import transaction
+    from eaief.services.task_runtime import _result
+    from tests.requirements.examples import revise
+    from tests.workflow.examples import rows
+
+    await driver.until("RUN-11")
+    _, item = await driver.at()
+    await tasks._drive("RUN-11", item)
+    unpublished = Engine(replace(config, label="Unpublished stage")).tasks
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        stored = (await _result(unit, item.run, "RUN-08", item.iteration)).outputs[-1][0]
+        raw = await (await unit.security()).get("gate-latest", gate_key(op.task, config.label))
+    published = GatePublication.model_validate_json(canonical_json(raw.unpack()))
+    assert published.report == stored
+    (report,) = await rows(w, SufficiencyReport)
+    assert report.id == stored.id and report.task == op.task
+    # Another stored report for the same task, stage and profile is still not this one.
+    twin = revise(report, id=w.service.ids.new("suf"))
+    async with transaction(w.database.store, ctx) as unit:
+        await (await unit.repository(SufficiencyReport)).append(twin, 0)
+    spec = published.specification
+    changes = (
+        ("419.2", revise(published, specification=asdict(replace(spec, revision=2)))),
+        ("419.3", revise(published, report=asdict(replace(stored, id=twin.id)))),
+    )
+
+    async def publish_gate(value):
+        async with transaction(w.database.store, ctx) as unit:
+            await (await unit.security()).put("gate-latest", gate_key(op.task, config.label), value)
+
+    with pytest.raises(StorageConflict, match="sufficiency report is no longer current"):
+        await driver.drive("RUN-11", unpublished)
+    for _, changed in changes:
+        await publish_gate(JsonObject(changed.model_dump(mode="json")))
+        with pytest.raises(StorageConflict, match="sufficiency report is no longer current"):
+            await driver.drive("RUN-11")
+    await publish_gate(JsonObject(raw.unpack()))
+    # 576.1: a gated stage with no configured predecessor.
+    with pytest.raises(StorageConflict, match="This stage has no predecessor"):
+        await driver.drive("RUN-16")
+    # Control: with the published gate restored, the stage drives again.
+    await driver.drive("RUN-11")
+
+
+async def _model(w, ctx, config, tasks, op, driver, monkeypatch):
+    """RUN-13: the model's terminal chunk must be final and observed (604.x)."""
+    from dataclasses import replace
+
+    from eaief import Engine
+    from eaief.kernel.errors import InvalidValue
+    from tests.requirements.examples import revise
+
+    model = _Model(config.model)
+    faulty = Engine(replace(config, model=model)).tasks
+    await driver.until("RUN-13")
+    for change in ({"observation": None}, {"final": False, "validation": None}):
+        model.change = lambda chunk, change=change: revise(chunk, **change)
+        with pytest.raises(InvalidValue, match="Missing final model observation"):
+            await driver.drive("RUN-13", faulty)
+    # Control: the configured model's answer advances the same run to its next stage, RUN-18.
+    await driver.until("RUN-18")
+
+
+async def _predecessor(w, ctx, config, tasks, op, driver, monkeypatch):
+    """635: a gated stage with a predecessor that this analysis does not handle."""
+    from eaief.kernel.errors import InvalidValue
+
+    await driver.until("RUN-18")
+    with monkeypatch.context() as patch:
+        patch.setattr(tasks.gate.reader, "read", lambda *args: _released())
+        with pytest.raises(InvalidValue, match="Unknown analysis stage"):
+            await driver.drive("RUN-14")
+    # Control: the same cursor drives under its own stage name.
+    await driver.drive("RUN-18")
+
+
+async def _delivery(w, ctx, config, tasks, op, driver, monkeypatch):
+    """RUN-21: a newer delivery between preparation and publication (452.1)."""
+    from dataclasses import asdict
+
+    from eaief.kernel.errors import MissingRecord, StorageConflict
+    from eaief.ports import transaction
+    from eaief.ports.delivery_storage import delivery_data
+    from eaief.ports.workflow import Step
+    from tests.requirements.examples import revise
+
+    with pytest.raises(MissingRecord, match="Delivery unavailable"):
+        await tasks.delivered(ctx, op.task)
+    await driver.until("RUN-21")
+    publish, item = await driver.drive("RUN-21")
+
+    class Rollback(Exception):
+        pass
+
+    with pytest.raises(Rollback):
+        async with transaction(w.database.store, ctx) as unit:
+            step = Step(unit, item.context, item.task, item.run, item.lease.fence)
+            data = await delivery_data(unit)
+            head = await data.head(op.task)
+            assert (await publish(step)).delivery == head
+            current = await data.get(head)
+            newer = revise(current, revision=head.revision + 1, previous=asdict(head))
+            await data.append(newer, "newer", frozenset(), await data.claims(head))
+            with pytest.raises(StorageConflict, match="A newer delivery exists"):
+                await publish(step)
+            raise Rollback
+    # Control: the same run then completes and releases its delivery.
+    finished, _ = await tasks.workflow.advance(ctx, op.run, driver.lease)
+    assert finished.status == "completed"
+    assert (await tasks.delivered(ctx, op.task)).disposition == "released"
+
+
+ANALYSIS_DRIVER_CASES = {
+    "run-03-publication": _publication,
+    "run-11-gate": _gate,
+    "run-13-model": _model,
+    "run-14-predecessor": _predecessor,
+    "run-21-delivery": _delivery,
+}
+
+
 @pytest.mark.case("analysis-stage-driver")
-async def test_analysis_stage_driver_refuses_inconsistent_inputs(world, tmp_path, monkeypatch):
-    """185.7: the analysis driver refuses at each stage, and the same run then completes."""
+@pytest.mark.parametrize("stage", list(ANALYSIS_DRIVER_CASES))
+async def test_analysis_stage_driver_refuses_inconsistent_inputs(
+    world, tmp_path, monkeypatch, stage
+):
+    """185.7: the analysis driver refuses at one stage, and the unaltered input then succeeds.
+
+    Ruling 208.4 splits the former single item by stage; each case keeps its own control.
+    """
 
     async def check(w, ctx, engine, t, action, create, prompt, envelope, sent):
-        from dataclasses import asdict, replace
-
-        from eaief import Engine
-        from eaief.kernel.canonical import canonical_json
-        from eaief.kernel.context import ControlMode
-        from eaief.kernel.errors import InvalidValue, MissingRecord, PolicyDenied, StorageConflict
-        from eaief.kernel.refs import Ref
-        from eaief.model import AdapterManifest, GatePublication, JsonObject, SufficiencyReport
-        from eaief.model.context_address import gate_key
-        from eaief.ports import transaction
-        from eaief.ports.delivery_storage import delivery_data
-        from eaief.ports.workflow import Step
-        from eaief.services.task_runtime import _result
         from tests.integration.test_budget_ledger import definition
-        from tests.requirements.examples import meta, revise
-        from tests.workflow.examples import rows
 
         config, tasks = engine.config, engine.tasks
-        model = _Model(config.model)
-        faulty = Engine(replace(config, model=model)).tasks
         op = await tasks.create(ctx, create, prompt, envelope, t.s)
         for level in ("task", "stage", "tenant"):
             await config.calls.ledger.configure(w.request(), definition(w, op.task, level, 3))
         driver = _Driver(w, ctx, tasks, op.run)
-
-        # RUN-03: the publication refuses another run generation or fence (447.x).
-        publish, item = await driver.drive("RUN-03")
-        async with transaction(w.database.store, ctx, write=False) as unit:
-            step = Step(unit, item.context, item.task, item.run, item.lease.fence)
-            assert (await publish(step)).state == "scoped"
-            later = revise(item.run, revision=item.run.revision + 1)
-            for changed in (replace(step, run=later), replace(step, fence=step.fence + 1)):
-                with pytest.raises(StorageConflict, match="Mismatched stage generation"):
-                    await publish(changed)
-        # 479.1: an intake stage has no stored gate assessment to drive.
-        with pytest.raises(InvalidValue, match="no stored gate assessment"):
-            await driver.drive("RUN-02")
-        # 372.2: a reinstalled manifest that can only honor a lower mode than the active one.
-        lower = AdapterManifest(
-            **meta(w, "adp"),
-            name="local",
-            version="1",
-            port="WorkflowEngine",
-            capabilities=("checkpoints",),
-            control_modes=(ControlMode.HYBRID,),
-            observable_fields=(),
-            limitations=(),
-        )
-        async with transaction(w.database.store, ctx) as unit:
-            await (await unit.repository(AdapterManifest)).append(lower, 0)
-        assert item.task.effective_mode == ControlMode.EAIEF_CONTROLLED
-        reinstalled = Engine(
-            replace(
-                config,
-                manifest=Ref("adapter", lower.id, 1, ctx.tenant),
-                minimum=ControlMode.HYBRID,
-            )
-        ).tasks
-        with pytest.raises(PolicyDenied, match="can no longer honor the active control mode"):
-            await driver.drive("RUN-03", reinstalled)
-
-        # RUN-11: the stored report must still be the current published gate (419.x).
-        await driver.until("RUN-11")
-        _, item = await driver.at()
-        await tasks._drive("RUN-11", item)
-        unpublished = Engine(replace(config, label="Unpublished stage")).tasks
-        async with transaction(w.database.store, ctx, write=False) as unit:
-            stored = (await _result(unit, item.run, "RUN-08", item.iteration)).outputs[-1][0]
-            raw = await (await unit.security()).get("gate-latest", gate_key(op.task, config.label))
-        published = GatePublication.model_validate_json(canonical_json(raw.unpack()))
-        assert published.report == stored
-        (report,) = await rows(w, SufficiencyReport)
-        assert report.id == stored.id and report.task == op.task
-        # Another stored report for the same task, stage and profile is still not this one.
-        twin = revise(report, id=w.service.ids.new("suf"))
-        async with transaction(w.database.store, ctx) as unit:
-            await (await unit.repository(SufficiencyReport)).append(twin, 0)
-        spec = published.specification
-        changes = (
-            ("419.2", revise(published, specification=asdict(replace(spec, revision=2)))),
-            ("419.3", revise(published, report=asdict(replace(stored, id=twin.id)))),
-        )
-
-        async def publish_gate(value):
-            async with transaction(w.database.store, ctx) as unit:
-                await (await unit.security()).put(
-                    "gate-latest", gate_key(op.task, config.label), value
-                )
-
-        with pytest.raises(StorageConflict, match="sufficiency report is no longer current"):
-            await driver.drive("RUN-11", unpublished)
-        for _, changed in changes:
-            await publish_gate(JsonObject(changed.model_dump(mode="json")))
-            with pytest.raises(StorageConflict, match="sufficiency report is no longer current"):
-                await driver.drive("RUN-11")
-        await publish_gate(JsonObject(raw.unpack()))
-        # 576.1: a gated stage with no configured predecessor.
-        with pytest.raises(StorageConflict, match="This stage has no predecessor"):
-            await driver.drive("RUN-16")
-
-        # RUN-13: the model's terminal chunk must be final and observed (604.x).
-        await driver.until("RUN-13")
-        for change in ({"observation": None}, {"final": False, "validation": None}):
-            model.change = lambda chunk, change=change: revise(chunk, **change)
-            with pytest.raises(InvalidValue, match="Missing final model observation"):
-                await driver.drive("RUN-13", faulty)
-
-        # 635: a gated stage with a predecessor that this analysis does not handle.
-        await driver.until("RUN-18")
-        with monkeypatch.context() as patch:
-            patch.setattr(tasks.gate.reader, "read", lambda *args: _released())
-            with pytest.raises(InvalidValue, match="Unknown analysis stage"):
-                await driver.drive("RUN-14")
-
-        # RUN-21: a newer delivery between preparation and publication (452.1).
-        with pytest.raises(MissingRecord, match="Delivery unavailable"):
-            await tasks.delivered(ctx, op.task)
-        await driver.until("RUN-21")
-        publish, item = await driver.drive("RUN-21")
-
-        class Rollback(Exception):
-            pass
-
-        with pytest.raises(Rollback):
-            async with transaction(w.database.store, ctx) as unit:
-                step = Step(unit, item.context, item.task, item.run, item.lease.fence)
-                data = await delivery_data(unit)
-                head = await data.head(op.task)
-                assert (await publish(step)).delivery == head
-                current = await data.get(head)
-                newer = revise(current, revision=head.revision + 1, previous=asdict(head))
-                await data.append(newer, "newer", frozenset(), await data.claims(head))
-                with pytest.raises(StorageConflict, match="A newer delivery exists"):
-                    await publish(step)
-                raise Rollback
-        finished, _ = await tasks.workflow.advance(ctx, op.run, driver.lease)
-        assert finished.status == "completed"
-        assert (await tasks.delivered(ctx, op.task)).disposition == "released"
+        await ANALYSIS_DRIVER_CASES[stage](w, ctx, config, tasks, op, driver, monkeypatch)
 
     await embedded_analysis(world, "041-positive-statement", tmp_path, interruption=check)
 
