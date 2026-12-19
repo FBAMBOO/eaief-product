@@ -63,6 +63,11 @@ WORKFLOW_PARTS = {
     "workflow-ballots": ("tests/integration/test_workflow_ballots.py",),
     "workflow-interruptions": ("tests/integration/test_workflow_interruptions.py",),
     "workflow-reversals": ("tests/integration/test_workflow_reversals.py",),
+    # Ruling 204.4: the one part approved in advance by 195.3.7, 196.5 and 197.5.5.
+    "workflow-receipts": (
+        "tests/integration/test_workflow_ballot_histories.py",
+        "tests/integration/test_workflow_clarification_receipts.py",
+    ),
 }
 SCENARIO_PARTS = {
     "workflow-limits",
@@ -71,10 +76,11 @@ SCENARIO_PARTS = {
     "workflow-actions",
     "workflow-ballots",
     "workflow-interruptions",
+    "workflow-receipts",
 }
 WORKFLOW_TIMEOUTS = {
     **dict.fromkeys(SCENARIO_PARTS, ("-o", "faulthandler_timeout=150")),
-    "workflow-reversals": ("-o", "faulthandler_timeout=240"),
+    "workflow-reversals": ("-o", "faulthandler_timeout=300"),  # Rulings 198.5 and 204.5.
 }
 WORKFLOW_SELECTIONS = {
     name: paths + WORKFLOW_TIMEOUTS.get(name, ()) for name, paths in WORKFLOW_PARTS.items()
@@ -187,9 +193,9 @@ def test_only_the_scenario_and_reversal_entries_extend_the_item_timeout():
                 overridden.append(part["name"])
         assert sorted(overridden) == sorted(WORKFLOW_TIMEOUTS)
     # Also catch a shared option or an environment override outside the matrix.
-    assert str(workflow).count("faulthandler_timeout=150") == 12
-    assert str(workflow).count("faulthandler_timeout=240") == 2
-    assert str(workflow).count("faulthandler") == 14
+    assert str(workflow).count("faulthandler_timeout=150") == 14
+    assert str(workflow).count("faulthandler_timeout=300") == 2
+    assert str(workflow).count("faulthandler") == 16
 
 
 def test_postgres_parts_partition_the_default_collection() -> None:
@@ -216,7 +222,7 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 15
+    assert len(parts) == 16
     governed = next(part for part in parts if part["name"] == "governed-integration")
     assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
     selections = [shlex.split(part["selection"]) for part in parts]
@@ -268,7 +274,7 @@ def default_collection():
     return collected()
 
 
-@pytest.mark.parametrize("index", range(15))
+@pytest.mark.parametrize("index", range(16))
 def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
     """Run each real part separately to keep the item deadline independent of part count."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
@@ -304,7 +310,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
                 assert "if" not in block, block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 13
+    assert len(parts) == len({part["name"] for part in parts}) == 14
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
