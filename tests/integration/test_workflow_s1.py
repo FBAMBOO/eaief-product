@@ -230,11 +230,14 @@ async def test_runtime_entry_points_refuse_foreign_or_unbound_targets(world, tmp
                 await (await unit.repository(WorkflowRun)).append(moved, moved.revision - 1)
                 await (await workflow_data(unit)).track(moved, None)
 
-        # 705.1, 750.1 and 780.1: the current operation names no workflow run.
+        # 705.1, 750.1 and 780.1: the current operation names no workflow run. Since 208.5 the
+        # task read refuses it first, so 705.1 and 750.1 are defence in depth behind that check.
         unbound = revise(stopped, revision=stopped.revision + 1, run=None)
         await point(unbound)
         for kind, call in ((RunTask, tasks.run), (CancelTask, tasks.cancel)):
-            with pytest.raises(StorageConflict, match="The task has no workflow"):
+            with pytest.raises(
+                StorageConflict, match=r"^The task operation belongs to another run\.$"
+            ):
                 await call(ctx, command(kind, idempotency_key="unbound"))
         with pytest.raises(MissingRecord, match=r"^Operation unavailable\.$"):
             await operations.read(ctx, ref(unbound))

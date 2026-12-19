@@ -665,6 +665,14 @@ class Tasks:
                 raise MissingRecord("Task unavailable.")
             active = await (await unit.repository(Task)).get(current.task)
             operation = await (await unit.repository(Operation)).get(current.operation)
+            # The view's operation names this task and its run: run and cancel act on that run.
+            named = operation.task
+            if (
+                named is None
+                or replace(named, revision=1) != _task(current)
+                or operation.run != record.result
+            ):
+                raise StorageConflict("The task operation belongs to another run.")
             modes: list[ModeDecision] = []
             key = active.mode_decision
             while key:
