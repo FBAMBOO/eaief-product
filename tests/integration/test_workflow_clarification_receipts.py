@@ -209,3 +209,380 @@ async def test_accepted_clarification_requires_its_specification(world, monkeypa
     assert final.transition_reason == ("cancellation" if damage == "missing" else "deadline")
     assert final.delivery is None and final.outcome is None
     assert await restarted.query(ctx, run) == ended
+
+
+async def _scene(w, *, drives=2, asked=True):
+    """The scene of the test above: the requester's run, its gate report and one question."""
+    from types import SimpleNamespace
+
+    from eaief.model import Predicate, TaskSpecification, TaskState
+    from eaief.ports.workflow import Advance, Stage
+    from eaief.services.requirements.store import reference
+    from eaief.services.task_clarification import Clarifications, close_clarification
+    from tests.requirements.examples import gate, profile, requirement, workshop
+
+    shop, requirements = await workshop(w)
+    service, other = await setup(w)
+    await w.install(permit("*"))
+    ctx = w.request()
+    task = await intake(w, ctx)
+    (spec,) = await rows(w, TaskSpecification)
+    member = requirement(
+        w,
+        priority="conditional",
+        condition=Predicate(field="inspector", operator="ne", operand="vacant"),
+    )
+    await requirements.profiles.install(w.request(), profile(w, spec, (member,)), (member,))
+    report = await requirements.evaluate(w.request(), gate(w, reference(task)))
+    assert report.decision == "awaiting_input"
+    s = SimpleNamespace(
+        w=w,
+        shop=shop,
+        requirements=requirements,
+        service=service,
+        other=other,
+        ctx=ctx,
+        task=task,
+        spec=spec,
+        report=report,
+        question=None,
+    )
+
+    async def ask(step):
+        return Advance(TaskState.WAITING_HUMAN, human=s.question)
+
+    first, second, last = pipeline([], wait=None)
+    s.stages = (
+        first,
+        second,
+        Stage("RUN-11", "1", ask),
+        Stage("clarify", "1", close_clarification),
+        last,
+    )
+    s.local = engine(w, service, s.stages)
+    s.run = (await s.local.start(ctx, task, "clarification")).run
+    for _ in range(drives):
+        await drive(s.local, ctx, s.run)
+    s.answers = Clarifications(s.local.access, requirements, lifetime=120)
+    if asked:
+        s.question = await s.answers.prepare(ctx, s.run, reference(task), reference(report))
+        await drive(s.local, ctx, s.run)
+    return s
+
+
+async def _store(s, *records):
+    """Append records as revision 1 of new identities."""
+    from eaief.ports import transaction
+
+    async with transaction(s.w.database.store, s.ctx) as unit:
+        for record in records:
+            await (await unit.repository(type(record))).append(record, 0)
+
+
+async def _move(s, **fields):
+    """Append a run revision with altered fields and keep the run index at the same due time."""
+    from eaief.ports import transaction
+    from eaief.ports.workflow_storage import workflow_data
+    from tests.requirements.examples import revise
+
+    async with transaction(s.w.database.store, s.ctx) as unit:
+        data = await workflow_data(unit)
+        repo = await unit.repository(WorkflowRun)
+        row = await repo.get(await data.head(s.run))
+        moved = revise(row, revision=row.revision + 1, **fields)
+        await repo.append(moved, row.revision)
+        await data.track(moved, s.question.expires_at)
+    return row
+
+
+@pytest.mark.case("clarification-refusals")
+async def test_clarification_service_requires_expiry_and_one_store(world):
+    """185.7: a clarification service needs a positive integer expiry and the workflow store."""
+    from copy import copy
+
+    from eaief.adapters.policy.builtin import BuiltinEngine
+    from eaief.kernel.errors import ConfigurationError
+    from eaief.services.policy.enforcement import Enforcement
+    from eaief.services.requirements import Requirements
+    from eaief.services.task_clarification import Clarifications
+    from tests.requirements.examples import workshop
+
+    w = world
+    shop, requirements = await workshop(w)
+    service, _ = await setup(w)
+    access = engine(w, service, pipeline([])).access
+    message = "Configure clarification expiry and a shared workflow store."
+    # Disjunct 1: a lifetime that is not an int (bool, float, text). Disjunct 2: not positive.
+    for lifetime in (True, 120.0, "120", 0, -1):
+        with pytest.raises(ConfigurationError, match=message):
+            Clarifications(access, requirements, lifetime=lifetime)
+    # Disjunct 3: the requirement service writes to another store than the workflow.
+    store = copy(w.database.store)
+    assert store is not access.store
+    foreign = Enforcement(store, w.database.clock, lambda: BuiltinEngine(w.database.clock))
+    with pytest.raises(ConfigurationError, match=message):
+        Clarifications(access, Requirements(foreign, shop.catalogue), lifetime=120)
+    assert Clarifications(access, requirements, lifetime=1).lifetime == 1
+
+
+@pytest.mark.case("clarification-refusals")
+async def test_prepare_requires_the_requested_current_question(world):
+    """185.7: a question is prepared only for the requester's current, unanswered gate field."""
+    from dataclasses import replace
+
+    from eaief.kernel.canonical import canonical_json
+    from eaief.kernel.errors import InvalidValue, PolicyDenied
+    from eaief.model import HumanStep, SufficiencyReport
+    from eaief.model.context_address import gate_key
+    from eaief.ports import transaction
+    from eaief.services.requirements.publication import GatePublication, publish_gate
+    from eaief.services.requirements.store import reference
+    from tests.requirements.examples import gate, revise
+
+    w = world
+    s = await _scene(w, drives=0, asked=False)
+    ctx, run, task, report = s.ctx, s.run, reference(s.task), s.report
+    current = "A current question is required."
+    changed = "The question has changed."
+    unstructured = "The requested field needs a structured specification."
+    specification = "The specification has changed."
+
+    async def prepare(target, *, caller=ctx, subject=task):
+        return await s.answers.prepare(caller, run, subject, reference(target))
+
+    # 95.2: the gate is current but the task has not reached enrichment.
+    with pytest.raises(StorageConflict, match=specification):
+        await prepare(report)
+    for _ in range(2):
+        await drive(s.local, ctx, run)
+    question = await prepare(report)
+    assert question.target == reference(report) and question.state == "open"
+    # 91.1: another principal of the tenant. 91.2: another task than the run's.
+    with pytest.raises(PolicyDenied):
+        await prepare(report, caller=s.other)
+    with pytest.raises(PolicyDenied):
+        await prepare(report, subject=replace(task, id=w.service.ids.new("tsk")))
+    # 53.1-53.4: stored reports that are not an open question of this task.
+    elsewhere = asdict(replace(task, id=w.service.ids.new("tsk")))
+    variants = {
+        "task": dict(task=elsewhere),
+        "decision": dict(decision="blocked"),
+        "awaited": dict(awaited_input=[]),
+        "stage": dict(stage=None),
+    }
+    altered = {k: revise(report, id=w.service.ids.new("suf"), **v) for k, v in variants.items()}
+    other_stage = revise(report, id=w.service.ids.new("suf"), stage="Assess another inspection")
+    await _store(s, *altered.values(), other_stage)
+    for target in altered.values():
+        with pytest.raises(InvalidValue, match=current):
+            await prepare(target)
+    # 56.1: no gate was published for the report's stage.
+    with pytest.raises(StorageConflict, match=changed):
+        await prepare(other_stage)
+
+    # 63.1-63.3: a published, current report that names no usable free-form field.
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        raw = await (await unit.security()).get("gate-latest", gate_key(task, report.stage))
+    publication = GatePublication.model_validate_json(canonical_json(raw.unpack()))
+
+    async def publish(target):
+        async with transaction(w.database.store, ctx) as unit:
+            value = revise(publication, report=asdict(reference(target)))
+            await publish_gate(unit, task, report.stage, value)
+
+    for awaited in (
+        "Clarify field .",
+        "Please clarify field inspector.",
+        "Clarify field objective.",
+    ):
+        field = revise(report, id=w.service.ids.new("suf"), awaited_input=[awaited])
+        await _store(s, field)
+        await publish(field)
+        with pytest.raises(InvalidValue, match=unstructured):
+            await prepare(field)
+    await publish(report)
+    assert (await prepare(report)).asked_digest == question.asked_digest
+
+    # 56.2: the specification changed after the gate published its report.
+    revised = revise(s.spec, revision=2, objective="Count the inspected parts.")
+    await s.requirements.specifications.submit(w.request(), task, revised)
+    with pytest.raises(StorageConflict, match=changed):
+        await prepare(report)
+    # 56.3: the gate was evaluated again; the earlier report is no longer current.
+    later = await s.requirements.evaluate(w.request(), gate(w, task))
+    assert later.decision == "awaiting_input" and later.id != report.id
+    with pytest.raises(StorageConflict, match=changed):
+        await prepare(report)
+    # 95.1: the run's task still names the earlier specification.
+    with pytest.raises(StorageConflict, match=specification):
+        await prepare(later)
+    assert not await rows(w, HumanStep)
+    assert {r.id for r in await rows(w, SufficiencyReport)} >= {report.id, later.id}
+
+
+@pytest.mark.case("clarification-refusals")
+async def test_answer_requires_the_requester_and_the_open_question(world):
+    """185.7: only the requester's own first command answers the question the run waits on."""
+    from dataclasses import fields, replace
+
+    from eaief.adapters.workflow.records import ref
+    from eaief.kernel.canonical import digest
+    from eaief.kernel.errors import MissingRecord, PolicyDenied
+    from eaief.model import ClarifyTask, HumanStep, TaskSpecification
+    from eaief.ports import transaction
+    from eaief.services.policy.enforcement import Continuation
+    from eaief.services.requirements.store import reference
+    from tests.requirements.examples import meta, revise
+
+    w = world
+    s = await _scene(w)
+    ctx, question = s.ctx, s.question
+    command = ClarifyTask(
+        **meta(w, "cmd"),
+        task=reference(s.task),
+        question=question.id,
+        idempotency_key="reply",
+        answer="First inspector.",
+    )
+    tenant = w.service.ids.new("ten")
+    unavailable, closed = "Question unavailable.", "The question is no longer open."
+    changed = "The active request has changed."
+    # 117.1: a command in another tenant. 117.2: a command naming another tenant's task.
+    with pytest.raises(MissingRecord, match=unavailable):
+        await s.answers.answer(ctx, revise(command, tenant=tenant))
+    with pytest.raises(MissingRecord, match=unavailable):
+        await s.answers.answer(
+            ctx, revise(command, task=asdict(replace(command.task, tenant=tenant)))
+        )
+    # 123.1: a workflow continuation acting for the requester.
+    values = {f.name: getattr(ctx, f.name) for f in fields(ctx)}
+    continuation = Continuation(**values, run_id=s.run.id, coordinator=s.service.principal)
+    with pytest.raises(PolicyDenied):
+        await s.answers.answer(continuation, command)
+    # 123.2: a command created by another principal. 123.3: a later command revision.
+    with pytest.raises(PolicyDenied):
+        await s.answers.answer(ctx, revise(command, created_by=s.other.principal))
+    with pytest.raises(PolicyDenied):
+        await s.answers.answer(ctx, revise(command, revision=2))
+    # 144.2: the command names another revision of the task than the question.
+    later = asdict(replace(command.task, revision=command.task.revision + 1))
+    with pytest.raises(StorageConflict, match=closed):
+        await s.answers.answer(ctx, revise(command, task=later))
+
+    async def answer(target, message):
+        attempt = revise(command, id=w.service.ids.new("cmd"), question=target.id)
+        with pytest.raises(StorageConflict, match=message):
+            await s.answers.answer(ctx, attempt)
+
+    # 144.1: a stored copy of the question that the run does not wait on.
+    copy = revise(question, id=w.service.ids.new("hst"))
+    await _store(s, copy)
+    await answer(copy, closed)
+    # 144.3, 144.4, 152.3: the run waits on a stored question of another kind, a closed
+    # question or a question whose digest does not bind the current gate.
+    variants = (
+        (dict(kind="review"), closed),
+        (dict(state="expired"), closed),
+        (dict(asked_digest=digest(["another question"])), changed),
+    )
+    for change, message in variants:
+        target = revise(question, id=w.service.ids.new("hst"), **change)
+        await _store(s, target)
+        original = await _move(s, waiting=asdict(ref(target)))
+        await answer(target, message)
+        await _move(s, waiting=asdict(original.waiting))
+    # 152.1: the run names the task revision from before enrichment.
+    async with transaction(w.database.store, ctx) as unit:
+        repo = await unit.repository(Task)
+        pending = await repo.get(original.task)
+        assert pending.state == "waiting_human"
+        # 152.2: the run names a waiting task revision with another specification.
+        other = revise(
+            pending,
+            revision=pending.revision + 1,
+            specification=asdict(replace(pending.specification, id=w.service.ids.new("spc"))),
+        )
+        await repo.append(other, pending.revision)
+    for target in (reference(s.task), ref(other)):
+        await _move(s, task=asdict(target))
+        await answer(question, changed)
+    await _move(s, task=asdict(original.task))
+    assert not await rows(w, ClarifyTask)
+    assert len(await rows(w, TaskSpecification)) == 1
+    revised = await s.answers.answer(ctx, command)
+    assert revised.fields.unpack() == {"inspector": command.answer} and revised.revision == 2
+    assert [c.id for c in await rows(w, ClarifyTask)] == [command.id]
+    assert len(await rows(w, HumanStep)) == 5
+
+
+@pytest.mark.case("clarification-refusals")
+async def test_closing_requires_the_suspended_clarification(world):
+    """185.7: the clarify stage reads only this run's suspended clarification and its command."""
+    from dataclasses import replace
+
+    from eaief.adapters.workflow.records import ref
+    from eaief.kernel.canonical import digest
+    from eaief.kernel.errors import InvalidValue
+    from eaief.model import ClarifyTask, HumanStep, IdempotencyEntry, TaskState
+    from eaief.ports import transaction
+    from eaief.ports.workflow import Step
+    from eaief.ports.workflow_storage import workflow_data
+    from eaief.services.requirements.store import reference
+    from eaief.services.task_clarification import close_clarification
+    from tests.requirements.examples import meta, revise
+
+    w = world
+    s = await _scene(w)
+    question = s.question
+    wrong = "The clarification is for another task."
+    suspended = "Expected a suspended clarification."
+
+    async def close(task=None, **run):
+        async with transaction(w.database.store, s.service, write=False) as unit:
+            head = await (await workflow_data(unit)).head(s.run)
+            row = await (await unit.repository(WorkflowRun)).get(head)
+            current = await (await unit.repository(Task)).get(row.task)
+            step = Step(unit, s.service, revise(current, **(task or {})), revise(row, **run), 0)
+            return await close_clarification(step)
+
+    expired = await close()
+    assert expired.state == TaskState.BLOCKED
+    assert expired.outputs == ((reference(s.report), s.report.digest),)
+    # 192.1: the task is not suspended. 192.2: the run waits on no question.
+    with pytest.raises(InvalidValue, match=suspended):
+        await close(task={"state": "enriching"})
+    with pytest.raises(InvalidValue, match=suspended):
+        await close(waiting=None)
+    # 199.1-199.3: the run waits on a review, another run's or another task's question.
+    variants = (
+        dict(kind="review"),
+        dict(run=asdict(replace(question.run, id=w.service.ids.new(WorkflowRun.prefix)))),
+        dict(task=asdict(replace(question.task, id=w.service.ids.new("tsk")))),
+    )
+    for change in variants:
+        target = revise(question, id=w.service.ids.new("hst"), **change)
+        await _store(s, target)
+        with pytest.raises(StorageConflict, match=wrong):
+            await close(waiting=asdict(ref(target)))
+    # 214: both bindings agree, but the bound command was never stored.
+    absent = ClarifyTask(
+        **meta(w, "cmd"),
+        task=reference(s.task),
+        question=question.id,
+        idempotency_key="reply",
+        answer="First inspector.",
+    )
+    fingerprint = digest(absent.model_dump(mode="json"))
+    async with transaction(w.database.store, s.ctx) as unit:
+        for operation, result in (
+            ("workflow.clarification", reference(absent)),
+            ("workflow.clarified", s.task.specification),
+        ):
+            await (await unit.idempotency(operation)).bind(
+                IdempotencyEntry(key=question.id, fingerprint=fingerprint, result=result)
+            )
+    missing = "Missing clarification command."
+    with pytest.raises(StorageConflict, match=missing):
+        await close()
+    assert not await rows(w, ClarifyTask)
+    assert len(await rows(w, HumanStep)) == 4

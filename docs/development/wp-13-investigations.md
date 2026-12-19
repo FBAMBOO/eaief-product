@@ -2212,3 +2212,111 @@ Limits, not corrected:
   that the operation names the same task and run. Changing this reads
   a primary record rather than an index, which is outside 200.6 as
   written. It is brought to the Architect.
+
+## Refusal survey of 185.7 (3b-2c-2)
+
+Ruling 185.7 asks for every refusal condition in `services/task_review.py`,
+`task_clarification.py`, `task_intake.py`, `task_runtime.py`,
+`services/workflow.py` and `adapters/workflow/local.py` to be replaced so
+that it never refuses. The SQLite cells of the tests that exercise the
+module are then run, and the result is recorded. No refusal that is the
+only barrier may remain undetected. Source is unchanged from `984fb12`;
+this work is test-only.
+
+### Method
+
+1. A script listed every `raise` in the six modules (318 sites). It
+   numbered the operands of a top-level `or` in the guarding `if` as
+   disjuncts (305 conditions). A raise with no guarding `if` (an except
+   handler, an `else` branch or a function body) became one site of
+   kind "other" (13). Each key is `<module>-<raise line>.<disjunct>`,
+   with line numbers at `984fb12`.
+2. A traced run recorded, for each condition, the SQLite items in which
+   it evaluated true. The selection was `tests/contract/test_workflow_engine.py`
+   and `tests/integration/test_workflow_*.py`. The first trace, on
+   committed tests only, left 227 conditions and raises never reached.
+   Tests were added for them, and the trace was repeated with the new
+   tests: 287 passed, 280 PostgreSQL cells skipped, in 1,140 s. 298 of
+   the 305 conditions were then witnessed in 241 items.
+3. For each witnessed condition, a trial copied `src/eaief` and replaced
+   that one expression with `False` (checked by AST equality). It then
+   ran the condition's witness items. A trial counts as detected when
+   at least one item fails. 294 of 298 were detected. The four survivors
+   are `task_review-301.3`, which needed a sole-condition case (added
+   and detected), and the three defence-in-depth rows below.
+4. Unchanged controls ran before the trials (the 241 witness items, all
+   passed) and after them, over the whole SQLite selection with the new
+   tests (280 items, all passed in 1,123 s).
+
+**Delivered results.** The deliverable is the classification table
+posted on PR #86. **Raw results.** The raw trial outputs are kept in
+the evidence archive, separately: under `survey/final/<key>` for the
+witness trials and controls, and `survey/trials/*` for the targeted
+and combined trials. Each holds the change applied, the selected
+items, the run log, the JUnit file and the result.
+
+### Result
+
+| Module | Conditions | detected by | test added | defence in depth | other: manual | other: propagates |
+|---|---:|---:|---:|---:|---:|---:|
+| local | 89 | 22 | 58 | 4 | 1 | 4 |
+| task_clarification | 45 | 10 | 34 | 0 | 1 | 0 |
+| task_intake | 25 | 10 | 13 | 0 | 1 | 1 |
+| task_review | 66 | 26 | 36 | 3 | 1 | 0 |
+| task_runtime | 79 | 19 | 54 | 2 | 4 | 0 |
+| workflow | 14 | 2 | 11 | 1 | 0 | 0 |
+| **total** | 318 | 89 | 206 | 10 | 8 | 5 |
+
+"Detected by" names a test present at `99ef58c` that failed in the
+trial. "Test added" names a test added in this checkpoint. That test
+makes the condition true, asserts the exact exception and message, and
+has an unaltered positive control. Its single-condition trial fails.
+No condition is undetected and no defect was found, so no correction
+under 199.5 or 200.5 was used.
+
+### Defence in depth
+
+In each row below, the target alone was replaced and the test still
+passed. The other check was then replaced as well, and the test failed.
+
+| Condition | Refused by | Trials |
+|---|---|---|
+| `local-274.1`, `local-274.2` (settles stage without a prepared predecessor) | `local-153.3` at configuration: the stage before a settles stage must be named and prepared; the pipeline is fixed at bind | `lo-274.x`, `lo-274.x+153.3` |
+| `local-373.1` (signal without a timer) | `local-366.3` "The signal does not address an open step." | `lo-373.1`, `lo-373.1+366.3` |
+| `local-718.2` (replan while reconciling) | `local-689.1` "A replan requires a configured earlier stage." | `lo-718.2`, `lo-718.2+689.1` |
+| `task_review-48.1` (escalation delivery of another task) | `task_review-45.1` "This delivery has been superseded." | `rv-task_review-48.1`, combined |
+| `task_review-166.1`, `166.2` (decide by another task or the requester) | `task_review-132.2` and `132.1` in `_authorize`, evaluated by prepare on the same run, task and reviewer | `rv-task_review-166.x`, combined |
+| `task_runtime-523.1` (recorded plan without output) | `task_runtime-523.2` in the same `if`: `None != text` | `rt-523.1`, `rt-523.1+523.2` |
+| `task_runtime-772.1` (operation reference of another kind) | `records.py:157` `RevisionRepository.get` "Revision unavailable.", re-raised by `task_runtime-778` as "Operation unavailable." | `rt-772.1`, `rt-772.1+records-157.2` |
+| `workflow-66.1` (coordinator without a caller) | `workflow-66.4` (binding of the stamp), same message | `ia-workflow-66.1`, combined |
+
+For `task_runtime-772.1` the other check runs later in the same read,
+not before. It refuses the same input before any record is returned.
+
+### Raises without a condition
+
+| Site | Class | Evidence |
+|---|---|---|
+| `local-286` | manual | `test_local_disposition_refusals[286-missing-checkpoint]`: "Missing previous stage." with the `MissingRecord` cause |
+| `task_clarification-214` | manual | `test_closing_requires_the_suspended_clarification` |
+| `task_intake-320` | manual | `test_intake_finish_requires_its_binding_and_a_pending_current_run`: "A model-assisted task needs a budget." recorded as the outcome |
+| `task_review-67` | manual | `test_review_requires_its_stored_evidence_and_escalation`: "Missing review evidence." on replay and on resume |
+| `task_runtime-165`, `315`, `635`, `778` | manual | `test_runtime_entry_points_refuse_foreign_or_unbound_targets`, `test_analysis_stage_driver_refuses_inconsistent_inputs` |
+| `local-517`, `564`, `568`, `630`, `task_intake-322` | propagates | Each re-raises an earlier error unchanged: the cancellation, or a `StorageError` from prepare or apply |
+
+### Limits
+
+- Some conditions can only be reached through a collaborator replaced
+  in the test: `supports_workflow`, the gate reader for
+  `task_runtime-635`, and the coordinator enforcement for `workflow-66.x`.
+  Others are reached by direct calls to private steps (`_open`,
+  `close_review`, `close_clarification`, `Tasks._drive`, a stage's
+  `apply`). In both cases the test proves that the check refuses, not
+  that a production path reaches it.
+- `task_review-123.1` and `123.2` are detected only because the test
+  asserts that no policy evaluation happens before the refusal.
+- With `task_runtime-673.2` removed, the mode-history read loops. The
+  240-second faulthandler watchdog ends the run without a JUnit file,
+  so the detection is taken from the run log.
+- The trials ran on SQLite only, as 185.7 asks. The new tests run on
+  both stores in the gate.

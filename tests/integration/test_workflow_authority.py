@@ -1,6 +1,7 @@
 """Only a live service permit can derive the stored requester. Every stage rechecks policy."""
 
 import json
+import re
 from dataclasses import asdict, replace
 from datetime import timedelta
 
@@ -750,3 +751,321 @@ async def test_only_an_actual_approval_can_precede_a_revocation(world):
             else:
                 with pytest.raises(StorageConflict, match="approval receipt"):
                     await _check_ballot_receipt(unit, question)
+
+
+@pytest.mark.case("service-configuration")
+async def test_workflow_services_refuse_incoherent_configuration(world):
+    """185.7: coordinators need one context per tenant; intake needs one store and positive bounds."""
+    from eaief.adapters.policy.builtin import BuiltinEngine
+    from eaief.adapters.storage import SQLStore
+    from eaief.kernel.errors import ConfigurationError
+    from eaief.services.policy import Enforcement
+    from eaief.services.requirements import Requirements
+    from eaief.services.task_intake import TaskIntake
+
+    w = world
+    first = w.request()
+    second = replace(w.request(), principal=w.target(prefix="pri").id)
+    # workflow-31.1 (no coordinator) and workflow-31.2 (two coordinators for one tenant).
+    for coordinators in ((), (first, second)):
+        with pytest.raises(ConfigurationError, match="exactly one workflow coordinator per served"):
+            WorkflowAccess(w.service, coordinators)
+    access = WorkflowAccess(w.service, (first,))
+    assert access.coordinators == (first,)
+    clock = w.database.clock
+    elsewhere = Enforcement(
+        SQLStore(w.database.store.engine, clock), clock, lambda: BuiltinEngine(clock)
+    )
+    shared = Requirements(w.service, None)
+
+    def build(requirements, **bounds):
+        return TaskIntake(
+            access,
+            requirements,
+            **(dict(lease_seconds=60, task_seconds=300) | bounds),
+            pipeline_digest="0" * 64,
+            minimum=ControlMode.AGENT_AUTONOMOUS,
+            manifest=w.target(prefix="adp"),
+        )
+
+    # task_intake-106.1 (another store) and task_intake-106.2 (a non-positive bound).
+    for requirements, bounds in (
+        (Requirements(elsewhere, None), {}),
+        (shared, {"lease_seconds": 0}),
+        (shared, {"task_seconds": -1}),
+    ):
+        with pytest.raises(ConfigurationError, match="needs a shared store and positive bounds"):
+            build(requirements, **bounds)
+    assert build(shared).access is access
+
+
+def _request_rows(w, actor, key, *, linked=None, stated=None, **claims):
+    """A prompt, its envelope and a create command owned by ``actor``, optionally inconsistent."""
+    from eaief.model import CreateTask, OriginalPrompt, RequestEnvelope
+    from eaief.services.requirements.store import reference
+    from tests.requirements.examples import meta
+
+    def owned(prefix):
+        return meta(w, prefix) | {"created_by": actor.principal}
+
+    prompt = OriginalPrompt(**owned("prm"), text="Count the inspected components.")
+    linked = linked or reference(prompt)
+    envelope = RequestEnvelope(
+        **owned("req"),
+        **(
+            dict(
+                prompt=stated or linked,
+                principal=actor.principal,
+                purpose=actor.purpose,
+                control_mode=actor.control_mode,
+                trace_id=actor.trace_id,
+            )
+            | claims
+        ),
+    )
+    command = CreateTask(
+        **owned("cmd"), idempotency_key=key, prompt=linked, request=reference(envelope)
+    )
+    return command, prompt, envelope
+
+
+@pytest.mark.case("intake-authenticated-request")
+async def test_intake_begin_requires_the_authenticated_request(world):
+    """185.7: each disjunct of task_intake-182 refuses before any run is written."""
+    from eaief.kernel.errors import InvalidValue
+    from tests.requirements.examples import revise
+
+    w = world
+    _, service, ctx, pending, specification = await _pending_intake(w)
+    coordinator = replace(service.access.coordinators[0], request_id=w.service.ids.new("req"))
+    elsewhere = w.target(prefix="prm")
+    before = await rows(w, WorkflowRun)
+
+    def authored(rows_):
+        command, prompt, envelope = rows_
+        return revise(command, created_by=coordinator.principal), prompt, envelope
+
+    def misdirected(rows_):
+        command, prompt, envelope = rows_
+        other = replace(command.request, id=w.service.ids.new("req"))
+        return revise(command, request=asdict(other)), prompt, envelope
+
+    cases = {
+        "182.1-author": (ctx, authored(_request_rows(w, ctx, "author"))),
+        "182.2-request": (ctx, misdirected(_request_rows(w, ctx, "request"))),
+        "182.3-prompt": (ctx, _request_rows(w, ctx, "prompt", linked=elsewhere)),
+        "182.4-envelope-prompt": (ctx, _request_rows(w, ctx, "stated", stated=elsewhere)),
+        "182.5-claims": (ctx, _request_rows(w, ctx, "claims", purpose="Another purpose")),
+        "182.6-coordinator": (coordinator, _request_rows(w, coordinator, "coordinator")),
+    }
+    for name, (actor, (command, prompt, envelope)) in cases.items():
+        with pytest.raises(
+            InvalidValue, match=re.escape("Intake must match the authenticated request.")
+        ):
+            await service.begin(actor, command, prompt, envelope, specification)
+        assert await rows(w, WorkflowRun) == before, name
+    fresh = await service.begin(ctx, *_request_rows(w, ctx, "fresh"), specification)
+    assert fresh.run != pending.run and len(await rows(w, WorkflowRun)) == len(before) + 1
+
+
+@pytest.mark.case("intake-finish-binding")
+async def test_intake_finish_requires_its_binding_and_a_pending_current_run(world, monkeypatch):
+    """185.7: task_intake-291, 309.2, 309.3, 320 and 349 each refuse before a task exists."""
+    from eaief.kernel.errors import ConfigurationError
+    from eaief.model import JsonObject, TaskSpecification
+    from eaief.ports import transaction
+    from eaief.services.requirements.store import reference
+    from eaief.services.task_intake import TaskIntake
+    from tests.requirements.examples import revise, spec
+
+    w = world
+    _, service, ctx, pending, specification = await _pending_intake(w)
+    specifications = service.requirements.specifications
+
+    async def tasks():
+        return {t.id for t in await rows(w, Task)}
+
+    async def specified():
+        return {s.id for s in await rows(w, TaskSpecification)}
+
+    # task_intake-291.2: the finish arguments differ from the bound create arguments.
+    with pytest.raises(StorageConflict, match=re.escape("The create arguments changed.")):
+        await service.finish(ctx, pending, spec=spec(w))
+    # task_intake-291.1: the create binding is absent (only reachable by hiding the lookup).
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        bindings = type(await unit.idempotency("workflow.create"))
+    lookup = bindings.lookup
+
+    async def absent(self, key):
+        return None if self.operation == "workflow.create" else await lookup(self, key)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(bindings, "lookup", absent)
+        with pytest.raises(StorageConflict, match=re.escape("The create arguments changed.")):
+            await service.finish(ctx, pending, spec=specification)
+    # task_intake-309.2: the same run position, but its operation is no longer pending.
+    current = TaskIntake._current
+    seen = []
+
+    async def settled(self, unit, actor, binding):
+        position, operation = await current(self, unit, actor, binding)
+        seen.append(operation.status)
+        if len(seen) == 2:
+            return position, revise(operation, status="running")
+        return position, operation
+
+    with monkeypatch.context() as patch:
+        patch.setattr(TaskIntake, "_current", settled)
+        with pytest.raises(StorageConflict, match=re.escape("The intake is no longer pending.")):
+            await service.finish(ctx, pending, spec=specification)
+    assert seen == ["pending", "pending"] and not await specified()
+    # task_intake-349.1: a later specification supersedes the one this finish resolved.
+    submit = specifications.submit_bound
+
+    async def superseded(child, task, fingerprint, prepare, *, initial=False):
+        resolved = await submit(child, task, fingerprint, prepare, initial=initial)
+        later = revise(resolved, revision=2, objective="Determine a later finding.")
+        async with transaction(w.database.store, child) as unit:
+            await (await unit.repository(TaskSpecification)).append(later, 1)
+            await (await unit.security()).put(
+                "task-specification", task.id, JsonObject(asdict(reference(later)))
+            )
+        return resolved
+
+    with monkeypatch.context() as patch:
+        patch.setattr(specifications, "submit_bound", superseded)
+        with pytest.raises(StorageConflict, match=re.escape("The specification was superseded.")):
+            await service.finish(ctx, pending, spec=specification)
+    assert specification.id in await specified() and not await tasks()
+    # Positive control: an unaltered intake publishes its task.
+    command, prompt, envelope = _request_rows(w, ctx, "control")
+    control_spec = spec(w)
+    control = await service.begin(ctx, command, prompt, envelope, control_spec)
+    op = await service.finish(ctx, control, spec=control_spec)
+    assert op.status == "running" and await tasks() == {control.task.id}
+    # task_intake-320: neither a specification nor a budget; the error becomes the outcome.
+    command, prompt, envelope = _request_rows(w, ctx, "unbudgeted")
+    unbudgeted = await service.begin(ctx, command, prompt, envelope, None)
+    raised = []
+    init = ConfigurationError.__init__
+
+    def observe(self, *args, **kwargs):
+        raised.append(args)
+        init(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ConfigurationError, "__init__", observe)
+        op = await service.finish(ctx, unbudgeted, spec=None)
+    assert raised == [("A model-assisted task needs a budget.",)]
+    assert (op.status, op.problem_code) == ("failed", "invalid-configuration")
+    assert await tasks() == {control.task.id}
+    # task_intake-309.3: the run deadline passed before the specification was submitted.
+    command, prompt, envelope = _request_rows(w, ctx, "late")
+    late_spec = spec(w)
+    late = await service.begin(ctx, command, prompt, envelope, late_spec)
+    w.database.clock.advance(timedelta(seconds=service.task_seconds))
+    with pytest.raises(StorageConflict, match=re.escape("The intake is no longer pending.")):
+        await service.finish(ctx, late, spec=late_spec)
+    assert late_spec.id not in await specified() and await tasks() == {control.task.id}
+
+
+@pytest.mark.case("coordinator-open")
+async def test_workflow_open_requires_tenant_coordinator_and_current_authority(world, monkeypatch):
+    """185.7: workflow-43, 46 and each disjunct of workflow-66 refuse inside open."""
+    from eaief.kernel.errors import StorageConflict
+
+    w = world
+    service, ctx = await setup(w)
+    access = WorkflowAccess(w.service, (service,))
+    target = w.target(prefix="wfr")
+    foreign = replace(w.request(), tenant=w.service.ids.new("ten"))
+    for actor, resource in (
+        (ctx, replace(target, tenant=foreign.tenant)),  # workflow-43.1
+        (foreign, replace(target, tenant=foreign.tenant)),  # workflow-46.1
+    ):
+        with pytest.raises(StorageConflict, match=re.escape("Workflow unavailable.")):
+            async with access.open(actor, "create", resource, write=True):
+                pytest.fail("A tenant without its coordinator was opened.")
+    coordinator = Ref("other_registered", service.principal, 1, service.tenant)
+    enforce = w.service.enforce
+    planned = []
+
+    async def changed(caller, action, resource, **kwargs):
+        decision = await enforce(caller, action, resource, **kwargs)
+        if action != "workflow.coordinate" or not planned:
+            return decision
+        change = planned.pop()
+        if change == "caller":
+            await w.identity.set_enabled(w.request(), coordinator, False)
+        elif change == "epoch":
+            await w.install(
+                permit("workflow.*"),
+                {"id": "unused", "effect": "forbid", "action": "workflow.unused"},
+            )
+        elif change == "stamp":
+            return type(decision).model_validate_json(
+                json.dumps(decision.model_dump(mode="json") | {"id": w.service.ids.new("pol")})
+            )
+        elif change == "binding":
+            await w.identity.assign_roles(w.request(), coordinator, ())
+        return decision
+
+    # workflow-66.1 caller, 66.2 epoch, 66.3 stamp, 66.4 binding.
+    for change in ("caller", "epoch", "stamp", "binding"):
+        planned.append(change)
+        with monkeypatch.context() as patch:
+            patch.setattr(w.service, "enforce", changed)
+            with pytest.raises(
+                StorageConflict, match=re.escape("Workflow coordinator authority changed.")
+            ):
+                async with access.open(ctx, "create", target, write=True):
+                    pytest.fail(f"Opened after a {change} change.")
+        assert not planned
+        if change == "caller":
+            await w.identity.set_enabled(w.request(), coordinator, True)
+    async with access.open(ctx, "create", target, write=True) as (_, decision):
+        assert decision.effect == "permit"
+
+
+@pytest.mark.case("requester-stored-binding")
+async def test_requester_requires_its_lease_and_stored_requester(world):
+    """185.7: workflow-82.2, 88.2, 92.1 and 92.2 refuse to derive a requester."""
+    from eaief.ports import transaction
+    from eaief.ports.workflow_storage import workflow_data
+    from tests.requirements.examples import revise
+
+    w = world
+    service, ctx = await setup(w)
+    local = engine(w, service, pipeline([]))
+    run = (await local.start(ctx, await intake(w, ctx), "first")).run
+    other = (await local.start(ctx, await intake(w, ctx), "second")).run
+    lease = await local.acquire(run, "worker")
+    heads = {}
+    for row in await rows(w, WorkflowRun):
+        if row.revision > heads.get(row.id, row).revision or row.id not in heads:
+            heads[row.id] = row
+    # workflow-82.2: a live lease on one run cannot derive another run's requester.
+    with pytest.raises(StorageConflict, match=re.escape("Workflow unavailable.")):
+        await local.access.requester(other, lease, heads[other.id], "key")
+
+    async def stored(**fields):
+        current = heads[run.id]
+        later = revise(current, revision=current.revision + 1, **fields)
+        async with transaction(w.database.store, ctx) as unit:
+            await (await unit.repository(WorkflowRun)).append(later, current.revision)
+            await (await workflow_data(unit)).track(later, None)
+        heads[run.id] = later
+        return later
+
+    invalid, changed = "Invalid requester binding.", "Workflow requester changed."
+    for fields, message in (
+        ({"principal": w.ctx.principal}, invalid),  # workflow-92.1
+        ({"principal": ctx.principal, "trace_id": w.service.ids.new("trc")}, invalid),  # 92.2
+        ({"principal": service.principal, "trace_id": ctx.trace_id}, changed),  # workflow-88.2
+    ):
+        tampered = await stored(**fields)
+        with pytest.raises(StorageConflict, match=re.escape(message)):
+            await local.access.requester(run, lease, tampered, "key")
+    restored = await stored(principal=ctx.principal, trace_id=ctx.trace_id)
+    derived = await local.access.requester(run, lease, restored, "key")
+    assert (derived.principal, derived.trace_id) == (ctx.principal, ctx.trace_id)
