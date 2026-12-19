@@ -359,7 +359,7 @@ PostgreSQL 19:
 - the five cases of `test_task_view_requires_the_operation_of_its_run`
   (`test_workflow_indexes.py`);
 - `test_runtime_entry_points_refuse_foreign_or_unbound_targets`
-  (`test_workflow_s1.py`).
+  (`test_workflow_runtime.py`).
 
 The unchanged source passed 6 of 6 on both stores before the first
 change (`control-208-before`) and after the last (`control-208-after`).
