@@ -2582,3 +2582,100 @@ SQLite cases):
 **Collection.** 4,366 items before the move and 4,366 after it, with
 the same ids apart from the module. After the split there are 4,374:
 the two analysis driver items become ten.
+
+## Accepted answer and the specification it produced (209.4.3, L-1; 199.5 correction 2)
+
+### Trigger, expected and observed
+
+* **Trigger.** Reported by the Reviewer at `bea87aa` (finding L-1). An
+  accepted clarification whose evidence is consistent in itself but does
+  not belong together. Each variant needs a faulty producer:
+  - B2: both receipts name a stored command for the same question and
+    task with another answer, and carry its fingerprint;
+  - B5: the same, with a command written by another principal;
+  - B6: specification revision 2 is stored with a value the requester
+    did not give (`inspector` = `vacant`), with genuine receipts;
+  - a fourth variant (added here): revision 2 is stored under another
+    author, with genuine receipts and content.
+* **Expected.** `StorageConflict` at the resume; the task does not move,
+  the question stays open, no checkpoint is added.
+* **Observed at `a22bfbf`** on SQLite, PostgreSQL 14 and PostgreSQL 19,
+  with identical results: the resume returned `running` with no problem.
+  The task advanced from `waiting_human` to `enriching` on revision 2,
+  the question became `answered` and one checkpoint was added. There was
+  no outcome and no delivery. `close_clarification` compared only the
+  identity and revision of the stored specification.
+* **What the sufficiency check then did (B6).** Evaluated after the
+  resume, the gate read the substituted revision. The conditional
+  requirement (`inspector` not `vacant`) became inapplicable and the
+  decision was `not_applicable`. With the requester's own answer, the
+  same evaluation returned `blocked`. `not_applicable` is one of the
+  decisions that let the stage driver and context selection continue,
+  so the substituted value would have taken the task past its gate.
+
+### Failure and containment
+
+The recorded searches cover this failure, and I reused them; no new
+search was made.
+* **Failure.** Temporal v1.26.2 (see *Accepted clarification with no
+  revision pointer* and *Stored release disagrees with the reviewer's
+  command*) loads the record a completion names and checks it before
+  use. Here the pointer names a specification, and the record that
+  authorises it is the accepted command. The check now rebuilds what
+  the command produces from the previous revision and compares it.
+* **Containment.** in-toto v3.0.0 compares the relevant values of
+  independent records before a projection is trusted. Here the
+  projection is the task's specification pointer: the content, the
+  command's author and the specification's author are compared with the
+  previous revision and the run's principal before the edge is taken.
+* **Limits of the technique.** A specification that the command did
+  produce but that was written without authority is not detected; that
+  is the open limit of 208.6.
+
+### Adopted under ruling 209.4.3
+
+`close_clarification` (`src/eaief/services/task_clarification.py`),
+after its existing checks and in the step's own transaction, reads the
+previous specification named by the task and the asked field from the
+question's report. It rebuilds the content the command produces (the
+previous content, the asked field set to the answer and its ambiguity
+removed, as `Clarifications.answer` builds it) and requires:
+- the stored revision's content digest equals the rebuilt one;
+- the command's author is the run's principal;
+- the stored revision's author is the run's principal.
+
+Otherwise it raises `StorageConflict("The specification is not the one
+the answer produced.")`. No change to the driver, `Clarifications.answer`,
+`Advance` or the task edges; no new error type, reason, event or state;
+no contract change. Adopted because it refuses each original failure
+and passes the ordinary answer and its identical replay unchanged.
+
+### Raw results and delivered results
+
+`test_accepted_clarification_uses_the_specification_its_answer_produced`
+(`tests/integration/test_workflow_clarification_receipts.py`, receipts)
+runs on both stores. It prints one `RAW-L1` record per case: the
+answer's returned revision, the resume's return or refusal, and the
+delivered state before and after (task states, the task's specification
+revision, outcome, delivery, run revisions, question state, stored
+specification revisions with their author and fields, checkpoints, and
+the sufficiency decision evaluated afterwards).
+- **Red at `a22bfbf`:** 4 failed (`answer`, `author`, `content`,
+  `spec-author`), 1 passed (`ordinary`), on each of SQLite, PostgreSQL 14
+  and 19.
+- **Green at the correction:** 5 passed on each store. Each faulted case
+  raises the new conflict; task, run, question and checkpoints are
+  unchanged.
+- **Positive control.** The ordinary answer and its identical replay
+  return the same revision 2; the resume moves the task to `enriching`
+  on it, the question becomes `answered`.
+
+Observation, no change: the sufficiency check reads the
+`task-specification` pointer that the answer sets, not the task's own
+pointer. After the correction, a direct evaluation in B6 still returns
+`not_applicable`, although the workflow refuses to advance and the task
+stays `waiting_human` on revision 1.
+
+Mutation trials, on SQLite and PostgreSQL 19 over the whole receipts
+module (36 items). Controls passed 36 of 36 before the first trial and
+after the last; rows are in `wp-13-action-mutations.md`.

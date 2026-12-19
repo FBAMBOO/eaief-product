@@ -373,3 +373,22 @@ Both stores gave the same items and messages.
 In the trials above, the other comparison still refuses variants (a)
 and (b) of 208.5. Those variants are caught only when both comparisons
 are removed, which is the red record at `7e2c11d`.
+
+## Accepted answer and its specification (209.4.3, L-1)
+
+Each row is one isolated change to the comparison added to
+`close_clarification` (`services/task_clarification.py`), applied to a
+copy of the tree at the correction. The whole module
+`tests/integration/test_workflow_clarification_receipts.py` (36 items)
+was run on SQLite and on PostgreSQL 19. The unchanged source passed 36
+of 36 on both stores before the first change and after the last. Both
+stores gave the same items and messages.
+
+| Comparison removed | Catching cases of `test_accepted_clarification_uses_the_specification_its_answer_produced`, both stores | Raw result with fault | Restored control |
+|---|---|---|---|
+| Content digest (`spec.digest != TaskSpecification(**values).digest` replaced by `False`) | `[answer]` (B2), `[content]` (B6) | The resume returns `running`; the task moves to `enriching` on revision 2 | Conflict; nothing moves |
+| Command author (`command.created_by != step.run.principal` removed) | `[author]` (B5) | As above | Conflict; nothing moves |
+| Specification author (`spec.created_by != step.run.principal` removed) | `[spec-author]` | As above | Conflict; nothing moves |
+
+No other item failed in any trial. The change, log and JUnit file of
+each trial are kept with the 3b-2c-3 evidence (`r209/mut/<name>`).
