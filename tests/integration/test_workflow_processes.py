@@ -1047,3 +1047,62 @@ async def test_local_disposition_refusals(world, case):
     assert await local.query(ctx, run) == before
     assert await rows(w, Task) == tasks
     assert len(await rows(w, StageCheckpoint)) == marks
+
+
+# 174.53 mutation matrix: engine group.
+
+
+@pytest.mark.case("superseded-holder")
+async def test_superseded_generation_cannot_enter_or_write_a_stage(world):
+    w = world
+    service, ctx = await setup(w)
+    calls = []
+    local = engine(w, service, pipeline(calls, wait=None))
+    run = (await local.start(ctx, await intake(w, ctx), "superseded")).run
+    old = await local.acquire(run, "worker")
+    # The holder hands back its generation. The same holder name then takes the next one at
+    # the same instant, so the fence is the only difference between the two leases.
+    async with transaction(w.database.store, service) as unit:
+        await (await unit.leases()).release(old)
+    new = await local.acquire(run, "worker")
+    assert (new.fence, new.holder, new.expires_at) == (old.fence + 1, old.holder, old.expires_at)
+    before = await local.query(ctx, run)
+    with pytest.raises(StorageConflict, match=r"^The lease is expired or its fence is stale\.$"):
+        await local.advance(ctx, run, old)
+    assert calls == [] and not await rows(w, StageCheckpoint)
+    assert await local.query(ctx, run) == before
+    (task,) = await rows(w, Task)
+    assert task.revision == 1
+    # Positive control: the current generation enters the stage once and commits it.
+    op = await local.resume(ctx, run, new)
+    assert op.status == "running" and op.task.revision == 2
+    (step,) = await rows(w, StageCheckpoint)
+    assert step.fence == new.fence and [name for name, _ in calls] == ["scope"]
+
+
+@pytest.mark.case("illegal-task-edge")
+@pytest.mark.parametrize("case", ["received-to-enriching", "control"])
+async def test_stage_cannot_take_an_undeclared_task_edge(world, case):
+    w = world
+    service, ctx = await setup(w)
+    target = TaskState.ENRICHING if case == "received-to-enriching" else TaskState.SCOPED
+    first = _stage("scope", Advance(target))
+    local = engine(w, service, (first, *pipeline([], wait=None)[1:]))
+    run = (await local.start(ctx, await intake(w, ctx), "edge")).run
+    op = await drive(local, service, run)
+    (task,) = await rows(w, Task)
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        history = await (await unit.repository(Task)).history(task.id)
+    (step,) = await rows(w, StageCheckpoint)
+    if case == "control":
+        assert op.status == "running" and op.problem_code is None
+        assert [r.state for r in history] == ["received", "scoped"]
+        assert step.outcome == "advanced" and len(step.events) == 1
+        return
+    # The undeclared edge is refused inside the stage classifier: the task ends instead.
+    assert op.status == "failed" and op.problem_code == "illegal-transition"
+    assert [(r.state, r.transition_reason) for r in history] == [
+        ("received", None),
+        ("failed", "stage_failure"),
+    ]
+    assert step.outcome == "failed" and len(step.events) == 1
