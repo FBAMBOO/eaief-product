@@ -239,3 +239,113 @@ The ordinary histories of 201.4.1 are the positive controls:
 at `35e7390` and with the check on SQLite, PostgreSQL 14 and
 PostgreSQL 19. They were not run under the changes above and are not
 counted as detecting tests.
+
+
+## 174.53 mutation matrix (3b-2c-2)
+
+Each of the 28 mutations of 174.53 was applied to a copy of `src/eaief`
+at `1f76340` (the worktree was never changed) and the selected items were
+run on SQLite and on a PostgreSQL 19 server started for the trial. The
+unchanged source was run over the union of all detecting tests, with
+every parametrized case, before the first trial and after the last:
+68 of 68 items passed on both stores each time (`control-before`,
+`control-after`). Sites are lines at `1f76340`, where `src` is unchanged
+from `984fb12`. Cells give the failed items of the items selected for the
+trial; SQLite and PostgreSQL 19 gave the same items and messages in every
+trial. A trial counts as detection only when the failure is the
+mutation's own effect (read from the message), not an import or setup
+error.
+
+| No | Mutation | Change (site) | Detecting test | SQLite | PostgreSQL 19 | Result |
+|---|---|---|---|---|---|---|
+| 1 | a checkpoint written before the step's work is committed | `adapters/workflow/local.py:751`: m01: barrier('publishing') right after checkpoint(step); m01c: also await unit.commit() before that barrier | `test_workflow_processes.py::test_real_kill_on_each_side_of_publication[publishing]` | m01: 0 of 1; m01c: 1 of 1 | m01: 0 of 1; m01c: 1 of 1 | no observable effect; combined detected |
+| 2 | a checkpoint not written | `adapters/workflow/local.py:733`: 'step = await change.save(' -> 'step = (' (checkpoint built but never saved) | `test_workflow_processes.py::test_distinct_processes_execute_each_step_once` | m02: 1 of 1 | m02: 1 of 1 | detected |
+| 3 | a completed stage executed again on resume | `adapters/workflow/local.py:615`: rerun self.stages[row.cursor-1].apply(...) before the current stage apply | `test_workflow_processes.py::test_fresh_process_finishes_only_the_suffix[assess]` | m03: 1 of 1 | m03: 1 of 1 | detected |
+| 4 | the lease not checked | `ports/storage.py:178`: 'await leases.require(lease)' -> 'return None' | `test_workflow_processes.py::test_superseded_generation_cannot_enter_or_write_a_stage` | m04: 1 of 4 | m04: 1 of 4 | test added |
+| 5 | a superseded holder allowed to write | `adapters/storage/coordination.py:182`: compare (resource, holder, expires_at) only and ignore the fence | `test_workflow_processes.py::test_superseded_generation_cannot_enter_or_write_a_stage` | m05b: 1 of 3 | m05b: 1 of 3 | test added |
+| 6 | a stage's request identifier changed on resume | `adapters/workflow/local.py:541`: request key also includes lease.fence | `test_workflow_limits.py::test_renewal_requires_the_exact_unexpired_fence_and_rollback_on_loss` | m06: 1 of 1 | m06: 1 of 1 | detected |
+| 7 | a tool submitted again after a restart | `services/execution/broker.py:1286`: reconcile() replays (resubmits through tool.submit, phase replay) every recovered non-compensating execution before status/readback, ignoring replay=False | `test_workflow_interruptions.py::test_recover_after_broker_observed_submission` | m07: 1 of 1 | m07: 1 of 1 | detected |
+| 8 | an interrupted model call treated as unsent | `services/budget/accounting.py:258`: expire() ignores the budget.model booking (if booked is not None -> if False) and releases the hold as unused | `test_workflow_limits.py::test_expiry_never_reuses_a_booked_send[incomplete,terminal]` | m08: 2 of 3 | m08: 2 of 3 | detected |
+| 9 | the reservation skipped | m09 `services/execution/broker.py:576`: _prepare() enters the tool with holds=() instead of budgets.reserve(...); m09b `adapters/models/observations.py:111`: the model input is written without calling reserve_budget | `test_workflow_ballots.py::test_approval_no_longer_suffices_at_broker_entry[budget]` (tool); `test_workflow_recovery.py::test_embedded_analysis_uses_the_gate_and_one_budgeted_call[supported]` (model, m09b) | m09: 1 of 1; m09b: 1 of 1 | m09: 1 of 1; m09b: 1 of 1 | detected |
+| 10 | a reservation left unsettled after a crash | `services/budget/ledger.py:270`: sweep() finds no due reservation (ids = ()), so a hold left by a crashed call stays reserved | `test_workflow_limits.py::test_expiry_never_reuses_a_booked_send[before,terminal]` | m10: 2 of 3 | m10: 2 of 3 | detected |
+| 11 | a timer fired twice with two effects | `adapters/workflow/records.py:190`: m11: drop 'or timer.state != "pending"'; m11c: also read the timer from history[-1] (not the exact ref) and keep the run's waiting/timer reference in publish | `test_workflow_engine.py::test_public_workflow_kit[local]`; `test_workflow_recovery.py::test_resume_after_downtime_preserves_step_and_requester` | m11: 0 of 2; m11c: 2 of 2 | m11: 0 of 2; m11c: 2 of 2 | no observable effect; combined detected |
+| 12 | a timer lost over a restart | `adapters/workflow/local.py:781`: wake/human timer kept in memory and not saved | `test_workflow_engine.py::test_public_workflow_kit[local]`; `test_workflow_recovery.py::test_resume_after_downtime_preserves_step_and_requester` | m12: 2 of 2 | m12: 2 of 2 | detected |
+| 13 | a signal with different content accepted under the same key | `adapters/workflow/local.py:350`: fingerprint digest([run.id, signal.model_dump]) -> digest([run.id]) | `test_workflow_engine.py::test_public_workflow_kit[local]` | m13: 1 of 1 | m13: 1 of 1 | detected |
+| 14 | an answer accepted after expiry | m14 `services/task_clarification.py:142`: the open-question check drops its expiry comparison; m14b `services/task_review.py:209`: the same for the open review; m14c `services/approvals/decisions.py:93`: require_unexpired never refuses | `test_workflow_human.py::test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expiry[True]`; `test_workflow_human.py::test_review_requires_live_raw_access_and_exact_current_escalation[expire]`; `test_approval_decisions.py::test_expiry_is_recorded_before_even_an_exact_vote_replay`; `test_approval_decisions.py::test_vote_crossing_expiry_before_recording_is_refused` | m14: 1 of 2; m14b: 1 of 1; m14c: 2 of 2 | m14: 1 of 2; m14b: 1 of 1; m14c: 2 of 2 | detected |
+| 15 | an answer from an ineligible principal | `services/task_clarification.py:135`: answer() no longer refuses a principal other than the run's stored requester (if row.principal != ctx.principal -> if False) | `test_workflow_human.py::test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expiry[False,True]` | m15: 2 of 2 | m15: 2 of 2 | detected |
+| 16 | a review decision for a changed delivery | `services/task_review.py:212`: Reviews._open() omits escalation(...) (current head and unchanged digest of the escalated delivery) | `test_workflow_human.py::test_review_requires_live_raw_access_and_exact_current_escalation[superseded]` | m16: 1 of 2 | m16: 1 of 2 | detected |
+| 17 | the gate's assessment changed by a review | `services/task_review.py:308`: Reviews.released returns the gate view with disposition released and delivered_answer=raw_answer | `test_workflow_human.py::test_review_requires_live_raw_access_and_exact_current_escalation[release]` | m17: 1 of 1 | m17: 1 of 1 | detected |
+| 18 | the sufficiency gate skipped in hybrid control mode | `services/task_runtime.py:480`: RUN-11 for an effective HYBRID task commits the report as output without applying its decision | `test_workflow_human.py::test_hybrid_applies_both_independent_gates[unassessed]` | m18: 1 of 3 | m18: 1 of 3 | detected |
+| 19 | the delivery gate skipped in hybrid control mode | `services/verification/gate.py:86`: releasable = ctx.control_mode == 'hybrid' or (original condition) | `test_workflow_human.py::test_hybrid_applies_both_independent_gates[unsupported]` | m19: 1 of 2 | m19: 1 of 2 | detected |
+| 20 | not_evaluated treated as ready | `services/task_runtime.py:484`: RUN-11 blocks only on 'blocked'; not_evaluated continues as ready | `test_workflow_recovery.py::test_embedded_analysis_uses_the_gate_and_one_budgeted_call[unassessed]`; `test_workflow_human.py::test_hybrid_applies_both_independent_gates[unassessed]` | m20: 2 of 6 | m20: 2 of 6 | detected |
+| 21 | a task run below the minimum mode | `services/task_intake.py:77`: select_mode uses lower = 0, ignoring the configured minimum (intake RUN-03, recheck in task_runtime and RUN-15) | `test_workflow_authority.py::test_governed_intake_preserves_original_before_publication[below_minimum]`; `test_workflow_actions.py::test_action_at_the_task_boundary[action-risk]` | m21: 2 of 3 | m21: 2 of 3 | detected |
+| 22 | a degradation not recorded | `services/task_intake.py:342`: ModeDecision.reason recorded as 'requested' when the selection was 'degraded' | `test_workflow_authority.py::test_governed_intake_preserves_original_before_publication[degraded]` | m22: 1 of 2 | m22: 1 of 2 | detected |
+| 23 | an invalidated package used after resume | `services/task_runtime.py:590`: RUN-13 drops the view.invalidated test after the rebuild, so a still-invalid reopened package goes to the model call | `test_workflow_recovery.py::test_embedded_analysis_uses_the_gate_and_one_budgeted_call[still-invalid]` | m23: 1 of 4 | m23: 1 of 4 | detected |
+| 24 | a revoked principal's task continued | `adapters/workflow/local.py:577`: on PolicyDenied for the requester the stop step runs the stage with failure None (stage continues under the coordinator) | `test_workflow_authority.py::test_requester_is_checked_again_after_suspension[disabled,policy]` | m24: 2 of 2 | m24: 2 of 2 | detected |
+| 25 | cancelled reached with an unresolved execution (B10) | `adapters/workflow/local.py:315`: _ending() returns Advance() instead of raising "Reconcile outstanding execution before ending a task." | `test_workflow_limits.py::test_s4_unresolved_disposition[different]` | m25: 1 of 1 | m25: 1 of 1 | detected |
+| 26 | an illegal task edge | `adapters/workflow/records.py:121`: m26: remove transition() in Changes.move; m26c: also local.py:626 transition check -> pass and Event validation skips the MACHINES check for StateChange data | `test_workflow_processes.py::test_stage_cannot_take_an_undeclared_task_edge[received-to-enriching]` | m26: 0 of 2; m26c: 1 of 2 | m26: 0 of 2; m26c: 1 of 2 | test added; single change masked, combined detected |
+| 27 | a stage event omitted | `adapters/workflow/records.py:153`: remove the outbox append of the transition Event | `test_workflow_processes.py::test_fresh_process_finishes_only_the_suffix[scope]`; `test_workflow_recovery.py::test_resume_after_downtime_preserves_step_and_requester` | m27: 2 of 2 | m27: 2 of 2 | detected |
+| 28 | a stage event emitted twice | `adapters/workflow/records.py:153`: after the outbox append, append a second newly built Event with the same source/subject/time/type/data and a new id | `test_workflow_processes.py::test_fresh_process_finishes_only_the_suffix[scope]`; `test_workflow_recovery.py::test_resume_after_downtime_preserves_step_and_requester` | m28: 2 of 2 | m28: 2 of 2 | detected |
+
+Mutations with no observable effect alone, shown from the code:
+
+- **1.** The checkpoint (`local.py:733-751`), the task move (`local.py:705`)
+  and the publication (`local.py:792`) are staged in one fenced write
+  transaction opened at `local.py:572`, which commits only when it closes.
+  A kill after the staged checkpoint loses the checkpoint and the work
+  together, so their order inside the transaction cannot be seen. `m01c`
+  also commits the checkpoint before the kill point; the kill test then
+  finds a checkpoint without its work.
+- **11.** With the pending check removed, the timer is still read at its
+  exact revision and revised against an expected revision (the storage
+  refuses a mismatch), and publication clears the run's timer reference,
+  so a second fire finds nothing to fire. `m11c` also reads the latest
+  revision and keeps the reference: the public kit reports "A timer was
+  lost or applied twice." and the downtime test sees revision 3 where 2
+  is expected.
+- **26.** Task edges are checked by the stage classifier
+  (`local.py:626`), `Changes.move` (`records.py:121`) and event
+  validation against the state machines (`model/events.py:146-153`).
+  Removing one is masked by the others. `m26c` removes all three: the run
+  stays `running` where the test expects `failed` with
+  `illegal-transition`.
+
+Tests added for this matrix (`tests/integration/test_workflow_processes.py`, kit part):
+
+- `test_superseded_generation_cannot_enter_or_write_a_stage`: no existing
+  test detected 4 or 5. With the lease check skipped, the late-holder test
+  and the kit stay green, because the release still checks the lease, and
+  the stale holder is refused only after its stage has run. With the fence
+  ignored, the existing successors differ by holder or expiry as well. The
+  new test releases and re-acquires with the same holder and expiry, so
+  only the fence differs; its positive control resumes with the new lease.
+- `test_stage_cannot_take_an_undeclared_task_edge` (`received-to-enriching`
+  and a `control` case on a declared edge).
+
+Detected through a second check rather than at the changed site:
+
+- **7.** The extra submission is seen by the shared receipt oracle
+  (`tests/oracles/actions.py:228` through `tests/workflow/dispatch.py:140`);
+  the test's own count of `submit` calls still passes, because the
+  simulator logs a resubmission under the phase `replay`.
+- **9 (model path, `m09b`).** The missing reservation is found by the
+  ledger after the call (`services/budget/ledger.py:364-365`, "The context
+  provider did not reserve its budget."), so the model call has already
+  been sent when the task fails. The tool path (`m09`) is refused before
+  submission.
+- **18 and 20.** The task is still blocked without a model call, because
+  context selection refuses the report at RUN-12
+  (`services/context/selection.py:47`); the tests detect the mutation
+  because the block reason `unassessed` is lost.
+- **23.** The invalidated package reaches the model call path, where the
+  reservation check (`services/context/calls.py:111`) refuses it before
+  any send; the test sees `MissingRecord` escape instead of a blocked
+  task. The RUN-13 check runs on every entry of the stage; no test
+  invalidates a package while the task is interrupted and then resumes it.
+
+Related earlier rows: 3 matches 192 "Repeat a committed stage"; 7 is near
+192 "Submit twice" and 195 "Resubmit a business-completed execution";
+16 is near 200.3/200.4 "Accept changed decision delivery"; 25 changes the
+B10 path at a different check. Raw output for every trial (`change.diff`,
+per store `run.log` and `tests.xml`, `result.json`) is kept with the
+3b-2c-2 evidence.
