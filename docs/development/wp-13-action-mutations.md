@@ -349,3 +349,27 @@ Related earlier rows: 3 matches 192 "Repeat a committed stage"; 7 is near
 B10 path at a different check. Raw output for every trial (`change.diff`,
 per store `run.log` and `tests.xml`, `result.json`) is kept with the
 3b-2c-2 evidence.
+
+## Task view operation (208.5)
+
+Each row is one isolated change to the 208.5 check in `Tasks.read`
+(`services/task_runtime.py`). Each change was applied to a copy of
+`src/eaief` at `5adc008`. Six items were run on SQLite and on
+PostgreSQL 19:
+- the five cases of `test_task_view_requires_the_operation_of_its_run`
+  (`test_workflow_indexes.py`);
+- `test_runtime_entry_points_refuse_foreign_or_unbound_targets`
+  (`test_workflow_s1.py`).
+
+The unchanged source passed 6 of 6 on both stores before the first
+change (`control-208-before`) and after the last (`control-208-after`).
+Both stores gave the same items and messages.
+
+| Check removed | Catching test, both stores | Raw result with fault | Restored control |
+|---|---|---|---|
+| Task comparison (`named is None or replace(named, revision=1) != _task(current)` replaced by `False`) | `[foreign-task]` | `read` returned an operation naming another task on this task's run | Conflict from every call |
+| Run comparison (`operation.run != record.result` replaced by `False`) | `[no-run]`; the survey test | `read` returned an operation without a run; `run` and `cancel` refused only with "The task has no workflow." | Conflict from every call |
+
+In the trials above, the other comparison still refuses variants (a)
+and (b) of 208.5. Those variants are caught only when both comparisons
+are removed, which is the red record at `7e2c11d`.

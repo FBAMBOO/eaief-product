@@ -2207,11 +2207,14 @@ Limits, not corrected:
   anchor, stage, iteration and digest. A fabricated checkpoint that is
   consistent in all four, written together with its index entry, is
   accepted. Detecting it would need a comparison with the committed
-  checkpoint chain, which the storage port does not offer.
-- `Tasks.read` takes the operation from the run row and does not check
-  that the operation names the same task and run. Changing this reads
-  a primary record rather than an index, which is outside 200.6 as
-  written. It is brought to the Architect.
+  checkpoint chain, which the storage port does not offer. Ruling 208.6
+  records it as an open limit (see *Fabricated checkpoint with its index
+  entry (208.6)*).
+- `Tasks.read` took the operation from the run row and did not check
+  that the operation names the same task and run. This reads a primary
+  record rather than an index, which is outside 200.6 as written. It was
+  brought to the Architect and corrected under ruling 208.5 (see *The
+  task view and its operation (208.5)*).
 
 ## Refusal survey of 185.7 (3b-2c-2)
 
@@ -2263,9 +2266,14 @@ items, the run log, the JUnit file and the result.
 | task_clarification | 45 | 10 | 34 | 0 | 1 | 0 |
 | task_intake | 25 | 10 | 13 | 0 | 1 | 1 |
 | task_review | 66 | 26 | 36 | 3 | 1 | 0 |
-| task_runtime | 79 | 19 | 54 | 2 | 4 | 0 |
+| task_runtime | 79 | 19 | 52 | 4 | 4 | 0 |
 | workflow | 14 | 2 | 11 | 1 | 0 | 0 |
-| **total** | 318 | 89 | 206 | 10 | 8 | 5 |
+| **total** | 318 | 89 | 204 | 12 | 8 | 5 |
+
+The table is at `984fb12` with the 208.5 correction applied: before it,
+`task_runtime-705.1` and `750.1` were "test added" (206 and 10 in the
+total row). The check of 208.5 in `Tasks.read` now refuses their input
+first, so they moved to defence in depth.
 
 "Detected by" names a test present at `99ef58c` that failed in the
 trial. "Test added" names a test added in this checkpoint. That test
@@ -2289,6 +2297,7 @@ passed. The other check was then replaced as well, and the test failed.
 | `task_runtime-523.1` (recorded plan without output) | `task_runtime-523.2` in the same `if`: `None != text` | `rt-523.1`, `rt-523.1+523.2` |
 | `task_runtime-772.1` (operation reference of another kind) | `records.py:157` `RevisionRepository.get` "Revision unavailable.", re-raised by `task_runtime-778` as "Operation unavailable." | `rt-772.1`, `rt-772.1+records-157.2` |
 | `workflow-66.1` (coordinator without a caller) | `workflow-66.4` (binding of the stamp), same message | `ia-workflow-66.1`, combined |
+| `task_runtime-705.1`, `750.1` (`run` and `cancel` on an operation without a run) | the 208.5 run comparison in `Tasks.read`, "The task operation belongs to another run.", which both commands call first | `d208-705`, `d208-750`, `d208-705+run`, `d208-750+run` |
 
 For `task_runtime-772.1` the other check runs later in the same read,
 not before. It refuses the same input before any record is returned.
@@ -2389,3 +2398,116 @@ The audit chain is verified by `_check_audits` in every rebuild.
 - The public conformance kit (`test_public_workflow_kit`) cannot import
   the oracle, by design. The kit route is rebuilt by the process and
   downtime tests instead.
+
+## The task view and its operation (208.5)
+
+### Trigger, expected and observed
+
+* **Trigger.** The current run row of a task names an operation that
+  belongs to another task or run of the same tenant. Three variants were
+  tested:
+  - (a) the operation of another task of the same principal;
+  - (b) the operation of another principal's task;
+  - (c) an operation without a run.
+
+  A fourth variant names this task's run but another task. The intake
+  writes the operation and the run together, each naming the other, so
+  every variant needs a faulty producer or a damaged row.
+* **Expected.** A typed `StorageConflict`. Nothing is returned and nothing
+  is acted on.
+* **Observed at `7e2c11d`** (the tree of `88d198c`, before the change), on
+  SQLite and on PostgreSQL 19, for each call on the task.
+  - Variants (a) and (b):
+    - `Tasks.read` returned the other operation.
+    - `run` and `resume` were directed at the other task's run. The
+      test stops each command at the engine's `acquire`, so no stage ran.
+    - `cancel` cancelled the other task's run. Its operation, task and
+      run row each got a new revision.
+    - In (b) this is another principal's run. It was posted as its own
+      comment under 208.5.7.
+  - Variant (c): `Tasks.read` returned the operation, and the commands
+    were refused with "The task has no workflow."
+  - Fourth variant: `Tasks.read` returned the operation, and `run` and
+    `resume` went to the task's own run. `cancel` was refused in the
+    engine with "Inconsistent workflow position."
+
+### Failure and containment
+
+The recorded searches cover this failure, and I reused them; no new
+search was made.
+* **Failure.** Temporal v1.26.2 (see *Stored release disagrees with the
+  reviewer's command*) loads the record that a pointer names and
+  compares it with the record that authorises it, before use. Here,
+  `Tasks.read` takes the operation from the run row. The authorising
+  records are the task being read and the run anchor in the task
+  index. The operation is compared with both.
+* **Containment.** in-toto v3.0.0 compares the relevant values of each
+  record before a projection is trusted (same section). Here, the view
+  is the projection: `run` and `cancel` act on `view.operation.run`.
+  Refusing in the read therefore keeps every caller from acting on
+  another run.
+* **Limits of the technique.** Neither project addresses a record that
+  agrees with its authorising records but was written without
+  authority. That case is the open limit of 208.6.
+
+### Adopted under ruling 208.5
+
+`Tasks.read` (`src/eaief/services/task_runtime.py`) loads the operation.
+In the same read, it now requires:
+- `operation.task` names the task being read (same kind, id and tenant;
+  the operation carries the task's latest revision);
+- `operation.run` equals the run anchor given by the task index.
+
+Otherwise it raises `StorageConflict("The task operation belongs to
+another run.")`, before anything is returned.
+
+`run`, `resume` and `cancel` still take their run from
+`view.operation.run`. After the check, that run equals the checked
+anchor. Taking the anchor itself would have meant adding a field to the
+public `TaskView`, which widens the change, so they were left as they
+are.
+
+Nothing else changed: no error type, reason, event, state, contract,
+driver or storage port.
+
+### Raw results and delivered results
+
+`test_task_view_requires_the_operation_of_its_run`
+(`tests/integration/test_workflow_indexes.py`, kit) runs on both stores.
+- **Raw.** For each call (`read`, `run`, `resume`, `cancel`), the test
+  prints one record: what was returned or raised, which run reached the
+  engine (`acquire`, `cancel`, `reopen`), and which run, task and
+  operation rows got a new revision. Red record: 8 failed, 2 passed (the
+  controls). Green record: 10 passed. Both records are kept with the
+  evidence (`r208/red`, `r208/green`).
+- **Delivered.** After the change, every tampered variant yields the
+  same refusal from each call: nothing reaches the engine, and no row
+  changes. The other task's operation keeps its revision.
+- **Positive control.** An ordinary task is read and returns its own
+  operation. `run` and `resume` reach its own run, and `cancel` cancels
+  it.
+
+The 185.7 survey test `test_runtime_entry_points_refuse_foreign_or_unbound_targets`
+now expects this refusal for an operation without a run. As a result,
+`task_runtime-705.1` and `750.1` are defence in depth (see the survey
+section).
+
+Mutation trials, on SQLite and PostgreSQL 19. Controls passed 6 of 6
+items on each store before the first trial and after the last.
+
+| Change | Detected by (both stores) |
+|---|---|
+| Task comparison replaced by `False` | `[foreign-task]`: `read` returns the operation |
+| Run comparison replaced by `False` | `[no-run]`, and the survey test ("The task has no workflow." instead of the new refusal) |
+| 705.1 alone, or 750.1 alone | not detected; the read refuses first |
+| 705.1 with the run comparison | `[no-run]`: `run` reaches the engine with no run; survey test: DID NOT RAISE |
+| 750.1 with the run comparison | `[no-run]`: `cancel` reaches the engine with no run |
+
+The selected items, change, logs and JUnit files are kept per trial under
+`matrix/runs/<name>`.
+
+### Limit
+
+The engine stop in the test is a replaced `acquire`. For `run` and
+`resume`, the red record therefore shows which run the command was
+directed at, not what driving that run would have done.
