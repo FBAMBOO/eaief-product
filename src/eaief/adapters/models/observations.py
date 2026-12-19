@@ -16,11 +16,22 @@ from eaief.kernel.errors import (
     StorageConflict,
     StorageIntegrity,
 )
+from eaief.kernel.ids import IdGenerator
 from eaief.kernel.refs import Ref
-from eaief.model import JsonObject, ModelInputRecord, ModelObservation, PolicyDecision, TokenUsage
+from eaief.model import (
+    Event,
+    IdempotencyEntry,
+    JsonObject,
+    ModelInputRecord,
+    ModelObservation,
+    PolicyDecision,
+    RevisionNotice,
+    TokenUsage,
+)
 from eaief.model.governance import ModelCallDetails, ObservationCost
 from eaief.model.policy import reference
-from eaief.ports.context_call import ContextBudgetAdmission
+from eaief.ports.budget_storage import budget_data
+from eaief.ports.context_call import ContextBudgetAdmission, booking_evidence
 from eaief.ports.storage import Store, UnitOfWork, transaction
 
 from .accounting import PriceTable
@@ -43,6 +54,7 @@ class CompletionReservation:
     version: str
     classification: str | None
     input_record: ModelInputRecord
+    ids: IdGenerator
     verify_input: Callable[[UnitOfWork], Awaitable[None]] | None = None
     context_text: str | None = None
     initial: ModelObservation | None = None
@@ -135,6 +147,52 @@ class CompletionReservation:
         if previous_revision == 0:
             await (await unit.repository(ModelInputRecord)).append(self.input_record, 0)
         await (await unit.repository(ModelObservation)).append(initial, previous_revision)
+        if previous_revision == 0 and details.state == "incomplete":
+            now = self.clock.now()
+            holds = booking_evidence(ctx)
+            for hold in holds:
+                current = await (await budget_data(unit)).current(hold.id)
+                if (
+                    current.created_by != ctx.principal
+                    or current.revision != hold.revision
+                    or current.state != "reserved"
+                    or current.expires_at <= now
+                ):
+                    raise StorageConflict("A model booking requires a live budget hold.")
+                bindings = await unit.idempotency("budget.model")
+                previous = await bindings.lookup(hold.id)
+                if previous is None:
+                    await bindings.bind(
+                        IdempotencyEntry(
+                            key=hold.id,
+                            fingerprint=current.digest,
+                            result=Ref("model_observation", self.identity, 1, ctx.tenant),
+                        )
+                    )
+                else:
+                    # One retrieval can cover several embeddings. Recover conservatively
+                    # when one observation cannot describe the entire charge.
+                    multiple = await unit.idempotency("budget.multiple")
+                    if await multiple.lookup(hold.id) is None:
+                        await multiple.bind(previous)
+            event = Event(
+                id=self.ids.new("evt"),
+                tenant=ctx.tenant,
+                revision=1,
+                createdby=ctx.principal,
+                createdat=now,
+                time=now,
+                source="urn:eaief:model",
+                subject=self.identity,
+                type="eaief.model.invoked.v1",
+                data=RevisionNotice(
+                    kind="revision",
+                    record=Ref("model_observation", self.identity, 1, ctx.tenant),
+                    evidence=(initial.input_record, reference(decision), *holds),
+                    reason="booked_as_sent",
+                ),
+            )
+            await (await unit.outbox()).append(event)
         self.initial = initial
 
     async def confirmed(self, unit: UnitOfWork, decision: Ref) -> bool:

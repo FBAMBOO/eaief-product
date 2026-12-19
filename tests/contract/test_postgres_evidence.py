@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import runpy
 import shlex
@@ -20,11 +21,66 @@ CHECK = runpy.run_path(str(CHECKER))
 PARTS = ("acceptance-contract", "suites-and-requirements", "other-tests")
 
 
+def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monkeypatch):
+    from types import SimpleNamespace
+
+    from tests.storage import fixtures
+
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    job = jobs["postgres"]
+    assert job["env"]["EAIEF_TEST_PG_MAJOR"] == "${{ matrix.database }}"
+    assert job["env"]["EAIEF_TEST_VECTOR"] == (
+        "${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}"
+    )
+    steps = job["steps"]
+    (pull,) = [s for s in steps if "docker pull" in s.get("run", "")]
+    (test,) = [s for s in steps if "pytest" in shlex.split(s.get("run", ""))]
+    assert steps.index(pull) < steps.index(test)
+    assert not {"if", "env", "continue-on-error"} & pull.keys()
+    assert not {"EAIEF_TEST_VECTOR", "EAIEF_TEST_PG_MAJOR"} & test.get("env", {}).keys()
+
+    # Capture the exact Compose service before startup, including on Core
+    # installations without a PostgreSQL driver or a Docker daemon.
+    images = {}
+
+    def capture(args, **kwargs):
+        if "up" in args:
+            service = json.loads(Path(args[args.index("-f") + 1]).read_text(encoding="utf-8"))
+            images[major, vector] = service["services"]["db"]["image"]
+            raise InterruptedError("Captured before startup")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(
+        fixtures, "subprocess", SimpleNamespace(run=capture, DEVNULL=subprocess.DEVNULL)
+    )
+    monkeypatch.setattr(fixtures, "shutil", SimpleNamespace(which=lambda _: "docker"))
+    monkeypatch.setattr(
+        fixtures, "importlib", SimpleNamespace(util=SimpleNamespace(find_spec=lambda _: True))
+    )
+    for key in ("EAIEF_TEST_PG_ADMIN", "EAIEF_TEST_PG_APP"):
+        monkeypatch.delenv(key, raising=False)
+    matrix = job["strategy"]["matrix"]
+    for major in matrix["database"]:
+        for minor in matrix["python"]:
+            vector = major == "19" and minor == "3.15"
+            monkeypatch.setenv("EAIEF_TEST_PG_MAJOR", major)
+            monkeypatch.setenv("EAIEF_TEST_VECTOR", "postgres" if vector else "absent")
+            with pytest.raises(InterruptedError, match="Captured before startup"):
+                next(fixtures.pg_urls.__wrapped__(tmp_path_factory))
+    assert set(images) == {("14", False), ("19", False), ("19", True)}
+    for (major, vector), image in images.items():
+        lines = pull["run"].replace("$EAIEF_TEST_PG_MAJOR", major).splitlines()
+        assert len(lines) == 5
+        assert lines[0] == 'if [ "$EAIEF_TEST_VECTOR" = postgres ]; then'
+        assert lines[2] == "else" and lines[4] == "fi"
+        assert shlex.split(lines[1 if vector else 3]) == ["docker", "pull", image]
+
+
 def test_postgres_evidence_files_match_matrix_parts() -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     postgres = jobs["postgres"]
     parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
-    assert len(parts) == len(set(parts)) == 7
+    assert len(parts) == len(set(parts)) == 17
     assert "governed-integration" in parts
 
     steps = postgres["steps"]
@@ -58,6 +114,60 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     (combine,) = [args for args in commands if ("coverage", "combine") in pairwise(args)]
     assert Counter(check[check.index(checker) + 1 :]) == Counter(expected_reports)
     assert Counter(combine[combine.index("combine") + 1 :]) == Counter(expected_coverage)
+
+
+@pytest.mark.parametrize(
+    "family,consumer,prefix",
+    [("core-parts", "tests", "core"), ("postgres", "postgres-evidence", "postgres")],
+)
+def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    parts = {
+        part["name"]: shlex.split(part["selection"])
+        for part in jobs[family]["strategy"]["matrix"]["part"]
+    }
+    scenarios = (
+        "workflow-limits",
+        "workflow-recovery",
+        "workflow-human",
+        "workflow-actions",
+        "workflow-ballots",
+        "workflow-interruptions",
+        "workflow-receipts",
+        "workflow-reviews",
+    )
+    dedicated = ("workflow-kit", *scenarios, "workflow-reversals")
+    assert parts["workflow-reversals"] == [
+        "tests/integration/test_workflow_reversals.py",
+        "-o",
+        "faulthandler_timeout=300",
+    ]
+    parts["workflow-reversals"] = parts["workflow-reversals"][:-2]
+    for name in scenarios:
+        assert parts[name][-2:] == ["-o", "faulthandler_timeout=150"]
+        parts[name] = parts[name][:-2]
+    sources = [p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("test_workflow_*.py")]
+    assert Counter(path for name in dedicated for path in parts[name]) == Counter(sources)
+    for path in sources:
+        module = Path(path)
+        owners = []
+        for name, selection in parts.items():
+            include = [arg for arg in selection if not arg.startswith("--")]
+            ignore = [arg.split("=", 1)[1] for arg in selection if arg.startswith("--ignore=")]
+            if (not include or any(module.is_relative_to(root) for root in include)) and not any(
+                module.is_relative_to(root) for root in ignore
+            ):
+                owners.append(name)
+        assert len(owners) == 1 and owners[0] in dedicated
+    commands = [shlex.split(step["run"]) for step in jobs[consumer]["steps"] if "run" in step]
+    (reports,) = [c for c in commands if any(arg.endswith(".xml") for arg in c)]
+    (coverage,) = [c for c in commands if ("coverage", "combine") in pairwise(c)]
+    assert Counter(a for a in reports if a.endswith(".xml")) == Counter(
+        f"{prefix}-{p}.xml" for p in parts
+    )
+    assert Counter(coverage[coverage.index("combine") + 1 :]) == Counter(
+        "coverage." + p for p in parts
+    )
 
 
 def _postgres_suite(names: Iterable[str]) -> ElementTree.Element:

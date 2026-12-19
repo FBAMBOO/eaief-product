@@ -72,6 +72,47 @@ def imported_modules(tree, package):
             yield node.lineno, target
 
 
+def workflow_tool_import(path, module):
+    """Workflow code may use the execution broker. It must not import Tool bindings."""
+    if path.parts[:2] != ("adapters", "workflow") and path.as_posix() not in {
+        "__init__.py",
+        "engine/runtime.py",
+        "services/task_actions.py",
+        "services/task_runtime.py",
+        "services/requirements/enrichment.py",
+        "services/task_clarification.py",
+        "services/task_review.py",
+        "services/task_intake.py",
+        "engine/stages.py",
+        "services/workflow.py",
+        "ports/workflow.py",
+        "ports/workflow_storage.py",
+        "ports/testing/workflow.py",
+    }:
+        return False
+
+    # A whole module or star import could also expose the Tool re-export.
+    if module.removesuffix(".*") in {
+        "eaief.adapters",
+        "eaief.ports",
+        "eaief.ports.adapters",
+        "eaief.ports.testing",
+    }:
+        return True
+    return any(
+        module == target or module.startswith(target + ".")
+        for target in (
+            "eaief.adapters.tools",
+            "eaief.ports.Tool",
+            "eaief.ports.adapters.Tool",
+            "eaief.ports.tool_dispatch",
+            "eaief.ports.testing.Tool",
+            "eaief.ports.testing.tool_kit",
+            "eaief.ports.testing.tools",
+        )
+    )
+
+
 def forbidden(path, source):
     """Return file, line and target for every disallowed edge from one product module."""
     layer = path.parts[0] if len(path.parts) > 1 else ""
@@ -92,6 +133,7 @@ def forbidden(path, source):
             prohibited |= root not in libraries
         if root == "eaief":
             prohibited = not destination or destination not in ({layer} | EDGES.get(layer, set()))
+            prohibited |= workflow_tool_import(path, module)
         if prohibited:
             errors.append(f"{path.as_posix()}:{line} imports {module}")
     return errors
@@ -111,6 +153,82 @@ def test_product_imports_follow_architecture():
 @pytest.mark.parametrize(
     ("path", "bad", "valid"),
     [
+        (
+            "adapters/workflow/local.py",
+            "from ..tools.base import BoundTool as Adapter",
+            "from ...ports.adapters import WorkflowEngine",
+        ),
+        (
+            "adapters/workflow/steps/run.py",
+            "import importlib as il\nil.import_module('eaief.adapters.tools.http')",
+            "from ...workflow import Local",
+        ),
+        (
+            "__init__.py",
+            "from eaief.ports import Tool",
+            "from .engine.runtime import Engine",
+        ),
+        (
+            "engine/runtime.py",
+            "from eaief.ports import Tool",
+            "from eaief.services.task_runtime import Tasks",
+        ),
+        (
+            "services/task_runtime.py",
+            "from eaief.ports import Tool",
+            "from eaief.ports.workflow import Invocation",
+        ),
+        (
+            "services/requirements/enrichment.py",
+            "from eaief.ports import Tool",
+            "from eaief.ports.workflow_storage import workflow_data",
+        ),
+        (
+            "services/task_clarification.py",
+            "from eaief.ports import Tool",
+            "from eaief.services.requirements import Requirements",
+        ),
+        (
+            "services/task_review.py",
+            "from eaief.ports import Tool",
+            "from eaief.ports.delivery_storage import delivery_data",
+        ),
+        (
+            "services/task_intake.py",
+            "from eaief.ports import Tool",
+            "from eaief.ports import SecurityUnit",
+        ),
+        (
+            "engine/stages.py",
+            "from eaief.ports import Tool",
+            "from eaief.services import workflow",
+        ),
+        (
+            "services/workflow.py",
+            "from eaief.ports import Tool",
+            "from eaief.services.execution import ExecutionBroker",
+        ),
+        (
+            "services/task_actions.py",
+            "from eaief.ports.adapters import Tool",
+            "from eaief.services.execution import ExecutionBroker",
+        ),
+        ("ports/workflow.py", "from .adapters import Tool", "from .storage import SecurityUnit"),
+        (
+            "ports/workflow_storage.py",
+            "from .tool_dispatch import BindableTool",
+            "from .storage import UnitOfWork",
+        ),
+        (
+            "ports/testing/workflow.py",
+            "from eaief.ports import adapters as api",
+            "from eaief.ports.testing import workflow_engine_kit",
+        ),
+        (
+            "ports/testing/workflow.py",
+            "from eaief.ports import *",
+            "from eaief.ports import WorkflowEngine",
+        ),
         ("kernel/clock.py", "import eaief.services", "from .errors import InvalidValue"),
         ("kernel/clock.py", "from .. import services", "from datetime import datetime"),
         ("engine/run.py", "from eaief.adapters import storage", "from eaief.services import admin"),

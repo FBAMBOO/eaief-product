@@ -1,6 +1,8 @@
 """A model adapter redeems a stored context input at its configured destination."""
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
@@ -13,6 +15,37 @@ from eaief.model.verification import CitationQuestion
 from .storage import UnitOfWork
 
 ContextBudgetAdmission = Callable[[UnitOfWork], Awaitable[None]]
+
+
+@dataclass
+class _Booking:
+    tenant: str
+    principal: str
+    holds: tuple[Ref, ...] = ()
+
+
+_booking: ContextVar[_Booking | None] = ContextVar("model_booking", default=None)
+
+
+@contextmanager
+def model_booking(ctx: RequestContext) -> Iterator[_Booking]:
+    """Carry only the current ledger's receipts through direct and nested provider calls."""
+    booking = _Booking(ctx.tenant, ctx.principal)
+    token = _booking.set(booking)
+    try:
+        yield booking
+    finally:
+        # A background child may already have inherited this context.
+        booking.holds = ()
+        _booking.reset(token)
+
+
+def booking_evidence(ctx: RequestContext) -> tuple[Ref, ...]:
+    """Correlate an observation with a reservation. Never a source of authority."""
+    booking = _booking.get()
+    if booking is None or (ctx.tenant, ctx.principal) != (booking.tenant, booking.principal):
+        return ()
+    return booking.holds
 
 
 @dataclass(frozen=True)

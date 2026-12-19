@@ -12,11 +12,14 @@ from eaief.model import (
     BudgetObservation,
     BudgetQuantity,
     Event,
+    ModelCallDetails,
+    ModelObservation,
     Reservation,
     Revision,
     RevisionNotice,
+    TokenUsage,
 )
-from eaief.model.budget import Dimension
+from eaief.model.budget import Basis, Dimension
 from eaief.ports import SecurityUnit
 from eaief.ports.budget_storage import Account, BudgetData
 from eaief.services.policy import Enforcement
@@ -37,6 +40,46 @@ def ref(record: Revision) -> Ref:
 
 def limit(budget: Budget) -> Decimal:
     return Decimal(budget.exact_limit if budget.exact_limit is not None else budget.limit)
+
+
+def measured_usage(details: ModelCallDetails | None, upper: BudgetQuantity) -> BudgetObservation:
+    """Convert a WP-08 observation into the caller's dimension without inventing a measurement."""
+    if details is not None:
+        if upper.dimension == "cost" and details.cost.amount is not None and details.cost.currency:
+            return BudgetObservation(
+                basis=details.cost.basis,
+                quantity=BudgetQuantity(
+                    dimension="cost",
+                    unit=details.cost.currency,
+                    value=format(details.cost.amount, "f"),
+                ),
+            )
+        if upper.dimension == "calls" and details.attempts:
+            return BudgetObservation(
+                basis="actual",
+                quantity=BudgetQuantity(
+                    dimension="calls", unit="calls", value=len(details.attempts)
+                ),
+            )
+        if upper.dimension == "tokens":
+            usages: tuple[TokenUsage, ...]
+            if details.total_tokens is not None:
+                usages = (details.total_tokens,)
+            else:
+                usages = (details.prompt_tokens, details.completion_tokens)
+            if all(u.count is not None for u in usages):
+                basis: Basis = (
+                    "estimated" if any(u.basis == "estimated" for u in usages) else "actual"
+                )
+                return BudgetObservation(
+                    basis=basis,
+                    quantity=BudgetQuantity(
+                        dimension="tokens",
+                        unit="tokens",
+                        value=sum(u.count for u in usages if u.count is not None),
+                    ),
+                )
+    return BudgetObservation(basis="unknown")
 
 
 def bound(hold: Reservation) -> Decimal:
@@ -211,6 +254,27 @@ class BudgetWriter:
         """Release an open, due reservation once; preserve its identity for late spend."""
         if hold.state != "reserved" or self.policy.clock.now() < hold.expires_at:
             return hold
+        booked = await (await self.unit.idempotency("budget.model")).lookup(hold.id)
+        if booked is not None:
+            if booked.fingerprint != hold.digest or not hold.dimension or not hold.unit:
+                raise StorageConflict("The model booking does not match the reservation.")
+            rows = await (await self.unit.repository(ModelObservation)).history(booked.result.id)
+            if not rows or rows[0].revision != booked.result.revision:
+                raise StorageConflict("The booked observation is missing.")
+            details = rows[-1].call
+            multiple = await (await self.unit.idempotency("budget.multiple")).lookup(hold.id)
+            usage = BudgetObservation(basis="unknown")
+            if multiple is None and details is not None and details.state != "incomplete":
+                upper = BudgetQuantity(
+                    dimension=hold.dimension, unit=hold.unit, value=hold.exact_amount or hold.amount
+                )
+                usage = measured_usage(details, upper)
+            return await self.settle(hold, usage)
+        return await self._expire_unused(hold)
+
+    async def _expire_unused(self, hold: Reservation) -> Reservation:
+        if hold.state != "reserved" or self.policy.clock.now() < hold.expires_at:
+            return hold
         expired = self.revise(hold, state="expired")
         await self.data.save(expired)
         for budget in hold.budgets:
@@ -241,7 +305,7 @@ class BudgetWriter:
             ):
                 raise StorageConflict("A different observation is already settled.")
             return hold
-        hold = await self.expire(hold)
+        hold = await self._expire_unused(hold)
         late = hold.state == "expired"
         release = Decimal(0) if late else bound(hold)
         updates = []

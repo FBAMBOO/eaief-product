@@ -28,6 +28,10 @@ dependencies = [
 [project.scripts]
 eaief = "eaief.cli:main"
 
+[project.entry-points."eaief.workflow"]
+local = "eaief.adapters.workflow:local"
+temporal = "eaief.adapters.workflow.temporal:temporal"
+
 [project.entry-points."eaief.tools"]
 http = "eaief.adapters.tools.plugins:http"
 sql = "eaief.adapters.tools.plugins:sql"
@@ -97,7 +101,7 @@ otel = []
 crypto = []
 cedar = ["cedarpy>=4.12.2,<5"]
 opa = []
-temporal = []
+temporal = ["temporalio>=1.38.0,<1.39"]
 litellm = ["litellm==1.112.1"]
 docs = ["defusedxml>=0.7.1,<1", "pypdf>=7.2,<8"]
 dev = [

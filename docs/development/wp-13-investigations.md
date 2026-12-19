@@ -1,0 +1,2149 @@
+# WP-13 investigations
+
+## Before the design ruling, 2026-12-12
+
+Baseline `2f8a7b6` has the workflow protocol and no local implementation.
+The five cases below are design hazards. These are source readings, with no upstream test execution,
+product fault trial or adoption verdict yet. No upstream code is copied. Search terms for each pair
+are in order of failure and containment. Both searches started in parallel.
+
+### Search log
+
+1. `DBOS Transact py github record_operation_result recovery workflow outputs test` and `DBOS python github workflow recovery check_operation_execution tests`.
+2. `github apache airflow scheduler job heartbeat zombie task test` and `github temporal server matching task queue RangeID lease conditional update tests`.
+3. `github dbos transact py durable sleep end_time test` and `github temporal server user timer stale process user timer test`.
+4. `github dbos transact py send recv notifications workflow test` and `github temporal server signal workflow request deduplication test`.
+5. `github temporal sdk python activity retry heartbeat idempotency tests` and `github dbos transact py step recovery existing output external effects vs transaction test`.
+
+Follow-up terms were `github kubernetes client-go leaderelection tryAcquireOrRenew TestTryAcquireOrRenew lease`,
+`github temporal server user timer already fired duplicate test timer queue active task`,
+`github dbos test_commit_hiccup lost step checkpoint dedup` and
+`github dbos singleexec stale owner idempotency_key sleep timing unchanged replay tests`.
+I searched the pinned checkouts for the implementation and test names below. The applicability
+judgments refer only to these readings.
+
+### Findings and planned controls
+
+1. **Database checkpoint.** A worker dies after committing a result and before acknowledging it.
+   DBOS [looks up a result before running and records afterwards](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L6778-L6813).
+   Its [recovery control](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_dbos.py#L621-L657) resets status to pending and counts
+   two workflow executions but only one step execution. To contain wrong replay it
+   [reads status and step together and rejects a different function name](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4453-L4490).
+   Name equality alone cannot distinguish changed inputs. Bind the stage, iteration and input digest,
+   return only matching committed work and refuse conflicts. Test both commit boundaries and a clean run.
+2. **Lost lease.** A paused holder can write after takeover. Kubernetes client-go
+   [renews within a deadline and cancels on failure](https://github.com/kubernetes/client-go/blob/212e3fc11e88fa03855ef259187a7b0004c04c45/tools/leaderelection/leaderelection.go#L382-L409).
+   Its [occupied and renewal cases](https://github.com/kubernetes/client-go/blob/212e3fc11e88fa03855ef259187a7b0004c04c45/tools/leaderelection/leaderelection_test.go#L228-L262) check
+   [success and holder identity](https://github.com/kubernetes/client-go/blob/212e3fc11e88fa03855ef259187a7b0004c04c45/tools/leaderelection/leaderelection_test.go#L313-L337).
+   It [explicitly lacks fencing](https://github.com/kubernetes/client-go/blob/212e3fc11e88fa03855ef259187a7b0004c04c45/tools/leaderelection/leaderelection.go#L17-L25). DBOS
+   [checks ownership under a writer lock](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4098-L4124) and
+   [refuses an outcome after owner replacement](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L985-L1027).
+   Use a store-issued increasing fence as well as expiry. Race separate processes, then exercise
+   the superseded and current writer against the same run.
+3. **Durable timer.** Restarting a relative wait extends it. DBOS persists a
+   [wake time and reuses the remaining duration](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L5261-L5311).
+   [Replay retains both timestamps](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_workflow_introspection.py#L1396-L1417).
+   Temporal checks [ordered active timers and whether anything fired](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/timer_queue_active_task_executor.go#L167-L202).
+   Its [fire control](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/timer_queue_active_task_executor_test.go#L267-L285) removes the timer,
+   and the [already fired case](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/timer_queue_active_task_executor_test.go#L335-L355) gets no new firing.
+   Neither test proves our transactional effect. Test early, due while down and duplicate dispatch
+   against one transition with the injected clock.
+4. **Signals.** A lost reply can cause redelivery. DBOS derives a
+   [destination-specific message ID and ignores insert conflicts](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4756-L4790).
+   It [consumes and records on the same connection](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4925-L4971).
+   Its [duplicate and distinct keys](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_dbos.py#L1171-L1208) show a changed payload is
+   silently suppressed. That is insufficient here. Compare authenticated arguments as well as key,
+   replay the identical result, refuse conflict, expiry and changed target, and accept a live answer.
+5. **Lost call result.** A send and the [subsequent result write](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L6784-L6813)
+   have a crash window. A DBOS [commit fault test](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L291-L318)
+   checks the returned value only. It cannot prove one external effect. Reuse EAIEF's
+   [incomplete observation and input](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/src/eaief/adapters/models/observations.py#L97-L138) and
+   [terminal append with uncertainty](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/src/eaief/adapters/models/observations.py#L247-L266).
+   The [call controls](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/tests/acceptance/test_context_calls.py#L402-L444) distinguish success,
+   refusal and incomplete state before and after contact. For tools the broker
+   [reconciles submitted work by status and observation](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/src/eaief/services/execution/broker.py#L1209-L1227).
+   [Lost reply and repeat request](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/tests/integration/test_execution_recovery.py#L30-L44)
+   count a single submission. Test interrupted and completed calls separately, including an allowed
+   new model reservation and a refused one. Keep the simulator and raw observations separate from
+   returned results. These unit boundaries still require a real engine kill test.
+
+### Behavioural reference
+
+The legacy [ShortWorkflow](https://github.com/FBAMBOO/eaief-product/blob/2f8a7b6d76d94df6a19e709f83e170ee844f6f6c/legacy/src/eaief/workflow/__init__.py#L14-L71) ties a checkpoint to
+an authorised identity and checks replay bindings. Keep those behaviours. Replace the single marker
+and PostgreSQL session/advisory lock assumptions with a per-run sequence and store port covering both
+back ends. Drop trusted worker authority in favour of policy evaluated for each principal.
+
+## Checkpoint 1 decisions and observations
+
+The public kit drives three short synthetic stages. These are store transactions.
+It supplies a clock and observes actual stage entries, independently of reading
+the operation and the timer. The process controls use a callable installed by
+the child. No environment setting or installation option can select a barrier.
+
+| Trigger and expected protection | Raw observation | Delivered result and decision |
+|---|---|---|
+| Stop immediately before commit or immediately after it. Resume only uncommitted work. | SIGKILL before publication left zero checkpoints and task revision 1. SIGKILL after publication left one checkpoint and revision 2. | A fresh worker entered scope in the first case and assessment in the second. Keep the database cursor and a single publication transaction. |
+| Competing workers and an obsolete lease. Admit at most one worker. | Two processes presented the same lease at every step. The losing worker recorded no entry. Expiry injected just before release rolled back the checkpoint. | One publication per stage. A fresh holder got a higher fence and reused the original logical request ID. Keep both expiry and exact store fencing. |
+| Validation cancellation interrupted between two edges. Never publish a half transition. | The interrupted transaction left the task validating. | The successful command produced blocked and cancelled, each with the cancellation reason, in one commit. |
+| Downtime straddles a due time. Do not restart a relative delay. | The early scan was empty. The restarted worker found the due run. The timer ended at revision 2. | One firing and one successor, then an empty scan on completion. Keep absolute due times. |
+| Signal redelivery or changed arguments. Accept only the live target and the exact replay. | The same authenticated key and payload arrived twice. A changed payload, unknown name, late signal and closed target were also tried. | One receipt, one cancelled wake timer and no second transition. Reject conflicts instead of ignoring them. |
+| Missing external result. Never infer a second send is safe. | No external call in this checkpoint. | No adoption claim yet. The model and broker controls belong to the later service integration checkpoints. |
+
+### Start permit without a binding
+
+A first SQLite start obtained a permit but stopped with `SnapshotConflict` before publishing
+a run. The workflow action was outside the list that records the current identity binding.
+The expected result was a pending operation for this unchanged principal. The writer correctly
+refused to trust a permit it could not recheck. Keep the check and bind workflow decisions
+in the existing policy writer. The retained control substitutes a permit ID with no binding.
+It observes no run, then a pending operation for the same task and key with the valid binding.
+
+Parallel searches covered `kubernetes/client-go RetryOnConflict latest version fetch update`
+and `kubernetes/kubernetes storage preconditions UID resourceVersion Check`.
+The client-go v0.33.0 [update procedure](https://github.com/kubernetes/client-go/blob/v0.33.0/util/retry/util.go#L73-L105)
+fetches current state for a new attempt. Its [conflict and success controls](https://github.com/kubernetes/client-go/blob/v0.33.0/util/retry/util_test.go#L28-L60)
+cover the retry contract. We reuse current-state comparison only. Repeating an
+unauthorised operation could change its meaning. Kubernetes v1.33.0
+[checks UID and version at the write](https://github.com/kubernetes/kubernetes/blob/v1.33.0/staging/src/k8s.io/apiserver/pkg/storage/interfaces.go#L137-L163).
+Its [nil object test](https://github.com/kubernetes/kubernetes/blob/v1.33.0/staging/src/k8s.io/apiserver/pkg/storage/interfaces_test.go#L27-L41)
+only establishes refusal when inspection is impossible. Neither upstream test covers EAIEF policy.
+
+### Authority test inputs
+
+Two parallel searches used `pydantic strict dataclass_exact_type json python tests` and
+`pydantic literal_error strict validators invalid type`. In pydantic-core v2.33.2 the
+[dataclass validator](https://github.com/pydantic/pydantic-core/blob/v2.33.2/src/validators/dataclass.rs#L563-L575)
+distinguishes strict Python input from JSON.
+[Python rejection](https://github.com/pydantic/pydantic-core/blob/v2.33.2/tests/validators/test_dataclasses.py#L217-L229)
+and [JSON success](https://github.com/pydantic/pydantic-core/blob/v2.33.2/tests/validators/test_dataclasses.py#L1527-L1530)
+demonstrate the distinction. The [literal lookup](https://github.com/pydantic/pydantic-core/blob/v2.33.2/src/validators/literal.rs#L281-L297)
+and [string controls](https://github.com/pydantic/pydantic-core/blob/v2.33.2/tests/validators/test_literal.py#L78-L84)
+show rejection of unknown values. They do not define the EAIEF policy vocabulary.
+
+The initial fixtures supplied a decision effect (`deny`) as a rule, reconstructed strict
+references from Python dictionaries and later tried dataclass replacement on a Lease value.
+They failed before reaching the intended policy or tenant check. Use the declared rule
+`forbid` and validate changed wire examples through the JSON reader. Production validation
+stays unchanged. A disabled user and a policy change both yield a recorded denial and a
+failed operation without a second stage entry. The valid principal and run resolve current
+claims. A substituted principal or tenant yields no derived context.
+
+## Workflow cancellation and Tool effects, ruling 180
+
+At `70c7747` the kit cancels a completed workflow through the `WorkflowEngine`
+returned by `Example.restart`. The expected result is rejection of that cancellation.
+The separate source guard mistook the operation for a Tool effect. Its raw scan found
+`resumed.cancel` on line 103 of `ports/testing/workflow.py`. It reported
+`{'ports/testing/workflow.py': [103]}` and the boundary module ended with
+`1 failed, 4 passed in 1.19s`. The targeted gate had omitted this module.
+
+- **Failure.** Reused [WP-12's layer controls](wp-12-investigations.md#dispatch-port-dependency)
+  and [effect mutation 31](wp-12-mutations.md). They establish the import and
+  attribute checks but do not resolve same-named operations. Searching pylint-dev/pylint
+  for logging receiver inference led to [Pylint 3.3.7](https://github.com/pylint-dev/pylint/blob/f798a4a3508bcbb8ad0773ae14bf32d28dcfdcbe/pylint/checkers/logging.py#L192-L218).
+  It checks the imported name or the inferred method owner and its bases. Its
+  [alias controls](https://github.com/pylint-dev/pylint/blob/f798a4a3508bcbb8ad0773ae14bf32d28dcfdcbe/tests/functional/l/logging/logging_not_lazy.py#L5-L26)
+  distinguish two uses of the same method names. Our syntax scan has no such type
+  inference. Register only this file and receiver. Leave the scanner unchanged.
+- **Containment.** In parallel, searched pre-commit/pre-commit for `always_run filenames`.
+  [Version 4.2.0](https://github.com/pre-commit/pre-commit/blob/aa48766b888990e7b118d12cf757109d96e65a7e/pre_commit/commands/run.py#L168-L190)
+  can run a check without matching files and omit the filename arguments.
+  [Always-run](https://github.com/pre-commit/pre-commit/blob/aa48766b888990e7b118d12cf757109d96e65a7e/tests/commands/run_test.py#L427-L439)
+  and [stage selection](https://github.com/pre-commit/pre-commit/blob/aa48766b888990e7b118d12cf757109d96e65a7e/tests/commands/run_test.py#L826-L848)
+  are independent. The hook cannot infer the requisite suite. Run the full default
+  suite at the proposed head in addition to the focused gates. No hook was installed.
+
+After correction the raw attribute is unchanged and the guard reports no line for
+that pair. It reports line 1 for both `resumed.cancel` in an unlisted file and
+`adapter.cancel` in the kit. The former layer check allowed a workflow adapter to
+import `BoundTool` directly. The added rule rejects this import and direct Tool
+bindings in the workflow modules while admitting the broker in the workflow service.
+These are static checks on references and imports. They cannot infer runtime types.
+The two boundary modules passed all 31 cases. The guards and both upstream examples
+were read from source. Only the local tests were run.
+
+## Synthetic retry signal in the public error inventory
+
+The full default gate at `2f3e322` collected the workflow limits fixture with
+`test_every_error_class_has_a_problem_contract`. The latter should see only the
+declared product errors. Instead it saw the fixture's `TemporaryFailure` class.
+The run ended with one failure, 2,792 passes and 999 skips. Running the two
+SQLite retry cases with the inventory reproduced the split result. Both retries
+behaved as intended and the inventory failed.
+
+Reused the [WP-12 public problem research](wp-12-investigations.md#full-suite-contracts-for-lease-capabilities-and-public-errors-ruling-162).
+Parallel searches covered the fixture-specific gap. For `type_subclasses_impl`
+the GitHub search returned no match. [CPython 3.13.1](https://github.com/python/cpython/blob/067145177975eadd61a0c907d0d177f7b6a5a3de/Objects/typeobject.c#L612-L638)
+enumerates surviving type references. Its [lifetime test](https://github.com/python/cpython/blob/067145177975eadd61a0c907d0d177f7b6a5a3de/Lib/test/test_descr.py#L5018-L5033)
+shows how collection affects membership. A module-level fixture retains its
+class throughout the suite. No garbage collection schedule can fix that.
+For containment, the search `setattr instance` found [pytest 8.3.5's target-scoped override](https://github.com/pytest-dev/pytest/blob/b55ab2aabb68c0ce94c3903139b062d0c2790152/src/_pytest/monkeypatch.py#L226-L252)
+and [restoration tests](https://github.com/pytest-dev/pytest/blob/b55ab2aabb68c0ce94c3903139b062d0c2790152/testing/test_monkeypatch.py#L25-L46).
+The target determines the scope. Override only the injected error instance.
+
+The sorted problem JSON with a supplied instance was byte-identical before and
+after, including the original code and explicit retry flag. A fresh ordinary
+error had no such flag. The combined control passed all three cases, including
+completion after one retry and failure on exhaustion. The production exception
+hierarchy and exhaustive inventory check are unchanged.
+
+### Second user of the retry fixture
+
+At `529be46` the inventory passed but both SQLite two-edge deadline cases failed at
+a function-local import of the removed class. No worker ran in either case. Parallel
+GitHub searches for `TemporaryFailure` and `pipeline` under `tests/` found no indexed
+results. Reading the pinned [process tests](https://github.com/FBAMBOO/eaief-product/blob/70c7747683a989d1dc9e563b9e2dd917a47f3ca4/tests/integration/test_workflow_processes.py#L152-L183)
+identified the stale import. The [shared stage examples](https://github.com/FBAMBOO/eaief-product/blob/70c7747683a989d1dc9e563b9e2dd917a47f3ca4/tests/workflow/examples.py#L75-L112)
+already supply both modules with the same pipeline and driver. Put the helper there
+and import it at module scope so a missing helper fails collection. Collection alone
+cannot verify the crash boundary. Preserve both original messages and test the two
+retry cases, the two deadline cases and the inventory together. All five passed.
+The worker was killed on each intermediate edge, the prior revision survived, and
+resumption committed both expected deadline transitions.
+
+## Unexpected stage failure (180.5)
+
+At `9823d8d` a programming exception ended the operation safely but gave the
+operator no way to distinguish a programming error from another internal fault.
+The SQLite control raised `RuntimeError("Private detail")`. There were zero
+diagnostics, where the new assertion expects one. The operation returned
+`internal-error` and the detail was absent. The two deadline controls passed.
+
+* For the failure, the GitHub search for `record_exception exception.type` led to
+  [OpenTelemetry Python](https://github.com/open-telemetry/opentelemetry-python/blob/1f5151c8337cc5df98cadb4fefd859bc8c07f634/opentelemetry-sdk/src/opentelemetry/sdk/trace/__init__.py#L1011-L1041)
+  and [its exception test](https://github.com/open-telemetry/opentelemetry-python/blob/1f5151c8337cc5df98cadb4fefd859bc8c07f634/opentelemetry-sdk/tests/trace/test_trace.py#L1261-L1279).
+  Keep the exception category. Its default message and stack capture would expose content.
+* For containment, the GitHub search for `exc_info` in
+  [CPython logging](https://github.com/python/cpython/blob/067145177975eadd61a0c907d0d177f7b6a5a3de/Lib/logging/__init__.py#L715-L723)
+  and [the queue test](https://github.com/python/cpython/blob/067145177975eadd61a0c907d0d177f7b6a5a3de/Lib/test/test_logging.py#L4340-L4355)
+  shows how even a downstream formatter can append a traceback. Pass only
+  the run ID, cursor, attempt and nearest built-in exception class to the local
+  workflow logger. Never pass the exception object. A custom exception is
+  reported at the granularity of its built-in base.
+
+The retained deadline and programming-error test checks the raw log record
+and the operation separately. The corrected programming case logs one
+`RuntimeError`, the deadlines log none, and the caller still sees only the
+typed problem. A cancellation closes a run outside stage application, so it
+has edges and no stage checkpoint. Drop the unused checkpoint outcome before
+publication. An unassessed gate can label only a blocked edge.
+
+## One invocation notice per admitted observation (175.9)
+
+At `a162be8` three policy denials made no connection and produced no invocation
+notice. The permitted control made one connection and delivered the expected
+text, but readback found zero notices instead of one. The test failed on SQLite.
+
+* Failure search, `transaction.atomic outbox` in
+  [Django](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/db/transaction.py#L225-L293)
+  and its [rollback test](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/transactions/tests.py#L75-L86).
+  Use the writer that appends the observation for the outbox append too.
+  Atomicity covers storage and says nothing about transport.
+* Containment search, `record_operation_result` in
+  [DBOS](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_core.py#L802-L821)
+  and its [database retry control](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_db_retry.py#L96-L126).
+  Distinguish a logical operation from attempts. The observation's first
+  incomplete revision is the unique booking here. Never retry an external
+  operation just because its local acknowledgement was lost.
+
+On SQLite and PostgreSQL 19 the corrected denial still had zero requests and
+zero notices. A permitted call delivered its text with one committed notice.
+A rolled-back first write left none. A first write that landed without an
+acknowledgement left one, with no caller result. A retry after a 503 made a
+second request only on renewed permission and did not produce a second
+notice. Direct scripted streams and context-backed calls link their original
+holds, including both dimensions before settlement. The ledger scopes those
+references to the active call and clears them on exit. They carry no authority.
+
+## Due model holds (174.36)
+
+On `2b484d2` the SQLite interruption probe made one request in each of
+the two send cases. Losing the terminal write delivered nothing but allowed
+a competing reservation at expiry. Losing settlement after delivery left
+a terminal observation with one attempt, yet expiry returned an unused
+hold. These were the two failing cases. The no-send control passed.
+
+* Failure search, `expire_pending_transfers` in
+  [TigerBeetle](https://github.com/tigerbeetle/tigerbeetle/blob/700761beba6448ca0685f5ab112a6edc95696a83/src/state_machine.zig#L5273-L5360)
+  and [the expiry boundary test](https://github.com/tigerbeetle/tigerbeetle/blob/700761beba6448ca0685f5ab112a6edc95696a83/src/state_machine_tests.zig#L2045-L2066).
+  Decide expiry against the service clock in the same writer as counter updates.
+  A pending transfer alone cannot tell us whether model transport started.
+* Containment search, `processActivityTimeout` in
+  [Temporal](https://github.com/temporalio/temporal/blob/a55758331857c781a15af304295fab0798b29fba/service/history/timer_queue_active_task_executor.go#L205-L265)
+  and [its completed-activity control](https://github.com/temporalio/temporal/blob/a55758331857c781a15af304295fab0798b29fba/service/history/timer_queue_active_task_executor_test.go#L568-L647).
+  Read the current durable state when the timer fires. A timer alone says
+  nothing about usage. Do not carry over activity retry policy.
+
+Bind a live hold to the first observation in the booking transaction. Both
+ordinary admission and recovery classify the same stored evidence in the
+ledger. The SQLite controls recover one actual call from a terminal record,
+book both reserved units as unknown for the incomplete call, and release the
+unused hold. No second notice or caller result is synthesized. If a single
+hold covers multiple observations, one observation cannot justify reducing
+the charge, so interrupted settlement keeps the whole bound.
+
+## Changed intake identity under one request key
+
+In the first intake probe two specifications with identical content but
+different IDs shared a content digest. The SQLite caller received the
+old binding instead of a conflict. A repeat with the original ID did work.
+
+* Failure search, `model_dump exclude` in
+  [Pydantic](https://github.com/pydantic/pydantic/blob/bd2d0dd0137dfa1a8fdff2529b9dfb1547980150/pydantic/main.py#L463-L472)
+  and [its exclusion test](https://github.com/pydantic/pydantic/blob/bd2d0dd0137dfa1a8fdff2529b9dfb1547980150/tests/test_main.py#L1590-L1598).
+  Excluded fields cannot affect the serialization. EAIEF deliberately
+  excludes identity from a revision's content digest. Keep that convention.
+* Containment search, `payload_validation` in
+  [AWS Lambda Powertools](https://github.com/aws-powertools/powertools-lambda-python/blob/1f77778157047cedd6cd4f013aa95d9af5b8cc4a/aws_lambda_powertools/utilities/idempotency/persistence/base.py#L192-L203)
+  and [its changed-field test](https://github.com/aws-powertools/powertools-lambda-python/blob/1f77778157047cedd6cd4f013aa95d9af5b8cc4a/tests/functional/idempotency/_boto3/test_idempotency.py#L419-L436).
+  Check a second fingerprint under the request key. Only the selected
+  fields are protected. Include the complete command, prompt, envelope,
+  specification and pipeline. A changed specification ID now conflicts,
+  while an identical repeat returns the first intake. The five SQLite
+  intake cases preserve one prompt with its original spaces and line breaks.
+
+## Checking the person before reading a review target
+
+In the SQLite withheld-answer probe, the requester reached the raw reader
+before the reviewer exclusion. The observed exception was `InvalidValue`
+about disposition. The caller should receive `PolicyDenied` without a
+content read. The reader did not return an answer to the caller.
+
+* Failure search, permission checks before dispatch in
+  [django-guardian](https://github.com/django-guardian/django-guardian/blob/54bdaf59b67ba547e3d2318d15dfd683123d2ce9/guardian/mixins.py#L332-L344)
+  and [its list control](https://github.com/django-guardian/django-guardian/blob/54bdaf59b67ba547e3d2318d15dfd683123d2ce9/guardian/testapp/tests/test_mixins.py#L576-L589).
+  Stop an ineligible actor before dispatch. A general permission alone
+  does not establish independence from a task's requester.
+* Containment search, object permission in
+  [Django REST framework](https://github.com/encode/django-rest-framework/blob/4edaac7e2ea55bc57578a2753fc3bd401eea2777/rest_framework/generics.py#L98-L105)
+  and [its read-only and write controls](https://github.com/encode/django-rest-framework/blob/4edaac7e2ea55bc57578a2753fc3bd401eea2777/tests/test_permissions.py#L383-L410).
+  Resolve the exact object and check it again before returning it.
+  These checks alone give no protection against a change of revision.
+
+The kept control counts zero raw-reader calls for the requester and the
+coordinator. A designated reviewer still needs the existing audited raw
+read and a current decision permit. The stored gate row stays escalated
+and its delivered answer stays absent. A permitted release gives the
+requester the original bytes through a separate view. Withhold, adverse
+material assessments, expiry and loss of raw access cannot grant release.
+
+## Stale package in the supersession control
+
+The first supersession fixture attempted a second model call after a
+policy change. The context service correctly refused the old package
+with `PolicyDenied`. No second observation reached the gate, so the
+fixture could not exercise the expected conflict on a stale decision.
+
+* Failure search, `refresh_from_db` in
+  [Django 5.2](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/db/models/base.py#L697-L747)
+  and [the refresh test](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/basic/tests.py#L1009-L1028).
+  Reload when the source changes. A policy-bound package is immutable,
+  so an in-place refresh would be wrong here.
+* Containment search, `incr_version` in
+  [Django 5.2](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/core/cache/backends/base.py#L346-L360)
+  and [its old/new key test](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/cache/tests.py#L1014-L1026).
+  Distinguish a current version from its predecessor even when content
+  is equal. Retain the earlier revision here for audit.
+
+Prepare both observations while the package is valid, then publish the
+second only after opening the first review. The stored successor points
+to the original delivery. The earlier decision now raises
+`StorageConflict` and the unchanged-target release control succeeds.
+
+## Structured intake interrupted before the specification write
+
+At `7712e10` the raw effect scan returned `{'services/task_intake.py': [301]}`
+and the two boundary modules ended with 1 failed and 34 passed. The receiver
+was the requirements specification writer. Rechecked the two searches in
+[the cancellation investigation](#workflow-cancellation-and-tool-effects-ruling-180)
+using `safe_infer` and `always_run filenames`. The same pinned Pylint
+and pre-commit controls apply. The scan cannot infer a receiver's type.
+There is no new exemption for a submission, and the detection test for
+an effect reference or its alias still runs.
+
+A separate SQLite control cancelled between the admission read and
+the specification write. The operation reported cancellation and no
+task existed, yet a specification was stored. Expect no initial
+specification if cancellation has already committed.
+
+* Failure search, `select_for_update update_or_create` in
+  [Django 5.2](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/db/models/query.py#L984-L996)
+  and [the interrupted update test](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/get_or_create/tests.py#L624-L679).
+  Keep the check with the write. Database row locks are backend-specific,
+  so use the existing authorized writer transaction.
+* Containment search, `StaleDataError rows` in
+  [SQLAlchemy 2.0.41](https://github.com/sqlalchemy/sqlalchemy/blob/152aa55fbba7c7ef11df4f009af8eddc3ed92eea/lib/sqlalchemy/orm/persistence.py#L946-L959)
+  and [its concurrent update control](https://github.com/sqlalchemy/sqlalchemy/blob/152aa55fbba7c7ef11df4f009af8eddc3ed92eea/test/orm/test_versioning.py#L203-L227).
+  Reject a stale writer. Affected-row counts cannot prove that an
+  append belongs to a pending operation. Check the precise cursor,
+  operation and deadline before the requirements service saves revision one.
+
+With the bound write the interrupted case retains no task or specification.
+A repeat returns the cancellation. An uninterrupted request stores the
+original specification and returns a running operation. The six SQLite
+intake cases and both boundary modules passed together (41 passed).
+
+## Enrichment interrupted after settlement
+
+A fresh holder retried an interrupted enrichment after the first retrieval
+round had settled. The raw ledger already showed one actual unit at each
+scope, the provider had received one request, and there was no terminal
+run. The caller got `StorageConflict` for an unfinished invocation. It should
+recover the durable results without paying for the retrieval twice.
+
+* Failure search, `record_operation_result` in
+  [DBOS](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4214-L4249).
+  Group the operation result and commit before proceeding. Its
+  [commit control](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L291-L318)
+  checks the value visible to the caller, which alone cannot count charges.
+* Containment search, `check_execution` and the
+  [transactional owner check](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4126-L4154).
+  The [handoff test](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L985-L1024)
+  refuses a stale owner's final result. An owner token cannot establish
+  whether an old retrieval still matches the present source generation.
+
+Record the plan keys, result references and receipt references in the
+same writer as settlement. Require a live lease on the task and match the
+recomputed keys before using the stored results. Refuse the superseded
+lease. With a new holder the SQLite control produced the oracle's
+stop reason and decision. The ledger showed one charge and the provider
+count stayed at one. This covers settlement through gate evaluation,
+not the window before a retrieval has a settlement.
+
+## Mixed module versions in a scratch selection
+
+I changed the workflow port and the local adapter in a scratch tree after
+the PostgreSQL 19 selection had started. Both new round cases stopped in
+plugin discovery with `InvalidPlugin`. The other 34 passed. The same
+selection on PostgreSQL 14 had passed 36 cases before that edit.
+
+* Failure search, `sys.modules` in
+  [CPython](https://github.com/python/cpython/blob/6cb20a219a860eaf687b2d968b41c480c7461909/Lib/importlib/_bootstrap.py#L1349-L1359)
+  and [its cache test](https://github.com/python/cpython/blob/6cb20a219a860eaf687b2d968b41c480c7461909/Lib/test/test_importlib/import_/test_caching.py#L26-L33).
+  A loaded module is reused even if a new file has appeared.
+* Containment search, `ImportPathMismatchError` in
+  [pytest](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/src/_pytest/pathlib.py#L595-L610)
+  and [its renamed directory control](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/testing/test_pathlib.py#L206-L219).
+  Comparing a path cannot detect replacement of content at that same path.
+
+With the old port shape and new adapter the direct import raised
+`ImportError` for `Invocation` and discovery reported the same
+`InvalidPlugin`. A fresh process discovered `local`. This reproduces
+a sufficient cause. The failed process did not preserve its inner
+exception. A frozen source copy passed all six selected round and
+clarification cases on SQLite and PostgreSQL 19. Keep gate sources fixed
+for the full command. No change to plugin discovery.
+
+## Reading a projected package in the scripted fixture
+
+The first embedded positive control looked for the current package in
+the generic revision repository. It raised `MissingRecord` before the
+script received input. The prior projection was present.
+
+* Failure search, `is_legacy_context` in
+  [EAIEF storage](https://github.com/FBAMBOO/eaief-product/blob/9823d8de98406b042cba5169133580fe13ee0b40/src/eaief/adapters/storage/records.py#L157-L174)
+  and the [comparison fixture](https://github.com/FBAMBOO/eaief-product/blob/9823d8de98406b042cba5169133580fe13ee0b40/tests/acceptance/test_context_comparison_access.py#L22-L35).
+  A modern projection uses its own store.
+* Containment search, `context_data` in
+  [the storage port](https://github.com/FBAMBOO/eaief-product/blob/9823d8de98406b042cba5169133580fe13ee0b40/src/eaief/ports/context_storage.py#L36-L45)
+  and the [integrity test](https://github.com/FBAMBOO/eaief-product/blob/9823d8de98406b042cba5169133580fe13ee0b40/tests/acceptance/test_context_projection.py#L318-L331).
+  Read the exact addressed package in the test double. A fixture lookup
+  cannot replace service authorization. The provider still redeems the input
+  through the context service and charges the ledger.
+
+The corrected SQLite controls retained the two original scripted replies,
+delivered only the supported one and sent nothing on cancellation.
+
+## Sharing S2 setup between catalogue and embedded checks
+
+The extraction first omitted the semantic document and its source from
+the fixture result. The original local-model control reached the raw
+relation but stopped with `NameError` before the replacement-document
+check. Four embedded callers had evidence but no test world for the
+scripted adapter. Their operator records showed `AttributeError` at
+cursor 8 and the operations failed without delivery. The other two
+controls passed, including blocking the missing definition.
+
+* Failure search, `UndefinedName` in
+  [Pyflakes 3.4.0](https://github.com/PyCQA/pyflakes/blob/59ec4593efd4c69ce00fdb13c40fcf5f3212ab10/pyflakes/checker.py#L1112-L1130)
+  and its [name resolution tests](https://github.com/PyCQA/pyflakes/blob/59ec4593efd4c69ce00fdb13c40fcf5f3212ab10/pyflakes/test/test_undefined_names.py#L7-L31).
+  Check loads against visible bindings. This finds the missing locals
+  but cannot prove which attributes a runtime object supplies.
+* Containment search, `fixture_result` in
+  [pytest](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/src/_pytest/fixtures.py#L921-L930)
+  and the [value retrieval control](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/testing/python/fixtures.py#L839-L867).
+  Explicitly pass the result of setup to the consumer. A resolved
+  fixture alone cannot show that a verifier checked the captured value.
+
+The loader now returns all the inputs to the original checks. Both
+original controls and all five initial embedded controls passed on
+SQLite. Neither the loader nor the scripted response uses the key for
+input. The source fixture materializes a comparison from catalogue
+readings with witnesses, which the verifier checks as a structured
+record. The four delivered claims match the independent early and
+late views, with and without the model. The missing definition has a
+stored gap, no call and no delivered text. This does not test SQL
+generation or independently verify the derivation of an arithmetic
+claim by the engine.
+
+## Clarification changes the current report
+
+After the requester answered a real conditional requirement, the raw
+specification advanced to revision two. The resume operation attempted
+to reopen the previous assessment and raised `StorageConflict` before
+any context went to the model. The revised specification must receive
+its own evaluation.
+
+* Failure search, `resume` in
+  [LangGraph](https://github.com/langchain-ai/langgraph/blob/288f4046d72b2af31b1c5a9b3b8f5ce6a97ed0db/libs/langgraph/langgraph/pregel/_loop.py#L980-L1006)
+  and the [interrupt loop](https://github.com/langchain-ai/langgraph/blob/288f4046d72b2af31b1c5a9b3b8f5ce6a97ed0db/libs/langgraph/tests/test_pregel.py#L5015-L5090).
+  Resume from the saved question and re-enter the work that depends
+  on its answer. A user-provided value cannot select an engine cursor.
+* Containment search, `function_id` in
+  [DBOS](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L4126-L4154)
+  and the [commit interruption control](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_singleexec.py#L291-L318).
+  Bind an operation result to the invocation and owner. A stage name
+  alone cannot distinguish work on two specification revisions.
+
+Only a bound clarification can return the cursor to the configured
+assessment stage. The new iteration keys each service command and
+checkpoint. After restart the stored RUN-05, RUN-08 and RUN-11 each
+had iterations zero and one. The one scripted call and the delivered
+comparison matched the earlier view. Alongside this case both the
+supported and contradicted inspection cases passed on SQLite.
+## Shutdown during active stage preparation
+
+The SQLite control interrupted preparation after admission. The raw
+store still considered the old fence live even though shutdown returned
+and the caller saw a typed interruption. No model call occurred. The
+worker should return its lease before another engine recovers the task.
+
+* Failure search, `shield` in
+  [AnyIO](https://github.com/agronholm/anyio/blob/ab0a88f80c7cb4c0e55b7c30ecb8f998b16f3f75/src/anyio/_backends/_asyncio.py#L470-L479)
+  and [the pending cancellation test](https://github.com/agronholm/anyio/blob/ab0a88f80c7cb4c0e55b7c30ecb8f998b16f3f75/tests/test_taskgroups.py#L931-L947).
+  A shield stops cancellation propagation across that scope. It cannot
+  clear the native cancelling flag, which enforcement checks before
+  authorizing a writer. A probe entered cleanup but never reached the
+  scheduling update.
+* Containment search, `shield` and `_run_to_completion` in
+  [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy/blob/c3c8a1f40d787ae9e693de7130454f491589daf9/lib/sqlalchemy/ext/asyncio/engine.py#L981-L982)
+  and [its cancellation sweep](https://github.com/sqlalchemy/sqlalchemy/blob/c3c8a1f40d787ae9e693de7130454f491589daf9/test/ext/asyncio/test_cancellation.py#L107-L120).
+  Complete cleanup under a separate task. Closing a connection does not
+  release a durable workflow lease or authorize a new holder.
+
+A bounded child now obtains its own coordinator permit and releases only
+the matching lease in the transaction that makes the run due again.
+The stale lease failed its check after shutdown. No answer escaped and
+the replacement engine advanced exactly the interrupted run.
+
+## Duration of the embedded paths
+
+With coverage, the case 041 positive statement and later S2 cases
+crossed the 48-second diagnostic point in a local selection. The 041
+diagnostic showed ordinary delivery witness validation. The expected
+result is the same adjudication with room below the 60-second limit.
+
+* Failure search, `activate` in
+  [Temporal Python](https://github.com/temporalio/sdk-python/blob/4cfe7c3f7700b0b5054db69fe7cb52812a624402/temporalio/worker/_workflow_instance.py#L648-L659)
+  and [the continuation control](https://github.com/temporalio/sdk-python/blob/4cfe7c3f7700b0b5054db69fe7cb52812a624402/tests/worker/test_workflow.py#L2659-L2684).
+  Return the activation outcome directly. A completion signal cannot
+  authorize a later request or substitute for a delivery read.
+* Containment search, `faulthandler_timeout` in
+  [pytest](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/src/_pytest/faulthandler.py#L76-L86)
+  and [the subprocess control](https://github.com/pytest-dev/pytest/blob/8d99211f0ce3927eb7ee579f7b4f969da06dc787/testing/test_faulthandler.py#L83-L108).
+  Keep the item timer and capture the active stack. A single stack
+  sample does not prove deadlock or assign a cause.
+
+The driver takes the suspension flag from the committed operation and
+checks lease age before initiating renewal. Four covered controls
+passed, but three still crossed the diagnostic point with another
+selection running. The embedded fixture now installs the profile and
+sources directly. It no longer creates an unrelated task to project a
+first copy of the package. The embedded task still projects and reopens
+its own package. The stored raw answer and the independent delivery
+checks both remain. No deadline or coverage setting changed.
+
+## Invalidation between projection and a booked call
+
+A source dependency was invalidated after RUN-12 and before the model.
+Initially the driver stopped with `StorageConflict` and no call.
+The first change attempted a fresh projection. The service returned the
+same address twice because all content determinants were identical.
+The driver blocked the send, but the test incorrectly expected a new
+address on every request.
+
+* Failure search, `cache_clear` in
+  [CPython](https://github.com/python/cpython/blob/6cb20a219a860eaf687b2d968b41c480c7461909/Lib/functools.py#L654-L661)
+  and [the recomputation control](https://github.com/python/cpython/blob/6cb20a219a860eaf687b2d968b41c480c7461909/Lib/test/test_functools.py#L1333-L1339).
+  Discard an invalid reuse decision. A durable evidence address must
+  remain immutable, so clearing historical rows would be wrong.
+* Containment search, `version_id_col` in
+  [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy/blob/c3c8a1f40d787ae9e693de7130454f491589daf9/lib/sqlalchemy/orm/loading.py#L1468-L1476)
+  and [the stale writer](https://github.com/sqlalchemy/sqlalchemy/blob/c3c8a1f40d787ae9e693de7130454f491589daf9/test/orm/test_versioning.py#L210-L229).
+  Check the current version before accepting a result. A new request
+  identifier alone says nothing about the validity of its package.
+
+Have the context service reproject once and reopen the returned
+address. Identical inputs must stay blocked while that address is
+invalid. The positive control supplies a new destination token ceiling
+and requires a distinct verified address, a single call using that
+package, and delivery of the supported answer.
+
+## Item duration under two workflow workers (rulings 183 and 184)
+
+The covered PostgreSQL selections at `7b67faa` contained SQLite
+items lasting 42.275 and 45.272 seconds. A previous concurrent
+selection emitted three 48-second diagnostics. A large item can
+still hit the 60-second process limit after the job is divided.
+Ruling 183 set an initial target of at most 30 seconds including setup
+and teardown. I kept the coverage and process limits intact.
+
+### Raw timings
+
+I merged `d2b2d03` in `35927b3`. With coverage and two workers,
+the SQLite S2 later comparison with a semantic model took 52.284 s
+in the eight-item baseline. The SQLite positive statement for case
+041 took 47.226 s. All eight items passed. The baseline and complete
+part selections had different neighbours and scheduling. Differences
+in elapsed time alone do not establish a speedup.
+
+The experiment removed two superseded policy installations and reused
+only the immutable seed-41 SQL and key files. On the same host, the six
+proposed selections ran all 128 original items once, using SQLite and
+PostgreSQL 19. Each case had a separate database or schema. Twenty-one
+items still exceeded 30 seconds. The positive SQLite 041 case took
+49.045 s. Its first run through the readback checks alone took 37.218 s.
+S2 later with a semantic model took 44.694 s. The clarification case
+took 47.974 s, including the second assessment after restart.
+
+I also divided the two positive SQLite cases into separately collected
+phases in scratch. The initial probe directory shadowed the repository
+`tests` package and plugin import failed before collection. I used a
+distinct package name with the repository plugins, as in the earlier
+module-loading investigation. The input item used the real services to
+admit the task and configure budgets. The next item opened a fresh copy
+of the closed database and checked that the source digest did not change.
+The driver retained each case's own in-memory service configuration.
+Even with a prepared input, the run and verification item took 35.578 s
+for 041 and 31.806 s for S2. All four items passed.
+
+Separating readback as a third item gave the following complete times
+with adjacent phases on the same worker.
+
+| SQLite case | Input | Run | Checks |
+|---|---:|---:|---:|
+| 041 positive statement | 13.052 s | 28.283 s | 8.304 s |
+| S2 later with model | 18.882 s | 29.812 s | 2.876 s |
+
+In ordinary collection order the same six items all passed, but the
+S2 run had no prepared input on its worker and took 47.461 s. The
+041 and S2 readback items had to reconstruct their inputs too, taking
+46.643 and 46.593 s. The source digest check still passed. Needing
+a particular preceding item on the same worker is not reliable under
+work stealing or individual test selection.
+
+### Delivered evidence
+
+The positive 041 statement was released with the exact raw text and
+the matching authorized final witness for the two subjects. The
+unsupported statement was withheld in the complete S1 selection.
+The gap abstention was released and the abstention on the supported
+pair was withheld. The S2 later comparison still delivered 106, 82
+and 86, change −20, contributions −17 and −3, and late correction
++4. Each split positive case checked the one original send, delivery,
+ledger and chain. No result or policy decision was supplied by the
+answer key. No delivery assertion was removed.
+
+I discarded the setup and phase changes. The former left 21 items
+over the limit. The latter could meet it only with favourable worker
+placement in this trial. I retained the complete live calls and their
+original checks. Precomputing delivery output or passing a ready answer
+to a later item would weaken the end-to-end control. I requested a ruling before publication.
+
+### Failure and containment searches
+
+* Failure search, `fixture session immutable database setup serialized rollback`.
+  [pytest-django database setup](https://github.com/pytest-dev/pytest-django/blob/ad5867df0bbb8ba4743694fbf5489a6b58c00a07/pytest_django/fixtures.py#L165-L202)
+  selects databases for preparation once. Its
+  [serialized rollback tests](https://github.com/pytest-dev/pytest-django/blob/ad5867df0bbb8ba4743694fbf5489a6b58c00a07/tests/test_database.py#L163-L175)
+  preserve a seeded row and exclude a later insertion. I tried reusing
+  immutable SQL and key bytes within one worker, with a fresh database
+  per test. This cannot reuse a live policy decision, audit or model call.
+  For the separate SQLite handoff trial, [Django's worker copy](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/django/db/backends/sqlite3/creation.py#L139-L150)
+  uses SQLite backup. Its [clone naming control](https://github.com/django/django/blob/9e7cc2b628fe8fd3895986af9b7fc9525034c1b0/tests/backends/sqlite/test_creation.py#L22-L37)
+  checks path separation only. I also checked the source file digest after use.
+* Containment search, `parametrize pytest separate items ids worksteal`.
+  [pytest collection](https://github.com/pytest-dev/pytest/blob/3d10b5148e03eb82b3ee29181dbdc73cf82699e2/src/_pytest/python.py#L478-L496)
+  creates individual functions named by parameter ID.
+  [The control](https://github.com/pytest-dev/pytest/blob/3d10b5148e03eb82b3ee29181dbdc73cf82699e2/testing/python/metafunc.py#L1305-L1327)
+  reports the passing and failing parameters separately. This can give
+  setup and delivery independent deadlines. [The xdist scheduler](https://github.com/pytest-dev/pytest-xdist/blob/1e3e4dc16523c8a8f6c67d95a950166420718c99/src/xdist/scheduler/worksteal.py#L196-L249)
+  can move pending indices to another worker.
+  [Its two-worker test](https://github.com/pytest-dev/pytest-xdist/blob/1e3e4dc16523c8a8f6c67d95a950166420718c99/testing/test_dsession.py#L322-L351)
+  demonstrates redistribution. A duration guarantee based on two items
+  staying together would fail when a worker starts with the delivery item.
+  A cold run must still have the full inputs and run the same checks.
+
+### Adopted containment under [ruling 184](https://github.com/FBAMBOO/eaief-product/pull/86#issuecomment-7671063510)
+
+**Trigger and raw timings.** Complete local items took 35 to 52 seconds
+under coverage. The largest observed hosted factor for an unchanged
+item was 1.58. At that factor a 52-second item would take about 82
+seconds, beyond a 60-second process timeout. Splitting the job reduces
+total work per runner while leaving the duration of one item intact.
+[Issue #88](https://github.com/FBAMBOO/eaief-product/issues/88) tracks
+the cost of repeated governed operations and live reads. The setup
+experiments above remain discarded.
+
+**Containment search.** I followed up the earlier fixture and scheduler
+searches with `pytest faulthandler_exit_on_timeout override`.
+[pytest 9.2.0](https://github.com/pytest-dev/pytest/blob/9.2.0/src/_pytest/faulthandler.py#L89-L101)
+arms the timer around the item protocol, passes the exit flag to
+Python and cancels the timer on return. Its
+[subprocess test](https://github.com/pytest-dev/pytest/blob/9.2.0/testing/test_faulthandler.py#L143-L172)
+distinguishes process exit from a dump followed by continued execution.
+The timer bounds a stall. It cannot identify an expensive policy read
+or make a valid case faster.
+
+**Raw control.** With the project settings, coverage enabled and a
+four-second blocking wait, a one-second override printed a traceback at
+the wait and ended pytest with status 1. The identical item with a
+ten-second override reported `1 passed in 4.34s` and status 0.
+
+**Delivered result.** The interrupted item never wrote its completion
+marker. The positive control wrote it once. Both CI families now pass
+`-o faulthandler_timeout=150` only for workflow-scenarios, workflow-human,
+workflow-s1 and workflow-s2. Removing the shared PostgreSQL override of
+300 seconds returns its other parts to the project default of 60 seconds.
+Exit on timeout remains enabled. No job deadline changed. Before a push,
+each complete scenario item must take at most 60 seconds locally, and
+each kit or resume item at most 30 seconds, with two workers and coverage.
+
+## Open human steps, creator access and stage ownership (185.6a–f)
+
+On 2189a22, dropping one check at a time left the SQLite suite green. In
+particular, reporting an open review as runnable let an early drive expire
+it and publish a partial task. An unanswered, unexpired step must stay open.
+These are faults injected into otherwise valid requests. A later refusal can
+hide an earlier missing check.
+
+* Failure search, `mutation testing conditional false boolean operators`.
+  [mutmut's conditional mutator](https://github.com/boxed/mutmut/blob/7b16732c005e25e786cc3d47594a2b0da6c333bd/src/mutmut/mutation/mutators.py#L290-L308)
+  forces the grouped expression down one branch. Its
+  [Boolean cases](https://github.com/boxed/mutmut/blob/7b16732c005e25e786cc3d47594a2b0da6c333bd/tests/mutation/test_mutation.py#L296-L299)
+  change one operator. We forced the named branch or removed one operand
+  in a separate source copy and checked byte equality after restoration.
+  Changing the shared predicate alone cannot exercise the second caller
+  when the first assertion already fails.
+* Containment search, `pytest raises exact match message`.
+  [pytest's matcher](https://github.com/pytest-dev/pytest/blob/25a8658c901c5534760a287e03e43b165513b27d/src/_pytest/raises.py#L474-L490)
+  and [exact-message test](https://github.com/pytest-dev/pytest/blob/25a8658c901c5534760a287e03e43b165513b27d/testing/python/raises.py#L326-L339)
+  distinguish refusal reasons. Matching an exception cannot prove no write.
+  We also read the task, human step or lease, then drive the authorized path.
+  The first fixture left its own synthetic lease held after a refused resume.
+  That made the next acquisition report an occupied resource. Explicitly
+  releasing that test lease between actors preserves both ownership checks.
+
+| Trial | Raw result with the fault, both stores combined | Result at the restored boundary |
+|---|---|---|
+| F2 and resume alone | 8 and 4 missing conflict failures | Requester and coordinator cannot advance an open review or clarification. The task and question stay unchanged. Answer and expiry both permit progress. |
+| F7 | 2 missing digest refusals | A changed digest creates no step. The original opens a review. |
+| F8 on task and operation | 2 failures for each reader | Another permitted principal gets the same problem as for a missing record. The creator reads both. |
+| F9 | 2 missing conflicts | The incompatible engine obtains no lease. The compatible one can proceed. |
+| F10 | 2 failures at a later planner check | The foreign holder is rejected by the run check. The owner completes the settled round. |
+| F11 | 2 failed, 2 passed | An unevaluated report blocks with `unassessed`. An assessed block still has no transition reason. |
+
+**A real difference in operation errors.** On both stores a missing operation
+returned “Revision unavailable.” while an inaccessible one returned
+“Operation unavailable.” Both were 404. The full problem must be identical.
+For the failure search, `get_object_or_404 DoesNotExist queryset`,
+[Django's scoped lookup](https://github.com/django/django/blob/56b3b1bf02099ec86c6a4ef7ed17dd674689cedd/django/shortcuts.py#L81-L108)
+translates only the model-specific miss. Its
+[restricted and successful lookups](https://github.com/django/django/blob/56b3b1bf02099ec86c6a4ef7ed17dd674689cedd/tests/get_object_or_404/tests.py#L10-L38)
+cover presence and absence. Django's text is model-specific. We translated
+only a missing operation revision, leaving policy and storage failures intact.
+For containment we extended the pytest comparison above to the complete
+problem document. Restoring the original detail failed both comparisons.
+The focused controls passed 20/20 before and after the nine fault trials.
+
+## Cold PostgreSQL image (185.6g–h)
+
+The first item's session setup could spend its 60-second budget fetching
+a missing image. The earlier watchdog investigation above identifies where
+setup counts. The image should be fetched before pytest starts. No registry
+outage was observed or simulated.
+
+* Failure search, `docker compose pull project services`.
+  [Compose](https://github.com/docker/compose/blob/0efe34149d01d05f05f33f176de96509a7eb4a3d/cmd/compose/pull.go#L101-L128)
+  resolves the services before requesting images. Its
+  [cold and warm test](https://github.com/docker/compose/blob/0efe34149d01d05f05f33f176de96509a7eb4a3d/internal/e2e/pull_test.go#L28-L41)
+  performs a separate pull in each state. Here the Compose file is generated
+  during setup. Capture that file in the guard and compare the selected image
+  to the separate CI pull in each matrix cell.
+* Containment reuses the pinned pytest watchdog search in “Item duration
+  under two workflow workers”. Fetch errors must stop the job at the pull
+  step. A successful pull cannot guarantee a healthy database. The item
+  watchdog still applies to startup. The first capture double lacked
+  `DEVNULL` used by fixture cleanup. Providing that constant made the
+  double exercise real selection and cleanup without running Docker.
+* Raw trials removed the pull, moved it after pytest, changed the vector
+  tag, changed the major, selected the wrong cell and changed only the
+  fixture image. All six broke the guard. The guard and the six restored
+  controls passed. No live image pull is claimed by this test.
+
+## Temporal client confirmation
+
+* Failure search, `Temporal client start_workflow reject duplicate`.
+  [The 1.38.0 client](https://github.com/temporalio/sdk-python/blob/1.38.0/temporalio/client/_client.py#L536-L551)
+  distinguishes a conflict with a running workflow from reuse of a closed ID.
+  [Its client test](https://github.com/temporalio/sdk-python/blob/1.38.0/tests/test_client.py#L114-L148)
+  checks rejection after completion. One deterministic address per requester
+  and task uses an existing running worker and refuses reuse after closure.
+* Containment search, `Temporal workflow query execute_update`.
+  [Queries](https://github.com/temporalio/sdk-python/blob/1.38.0/tests/test_client.py#L382-L396)
+  return a handler result or report a missing handler.
+  [Updates](https://github.com/temporalio/sdk-python/blob/1.38.0/temporalio/client/_workflow.py#L806-L828)
+  wait for completion. The host must validate workflow state, signal keys
+  and lease ownership. The adapter requires an answer bound to the command
+  fingerprint and run. It declares no checkpoint, lease or timer capability.
+* Raw offline trial T1 accepted a mismatched fingerprint when the comparison
+  was removed. The test failed once. With the check restored it passed and
+  returned the matching operation, refused the unrelated answer and withheld
+  a private error. The double does not establish durability on a real server.
+
+## Assessment before queueing (175.17, 185.6i)
+
+An approval needs a persisted decision about the admitted intent. The old
+simulator obtained that decision from a queued execution. A task asking for
+approval must have no execution yet. The broker now exposes an assessment
+that uses the normal admission, route and submission-risk calculation. It
+does not send or reserve the effect. The submit path still checks authority
+and consumes approval independently.
+
+The first queue-fence trial raised a storage conflict in the writer. On
+both stores, letting that exception escape the publication callback turned
+the caller's answer into a policy denial. The caller needs a storage conflict
+and the audit needs the refused publication. These are separate outcomes.
+
+* Failure search, `django catch IntegrityError around inner atomic`.
+  [Django's transaction exit](https://github.com/django/django/blob/56b3b1bf02099ec86c6a4ef7ed17dd674689cedd/django/db/transaction.py#L285-L307)
+  confines a nested rollback to a savepoint.
+  [Its test](https://github.com/django/django/blob/56b3b1bf02099ec86c6a4ef7ed17dd674689cedd/tests/transactions/tests.py#L89-L106)
+  keeps the outer row. A database rollback alone cannot choose an EAIEF
+  problem code.
+* Containment search, `SQLAlchemy nested transaction rollback continue`.
+  [SQLAlchemy's nested close](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_0_45/lib/sqlalchemy/engine/base.py#L2836-L2854)
+  rolls back the active savepoint and releases its ownership.
+  [The nested rollback test](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_0_45/test/orm/test_transaction.py#L1873-L1891)
+  succeeds on a later insert. We catch only a fence conflict outside the
+  savepoint, return refusal detail for the audit, and raise the conflict
+  after the decision commits. Fresh submission authorization stays mandatory.
+* Raw trials on SQLite and PostgreSQL 19 bypassed the fence (Q1) and
+  replaced assessment with queue creation (Q2). Each caused two failures.
+  With both edits restored, both tests passed. A permitted assessment
+  returned the computed risk, a bound request reached pending, and an
+  invalid fence returned the typed conflict without a new execution.
+
+## Action submission, ballot expiry and audit identity (185.6i)
+
+### Inputs and delivery
+
+The first SQLite run reused a negative answer script for both effect
+positives. The embedded task produced two sends per run, including
+`Contradiction` where the stored observation supports `X`. The task
+correctly returned partial in both. A third case tried to expire the
+ballot at the task deadline and did not reach the new ballot. A vote
+deadline cannot extend the task deadline.
+
+* Failure search, `canonical_json proposition.value contradicted` in
+  [EAIEF's stored-value verifier](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/src/eaief/services/verification/verifiers.py#L125-L143).
+  It compares the actual conclusion at the requested scope. Success of
+  an unrelated effect supplies no support for the statement.
+* Containment search, `material_claims_supported answer_withheld` in the
+  [delivery gate](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/src/eaief/services/verification/gate.py#L132-L141).
+  Its [S1 control](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/tests/acceptance/test_s1_verification.py#L90-L103)
+  checks the record and the caller separately. A withheld answer says
+  nothing about whether a submission happened.
+* For the clock boundary, the two durable-timer searches above apply.
+  DBOS keeps the original wake time and Temporal tests the active timer.
+  Neither decides the relative lifetime of a task and an EAIEF ballot.
+
+Only the synthetic action positives now supply the supported value.
+The approval fixture uses a 120-second ballot and advances by 121
+seconds while the task remains current. The six controls on both
+stores passed. Each positive had one verified effect and a released
+answer. Expiry opened a different request with the first step expired
+and zero executions. The negative answer path remains in the suite.
+
+### Exact journal and audit correspondence
+
+The unchanged S4 oracle then found four missing exact matches across the
+two stores. At the queued point, decision, timestamp, detail and fence
+agreed. The audit also held the coordinator and run, while the journal
+did not. The tasks had completed and the observations were present.
+The independent evidence check still refused the result.
+
+* Failure search, `logging instrumentor inject trace context`.
+  [OpenTelemetry Python's record factory](https://github.com/open-telemetry/opentelemetry-python-contrib/blob/f591f054f9db7cde2e5508f430615ff04191d199/instrumentation/opentelemetry-instrumentation-logging/src/opentelemetry/instrumentation/logging/__init__.py#L132-L158)
+  derives correlation fields when a record is created.
+  [The test](https://github.com/open-telemetry/opentelemetry-python-contrib/blob/f591f054f9db7cde2e5508f430615ff04191d199/instrumentation/opentelemetry-instrumentation-logging/tests/test_logging.py#L80-L94)
+  checks both identifiers. Ambient logging context cannot grant authority.
+* Containment search, `structlog merge_contextvars test_bind`.
+  [structlog merges selected values](https://github.com/hynek/structlog/blob/c0ef9e09e7a536cae65e33c1ac1c8b4e6a6f7511/src/structlog/contextvars.py#L77-L92)
+  and [checks the whole event](https://github.com/hynek/structlog/blob/c0ef9e09e7a536cae65e33c1ac1c8b4e6a6f7511/tests/test_contextvars.py#L35-L47).
+  Preserving a caller-supplied identifier would be unsafe here.
+
+The journal now includes the same two fields from the trusted continuation
+as the audit. Ordinary requests contribute no extra fields. The exact
+comparison stays in place. Both the unmodified S4 key and the independent
+transaction trace must agree before a positive passes.
+
+### A closed ballot still leaves a task deadline
+
+In the first five refusal cases on each store the task was blocked as
+expected. The next assertion failed ten times. It expected the waiting
+reference to be empty. That test conflated a closed ballot with the
+absence of all deadlines.
+
+* Failure search, `waiting=timer.target TaskState.BLOCKED`.
+  [The local driver at checkpoint 2](https://github.com/FBAMBOO/eaief-product/blob/2189a22517fe414338886c43bcb7053581c483e0/src/eaief/adapters/workflow/local.py#L624-L661)
+  stores the checkpoint as the target for a blocked task and exposes it
+  as the waiting reference. Its [deadline control](https://github.com/FBAMBOO/eaief-product/blob/2189a22517fe414338886c43bcb7053581c483e0/tests/integration/test_workflow_limits.py#L153-L164)
+  advances the clock to that deadline. This does not prove a ballot closed.
+* Containment search, `timer.target stale wake-up`.
+  [The matching writer](https://github.com/FBAMBOO/eaief-product/blob/2189a22517fe414338886c43bcb7053581c483e0/src/eaief/adapters/workflow/records.py#L152-L159)
+  checks the run and target before consuming a pending timer.
+  [The clarification control](https://github.com/FBAMBOO/eaief-product/blob/2189a22517fe414338886c43bcb7053581c483e0/tests/integration/test_workflow_human.py#L221-L242)
+  checks the separate closed human record. It does not decide the
+  approval service's state.
+
+The new assertion resolves the sole pending deadline to a RUN-15
+checkpoint in the same run. Separate assertions cover the approval
+request, the closed human step, zero execution rows, zero calls and
+zero effects. The existing clarification and deadline tests are unchanged.
+
+All ten cases passed with that distinction. Both stores recorded
+expiration after no votes, one vote, self approval and the late vote.
+The veto recorded a rejection and an answered step. In each case
+the task was blocked with no execution, simulator call or effect.
+
+### Additional controls
+
+The branch and containment searches in the open human steps entry
+also apply to the action tests. In isolated copies the approval bypass
+failed before submission, the lost replan left a blocked task, the
+wrong minimum broke the hybrid refusal, and treating an unconditional
+permit as a ballot produced an invalid-value failure. Each was detected
+on both stores. The clean controls gave a single effect for each
+permitted action, a fresh ballot on replan, and no execution on a
+control-mode refusal. Removing the action module from the import guard
+let the bad import through. Restoring its path caught the Tool import
+and accepted the broker.
+
+The embedded quick start reuses a prepared tenant and idempotent
+creation request. The repository's storage guide test provides the
+pattern for running the Python fence verbatim. With the run call
+removed the returned task was still received on both stores. With the
+original code restored both completed with one model observation
+and the exact supported answer. Ruff flagged the first draft's long
+function signature. Formatting the Markdown fence and running its
+actual contents checked both formatting and behaviour.
+
+### Clarification lost its resume in the test helper
+
+The full workflow-human selection at `b36acb7` had two failures and
+38 passes in 520.19 seconds. On each store the S2 answer was accepted,
+but the test compared the pre-answer operation (`running`) to
+`completed`. The trace stopped at RUN-11. The test setup for the new
+unassessed case had been inserted at both engine constructors. The
+second insertion put the existing resume behind an unrelated condition.
+
+* Failure search, `str.replace maxcount`.
+  [CPython](https://github.com/python/cpython/blob/4f8bb3947cfbc20f970ff9d9531e1132a9e95396/Objects/unicodeobject.c#L10351-L10356)
+  replaces all matches by default. [The controls](https://github.com/python/cpython/blob/4f8bb3947cfbc20f970ff9d9531e1132a9e95396/Lib/test/string_tests.py#L627-L641)
+  show limited and unlimited replacement. A count alone cannot name
+  the correct constructor. The repair matched only the block beside
+  the resume and checked there was exactly one such block.
+* Containment search, `pytest parametrize multiple ids`.
+  [pytest](https://github.com/pytest-dev/pytest/blob/3d10b5148e03eb82b3ee29181dbdc73cf82699e2/src/_pytest/python.py#L1386-L1400)
+  preserves each parameter combination and
+  [checks their identifiers](https://github.com/pytest-dev/pytest/blob/3d10b5148e03eb82b3ee29181dbdc73cf82699e2/testing/python/metafunc.py#L207-L217).
+  A focused selection can miss another user of a shared helper. Run
+  the entire human part and check the separate unassessed case too.
+
+The repair restores the S2 control flow from checkpoint 2. Its positive
+control requires completed delivery, the revised specification and two
+iterations each for RUN-05, RUN-08 and RUN-11. No service or assertion
+changed in this repair.
+
+## Action refusal on either side of queue publication (187)
+
+On `216e70f` an approval withdrawn just before queue publication should
+leave no execution and a blocked task. A missing ballot at the second
+check should withdraw the existing row. With the real workflow on SQLite
+and PostgreSQL 19, the raw result was two `StorageConflict` and two
+`MissingRecord` failures. Neither call delivered a task disposition.
+The malformed proposal control passed twice. The two boundaries require
+different records because only one has an execution to cancel.
+
+* Failure search, `savepoint_rollback run_on_commit` in
+  [Django 5.2.4](https://github.com/django/django/blob/5.2.4/django/db/backends/base/base.py#L405-L420)
+  and [its rollback controls](https://github.com/django/django/blob/5.2.4/tests/transaction_hooks/tests.py#L111-L127).
+  Discard work registered within the refused savepoint. This cannot
+  undo work committed by an earlier transaction. The broker already
+  records a refusal and raises the exact queue callback conflict.
+  Only that conflict permits RUN-16 to record the request in place of
+  an execution. RUN-17 checks its reference and digest before blocking.
+* Containment search, `Request revoked before execute` in
+  [Celery 5.5.3](https://github.com/celery/celery/blob/v5.5.3/celery/worker/request.py#L462-L481)
+  and [its no-execution test](https://github.com/celery/celery/blob/v5.5.3/t/unit/worker/test_request.py#L649-L653).
+  Check authority again after enqueueing. A worker-local revocation
+  does not settle a durable execution. On a failed recheck the broker
+  withdraws through its own cancellation path, including on a denial,
+  missing record or timeout. Failure to confirm withdrawal raises a
+  storage conflict before stage publication. The task must remain at
+  dispatch in that case. The approved control still requires one
+  submission and one verified external effect.
+
+### Untrusted proposal and test record construction
+
+The first negative fixtures attempted to update immutable revisions via
+`model_copy`. EAIEF refused the fixture before the intended assessment
+or binding check. A broad validation substitution also interrupted
+validation publication itself. The fixture must deliver a complete valid
+record to the exact consumer while changing the fact under test.
+
+* Failure search, `model_copy update` in
+  [Pydantic 2.12.5](https://github.com/pydantic/pydantic/blob/v2.12.5/pydantic/main.py#L384-L412)
+  and [the unchecked-update test](https://github.com/pydantic/pydantic/blob/v2.12.5/tests/test_construction.py#L283-L297).
+  Pydantic trusts updates. EAIEF rejects them. Rebuild the record via
+  the existing test helper so the content digest is recomputed.
+* Containment search, `model_validate_json hide_input` in
+  [the same version](https://github.com/pydantic/pydantic/blob/v2.12.5/pydantic/main.py#L727-L769)
+  and [its error controls](https://github.com/pydantic/pydantic/blob/v2.12.5/tests/test_errors.py#L38-L48).
+  Hiding a field in a formatted error does not constrain every caller.
+  EAIEF already translates the validation failure to a typed problem.
+  Let a synthetic, structurally invalid proposal reach RUN-14, observe
+  the original input there, and require a failed operation with no
+  proposal text in the returned view. The well-formed proposal reaches
+  approval and the original validation row passes the same checks.
+
+
+A second fixture sent a generic revision address as the previous plan.
+Strict decoding rejected its kind on both stores. The engine refused
+to end an executing task. The same validation research applies. The
+successor now carries a typed plan reference. With the correct link,
+a successor before the second check causes withdrawal. A successor
+at submission produces the keyed pre-submit refusal.
+
+### Reconstructing the refusal
+
+The first reconstruction read the policy revision repository for
+committed workflow changes. All six refusal checks failed at the audit
+count. Both withdrawal controls passed. There are two different writes.
+
+* Failure search, `change_record committed` in
+  [the policy writer](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/src/eaief/services/policy/enforcement.py#L897-L918)
+  and [the activation test](https://github.com/FBAMBOO/eaief-product/blob/d2b2d0312558e40bfcbfc85e7ad6851d89ca4114/tests/integration/test_policy_enforcement.py#L100-L116).
+  Committed notifications live in the chain. A list of authorization
+  revisions omits those notifications. A refusal in the queue callback
+  is a detail of the original submission decision.
+* Containment search, `audit_entries missing committed audit` in
+  [the S4 checker](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/oracles/actions.py#L195-L206)
+  and [its journal check](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/oracles/actions.py#L90-L106).
+  Verify the chain, then require a matching entry. An execution journal
+  cannot show a request refused before that journal existed. For both
+  stages the new checker resolves the exact task revisions, checkpoint
+  links, audit entries and outbox transitions. It distinguishes a
+  request without an execution from a cancelled or refused execution.
+
+### Recovering a delayed reply and constructing a correction
+
+On the first 34 additional task/store cases, 28 passed. The two
+correction cases and the delayed reply failed on both stores. The
+former changed the idempotency key of an already admitted action while
+retaining its digest. The latter expected the RUN-17 conflict although
+the instrument advanced the clock 31 seconds during RUN-16. That also
+crossed the 30-second stage deadline. All six attempts refused to end
+a task with an outstanding execution.
+
+* Failure search, `action_digest idempotency_key restore` in the
+  [admission code](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/src/eaief/services/planning/intents.py#L27-L46)
+  and [the S4 script](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/acceptance/test_s4_actions.py#L149-L168).
+  Start from the unadmitted request when constructing a new intent.
+  Recomputing the revision digest alone cannot update the digest of the
+  nine action fields. The same script and
+  [instrument](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/simulators/actions/__init__.py#L88-L96)
+  show why an on-time broker observation and a timely workflow
+  checkpoint are separate facts.
+* Containment search, `Reconcile outstanding stage_seconds` in
+  [the workflow refusal](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/src/eaief/adapters/workflow/records.py#L157-L164)
+  and [the independent readback control](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/integration/test_execution_recovery.py#L30-L56).
+  A stage rollback cannot undo an external effect. Require the absence
+  of the late checkpoint, an executing task and the unknown execution.
+  Reconcile the same execution with a fresh broker and count submissions
+  again after resuming. The ordinary lost-reply control requires the
+  RUN-17 refusal. The delayed case requires the earlier RUN-16 refusal.
+  Neither changes a timeout or accepts a second submission.
+
+The two delayed-case controls passed
+after their clock-specific assertions were in place. Correcting the source intent alone left all four correction
+cells failing. The test interception covered the child submission
+as well as the parent. The [broker's compensation path](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/src/eaief/services/execution/broker.py#L1576-L1585)
+calls the same submit method. Restore the original method before
+requesting the correction. The unchanged [S4 oracle](https://github.com/FBAMBOO/eaief-product/blob/216e70f6de4e9b05f1b3994509c1586e2db28ee9/tests/oracles/actions.py#L213-L229)
+verifies both parent and child using their distinct keys and receipt
+chains. A verified parent alone cannot establish a verified correction.
+
+### Controls and fault isolation
+
+The paired mutation searches recorded under the open human steps apply
+here too. The extra controls distinguish false permission from a refused
+request at a prior layer. Each isolated source copy was restored byte
+for byte. Fourteen changes covering eleven rows gave 30 failing cells,
+including both replan checks when both limits were suppressed. See the
+[action matrix](wp-13-action-mutations.md) for the retained tests.
+
+## Recovering the short workflow and checking completed histories (188.2)
+
+The checkpoint and lease searches above apply to the gap after publication.
+The earlier process-death test stopped after the replacement's first step.
+The new kit control stops the writer with SIGKILL after each of scope, assess
+and finish. The replacement process has the database and run reference.
+It must execute exactly the suffix, including no work after the final
+commit. The comparison with a separate uninterrupted run covers the prompt,
+specification, state path, stage outcomes and result status. Generated
+identifiers and timestamps differ across runs. These three stages exercise
+the local adapter. The RUN registry and the broker submission window require
+their own kill cases.
+
+### Where reconstruction failed
+
+* The first check of the positive statement in case 041 raised a missing-key
+  error for a context package. I expected every output to have a generic
+  revision row. Searches for the write and read paths in
+  [context storage](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/adapters/storage/context.py#L90-L137)
+  and [delivery storage](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/adapters/storage/delivery.py#L66-L79)
+  found separate tables. A search for consumers found the
+  [claim trace](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/oracles/s1_trace.py#L37-L69)
+  and [exact revision checks](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/integration/test_context_reference_indexes.py#L48-L66).
+  Read those types through their own ports and compare the checkpoint
+  digest. Erased content cannot provide this control. The same 041 case and
+  the earlier S2 case passed with the revised checker.
+* The next check expected one measured call. The withheld statement and
+  later S2 model case both failed. A search for observed usage found
+  [the settlement rule](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/services/budget/accounting.py#L295-L326).
+  A separate search for the reference balance found the
+  [independent sum](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/oracles/budget.py#L37-L40)
+  and [settlement controls](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/integration/test_budget_ledger.py#L125-L141).
+  Both raw records had a bound of one and unknown usage. Count the booked
+  bound when usage is unknown and verify the stored counters. The charged
+  amount remains one. Both original cases and the approved action passed.
+  A booked bound does not prove how much a provider used.
+
+### Detecting missing and duplicate records
+
+On SQLite and PostgreSQL 19, a missing checkpoint, an omitted transition
+event, a duplicate transition event with a distinct identifier and a
+missing event reference each failed the history check. The uninterrupted
+control and recovered run passed before and after each change. The initial
+duplicate trial used an [unsupported copy update](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/model/base.py#L127-L131).
+Its validation error did not count. Searching for [validated test changes](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/storage/examples.py#L71-L74)
+and [outbox insertion](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/adapters/storage/outbox.py#L53-L66)
+showed how to append a second valid event. Comparing counts against task
+history caught the extra event on both stores. Matching identifiers alone
+would miss it.
+
+## Queue recovery and proposal validation (189.4 and 189.5)
+
+The two searches for queue publication under 187 apply here. I also searched
+the GitHub source at the accepted head for the two exception paths and
+their nearest executable controls.
+
+* Cause. [A failed withdrawal](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/services/execution/broker.py#L379-L395)
+  raises a new error. [The receiver](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/services/task_actions.py#L447-L478)
+  distinguishes the original refusal by identity and checks the deadline.
+  The earlier [broker replay control](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/integration/test_workflow_actions.py#L76-L101)
+  never observes a task's cursor.
+* Containment. The [controlled expiry example](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/workflow/submission.py#L52-L75)
+  advances the clock at broker entry, too late for the second engine check.
+  Moving the advance to just after queue publication distinguishes a withdrawn
+  row from a later failed submission. [Stored evidence](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/oracles/workflow.py#L12-L39)
+  and the simulator together distinguish the two refusals from success. See
+  [the mutation results](wp-13-action-mutations.md#queue-withdrawal-and-expiry-under-ruling-1894).
+
+The first malformed-proposal check expected an empty validation repository.
+Both stores failed, with six records already present before the planner
+ran and the same six afterwards. A search for [plan creation and validation](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/src/eaief/services/task_actions.py#L117-L176)
+shows parsing precedes both operations. The [input scene](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/workflow/scenes.py#L113-L149)
+already ingests and validates unrelated records. Searching for exact before
+and after controls found [the broker assessment test](https://github.com/FBAMBOO/eaief-product/blob/b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2/tests/integration/test_workflow_actions.py#L30-L74).
+Comparing the entire validation collection catches changes as well as new
+records. The corrected test requires no plan validation at entry, no change
+to any validation and no plan or execution request at exit. Both stores
+retained the raw observation. Both returned only the typed failure without
+proposal text. A valid proposal still completed on each store.
+
+## Losing a process in the full pipeline (192)
+
+The earlier kit stops checked a three-stage stand-in. They could not show
+whether resuming a real task re-entered a completed service or repeated
+a broker submission. Two source searches in FBAMBOO/eaief-product at
+`b1216a92c2b4c56d71cbc3cab5b7e3bff8dfa0c2` extended the earlier investigation.
+
+* Failure point. Searching for `_drive`, `_keys`, `committed` and
+  `SUBMIT_OBSERVED` led to the publication barrier in
+  `adapters/workflow/local.py`, the round journal in
+  `services/requirements/enrichment.py`, and the broker in
+  `services/execution/broker.py`. The recovery cases in
+  `test_workflow_recovery.py` and `test_execution_recovery.py` show how to
+  reopen the persisted position. A committed marker cannot reveal a second
+  idempotent call, so each fresh child reports service entry and fence before
+  doing the work. A process dies by SIGKILL at the chosen stop.
+* Containment. Searching for `checkpoint`, `fence`, `effect_count` and
+  `submit` led to the process tests and `tests/oracles/actions.py`.
+  A unique effect can hide a repeated transmission. Check the instrument's
+  actual submission count as well as effects, checkpoints, events, accounts
+  and the task history. Compare each final digest to the same independent
+  script key as the uninterrupted run on that store. This covers the
+  synthetic instrument and its journal only.
+
+RUN-01 and RUN-02 share one transaction in `services/task_intake.py`.
+Killing immediately after the first write rolls it back, so a fresh process
+repeats intake and commits both records. There is no standalone RUN-01
+position to resume. RUN-06, RUN-07, RUN-09 and RUN-10 run inside RUN-08.
+The live retrieval script also kills after discovery, planning, reading
+the result references and evaluating the evidence. The last durable
+workflow position stays at RUN-05 until RUN-08 publishes. The interrupted
+and uninterrupted runs must each show one retrieval and one charge.
+
+The [fault table](wp-13-action-mutations.md#full-pipeline-interruptions-under-ruling-192)
+records the rejected results. Each fault caused exactly two failures and
+left two uninterrupted controls green. Both unchanged selections passed
+eight of eight. No service or driver change was needed.
+
+## Local follow-up to ruling 192, checkpoint 3b-2b
+
+The following investigations use FBAMBOO/eaief-product at
+`041a1d69beb948fbc7488800f1deace5c38a5490` unless indicated.
+The evidence archive separates failed probes, restored controls and JUnit
+records from the conclusions. These observations cover the local follow-up.
+
+### Cancellation and deadline while an execution is outstanding
+
+* Failure search (`cancel`, `stop`, `deadline`, `OperationTimeout`).
+  In `adapters/workflow/local.py`, cancellation withdraws the run and
+  the deadline path supplies a failure to the writer. In
+  `adapters/workflow/records.py`, `Changes.stop` protects executing and
+  cancel-requested tasks. A legal edge alone does not establish that a
+  task in reconciliation has settled. The ordinary deadline cases in
+  `tests/integration/test_workflow_limits.py` exercise store-only steps.
+* Containment search (`disposition`, `compensation`, `RECONCILING`).
+  The disposition read in `services/execution/broker.py` and the
+  compensation cases in `tests/integration/test_execution_recovery.py`
+  distinguish a parent from its corrective child. A verified parent
+  may have a child whose effect is unknown. The S4 outcome driver
+  demonstrates this with an unresolved child and a validating task.
+  The broker must still adjudicate disposition. The local stop check
+  inspects the indexed predecessor in the same transaction, including
+  its digest, run and iteration. It withholds termination in reconciliation
+  and while the pending predecessor carries an execution output.
+  This is deliberately conservative until the disposition stage commits.
+  It neither resolves a child nor authorises another submission.
+
+Raw results on SQLite and PostgreSQL 19. In `cancel-original`, a
+different effect and a lost correction reply both produced a cancelled
+operation and task, four failures and four controls passing. In
+`deadline-original`, after advancing past the deadline all four refusal
+checks failed and both ordinary controls passed. The first immediate
+retry of completed compensation hit the existing lease. Using the
+injected clock to advance 61 seconds exposed the actual RUN-17 refusal
+on both stores. The known lease and disposition checks apply at
+different points. No real delay or retry policy changed.
+
+Delivered results. The same cancellation and deadline calls now
+refuse and the full stored view remains equal. Ordinary cancellation
+and store-only deadlines still proceed. The completed correction has
+a confirmed broker disposition but still cannot release a task result.
+The post-compensation outcome and the transition to a new plan after
+an effect mismatch need a decision. The expiry path independently
+checks consecutive revisions of one plan, the predecessor link, separate
+approval requests, distinct intent digests and exhaustion of the bound.
+
+### Validation subprocess and signal test setup
+
+* Failure search (`intermediate`, `stale`, `validation`).
+  The child in `tests/workflow/worker.py` used the short kit pipeline for
+  cancellation while `test_workflow_processes.py` created a five-stage
+  validation pipeline. After checking the pipeline identity the child
+  exited with stale status on each store. The run had 16 passes and
+  two failures. The worker now constructs the parent's validation
+  pipeline for this one operation.
+* Containment search (`pipeline_digest`, `cancel`).
+  The existing admission checks in `adapters/workflow/local.py` compare
+  immutable pipeline identities. A different pipeline cannot reliably
+  name the predecessor. Keep that check and the original SIGKILL,
+  rollback and successful two-edge checks. Both worker cells then passed.
+* Signal probe failure search (`local`, `Factory`, `read`).
+  The package `adapters/workflow/__init__.py` exports a factory under
+  the name local, as exercised by `test_workflow_engine.py`. Addressing
+  the module through that export raised AttributeError in two cells,
+  with six passes. The test now resolves the installed class's module.
+  The containment search for `import_module` in `test_layers.py` shows
+  why the injection stays in test code. Eight controls passed before
+  and after the four individual faults, each caught on both stores.
+
+### Refusal survey accounting
+
+The search for `teardown` and `cnt_double_fail_tests` in
+pytest-dev/pytest 9.2.0, `src/_pytest/junitxml.py`, explains why a
+shutdown failure plus a teardown error produces two reports for one
+test. The search for `testcase`, `failure` and `error` in
+`tools/check_postgres_run.py` and `tests/contract/test_postgres_evidence.py`
+shows how the checker rejects unsuccessful items. Keep both records
+and count unique failing test identities, without counting a teardown
+error alone as detection. The call failure was present. The 40 isolated
+changes with witnessed predicates were all caught, with 98 unchanged
+controls passing on each side. The unwitnessed sites remain open.
+The site addresses refer to the pre-correction version of the driver.
+
+The first combined selection wrapper returned 1 despite two clean
+64-item JUnit reports. The wrapper cause is unconfirmed. A fresh run
+captured each launcher exit separately. With coverage, both SQLite
+plus PostgreSQL 14 and SQLite plus PostgreSQL 19 selections returned
+zero with 64 passes each. These focused checks do not qualify as the
+full publication gate.
+
+## RUN-17 after compensation, ruling 193.3
+
+This is a local diagnostic against FBAMBOO/eaief-product at
+`f477772dd61e32dd528db7acff01cb5f4a31a328`. The experiment used a
+separate copy. It made no change to the branch's workflow writer.
+
+### Trigger and expected result
+
+A real S4 mismatched effect left the task reconciling. The broker
+subsequently verified the corrective child and recorded the original
+as compensated. With plan revision 1 and one replan available, the
+required result is two committed task edges through validating to
+enriching, two events, a single RUN-17 checkpoint, and a return to
+RUN-05. No result of the first plan may be delivered.
+
+### Failure and containment
+
+* Failure search. For `Advance`, `replan`, `after_answer` and
+  `transition`, compare `ports/workflow.py`, `services/task_actions.py`
+  and `adapters/workflow/local.py` under `src/eaief`. The approval
+  expiry path has a direct edge to enriching. The task state machine
+  has no corresponding edge from reconciling. The success path of
+  `Local._step` validates a single destination and moves there once.
+  Its replan check then requires the task already to be enriching.
+  The current replan flag selects a cursor and cannot take a second edge.
+* Containment search. For `intermediate`, `compensated`, `disposition`
+  and `reconciling`, compare the execution broker, `Changes.move` and
+  `Changes.stop` in the local workflow adapter, and the two-edge
+  interruption tests in `tests/integration/test_workflow_processes.py`.
+  The broker checks a linked child's receipt. The writer records the
+  edge and its outbox event together. The stop helper targets only
+  cancellation and failure, so it cannot implement this successful
+  replan. The transaction and recovery research above applies here,
+  including Django at `9e7cc2b628fe8fd3895986af9b7fc9525034c1b0`
+  and DBOS at `d4418f43ce306b8538d2f45772f19480c263977d`.
+  Neither specifies the admissible task transition or proves broker
+  settlement. Check both in this application.
+
+### Observations and decision
+
+The probe supplied the proposed RUN-17 result at the service boundary
+after reading real compensation records. It did not exercise a new
+production disposition policy. On SQLite and PostgreSQL 19, choosing
+enriching directly caused the undeclared edge to enter the failure
+path. The pending guard then raised StorageConflict. Choosing validating
+raised InvalidValue at the replan check. Both left zero new task edges,
+zero events and no RUN-17 checkpoint. Both stores accepted a blocked
+result and the unmodified verified-action control. Four cases failed
+and four passed. Neither failed probe published an outcome or delivery.
+
+The isolated alternative used the existing validating target plus
+the replan flag. Only for RUN-17 from reconciling, after checking the
+dispatch and the stored compensated execution and digest, it included
+that reference in the audit and made a second move to enriching before
+the existing cursor check. Six cases passed across the two stores.
+A worker killed between moves left all six task revisions, six outbox
+records and twelve checkpoints unchanged. A fresh fence advanced from
+13 to 14 and the two events appeared once each. That trial and the
+verified controls passed four cases. This proves the write boundary
+only. It does not prove revision 2, approval, further submission or
+final delivery. Changing how a successful Advance is applied needs
+an Architect decision under the assignment's stop condition.
+
+### Probe corrections
+
+The first scratch export omitted the S1 claims and S4 cases. The source
+search in `test_s4_actions.py`, `test_s1_verification.py` and the S1
+oracle located their dataset roots. A search of tools and contract
+checks found no substitute for those fixtures. The run had two failures
+and two collection errors. Restoring both datasets from the same commit
+and comparing their bytes allowed collection and the positive controls.
+The first readback also tried to read outbox events as ordinary
+revisions. That run had six failures and two passes. The search in
+`adapters/storage/records.py` and `adapters/storage/outbox.py` showed
+the two stores are distinct. Use the tenant and subject filter and
+edge reconstruction from `tests/oracles/workflow_history.py`. That
+correction removed both readback failures. The four failures above
+remained. Keep the earlier raw output separate from the diagnostic.
+
+### Interruptions item ceiling
+
+In the whole PostgreSQL 19 selection, two workers with coverage,
+`test_resume_full_pipeline[asyncio-postgres-RUN-13]` passed in 79.525 s,
+above the 75 s publication ceiling. The original JUnit file records
+only the total. The analogous PostgreSQL 14 item took 48.420 s.
+All 19 items passed on each major. The item must still be reported.
+
+* Failure search at the same revision, `SEGMENTS` and `ROUTE`.
+  The registry-derived partition in `test_workflow_interruptions.py`
+  gives this item four fresh processes at RUN-13 through RUN-16,
+  then one for the suffix. The total alone cannot attribute a delay
+  to any one process or to the instrument.
+* Containment search, `expected`, `entered` and `chain` in
+  `tests/workflow/interruptions.py` and `tests/workflow/restart.py`.
+  Each freshly entered stage must match the expected sequence, the
+  last checkpoint must carry the killed worker's fence, and the
+  final digest and effect counts must match. Keep those controls, the
+  existing segments and the watchdog. The watchdog does not enforce
+  the separate local publication ceiling.
+
+A separate instrumented run over the same selection passed all 19.
+Setup took 0.969 s, call 42.152 s, teardown 0.100 s, total 43.221 s
+for that item. The new intake history check took 0.021 s in this run.
+The first delay was not reproduced and its cause remains unknown.
+The original overrun remains a stop under 186.3. No production timing
+change, regrouping or timeout change was applied.
+
+## Settlement configuration and restart controls (195)
+
+The two searches below extend the process-loss and transaction investigations
+above. Both use FBAMBOO/eaief-product at
+`68e16eca1989d979302d56ed9d849ebc48843967`.
+
+### Dispatch and settlement
+
+* Failure point. Searching for `RUN-16`, `RUN-17` and `dispatch_status` found
+  service-specific names in the generic writer and storage reader. The import
+  checks could not detect this dependency. The driver already reads the
+  configured `after_answer` and `resume_question` from each Stage. The engine
+  can likewise name the prepared dispatch on the Stage that settles it.
+  Including this optional declaration in the pipeline digest keeps a different
+  binding from taking over existing work. Undeclared pipelines keep their old
+  digest. A pipeline that adds the declaration needs its matching worker.
+* Containment. Searching for `InvalidValue`, `replan` and the atomic kill
+  case showed that checking an illegal state transition inside the failure
+  classifier can turn a bad replan into a failed task. Check the shape outside
+  that classifier, compare the declared predecessor to the stored checkpoint
+  and recheck the settlement in the transaction. The generic pipeline and a
+  malformed, timed replan at a real settlement both have rollback controls.
+  The syntax guard checks literal names, not computed strings. A first
+  representation of the digest tag used an inferred dictionary that strict
+  mypy rejected. A tagged string, like the other optional flags, type-checks.
+
+### A claim after a committed stop
+
+* Failure point. Searching for `acquire`, `release` and `committed` showed
+  that TaskIntake.begin releases its lease with the intake transaction and
+  Local._step releases its lease before the committed barrier. No passage
+  of time is needed to replace a released lease. Removing the clock advance
+  was therefore invisible to the earlier committed-stop test.
+* Containment. The lease implementation in `adapters/storage/coordination.py`
+  refuses every live claim, including another request from the same holder.
+  The workflow process tests and lease tests use distinct owners and fences.
+  Keep the SIGKILL at its original barrier. After a nonterminal commit, verify
+  there is no current lease, acquire a real successor lease and leave it live.
+  A contender must fail without a new checkpoint. Advance the clock past expiry
+  and require the next process to enter with a higher fence. At RUN-02 the
+  storage lease is probed directly because intake has yet to publish the task.
+  RUN-01 rolled back the run and a terminal stage has no next worker.
+
+### Submission observed before process loss
+
+* Failure point. Searching for `SUBMIT_OBSERVED`, `_status`, `_prepare` and
+  `AUTHORIZATIONS` in the execution service showed why relabelling a status
+  probe alone does not prove a duplicate call. The transfer gate checks the
+  journal point as well as the method. In the isolated mutation, recovery of
+  the observed business-completed execution prepares and journals an extra
+  submission, dispatches it through the tool and then reconciles normally.
+* Containment. The simulator and the independent S4 oracle count submissions
+  separately from effects. Check both immediately after reconciliation and
+  again after task completion. The original synthetic target deduplicates by
+  key. A second trial makes the synthetic target accept duplicate effects.
+  Neither observation predicts how any other target implements deduplication.
+
+The [fault rows](wp-13-action-mutations.md#settlement-and-restart-under-ruling-195)
+separate those measurements from the restored task results.
+
+#### PostgreSQL part count after the reversal split
+
+With the eighth workflow part present, the combined guard run returned
+`assert 15 == 14` in `test_postgres_evidence_files_match_matrix_parts`
+(1 failed, 86 passed). The 15 distinct parts must each deliver evidence.
+Two searches of FBAMBOO/eaief-product at `041a1d6` traced the count and
+the indexed collection range in `test_postgres_evidence.py` and
+`test_proof_selection.py`, then the expected report and coverage counters
+and exact node comparisons. A partition check alone cannot prove that
+each actual pytest command collects the intended nodes. Keep the explicit
+cardinality and cover all 15 indices. The original guard and all 15
+command comparisons passed together (16 passed). The missing-input
+trials separately check that loss of evidence is still refused.
+
+## Truncated checkpoint outputs (197.4)
+
+A faulty producer stored a RUN-16 checkpoint with no outputs and bound its
+real digest in the workflow stage index. The task was reconciling an effect
+mismatch. Read, cancel and advance must report a storage conflict without
+changing task or run history, consuming an attempt or publishing a result.
+
+### Point of failure
+
+In FBAMBOO/eaief-product at `26d821d9bee881b2ae3c717e21c31abedccbaea8`,
+the searches for `step.outputs`, `_result`, `_pending_disposition`,
+`dispatch.outputs` and `Stage failed` trace two consumers. The writer in
+`adapters/workflow/local.py` puts the task first. The model in
+`model/workflow.py` validates each pair but allows an empty tuple. A matching
+fingerprint therefore establishes neither an anchor nor action evidence.
+The cancellation path indexed the anchor before checking the shape.
+`services/task_runtime.py` checked the index and stage coordinates, then
+passed the checkpoint to `ActionSteps.disposition`, which indexed the tail.
+The action service and the driver's generic exception handler have different
+responsibilities. Rejecting the short row before preparation preserves the
+cause without teaching that handler to translate arbitrary indexing errors.
+
+### Point of containment
+
+In the same revision, the parallel search for `dispatch_status`,
+`Inconsistent dispatch checkpoint`, `except StorageError` and
+`Missing previous stage` found the exact two-output check in
+`ports/workflow_storage.py`, the storage-error exits in `Local` and the
+rollback assertions in `tests/workflow/reversal.py`. The port already
+protected the view but the earlier reads bypassed it. Check the exact shape
+in the driver before reading the anchor. Check the minimum evidence count
+in the common service reader, including the task anchor. Some producers
+also include an observation, a rebuilt context or an approval request.
+Requiring the minimum permits those records. The count alone cannot prove
+that a well-formed reference belongs to the right action.
+
+### Raw observations
+
+On SQLite and PostgreSQL 19 the original read raised `StorageConflict`.
+Cancel raised `IndexError`. Run logged `Stage failed` with
+`error=IndexError` and raised an indexing error. A driver-only diagnostic
+fixed the first access but left the preparation log. On the branch before
+the correction the focused run produced 18 failures and two passes. The
+16 function cases accepted the short row and the two run cases raised the
+wrong error. At the corrected reader all 20 passed with coverage, including
+the two valid unconditional action controls.
+
+### Delivered observations and choice
+
+The original failure released no result. The corrected dispatch case checks
+the unchanged reconciling task, run attempt, histories and checkpoints, no
+outcome or delivery, and a single original submission. All three paths now
+return a conflict without a stage-failure log. The valid action still
+completes and releases its result. Keep the two checks because they cover
+different entry points. No change to the stage contract or error types.
+
+### Appendix to the refusal survey · stored evidence reads
+
+This scan covers subscripts and pair unpacking in the workflow adapter,
+workflow ports and task services at `e653cbc`. The model enforces typed
+reference and digest pairs. Counts include the anchor. The reader test is
+`test_stage_reader_requires_its_evidence`, run with zero, one short and
+the minimum count. The dispatch test is
+`test_missing_dispatch_outputs_remain_a_conflict`. Both run on both stores.
+
+| Site | Required evidence | Guard | Test |
+|---|---|---|---|
+| local.py 281 | dispatch anchor at 0 | exact pair count 2 before anchor equality | dispatch, cancel |
+| workflow_storage.py 62 | address and digest at 1 | exact count 2 at 60 | dispatch, read and valid unconditional action |
+| workflow_storage.py 66 | task reference at 0 in a refused request | same count and typed pair | test_action_refusal_at_publication |
+| task_runtime.py 411 | RUN-08 report at tail | _result requires 3 | reader RUN-08 |
+| task_runtime.py 431 | RUN-12 context, RUN-13 observation or context, RUN-18 observation or RUN-19 delivery | _result requires 2, 2, 3 or 2 | reader RUN-12, 13, 18 and 19 |
+| task_runtime.py 531 | RUN-14 request at tail | _result requires 4 | reader RUN-14 |
+| task_actions.py 423, 426 | RUN-15 admission policy and optional ballot | _result requires 3, typed iteration, explicit policy check | reader RUN-15 and ballot paths |
+| task_actions.py 493 | RUN-16 execution or refused request at tail | _result requires 2 before disposition | reader RUN-16 and dispatch, run |
+
+The RUN-16 lookups in task_runtime.py 538 and 690 use the same reader.
+No stored inputs or events are indexed or unpacked in this scope. The
+writer's in-memory `Advance` and event accumulator are outside this scan.
+
+## Prior execution substituted after a replan (197.6.2)
+
+### Trigger and expected behavior
+
+The synthetic approved action produces an effect mismatch. A verified
+compensation settles it, and the next plan revision has a fresh approval,
+intent, key and submission. This second submission also produces a mismatch.
+At the second dispatch only, a faulty checkpoint producer keeps the current
+task anchor and copies the first dispatch's genuine execution reference
+and digest. It saves the resulting two-output checkpoint and its matching
+index fingerprint. The test changes no reader, broker decision, execution
+journal or settlement guard.
+
+The unresolved second action must remain in reconciliation. A corrupt
+binding must raise a storage conflict before a RUN-17 commit. The current
+action's task revision, outcome and delivery must not change.
+
+### Searches
+
+Both searches use FBAMBOO/eaief-product at
+`26d821d9bee881b2ae3c717e21c31abedccbaea8`. The 197.4 output counts
+are present in the reproduction. Both outputs exist.
+
+* Point of failure. Searches for `dispatch_status`, `intent.plan`,
+  `intent.task`, `plan !=` and `def disposition` lead to the action
+  proposal, task preparation, broker disposition and execution reports.
+  The proposal binds the request to the plan revision and intent.
+  `ActionSteps.disposition` asks the broker about the execution named by
+  the dispatch but takes the replan bound from the current command. The
+  broker resolves the genuine earlier compensation. It cannot tell which
+  workflow iteration the caller meant. Execution reports already compare
+  intent, plan and idempotency key to an independent expected row. That
+  comparison protects tool results, outside this checkpoint read.
+* Point of containment. Searches for `_pending_disposition`, `_ending`,
+  `status.settled`, `original.state` and `reverse_mismatch` lead to the
+  local writer, the storage projection and `tests/workflow/reversal.py`.
+  The writer checks the indexed stage and current task anchor. The port
+  checks the selected execution's digest, journal, compensation and
+  receipt. These checks agree with each other for the earlier action.
+  `second_round` proves fresh admission and keeps the first receipt and
+  execution, but does not substitute the earlier pair.
+
+### Raw and delivered observations
+
+The first diagnostic supplied typed reference objects to the canonical
+JSON helper and failed in the fixture. Rebuilding the two pairs from the
+JSON model dumps reached the real writer. Do not count the fixture errors
+as product failures.
+
+With coverage, two workers, SQLite and PostgreSQL 19,
+`test_replanned_dispatch_belongs_to_the_current_action` produced two
+failures and two passes. Each `previous` case returned without conflict,
+advanced RUN-17, and added one task revision from reconciling to blocked.
+Both `current` cases raised a conflict and retained the current pending
+execution without a new checkpoint or task revision. On all four paths
+there was one submission for the second execution, no delivery and no
+outcome. The failure is a committed state change despite outstanding work.
+This test simulates a bad producer. It does not establish that the normal
+writer emits stale evidence.
+
+The four diagnostic items took 138.410–150.394 seconds under concurrent
+fault trials. They exceed 120 seconds in this sample. This is not a quiet,
+whole-group measurement and cannot qualify the candidate for publication.
+
+### Decision
+
+Stop publication under 197.6.2. The 197.4 guards concern missing outputs
+and must not be expanded without a ruling. Proposed next check for 197.6.1:
+bind the selected execution to the expected action of the current round
+before interpreting its settlement. Compare the exact plan revision, intent
+and key against independently stored action evidence in the shared read
+path and check the prepared command before broker disposition. Retain
+the old receipt as history. No correction to this behavior has been
+implemented or independently verified.
+
+## Binding a dispatch to the proposal of its round (198)
+
+### Failure and containment research
+
+The trigger, original two-store result and local code searches are in
+[Prior execution substituted after a replan](#prior-execution-substituted-after-a-replan-19762).
+Two additional searches looked for independent implementations.
+
+* Point of failure. Searching GitHub for Temporal activity completion,
+  scheduled event id, attempt and stale task led to
+  [temporalio/temporal v1.26.2, RespondActivityTaskCompleted](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/api/respondactivitytaskcompleted/api.go#L83-L108)
+  and [its history tests](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/history_engine_test.go#L2762-L2810).
+  The service looks up the scheduled activity in mutable history and
+  checks identity and attempt before recording completion. The test
+  rejects another completion for an already completed activity. Use
+  an independent lookup before interpreting the result. The by-id
+  exception in that API would not establish the plan revision here.
+* Point of containment. Searching GitHub for Kubernetes storage
+  preconditions, UID, resource version and stale delete led to
+  [kubernetes/kubernetes v1.31.0, Preconditions.Check](https://github.com/kubernetes/kubernetes/blob/v1.31.0/staging/src/k8s.io/apiserver/pkg/storage/interfaces.go#L118-L160)
+  and [RunTestPreconditionalDeleteWithOnlySuggestionPass](https://github.com/kubernetes/kubernetes/blob/v1.31.0/staging/src/k8s.io/apiserver/pkg/storage/testing/store_tests.go#L591-L620).
+  The old suggestion can satisfy the check while the stored object
+  has changed. Rechecking the stored identity prevents the delete
+  and leaves the updated object intact. The test is for a storage
+  precondition. It cannot decide which business action or compensation
+  belongs to this round.
+
+### Reproduction at 534a09a
+
+Stop the test driver after the second dispatch has committed. The
+checkpoint names the first round's execution with its genuine digest
+and a matching index fingerprint. Keep the actual reader, broker and
+writer. The two endings need separate stores because a successful
+ending changes the run. On SQLite and PostgreSQL 19, all four diagnostic
+items failed. The task view reported no pending execution. Cancellation
+added a cancelled revision with reason cancellation. Deadline expiry
+added a failed revision with reason deadline. Neither produced a task
+outcome or a delivery. No test shows a normal writer producing the
+substitution.
+
+### Adopted change
+
+The configured settlement names both its prepared dispatch and the
+earlier prepared proposal. Both declarations enter the pipeline digest.
+The service and the driver independently resolve the proposal through
+the stage index in their current transaction and check the stored
+fingerprint, run, stage and iteration. The proposal tail identifies the
+request. Verify its digest and task, then require that request in
+`dispatch_status`. The original execution must match its intent, exact
+plan revision and key. A refused request must equal that request.
+The service checks this before contacting the broker. The query and
+fenced writer make the same check before exposing a hold or taking
+an edge. The control compares the proposal checkpoint ids observed
+in both paths. The broker, Advance, task transitions and contract
+vocabulary are unchanged.
+
+### Raw results and delivered results
+
+The corrected targeted run passed 10 cases on SQLite and PostgreSQL 19,
+including the four original two-round items. Each stale case refused
+advancement before asking the broker, refused the read, cancellation and
+deadline, and preserved the task and run histories, operation, attempt
+and checkpoints. Each current case identified the second execution
+as pending. Both paths retained the second mismatch, with one submission
+and no outcome or delivery. These results support the binding check.
+
+The stored-row test exercises the projection without another full
+pipeline. The first fixture supplied a string where the execution model
+requires its state enum. Using the enum let both stores reach the reader.
+These are projection results, with no delivery attempted.
+
+| Stored substitution | Before on each store | After on each store |
+|---|---|---|
+| Another task's execution in the tenant | Accepted as settled | Conflict |
+| Same plan revision, different key | Accepted as settled | Conflict |
+| First round's refused request | Accepted as a refusal of the second round | Conflict |
+| Compensating child of the first execution | Conflict | Conflict |
+| Only the intent changed | Accepted as settled | Conflict |
+| Only the plan revision changed | Accepted as settled | Conflict |
+
+The unchanged verified execution still settled and the current refused
+request still represented no execution. The old child check remains
+necessary even for an otherwise matching proposal.
+
+### Limit of the evidence
+
+The proposal checkpoint is the root of this comparison. Consistent
+replacement of the proposal itself together with matching downstream
+evidence is outside this correction. From reading
+`services/planning/intents.py`, admission checks current plan authority,
+intent identity, action content, the key and any existing execution.
+The execution broker calls admission and reuses its bound execution
+on replay. These checks constrain a new submission and key reuse.
+They cannot attest to the history of a consistently rewritten set of
+stored records. That substitution was not attempted.
+
+## Accepted clarification with no revision pointer (185.7, stop under 198.6)
+
+### Trigger and expected result
+
+The survey of the two specification checks in `close_clarification`
+also exercised the branch just before them. A requester answered an open
+question before either deadline. During the write a test omitted just
+the `workflow.clarified` binding. The command, its `workflow.clarification`
+receipt and specification revision 2 were present on readback. No reader,
+lease or clock was patched. The normal writer binds both entries in one
+transaction. The trial models a faulty producer or damaged evidence.
+It does not show that a normal interrupted write can separate the two.
+
+Under 174.38 a valid reply returns the task to enrichment on the revised
+specification. When the accepted reply cannot be paired with that revision,
+resume should raise `StorageConflict` and roll back. The task should stay
+`waiting_human`, the question open, and the run and checkpoints unchanged.
+
+### Observations at cf99c5c
+
+The original experiment varied the writer in the short clarification
+workflow. The committed reproducer in
+`test_workflow_authority.py::test_accepted_clarification_requires_its_specification`
+(moved unchanged to `test_workflow_clarification_receipts.py` under ruling
+204.4) repeats the three damaged cases. The unchanged
+`test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expiry`
+provides the accepted and expired controls. Both selections ran with
+coverage on SQLite and PostgreSQL 19. Each returned two failures and
+eight passes. Both failures were the missing pointer, one per store.
+
+| Evidence at resume | Raw result on both stores |
+|---|---|
+| Receipt but no revision pointer | No conflict. Task blocked on specification 1, question answered, one new task revision and one new checkpoint. |
+| Pointer to a different specification at revision 2 | Conflict. Histories unchanged. |
+| Pointer back to revision 1 of this specification | Conflict. Histories unchanged. |
+| Valid answer and revision 2 | Enriching on revision 2. Answer preserved verbatim. |
+| No accepted answer at genuine expiry | Blocked on revision 1. Question expired. |
+
+**Delivered result.** Both missing-pointer cases had no delivery and
+no outcome. The committed change of state is the defect.
+
+### Failure and containment
+
+`Local._suspended` and `Local._step` use the answer receipt to wake
+the run and record the answer. The production RUN-12 handler for a
+waiting task is the same `close_clarification` used by the short
+workflow. It looks up the revision pointer alone. An absent pointer
+returns a blocking advance before either specification check. The
+driver accepts this legal edge. A storage error from the handler would
+instead escape the stage classifier and roll the transaction back.
+
+* Failure search used `temporalio/temporal GetUpdateOutcome completion
+  missing event mutable state tests`. Temporal v1.26.2
+  [resolves a known update through its completion event](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/workflow/mutable_state_impl.go#L1107-L1142).
+  It distinguishes an unknown update from missing or inconsistent
+  completion evidence. Its [test](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/workflow/mutable_state_impl_test.go#L1746-L1757)
+  compares the committed outcome and checks an unknown id. This is a
+  model for distinguishing the two reads, with no clarification or
+  expiry policy.
+* Containment search used `etcd-io/etcd storage mvcc missing revision
+  index failed to find revision backend read transaction error range
+  kvstore_txn.go`. In etcd v3.5.17 the
+  [range reader](https://github.com/etcd-io/etcd/blob/v3.5.17/server/mvcc/kvstore_txn.go#L144-L178)
+  allows an empty index result and rejects a missing value promised
+  by an index. Its [range test](https://github.com/etcd-io/etcd/blob/v3.5.17/server/mvcc/kvstore_test.go#L180-L248)
+  controls the index and backing responses separately. A fatal process
+  exit would be inappropriate here. A transaction conflict can preserve
+  the prior task and the command for investigation.
+
+### Adopted under ruling 199
+
+The stage now reads the receipt and revision pointer together before
+choosing an edge. A single entry or different fingerprints raises
+`StorageConflict`. The command must resolve, name this task and question,
+and reproduce the receipt fingerprint. Both writer and reader use the same
+canonical command hash. The existing specification checks run last.
+If both entries are absent, expiry still blocks the task when due. The driver's
+suspension and transaction logic is unchanged. The paired check was
+adopted because it resolves contradictory evidence before publication,
+while preserving both legitimate paths.
+
+The extended short-pipeline trials used SQLite and PostgreSQL 19 with
+coverage. Before the change at `207692e`, the other-task fixture first
+passed a Ref to a JSON helper and stopped during serialization. Converting
+the fixture reference to a mapping let both cells exercise the original
+reader. Only the corrected cells count below.
+
+| Evidence | Raw observation before | Raw observation after |
+|---|---|---|
+| Receipt only | Blocked on revision 1, answered | Conflict, unchanged |
+| Pointer only | Suspended until expiry, then enriching on 2, expired | Suspended until expiry, then conflict, unchanged |
+| Different fingerprints | Enriching on 2, answered | Conflict, unchanged |
+| Another question, fingerprints matching that command | Enriching on 2, answered | Conflict, unchanged |
+| Another task, fingerprints matching that command | Enriching on 2, answered | Conflict, unchanged |
+| Equal fingerprints unrelated to the command | Enriching on 2, answered | Conflict, unchanged |
+| Wrong specification identity or revision | Conflict | Conflict, unchanged |
+| Neither entry before both deadlines | Suspended | Suspended |
+| Neither entry at expiry | Blocked on 1, expired | Blocked on 1, expired |
+| Complete accepted answer | Enriching on 2, answered | Enriching on 2, answered |
+
+Each wrong advance added one revision and one checkpoint. In every
+conflict the test compares the full task, run and question histories and
+checkpoint ids before and after resume. After a missing-pointer conflict
+the separate cancellation case ends cancelled and the run deadline case
+ends failed with reason `deadline`. The unchanged
+`test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expiry`
+calls `assert_suspended` before either deadline with neither entry.
+That helper checks acquire and resume under a valid lease for both actors.
+All 22 selected cases passed after correction.
+
+**Delivered results.** No malformed pair produced a delivery or outcome
+in either version. Both subsequent endings also had no delivery or outcome.
+The valid answer retained its verbatim content and the prior prompt.
+
+## Stored release disagrees with the reviewer's command (199.7.2)
+
+### Trigger and expected behavior
+
+While testing the refusal at `services/task_review.py:284` under 185.7,
+`test_review_matches_the_recorded_command` (then in
+`test_workflow_authority.py`; moved unchanged to `test_workflow_reviews.py`
+under ruling 205.3) varied one field of a stored
+`ReviewDecision` at append. An eligible reviewer had decided to withhold
+a synthetic escalated response. The test reads back the command, receipt,
+fingerprint and decision after restoring the normal writer. In the
+`decision` case the record says release while the command and its
+fingerprint still say withhold. The decision digest was computed normally
+for the altered value. The decision id, reviewer, step, delivery and
+delivery digest did not change. No read or access check was patched.
+
+This needs a faulty producer or inconsistent stored evidence. The normal
+writer constructs the record from the accepted command in one transaction.
+There is no evidence it produces this disagreement. Under 174.40 and
+175.13 a review must preserve what the eligible reviewer decided.
+Resume should reject the inconsistency before publication and preserve
+the open question, task, run and checkpoints. No reviewed answer should
+be available to the requester.
+
+### Raw and delivered results
+
+The short workflow ran on SQLite and PostgreSQL 19 with coverage. The
+two `decision` cases failed. All ten controls passed in the same selection.
+
+| Stored evidence | Resume and storage, each store | What the requester could read |
+|---|---|---|
+| Wrong step, delivery or delivery digest | Conflict and unchanged histories for each | Neither view returned an answer |
+| Decision changed from withhold to release | No conflict. One new checkpoint, question answered, task partial with the target and outcome `released_by_review` | Ordinary delivery had no answer. The separate `Reviews.released` view returned the original synthetic answer exactly. |
+| Unaltered withhold control | `withheld_by_review` | Neither view returned an answer |
+| Unaltered release control | `released_by_review` | Only the reviewed view returned the original answer |
+
+The last two rows use the unchanged
+`test_review_requires_live_raw_access_and_exact_current_escalation`.
+The defect is an erroneous release by review. The ordinary gate did
+not deliver an answer. No external target was involved.
+
+### Failure and containment
+
+* **Failure.** `close_review` compares the step, delivery and digest and
+  then takes the result from the decision alone. It does not compare
+  the command or its fingerprint. The failure search for
+  `temporalio/temporal GetUpdateOutcome history update completed event`
+  revisited the event lookup in the earlier clarification investigation.
+  Temporal v1.26.2 [loads the referenced completion and checks its type](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/workflow/mutable_state_impl.go#L1107-L1142).
+  Its [test compares a committed outcome with the event and tries an unknown id](https://github.com/temporalio/temporal/blob/v1.26.2/service/history/workflow/mutable_state_impl_test.go#L1746-L1757).
+  Loading and checking an independent record is useful here. A matching
+  record type alone does not prove a human authorized release.
+* **Containment.** `Reviews.released` checks the requester, release,
+  task reference and outcome, then reads raw content under current access
+  and checks the escalation. The task outcome comes from the same
+  decision. It cannot independently confirm the response. A search for
+  `in-toto verifylib verify link threshold products materials mismatch`
+  found [agreement checks before reducing multiple records](https://github.com/in-toto/in-toto/blob/v3.0.0/in_toto/verifylib.py#L1265-L1301)
+  and [unequal and equal controls](https://github.com/in-toto/in-toto/blob/v3.0.0/tests/test_verifylib.py#L1270-L1310)
+  in in-toto v3.0.0. Comparing the relevant values before trusting a
+  projection transfers here. Artifact thresholds and voting do not.
+
+### Adopted under ruling 200
+
+The stage, review view and replay now verify the same decision against
+the accepted command, the receipt under the question id and the
+eligibility record. The command supplies the author for the shared
+fingerprint function. On entry the writer already requires this author
+to be the requesting principal. Releases also require the stored material
+claims to pass the writer's adverse-claim test. The requester check in
+the view still comes first. The verifier runs before content access.
+The writer still persists the same fields.
+
+The following observations are from the short workflow on SQLite and
+PostgreSQL 19 with coverage. Before correction at `041e0f9`, 32 of the
+first 46 items failed. A focused run also captured the replay value,
+a second command with another step and a historical release with a lost
+receipt. These are overlapping selections. The corrected selection
+passed 48/48 before and after 21 isolated mutations.
+
+| Evidence | Original result on each store | Corrected result on each store |
+|---|---|---|
+| Stored release for a withhold command | Published release, replay returned release | Both conflict |
+| Stored withhold for release | Published withhold | Conflict |
+| Wrong reason, alternate command, command for a different step or task | Published withhold | Conflict |
+| Changed command delivery or digest | Published withhold | Conflict |
+| Changed decision step, delivery or digest | Conflict | Conflict |
+| Changed decision author, or both authors different from the eligible principal | Published withhold | Conflict |
+| Receipt hash differs, or command absent | Published withhold | Conflict |
+| Matching release records despite an adverse material claim | Published release | Conflict |
+| Replaced decision policy reference alone | Published the same release | Same result and view, no change to policy resolution |
+| Previously released task with a contradictory decision or a missing or redirected receipt | Read and returned content | Conflict before the content reader |
+| Decision and command without an index entry | Suspended until expiry, then review expired | Same |
+| Valid release and withhold | Each committed and replayed the chosen decision | Same |
+
+For the adverse case the genuine release request was first denied by
+the writer. Only the test producer stored the contradictory records.
+The historical fixture supplies an already published task to isolate
+the reader. With the verifier enabled every refused closure preserved
+task, run and question histories and the checkpoint list. The two
+independent subsequent endings, cancellation and run deadline, both
+ended the task without a delivery or outcome.
+
+**Delivered results.** The ordinary view returned no answer throughout.
+Before correction the contradictory and adverse releases and the
+historical cases revealed the synthetic response through the review
+view. After correction none revealed it, including after either ending.
+A genuine release still returned the original response. Withhold and
+expiry revealed nothing.
+
+**Limit.** A decision and command stored without the receipt cannot be
+found through the question's index. The step remains suspended until
+expiry and the answer stays withheld. The historical read with a lost
+receipt tests a separate condition where the task already names a
+release. No change to expiry behavior was made.
+
+## Ballot receipt names a revision that was never the result (200.6, 201.3; 199.5 correction 1)
+
+### Trigger and expected behavior
+
+Found in the 200.6 survey of `after_ballot` and `wake` against the
+approval service. After Lee and Robin approve the `action-approved`
+ballot, a wake stores the `workflow.approval` receipt under the question
+id. In the trial the stored receipt names the pending revision 1 of the
+request (reference and digest of revision 1, or one of the two) while
+the request is approved at revision 2. The approval service's current
+request is unchanged. This needs a faulty producer or a damaged index
+row; the ordinary writer binds the reference and digest of the result it
+has just read in the same transaction, and no evidence shows it storing
+another revision.
+
+Expected: the stage follows the approval service's current request, as
+designed, and the receipt is the record of what the wake saw, so a
+receipt naming a revision that was never the result is refused with
+`StorageConflict` by `wake` and by the stage's `after_ballot`, with the
+task view unchanged. A receipt naming an earlier approved revision after
+the request was later consumed, expired or revoked is the ordinary
+history and must still be accepted.
+
+### Raw and delivered results before the check
+
+| Run | Raw result | Delivered |
+|---|---|---|
+| Retained trial at the commit before (`/data/tmp/wp13-200-MN25P4Nq/ballot-red`, SQLite and PostgreSQL 19, "2 failed in 49.83s") | `wake` returned `True` for the damaged receipt; the next advance moved the task to `executing` on the request approved at revision 2; one question answered; no execution; one model call | Nothing: outcome `None`, no delivery |
+| Fresh at `35e7390` with the committed damage test (SQLite and PostgreSQL 19, 18 December 2026) | `DID NOT RAISE StorageConflict` at `planning_checks.py:172` (the damaged receipt was accepted by `wake`) on both stores | Not reached |
+
+The outcome was correct and the stored receipt was wrong without
+anything noticing. The value of the check is reconstruction: a history
+whose receipt names a revision that was never the result cannot be
+rebuilt from its references.
+
+### Failure and containment
+
+* **Failure.** `wake` binds the receipt only when none exists and never
+  reads it again; `after_ballot` decides from the approval service
+  alone. Nothing compares the stored receipt with the request history.
+* **Containment.** The signal writer's position test (`waiting`,
+  principal, request head) and `after_ballot`'s binding test compare the
+  question and the request, not the receipt.
+* **Searches.** No new search. The stored-record comparisons recorded in
+  *Stored release disagrees with the reviewer's command (199.7.2)* cover
+  this failure: Temporal v1.26.2 loads the referenced completion and
+  checks it against the event before using it (point of failure), and
+  in-toto v3.0.0 compares the relevant values of independent records
+  before trusting a projection (point of containment). The same limits
+  apply: a matching record proves consistency, not that a human
+  authorised the result.
+
+### Adopted under rulings 201 and 203
+
+`_check_ballot_receipt` (`services/task_actions.py`, +36/−1 at
+`3a53d2b`) runs inside the read transaction of `wake` and `after_ballot`.
+With no receipt it does nothing. When the current request was revoked,
+expired or consumed and the receipt names another revision, the named
+revision must exist (otherwise `Missing approval receipt evidence.`),
+belong to the same request, precede the head and be `approved`
+(otherwise `Invalid historical approval receipt.`). In every case the
+receipt's reference and fingerprint must equal those of the revision it
+names (otherwise `Inconsistent approval receipt.`). It is a read-side
+comparison raising `StorageConflict` in a module this pull request
+changes; nothing a valid path stores or returns changes.
+
+**Damaged receipts (the original failure), at the candidate.** The three
+damages of `test_action_ballot_belongs_to_current_request` (`pending`,
+`reference`, `fingerprint`) each raise the conflict from `wake` and from
+`advance`, and the task view is unchanged after each. The undamaged
+advance then moves the task to `executing` with no outcome, no delivery
+and no external effect. Both stores pass. The function-level
+`test_only_an_actual_approval_can_precede_a_revocation` refuses a
+receipt naming the pending, a foreign, a later or an absent revision and
+accepts the approved revision before and after its revocation.
+
+**Ordinary histories (the positive controls, 201.4.1 and 203.5.1).**
+`test_recorded_ballot_follows_ordinary_histories` drives each history
+through the real services and asserts the whole trail. It was run in
+`test_workflow_ballots.py` and moved unchanged to
+`test_workflow_ballot_histories.py` (part `workflow-receipts`) under
+ruling 204.4; the 14 item ids are the same apart from the module path. The same file
+ran once at `35e7390` (scratch worktree, product code of that commit)
+and once at the candidate, on SQLite, PostgreSQL 14.25 and
+PostgreSQL 19.0: 7 passed in each of the six runs, and the recorded
+trails are byte-identical across all six. "Resume" is one `acquire` and
+`advance` of the ballot stage after the second wake; it is `running`
+with problem code `null` everywhere.
+
+| History | Second `wake`, 35e7390 | Second `wake`, candidate | Resume, 35e7390 | Resume, candidate | Task / request / executions / human step, both commits |
+|---|---|---|---|---|---|
+| (a) consumed by the execution | `StorageConflict` "The pending ballot changed." | same | not suspended | not suspended | `validating` / `consumed` r3 / 1 / `answered` |
+| (b) expired | `True` | `True` | not suspended | not suspended | `enriching` / `expired` r3 / 0 / `answered` |
+| (c) revoked by a rejection after quorum | `True` | `True` | suspended | suspended | `blocked` / `revoked` r3 / 0 / `answered` |
+| (d) revoked by withdrawing an approving ballot | `True` | `True` | suspended | suspended | `blocked` / `revoked` r3 / 0 / `answered` |
+| (e) a further ballot that changes nothing | `True` | `True` | not suspended | not suspended | `executing` / `approved` r2 / 0 / `answered` |
+| (f) the wake records a rejection | `True` | `True` | suspended | suspended | `blocked` / `rejected` r2 / 0 / `answered` |
+| (a) then the public `ResumeTask` after consumption | no wake issued (`waiting` is `None`) | same | `tasks.run` returned the operation `completed`, no conflict | same | `completed` (outcome `released`) / `consumed` r3 / 1 / `answered` |
+
+The historical branch is taken in (a) to (d) and accepts each time. In
+(a) the conflict comes from the signal writer's position test, not from
+the receipt check, and it is the same at `35e7390`; ruling 203.3 records
+why the late direct `wake` is correctly refused and why the public path,
+shown in the last row, does not issue it.
+
+Raw and delivered results are the same in every ordinary history at both
+commits: no outcome until the public resume completes the task with one
+execution, and no delivery in (a) to (f). The check is kept (201.4.1 as
+amended by 203.3.2). Mutation rows: *Ballot receipt evidence (201.4.2
+and 203.2.3)* in `wp-13-action-mutations.md`.
+
+### Limit
+
+A receipt that is consistent with a genuine earlier approved revision of
+the same request is accepted even if a producer substituted it on
+purpose; the check proves that the receipt names a revision that was an
+approval, not which wake wrote it. Histories with more than one replan
+and a wake by a principal other than the requester were not exercised.
+
+## Kit item at 46.5 seconds on PostgreSQL 14 (205.5)
+
+Recorded under ruling 205.5 from retained output only. No diagnostic run
+was made.
+
+### Trigger, expected and observed
+
+- **Trigger.** The repeat whole-group run of `workflow-kit` at `af3d107`
+  under ruling 204.6.2, on PostgreSQL 14.25.0 started for the run (port
+  48639). The command was `-n 2 --dist=worksteal` with coverage and the
+  ci.yml kit selection. It ran from 01:24:17 to 01:36:07 UTC on
+  2026-12-19.
+- **Expected.** Every kit item at or below 30 seconds.
+- **Observed.**
+  `test_workflow_authority.py::test_review_matches_the_recorded_command[asyncio-postgres-author]`
+  passed in 46.499 seconds. In the other five whole-group kit runs since
+  the function was added, the same item took 19.503 seconds (pass 1,
+  PostgreSQL 14), 16.560 (pass 1, PostgreSQL 19), 16.203 (pass 2,
+  PostgreSQL 19), 21.393 (r204, PostgreSQL 14) and 17.964 (r204,
+  PostgreSQL 19). The next-slowest item in the same run took 24.957
+  seconds. All 130 items passed in 704.01 seconds, and the serial sum was
+  1,381.994 seconds, against 1,417.603 seconds in the first r204 run on
+  PostgreSQL 14.
+
+### Retained data
+
+- **JUnit.** The file records only the total of 46.499 seconds. It has no
+  setup, call or teardown split, and the test case has an empty properties
+  element.
+- **Durations report** (`--durations=25`). The call phase took 42.61
+  seconds, so setup and teardown together took 3.889 seconds. Neither
+  phase is in the 25 slowest, so they are not retained separately.
+- **Load averages** (1, 5 and 15 minutes). They were 1.32, 1.86 and 1.96
+  at the start and 1.99, 2.23 and 2.11 at the end. No other pytest process
+  was running at the start.
+- **Log.** Apart from the progress dots, coverage and the durations table,
+  the log has nothing for the item: no warning, no suspended-frame report
+  and no watchdog dump. The suspended-frame report fires at 48 seconds and
+  the watchdog at 60.
+- **Server log.** The PostgreSQL server log was deleted with the server's
+  data directory when the run ended.
+
+The retained data does not resolve the extra time of about 25 seconds in
+the call phase into individual waits. It cannot show whether it was a
+single wait of more than 15 seconds.
+
+### Disposition
+
+Ruling 205.2 attributes the kit ceiling breaches to placement. The 44
+review-command items move to `workflow-reviews` (205.3), with a 75-second
+item ceiling. The cause of this one excess is not diagnosed.

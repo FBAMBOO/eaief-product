@@ -132,6 +132,18 @@ VERIFICATION_EXTENSIONS = {
         "claim_presence",
     ),
 }
+WORKFLOW_EXTENSIONS = {
+    "Task": (
+        "run",
+        "effective_mode",
+        "mode_decision",
+        "delivery",
+        "review",
+        "outcome",
+        "transition_reason",
+    ),
+    "Operation": ("task", "run"),
+}
 GOVERNED_EXTENSIONS = {
     "Capability": ("adapter", "supported_operations"),
     "ActionIntent": ("step", "data_classification", "scope", "action_digest"),
@@ -471,6 +483,7 @@ def wire_instance(draw, model):
     for field in (
         *VERIFICATION_EXTENSIONS.get(model.__name__, ()),
         *GOVERNED_EXTENSIONS.get(model.__name__, ()),
+        *WORKFLOW_EXTENSIONS.get(model.__name__, ()),
     ):
         wire[field] = draw(present_budget_field(model, field))
     if model.__name__ == "ClaimAssessment" and wire["outcome"] == "supported":

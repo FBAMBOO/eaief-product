@@ -16,7 +16,7 @@ from eaief.ports import transaction
 from eaief.services.approvals import ApprovalPolicies, ApprovalRequests
 from eaief.services.execution import ExecutionBroker, ToolRoute
 from eaief.services.execution.journal import execution_ref
-from tests.governed_actions import validated
+from tests.governed_actions import setup, validated
 from tests.integration.test_budget_ledger import definition
 from tests.policy.examples import permit
 from tests.simulators.actions import Instrument
@@ -35,14 +35,20 @@ async def scenario(
     operations=("status", "readback", "cancel", "compensate"),
     cap_unit="calls",
     effect="reversible_write",
+    prepare_only=False,
 ):
-    c = await validated(
+    build = setup if prepare_only else validated
+    c = await build(
         world,
         cost_unit=cap_unit,
         supported_operations=operations,
         supports_idempotency=idempotent,
         effect=effect,
     )
+    if prepare_only:
+        await c.planning.install_profile(
+            world.request(), c.profile, JsonObject({"checks": ["step_criteria"]})
+        )
     destination = world.target(prefix="dst")
     if action is None:
         intent = c.intent(scope="single")
@@ -69,7 +75,7 @@ async def scenario(
             {
                 "eligible_principals": [person.principal for person in people],
                 "quorum": 2,
-                "lifetime_seconds": 3600,
+                "lifetime_seconds": 120 if prepare_only else 3600,
                 "separation_of_duties": "exclude_requester",
                 "rejection_ends_request": veto,
                 "reapprove_on_resume": reapprove,
@@ -106,6 +112,18 @@ async def scenario(
     tool.instrument = instrument
     route = instrument_route(destination)
     broker = ExecutionBroker(c.admission, {(c.cap, intent.target): route}, secrets={})
+    if prepare_only:
+        return SimpleNamespace(
+            case=c,
+            broker=broker,
+            instrument=instrument,
+            people=people,
+            policy=policy,
+            intent=intent,
+            route=route,
+            rules=rules,
+            destination=destination,
+        )
     await broker.budgets.configure(world.request(), definition(world, c.task, "task", 100))
     cmd = c.execution(intent)
     queued = await broker.queue(world.request(), cmd)

@@ -40,6 +40,7 @@ from .records import RevisionRepository
 from .registry import SQLInitialTypes
 from .security import SQLSecurity
 from .sources import SQLBlobStore, SQLSourceData
+from .workflow import SQLWorkflowData
 
 
 class SQLUnit(SecurityUnit):
@@ -58,6 +59,9 @@ class SQLUnit(SecurityUnit):
 
     async def idempotency(self, operation: str) -> Idempotency:
         return RequestBindings(self.scope, operation)
+
+    async def workflow_data(self) -> SQLWorkflowData:
+        return SQLWorkflowData(self.scope)
 
     async def leases(self) -> Leases:
         return FencedLeases(self.scope)
@@ -173,6 +177,10 @@ class SQLStore(SecurityStore):
         unit = await self._begin(ctx, write=False, snapshot=True)
         async with managed_snapshot(unit) as snapshot:
             yield snapshot
+
+    def supports_workflow(self) -> bool:
+        """Provide tenant-local workflow scheduling and fenced lease renewal."""
+        return True
 
     async def begin(self, context: RequestContext, write: bool = True) -> SQLUnit:
         """Acquire a tenant-bound connection and writer lock, or raise a redacted problem."""

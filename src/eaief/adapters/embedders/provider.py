@@ -201,6 +201,7 @@ class OpenAIEmbedder:
             self.version,
             items[0].classification,
             record,
+            ids=self.ids,
             verify_input=verify,
         )
         status = None

@@ -28,7 +28,7 @@ from eaief.model import (
 from eaief.model.budget import Dimension
 from eaief.ports import SecurityUnit, UnitOfWork, transaction
 from eaief.ports.budget_storage import Account, budget_data
-from eaief.ports.context_call import ContextBudgetAdmission
+from eaief.ports.context_call import ContextBudgetAdmission, model_booking
 from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import authority
 
@@ -255,6 +255,26 @@ class BudgetLedger:
         )
         return result[0]
 
+    async def sweep(self, ctx: RequestContext, tenant: Ref, limit: int) -> tuple[Reservation, ...]:
+        """Classify one bounded page of due reservations in the tenant writer."""
+        if (
+            type(limit) is not int
+            or limit <= 0
+            or tenant.tenant != ctx.tenant
+            or tenant.id != ctx.tenant
+            or tenant.kind != "other_registered"
+        ):
+            raise InvalidValue("Supply the caller's tenant and a positive page size.")
+
+        async def apply(writer: BudgetWriter) -> tuple[Reservation, ...]:
+            ids = await writer.data.due(self.policy.clock.now(), limit=limit)
+            return tuple([await writer.expire(await writer.data.current(key)) for key in ids])
+
+        result, _ = await self._change(
+            ctx, "budget.sweep", tenant, JsonObject({"limit": limit}), apply
+        )
+        return result
+
     async def balance(self, ctx: RequestContext, budget: Ref) -> Account:
         """Read figures only after a permit on the exact budget."""
         if budget.kind != "other_registered" or budget.tenant != ctx.tenant:
@@ -295,6 +315,8 @@ class BudgetLedger:
         observed: Callable[[Result, BudgetQuantity], BudgetObservation],
         *,
         consumes: frozenset[Dimension],
+        publish: Callable[[SecurityUnit, Result, tuple[Reservation, ...]], Awaitable[None]]
+        | None = None,
     ) -> tuple[Result, tuple[Reservation, ...]]:
         """Return the durable settlement receipts together with the operation result."""
         holds, fresh = await self._reserve(ctx, task, stage, bounds, expires_at, consumes)
@@ -302,8 +324,10 @@ class BudgetLedger:
             raise StorageConflict(
                 "This call already has a durable reservation; reconcile its receipt."
             )
-        result = await operation()
-        return result, await self._settle_call(ctx, task, holds, bounds, result, observed)
+        with model_booking(ctx) as booking:
+            booking.holds = tuple(map(ref, holds))
+            result = await operation()
+        return result, await self._settle_call(ctx, task, holds, bounds, result, observed, publish)
 
     async def context_call(
         self,
@@ -333,8 +357,10 @@ class BudgetLedger:
                     "This call already has a durable reservation; reconcile its receipt."
                 )
             holds = receipts
+            booking.holds = tuple(map(ref, receipts))
 
-        result = await operation(reserve)
+        with model_booking(ctx) as booking:
+            result = await operation(reserve)
         if holds is None:
             raise StorageIntegrity("The context provider did not reserve its budget.")
         await self._settle_call(ctx, task, holds, bounds, result, observed)
@@ -348,18 +374,24 @@ class BudgetLedger:
         bounds: tuple[BudgetQuantity, ...],
         result: Result,
         observed: Callable[[Result, BudgetQuantity], BudgetObservation],
+        publish: Callable[[SecurityUnit, Result, tuple[Reservation, ...]], Awaitable[None]]
+        | None = None,
     ) -> tuple[Reservation, ...]:
         observations = [
             (hold.id, observed(result, upper)) for hold, upper in zip(holds, bounds, strict=True)
         ]
 
         async def settle_call(writer: BudgetWriter) -> tuple[Reservation, ...]:
-            return tuple(
+            settled = tuple(
                 [
                     await writer.settle(await writer.owned(task, identifier), usage)
                     for identifier, usage in observations
                 ]
             )
+
+            if publish is not None:
+                await publish(writer.unit, result, settled)
+            return settled
 
         settlement_id = digest(
             {"call_request": ctx.request_id, "reservations": [h.id for h in holds]}

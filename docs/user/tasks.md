@@ -1,0 +1,179 @@
+# Embedded tasks
+
+Use `from eaief import Engine` in the application that owns the task.
+The application names a store, supplies an authenticated request context
+and installs the services the task can use. Nothing sends a prompt until
+you configure a provider and authorize its destination.
+
+## Open the engine
+
+Follow the [persistence guide](persistence.md) to migrate the store.
+Supply the same settings and explicit location throughout. The async
+context manager calls your `configure` function with the enforcement
+service for that store. Return a `Runtime` from
+`eaief.services.task_runtime`. Share the requirements service between
+context and enrichment, the ledger between calls and enrichment, and
+the enforcement service between the workflow and delivery.
+
+```python
+from eaief import Engine
+
+
+async def submit(settings, location, configure, ctx, create, prompt, envelope, spec, run):
+    async with Engine.open(settings, location, configure) as engine:
+        operation = await engine.tasks.create(ctx, create, prompt, envelope, spec)
+        command = run(operation.task)
+        await engine.tasks.run(ctx, command)
+        return await engine.tasks.read(ctx, operation.task)
+```
+
+Here `run` is your function that builds a `RunTask` for the new task
+reference. The caller supplies a `CreateTask` with an idempotency key,
+an `OriginalPrompt`, the matching `RequestEnvelope` and a
+`TaskSpecification`. Save the key and the returned operation. Reuse a
+key only for the same request. If you ask the engine to obtain a
+specification from the model, provide its call budget at creation.
+Synchronous hosts can use `engine.sync` from outside an event loop.
+Inside an event loop, await the operation directly.
+
+Choose a model adapter and workflow manifest from the installed tenant.
+Configure the requirements profile, projected destinations, verification
+policy, stage label, budget bounds, maximum rounds, reviewer and human
+deadlines. Supply a coordinator for each tenant the worker serves.
+Coordination uses the service identity. Work on behalf of a requester
+uses their current authority and records the coordinator and run.
+Revoked authority cannot be restored by replaying an older request.
+
+## Read and continue a task
+
+`tasks.read(ctx, task)` returns the current task, operation, outstanding
+step reference, mode decisions and gaps. `operations.read(ctx, ref)`
+reads an operation. Both return the same missing-record problem for
+someone else's reference as for an absent record. A workflow permit
+alone does not give a second principal the creator's view.
+
+| State or observation | Operator action |
+|---|---|
+| `received`, `scoped`, `enriching` | Inspect intake and the latest requirements report. Keep the original operation reference. |
+| `waiting_human` | Read the outstanding question. Submit a clarification through `tasks.clarify` or route a review to the designated independent reviewer. |
+| `awaiting_approval` | Send the exact plan and action binding to eligible voters. Submit decisions through the approval service. A resume command carries no vote. |
+| `planning`, `executing`, `validating` | Check the current stage, budget and broker records before starting further work. |
+| `retry_wait` | Allow the recorded timer to become due. Restarting a worker does not reset the deadline. |
+| `blocked` | Inspect the gaps, mode decision and transition reason. Supply missing evidence or resolve the policy or configuration problem before requesting resume. |
+| `cancel_requested`, `reconciling` | Inspect the broker's execution and receipt history. Resolve the external effect through the broker before making a replacement plan. Never resubmit an uncertain effect by hand. |
+| `completed`, `partial` | Request `tasks.delivered(ctx, task)`. Check the delivery disposition and task outcome before presenting an answer. |
+| `failed`, `cancelled`, `archived` | Preserve the operation and audit history. The state alone cannot establish whether an external effect occurred. |
+
+Use `tasks.resume` with a `ResumeTask` after answering a question.
+An unanswered live question stays open. Clarification changes the
+specification and requires fresh checks. A reviewer uses
+`tasks.decide_review`. The requester and coordinator cannot review
+their own work. Review cannot release a material unsupported or
+contradicted claim. The original answer stays unchanged. An expired
+review can leave the task partial with no answer released.
+
+Use `tasks.cancel` with a `CancelTask` for a cancellation request.
+For a restart use `tasks.recover()` for one bounded sweep or run
+`tasks.serve()` as a managed worker. A sweep enumerates the configured
+tenants. A successor needs a valid lease and the same pipeline.
+Choose positive durations in seconds for leases, renewal, stages,
+tasks, retries and ticks. Renewal plus the stage duration must be
+strictly shorter than the lease. Configure the retry count, tenant
+limit and work limit per tick. Check a failed stage's diagnostic code
+and audit trail without copying stage content into a log.
+
+### What a restart repeats
+
+RUN-01 and RUN-02 commit together. If a worker stops during RUN-01,
+the store rolls back the prompt, request and run together. Repeat intake
+with the same request and idempotency key. After RUN-02 commits, recovery
+uses the stored request.
+
+If a worker stops inside the retrieval round before RUN-08 commits,
+recovery starts from the last committed checkpoint (RUN-05 on the
+first round). The worker recomputes the following steps from stored inputs.
+
+| Step | What the worker repeats |
+|---|---|
+| RUN-06 | Identify the open evidence gaps. |
+| RUN-07 | Derive retrieval plans and their keys. |
+| RUN-09 | Read the stored result references. |
+| RUN-10 | Resolve those results against the evidence. |
+
+All four share the RUN-08 checkpoint. A completed retrieval and its
+recorded charge are reused, so restarting does not repeat either.
+
+## Decisions, actions and spend
+
+Control increases from `agent_autonomous` through `hybrid` to
+`eaief_controlled`. The engine selects the highest common declared mode
+at or below the request and at or above the required minimum. Read the
+mode history newest first. A lower supported mode is a recorded
+degradation. A request below the floor or an unsupported combination
+cannot proceed. If submission risk raises the floor beyond the active
+mode, the task blocks before queueing.
+
+For the embedded action path supply `ActionSettings` including the
+execution broker, planner destination, validation profile, classification,
+scope, minimum for every risk class, outcome on rejection and expiry,
+and a replan bound. Controlled planning uses structured model output.
+Hybrid planning accepts a proposal from the configured agent. Both go
+through plan validation. The planner cannot set its own risk or vote
+on its own behalf. A pending ballot creates no queued execution.
+When expiry permits replanning, the replacement plan needs fresh
+authority. With a blocking policy, an expired or rejected ballot
+ends the wait without a submission.
+
+If the proposal fails validation in the planner, the operation reports
+`invalid-value` and the task fails with `stage_failure`. The task view
+does not include the model's proposal text.
+
+For a blocked submission, compare the RUN-16 checkpoint with the
+execution journal. A refused queue request has an audit entry and no
+execution. If a queued action loses authority before submission, the
+broker records `cancelled_before_submit` on withdrawal or
+`failed_pre_submit` at submission. Neither outcome records a tool call.
+If withdrawal cannot be confirmed, the task stays at dispatch. Recover
+the existing request and check its authority again before proceeding.
+
+At RUN-17, read the task with `Tasks.read`. A nonempty
+`TaskView.pending_execution` identifies the execution that holds the run.
+Resolve it through the broker by reconciliation, compensation or
+manual disposition. An unverified corrective action also holds the run.
+While held, a task cannot end or replan. Other runs can progress while
+the worker waits for the lease to expire. Once the execution settles,
+cancellation applies normally and the first advance applies an overdue
+deadline. The checkpoint and audit preserve the settled reference.
+
+When a correction reverses a mismatch, RUN-17 can return to RUN-05
+within the replan bound. The new plan requires fresh admission and
+any required approval. At the bound the task blocks. Reversing an
+already verified effect always blocks, so repeating that action
+requires an explicit human decision. Neither reversal releases the
+original result.
+
+Use the [budget ledger](budgets.md) to configure applicable limits and
+reserve an upper bound before each billable call. Inspect outstanding
+holds as well as settled amounts. Never treat a missing observation
+as a free call. For diagnosis follow the task revisions, stage
+checkpoints, input and output digests, human steps, timers, mode
+decisions, budget entries, execution journal and delivery records.
+A verified execution and a released answer are separate observations.
+
+## Test a workflow adapter
+
+Publish the factory in the `eaief.workflow` entry point group. Declare
+only implemented capabilities. The local driver requires checkpoints,
+leases, timers, resume and cancellation, and an options object that
+can bind its stage driver. The optional Temporal client delegates to
+a separately installed worker. It requires an authorized client and
+matching worker responses. It does not supply the local stage driver.
+
+Build an `Example` from `eaief.ports.testing.workflow` with two fresh
+tasks, lease acquisition, a restart function, a controllable clock,
+stage entry observations, durable timer reads and receipt counts.
+Run `await check_behaviour(adapter, example)` from the same module.
+The example exercises a timed pause, a named signal and completion.
+The repository's local and sample adapters can be checked with
+`uv run pytest tests/contract/test_workflow_engine.py -k test_public_workflow_kit --cov-fail-under=0`.
+Run the full suite separately for the coverage gate.

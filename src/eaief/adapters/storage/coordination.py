@@ -182,6 +182,28 @@ class FencedLeases(Leases):
         if await self.current(lease.resource) != lease:
             raise StorageConflict("The lease is expired or its fence is stale.")
 
+    async def renew(self, lease: Lease, seconds: int) -> Lease:
+        """Extend a currently owned generation without minting another fence."""
+        if type(seconds) is not int or seconds < 1:
+            raise InvalidValue("A lease requires a positive duration.")
+        with self.scope.operation(write=True):
+            await self.require(lease)
+            now = as_utc(self.scope.clock.now())
+            if now >= lease.expires_at:
+                raise StorageConflict("Cannot renew an expired lease.")
+            try:
+                expires = now + timedelta(seconds=seconds)
+            except OverflowError as error:
+                raise InvalidValue("The requested lease duration is too long.") from error
+            await self.scope.db.execute(
+                update(leases)
+                .filter_by(**self._key(lease.resource))
+                .values(expires_at=expires.isoformat(timespec="microseconds"))
+            )
+            return Lease(
+                resource=lease.resource, holder=lease.holder, fence=lease.fence, expires_at=expires
+            )
+
     async def release(self, lease: Lease) -> None:
         with self.scope.operation(write=True):
             await self.require(lease)

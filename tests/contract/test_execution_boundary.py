@@ -14,11 +14,13 @@ pytestmark = pytest.mark.contract
 SOURCE = Path(__file__).resolve().parents[2] / "src/eaief"
 # These are existing asynchronous cancellation operations on other published types.
 OTHER_CANCEL = {
+    "services/task_runtime.py": {"self.workflow", "scope"},
     "adapters/models/_stream_handle.py": {"self._scope"},
     "adapters/models/completion.py": {"self.scope", "active"},
     "adapters/models/litellm.py": {"group.cancel_scope"},
     "adapters/storage/sqlite/__init__.py": {"physical", "owner"},
     "ports/testing/models.py": {"provider"},
+    "ports/testing/workflow.py": {"resumed"},
 }
 
 
@@ -47,6 +49,14 @@ def test_effect_reference_and_alias_are_detected(attribute):
     assert list(
         effect_references("services/planning/service.py", f"effect = adapter.{attribute}\neffect()")
     ) == [1]
+    if attribute == "cancel":
+        for receiver in ("self.workflow", "scope"):
+            assert not list(effect_references("services/task_runtime.py", f"{receiver}.cancel()"))
+        assert list(effect_references("services/other.py", "scope.cancel()")) == [1]
+        assert list(effect_references("services/other.py", "self.workflow.cancel()")) == [1]
+        assert list(effect_references("services/task_runtime.py", "adapter.cancel()")) == [1]
+        assert list(effect_references("ports/testing/other.py", "resumed.cancel()")) == [1]
+        assert list(effect_references("ports/testing/workflow.py", "adapter.cancel()")) == [1]
 
 
 @pytest.mark.anyio
