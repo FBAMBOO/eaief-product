@@ -2511,3 +2511,37 @@ The selected items, change, logs and JUnit files are kept per trial under
 The engine stop in the test is a replaced `acquire`. For `run` and
 `resume`, the red record therefore shows which run the command was
 directed at, not what driving that run would have done.
+
+## Fabricated checkpoint with its index entry (208.6)
+
+* **Trigger.** A writer with direct access to the store writes a
+  `StageCheckpoint` together with its `workflow.stage` index entry. The
+  two agree in the run anchor, stage, iteration and digest, but the
+  checkpoint was not committed by the stage.
+* **What the stage reader compares.** `_result` in `task_runtime.py`
+  requires all of the following, or refuses with `StorageConflict`:
+  - an index entry under the digest of run, stage and iteration;
+  - the checkpoint's digest equal to the entry's fingerprint;
+  - the checkpoint's run, stage and iteration equal to the requested
+    ones;
+  - at least the minimum number of outputs for the stage.
+* **What it cannot compare.** Whether the stage itself committed the
+  pair. A checkpoint that agrees with its index entry is, for the reader,
+  the written one. Telling them apart needs a commitment kept outside
+  those rows, such as a chained or signed record of what the writer
+  committed. That is a storage-port capability, not part of WP-13.
+* **What later steps compare** (by reading, not by a run):
+  - RUN-11 to RUN-21 compare the sufficiency report named by the RUN-08
+    checkpoint with the report of the current published gate.
+  - A prerequisite's last output is opened through its own reader:
+    `context.reopen` for a context package, and the delivery gate
+    reader and delivery data for a delivery.
+  - The action path compares the proposal and dispatch checkpoints with
+    the proposed action, the ballot receipt and the dispatch status.
+
+  So a fabricated checkpoint can redirect a stage only to records that
+  pass their own readers for the same task.
+* **Disposition.** No product change, and no test that would claim to
+  detect it (ruling 208.6). It is listed with the open limits in the PR
+  body. Whether the storage port should carry a committed chain goes to
+  the final WP-13 ruling as a candidate.
