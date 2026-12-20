@@ -8,7 +8,7 @@ lost; nothing here is awaited inside a store transaction or the fenced write.
 from collections.abc import Mapping
 from datetime import datetime
 from math import isfinite
-from typing import Final
+from typing import Final, cast
 
 import anyio
 
@@ -16,6 +16,7 @@ from eaief.kernel import errors
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import ConfigurationError, EAIEFError, OperationTimeout
+from eaief.kernel.plugins import discover_plugins
 from eaief.model import JsonObject, TelemetryPoint
 from eaief.ports import Telemetry
 from eaief.services.policy.enforcement import bounded_export
@@ -108,3 +109,11 @@ class StageSpans:
                     await telemetry.span(context, point)
 
                 await bounded_export(export, deadline)
+
+
+def stage_spans(adapter: str, clock: Clock, seconds: float, names: Mapping[str, str]) -> StageSpans:
+    """Resolve the configured ``eaief.telemetry`` plugin by name for the stage spans."""
+    plugin = discover_plugins("eaief.telemetry").get(adapter)
+    if plugin is None:
+        raise ConfigurationError("The configured telemetry adapter is not installed.")
+    return StageSpans(cast(Telemetry, plugin.factory({})), clock, seconds, names)

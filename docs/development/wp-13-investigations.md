@@ -2788,6 +2788,19 @@ process module then passed in full on each of SQLite, PostgreSQL 14
 and PostgreSQL 19. No refused history is a product
 history, so 210.4.5 did not apply.
 
+Gate 195.8 for 3b-2c-4 found that the kit's stranger `cancel`
+(`adapter.cancel` in `ports/testing/workflow.py`) broke the execution
+boundary guard, which allows a `cancel` call in that file only on
+`resumed` (`tests/contract/test_execution_boundary.py`). The guard is
+unchanged. The stranger's `cancel` moved to `resumed` on the second
+run while its timer is pending, and the kit requires that the run's
+status and the timer are unchanged afterwards; `query` and `signal`
+stay on the first run. With the principal comparison in
+`Local.cancel` removed, `tests/contract/test_workflow_engine.py` gave
+2 failed on SQLite (`test_public_workflow_kit[local]` and `[sample]`);
+restored, the kit, layer and boundary modules passed on SQLite,
+PostgreSQL 14 and PostgreSQL 19.
+
 ## Superseded review release before the raw read (210.6.1, L-2; ruled correction)
 
 * **Trigger.** Finding L-2 at `bea87aa`: `Reviews.released` checked
@@ -2995,9 +3008,11 @@ RUN-04, RUN-11, RUN-15, RUN-17, RUN-20 and RUN-21 declare only
 
 ### Spans (210.3.2 to 210.3.6, 211.5)
 
-* `src/eaief/engine/runtime.py` resolves one `Telemetry` plugin from
-  `eaief.telemetry` by `Runtime.telemetry` (default `logging`); an
-  unknown name is a `ConfigurationError`. The enforcer is not wired.
+* `stage_spans` in `src/eaief/services/task_spans.py` resolves one
+  `Telemetry` plugin from `eaief.telemetry` by `Runtime.telemetry`
+  (default `logging`); an unknown name is a `ConfigurationError`.
+  `src/eaief/engine/runtime.py` calls it, so the engine imports only
+  services (`tests/contract/test_layers.py`). The enforcer is not wired.
 * `src/eaief/services/task_spans.py` (`StageSpans`) is the one helper.
   `record` buffers a `TelemetryPoint` without I/O; `flush` exports under
   one deadline of `Runtime.telemetry_seconds`, shielded, through

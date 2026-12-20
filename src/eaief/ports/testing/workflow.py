@@ -91,10 +91,9 @@ async def check_behaviour(adapter: WorkflowEngine, example: Example) -> None:
         return WorkflowSignal(name=name, idempotency_key=key, arguments=JsonObject({"step": step}))
 
     wake = signal(ex.signal_name, "wake", timer.target.id)
-    # Only the run's principal may read, wake or cancel it; nothing changes for the owner.
+    # Only the run's principal may read or wake it; nothing changes for the owner.
     await _refuse(adapter.query(ex.stranger, run))
     await _refuse(adapter.signal(ex.stranger, run, wake))
-    await _refuse(adapter.cancel(ex.stranger, run, "Stop"))
     _require(
         await adapter.query(ctx, run) == accepted[0]
         and await ex.receipts(run) == 0
@@ -127,6 +126,13 @@ async def check_behaviour(adapter: WorkflowEngine, example: Example) -> None:
     await resumed.resume(ctx, other, await ex.acquire(other, "pause"))
     pending = await ex.timer(other)
     _require(pending.state == "pending", "Timer was not armed.")
+    # Only the run's principal may cancel it; the waiting run and its timer stay as they were.
+    before = await resumed.query(ctx, other)
+    await _refuse(resumed.cancel(ex.stranger, other, "Stop"))
+    _require(
+        await resumed.query(ctx, other) == before and await ex.timer(other) == pending,
+        "Another principal cancelled the run.",
+    )
     ex.expire()
     recovered = ex.restart()
     await _reject(recovered.signal(ctx, other, signal(ex.signal_name, "late", pending.target.id)))

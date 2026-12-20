@@ -410,6 +410,11 @@ the first change and after the last. Both stores gave the same items.
 
 No other item failed in any trial.
 
+In 3b-2c-4 the kit's stranger `cancel` moved to `resumed` on the second
+run (execution boundary guard). The `cancel` row was repeated on SQLite
+against the kit module only: `test_public_workflow_kit[local]` and
+`[sample]` failed (2 failed, 7 passed, 2 skipped); the restored source passed.
+
 ## Cancelled and failed endings (210.6.2, L-3)
 
 Trial m27 of the 174.53 matrix (the outbox append of the transition
