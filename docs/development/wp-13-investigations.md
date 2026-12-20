@@ -2004,7 +2004,7 @@ history and must still be accepted.
 
 | Run | Raw result | Delivered |
 |---|---|---|
-| Retained trial at the commit before (`/data/tmp/wp13-200-MN25P4Nq/ballot-red`, SQLite and PostgreSQL 19, "2 failed in 49.83s") | `wake` returned `True` for the damaged receipt; the next advance moved the task to `executing` on the request approved at revision 2; one question answered; no execution; one model call | Nothing: outcome `None`, no delivery |
+| Retained trial at the commit before (the 200.6 red record kept outside the repository with the 3b-2c-1 evidence, SQLite and PostgreSQL 19, "2 failed in 49.83s") | `wake` returned `True` for the damaged receipt; the next advance moved the task to `executing` on the request approved at revision 2; one question answered; no execution; one model call | Nothing: outcome `None`, no delivery |
 | Fresh at `35e7390` with the committed damage test (SQLite and PostgreSQL 19, 18 December 2026) | `DID NOT RAISE StorageConflict` at `planning_checks.py:172` (the damaged receipt was accepted by `wake`) on both stores | Not reached |
 
 The outcome was correct and the stored receipt was wrong without
@@ -2275,6 +2275,22 @@ The table is at `984fb12` with the 208.5 correction applied: before it,
 total row). The check of 208.5 in `Tasks.read` now refuses their input
 first, so they moved to defence in depth.
 
+### Reconciliation with the posted table (210.6.5)
+
+The table posted on PR #86 (comment 7864682668) gives local 23 detected
+and 57 test added, and totals of 90 detected, 205 test added and 10
+defence in depth. This record gives local 22 and 58, and totals of 89,
+206 and 10 before the 208.5 move (89, 204 and 12 after it). The two
+differ in one row, `local-689.1`. Its trial failed one of two witness
+items, `test_local_disposition_refusals[718.2-reconciling-restart]`, a
+case added in this checkpoint for `local-718.2`. The posted table was
+generated from the trial results and counts any failing witness as
+"detected by". This record applies the definition below, under which
+only a test present at `99ef58c` counts, so the row is "test added".
+Every other row is classified identically. The posted table is
+therefore off by this one row; the record stands. Read against the
+posted table, its totals after 208.5 would be 90, 203 and 12.
+
 "Detected by" names a test present at `99ef58c` that failed in the
 trial. "Test added" names a test added in this checkpoint. That test
 makes the condition true, asserts the exact exception and message, and
@@ -2383,7 +2399,7 @@ PostgreSQL 14 and 19.
 |---|---|---|
 | Completed: S1 (041 ×4, plus `supported`, `unsupported` and `rebuild`), S2 (×4), the S2 clarification, S4 (`action-approved`, `action-unconditional`), the five kill segments and their control, the round interruption and its baseline, the submission kill, the reversal with a new ballot, downtime and the three fresh-process kit cases | 28 | `completed_history` (the kit cases on the kit route). Receipts are resolved for every S4 run. Every present S1 claim is traced through AC-17, in the 041 cases and in `supported` and `rebuild`. |
 | Suspended or blocked: S4 expiry and risk, S2 missing, the S1 recovery cases `unassessed`, `still-invalid` and `close`, the two blocked reversals | 8 | `suspended_history` |
-| Cancelled or failed: four cancellations, two deadline cases in `test_workflow_processes.py`, `test_settled_mismatch_at_limit[deadline]` | 7 | Not rebuilt. No oracle reconstructs a cancelled or failed history. Each test checks its own snapshot, edges and audits (`check_commit` for the reversal). |
+| Cancelled or failed: four cancellations, two deadline cases in `test_workflow_processes.py`, `test_settled_mismatch_at_limit[deadline]` | 7 | The embedded `cancelled` case is rebuilt by `cancelled_history` (210.6.2). The other six are not rebuilt; what each checks is in *Cancelled and failed endings under m27 (210.6.2, L-3)*, which corrects the earlier claim that each checks its own edges and events. |
 | Still running after a refused step: `test_replanned_dispatch_belongs_to_the_current_action[*]`, `test_settled_round_resumes_without_a_second_call_or_charge`, the refusal cases of `test_action_refusal_at_publication` | — | Not rebuilt. Each compares a store snapshot before and after the refused step. The enrichment round test builds its task directly, with no intake route to rebuild. |
 
 The completed digests are compared with an answer key in the 041 cases
@@ -2541,6 +2557,12 @@ directed at, not what driving that run would have done.
 
   So a fabricated checkpoint can redirect a stage only to records that
   pass their own readers for the same task.
+* **Open limit beside it (210.5.3).** A direct evaluation of the
+  sufficiency check over a fabricated specification revision returns
+  what the stored revision supports (`not_applicable` in B6 of 209.4.3),
+  because the check evaluates what is stored. The workflow refuses to
+  advance on that revision since 209.4.3; the direct evaluation is not
+  changed. Recorded here, no product change.
 * **Disposition.** No product change, and no test that would claim to
   detect it (ruling 208.6). It is listed with the open limits in the PR
   body. Whether the storage port should carry a committed chain goes to
@@ -2679,3 +2701,207 @@ stays `waiting_human` on revision 1.
 Mutation trials, on SQLite and PostgreSQL 19 over the whole receipts
 module (36 items). Controls passed 36 of 36 before the first trial and
 after the last; rows are in `wp-13-action-mutations.md`.
+
+## Another principal's query, signal and cancel (210.4, M-1; ruled correction)
+
+### Trigger, expected and observed
+
+* **Trigger.** Reported by the Reviewer at `bea87aa` (finding M-1). A
+  second principal of the same tenant, admitted by policy for workflow
+  access, calls `query`, `signal` and `cancel` on a run it did not start.
+* **Expected.** `PolicyDenied` for each call, before any replay or
+  change, as `reopen` already does; the run, its operation and its
+  receipts unchanged. The owner's own calls still work. `acquire` stays
+  a coordinator call.
+* **Observed at `b0b9756`** on SQLite, PostgreSQL 14 and PostgreSQL 19,
+  identically: `query` returned the run's operation (`running`), `signal`
+  was accepted and `cancel` cancelled the run.
+
+### Raw and delivered results
+
+`test_engine_refuses_another_principal_of_the_tenant`
+(`test_workflow_authority.py`) prints one `RAW-M1` record: the raw return
+or exception of each call by the stranger, and whether the stored run,
+operation, task and receipts are unchanged (the delivered state).
+- **Red at `b0b9756`:** `{"query": {"returned": "running"}, "signal":
+  {"returned": null}, "cancel": {"returned": "cancelled"}}`, stored state
+  changed. The kit (`test_public_workflow_kit[local]` and `[sample]`) also
+  failed: 3 failed, 1 passed on each store.
+- **Green at the correction:** 4 passed on each store; each call raises
+  `PolicyDenied` and the stored state is unchanged.
+- **Positive control.** In the same test, the owner then queries,
+  signals once and cancels; the operation ends `cancelled` with one
+  receipt. The kit's own steps, run by `Example.context`, are the second
+  control.
+- **Temporal.** `test_temporal_client_addresses_only_the_callers_own_workflow`
+  passes at `b0b9756` and at the correction: the client's workflow
+  address is a digest of tenant, principal and run, so the stranger's
+  three calls reach another address and raise `StorageConflict`, with no
+  call on the owner's workflow (`RAW-M1-TEMPORAL`). Removing the
+  principal from the address fails it (mutation record).
+
+### Failure and containment
+
+* **Failure.** The Temporal v1.26.2 searches already recorded (see
+  *Stored release disagrees with the reviewer's command*) load the
+  record named and check it before use; they do not cover caller
+  binding. A search for that stage read
+  [the default authorizer](https://github.com/temporalio/temporal/blob/v1.26.2/common/authorization/default_authorizer.go#L55-L95)
+  of Temporal v1.26.2 (search terms: `temporal authorizer namespace
+  role`). It authorises by namespace and role, never by the principal
+  that started the workflow, so a second writer of the namespace may
+  query, signal and cancel. The binding to the run's principal is the
+  host's, and is made here in the local engine and, for Temporal, by
+  the per-principal address.
+* **Containment.** The check reads the run first and compares the
+  stored principal with the caller's before the idempotency replay, so
+  a stranger's key can neither replay nor record anything.
+* **Limits.** A principal who shares the run principal's identifier is
+  the run principal; separation of roles inside one principal is policy.
+
+### Adopted under ruling 210.4
+
+`Local.query`, `cancel` and `signal` (`adapters/workflow/local.py`) read
+the run and raise `PolicyDenied` when `run.principal` differs from the
+caller, before the replay. `Example` in `eaief.ports.testing.workflow`
+gains `stranger`, and `check_behaviour` requires the stranger's three
+calls to be refused with nothing changed. The repository example and
+the sample plugin supply it.
+
+The first sweep of all workflow modules after the change, on SQLite,
+gave 4 failed and 303 passed. The M-1 red and green records had run
+only the M-1 tests. The failures were in the subprocess worker of
+`test_workflow_processes.py`: it queried (`recover`) and cancelled
+(`intermediate`) as the coordinator. These are test-harness calls; in
+the product the only cancel path, `Tasks.cancel`, passes the requester,
+and recovery does not query. The worker now receives the requester for
+those two calls and keeps the coordinator for leasing and resuming. The
+process module then passed in full on each of SQLite, PostgreSQL 14
+and PostgreSQL 19. No refused history is a product
+history, so 210.4.5 did not apply.
+
+## Superseded review release before the raw read (210.6.1, L-2; ruled correction)
+
+* **Trigger.** Finding L-2 at `bea87aa`: `Reviews.released` checked
+  supersession only after the raw read.
+* **Expected.** A superseded delivery is refused before the reader is
+  called and before its policy decision is written.
+* **Observed at `b0b9756`.** The reader was called once, and the
+  release was refused only afterwards. The test stops at that assertion,
+  so the decision row was not counted at `b0b9756`.
+* **Change.** The escalation check runs in the first transaction, before
+  the raw read; the second check after the read is kept.
+* **Records.** `test_superseded_release_is_refused_before_the_raw_read`
+  prints `RAW-L2` (reader calls and the refusal) and asserts the policy
+  decision rows. Red at `b0b9756`: 1 failed on each store (`read` 1).
+  Green: 1 passed on each store, `read` 0 and no new decision row. Positive control: the
+  release of the current delivery, read once.
+
+## Cancelled and failed endings under m27 (210.6.2, L-3)
+
+The embedded `cancelled` case is now rebuilt from the store by
+`cancelled_history` (`tests/oracles/workflow_history.py`): the
+operation and task end `cancelled`, revisions are contiguous, no
+outcome or delivery is set, the checkpoints follow the stage chain, the
+audit chain verifies, and every task edge is linked; the one edge that
+no checkpoint links is the stop edge of the cancel write.
+
+Trial m27 (the outbox append of the transition event removed in
+`records.py`) ran over the seven runs of the audit claim on SQLite and
+PostgreSQL 19, with the worker correction of M-1 applied. Controls
+passed 14 of 14 before and after.
+
+| Run | SQLite | PostgreSQL 19 |
+|---|---|---|
+| `test_embedded_analysis_uses_the_gate_and_one_budgeted_call[cancelled]` | detected | detected |
+| `test_cancellation_withdraws_worker_and_replays_only_the_same_reason` | not detected | not detected |
+| `test_kill_between_validation_and_cancellation_rolls_back_both_edges` | not detected | not detected |
+| `test_cancel_undeclared_reconciliation` | not detected | not detected |
+| `test_deadline_does_not_strand_an_intermediate_revision[scoped-blocked]` | not detected | not detected |
+| `test_deadline_does_not_strand_an_intermediate_revision[retry_wait-enriching]` | not detected | not detected |
+| `test_settled_mismatch_at_limit[deadline]` | detected | detected |
+
+The five undetected runs check the task history (states, reasons and
+revisions) and the operation, not the transition events. The earlier
+statement that each checks its own edges and audits is corrected by
+this table. A first run of the trial, before the worker correction,
+gave the same result for the other six runs; the kill test then failed
+in its control as well and is taken from the second run only.
+
+## Stage spans and per-stage notices (210.3, H-1): stopped under 210.3.8
+
+### Trigger, expected and observed
+
+* **Trigger.** Finding H-1 at `bea87aa`: no stage emits a span, and the
+  per-stage notices are not asserted against the registry.
+* **Expected (210.3).** One span per executed stage attempt, and per
+  attempt exactly the notices its `STAGES` row declares, the attempt
+  taken from stored state.
+* **Observed (probe at `b0b9756`, before any span code).** The seven
+  reference runs (`supported`, `041-statement`, `041-positive-statement`,
+  `s2-earlier`, `s2-clarify`, `s2-missing`, `action-approved`) were run on
+  SQLite and PostgreSQL 19 with a test-only spy on the outbox append
+  and on the stage driver, giving each notice the stage attempt in
+  which it was appended. The two stores gave identical results.
+
+### Raw and delivered results
+
+Raw: the spy's (phase, notice type) list per run, and the stored
+checkpoints with the events they link. Delivered: the stored notices
+and checkpoints, unchanged by the probe.
+
+- **Declared but never emitted**, in every reference run that executed
+  the stage: RUN-03 `task.received` (emitted at intake, before RUN-03),
+  `validation.completed`, `budget.changed`, `model.invoked`; RUN-04
+  `requirement.changed`, `validation.completed`, `budget.changed`,
+  `model.invoked`; RUN-05 `conflict.opened`; RUN-08, RUN-12, RUN-19
+  `budget.changed`, `model.invoked`; RUN-11 `gate.evaluated` and
+  `gap.changed` (also when it blocks with gaps in `s2-missing`; the gate
+  notice is appended in RUN-05); RUN-17 `gap.changed`.
+- **Emitted but not declared**: RUN-16 in `action-approved` appends
+  `approval.approved_to_consumed`, `execution.queued_to_submitted`,
+  `execution.submitted_to_business_completed` and
+  `execution.business_completed_to_verified`; its row declares
+  `receipt.observed` and `budget.changed`.
+- **Stored attempt.** No checkpoint's `events` names a notice other
+  than a task edge (for example `supported`: 13 checkpoints, 5 linked
+  events, all edges), so the notices of an attempt cannot be taken
+  from stored state.
+
+Some of the missing notices depend on the branch (no model call or no
+conflict in these scripts). RUN-11, RUN-03 `task.received` and the
+RUN-16 transitions do not.
+
+### Searches
+
+* **Emission per stage attempt.** Search `RunActivity span attempt` in
+  temporalio/sdk-python, read at
+  [1.38.0, `execute_activity`](https://github.com/temporalio/sdk-python/blob/72264128c47a4193a82c3ae99e421430b3f12726/temporalio/contrib/opentelemetry/_interceptor.py#L366-L381)
+  and [its test](https://github.com/temporalio/sdk-python/blob/72264128c47a4193a82c3ae99e421430b3f12726/tests/contrib/opentelemetry/test_opentelemetry.py#L410-L421):
+  one span per activity attempt, opened around the execution, and the
+  test asserts the whole span tree, two `RunActivity` spans for an
+  activity that fails once. Applicable: a span around each stage
+  attempt in the driver, asserted as a multiset. Limit: the span is
+  not tied to stored state; the attempt would come from the checkpoint.
+* **Containment of a failing exporter.** Search `Exception while
+  exporting Span` in open-telemetry/opentelemetry-python, read at
+  [v1.46.2, `SimpleSpanProcessor.on_end`](https://github.com/open-telemetry/opentelemetry-python/blob/b70e79b4d8f7aa5f5f20f24c870bc1fad72b0244/opentelemetry-sdk/src/opentelemetry/sdk/trace/export/__init__.py#L116-L132)
+  and [its test](https://github.com/open-telemetry/opentelemetry-python/blob/b70e79b4d8f7aa5f5f20f24c870bc1fad72b0244/opentelemetry-sdk/tests/trace/export/test_export.py#L132-L146):
+  the exporter's exception is caught and logged, the span is counted,
+  and the traced work is unaffected. The 13 December searches (*Unexpected
+  stage failure (180.5)*, *Exact journal and audit correspondence*)
+  cover what an exception may carry into a record, and are reused.
+
+### Stop
+
+210.3.8 names this stop: declared notices are never emitted and an
+undeclared one is emitted by the product, and the attempt cannot be
+taken from stored state. No span code was written and nothing is
+published (210.8.4). Alternative for the Architect: (1) reconcile the
+`STAGES` notices with what each stage emits, or rule which side moves
+(RUN-03 `task.received`, RUN-05 and RUN-11 `gate.evaluated` and
+`gap.changed`, RUN-16 transitions, the model and budget notices as
+"when called"); (2) link every notice of an attempt in its checkpoint
+(`Advance.events` already carries the edge), so the attempt is taken
+from stored state; (3) then the span per attempt with a bounded,
+contained export, as the two searches show.

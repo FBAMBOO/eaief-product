@@ -392,3 +392,31 @@ stores gave the same items and messages.
 
 No other item failed in any trial. The change, log and JUnit file of
 each trial are kept with the 3b-2c-3 evidence (`r209/mut/<name>`).
+
+## Run principal on query, signal and cancel (210.4.3, M-1)
+
+Each row removes one comparison, applied to a copy of the tree at the
+correction. The selection is `tests/contract/test_workflow_engine.py`
+and `test_engine_refuses_another_principal_of_the_tenant` (13 items on
+SQLite and PostgreSQL 19). The unchanged source passed 13 of 13 before
+the first change and after the last. Both stores gave the same items.
+
+| Comparison removed | Catching items, both stores | Raw result with fault | Restored control |
+|---|---|---|---|
+| `query` (`pos.run.principal != context.principal` removed) | `test_public_workflow_kit[local]`, `[sample]`; `test_engine_refuses_another_principal_of_the_tenant` | The stranger reads the operation | `PolicyDenied`, nothing changed |
+| `signal` (the same comparison removed) | As above | The stranger's signal is accepted | As above |
+| `cancel` (the same comparison removed) | As above | The stranger cancels the run | As above |
+| Temporal address (`digest([ctx.tenant, ctx.principal, run.id])` without the principal) | `test_temporal_client_addresses_only_the_callers_own_workflow` | The stranger's calls reach the owner's workflow | Another address; `StorageConflict` |
+
+No other item failed in any trial.
+
+## Cancelled and failed endings (210.6.2, L-3)
+
+Trial m27 of the 174.53 matrix (the outbox append of the transition
+event removed in `adapters/workflow/records.py`) over the seven
+cancelled or failed runs, on SQLite and PostgreSQL 19. Controls passed
+14 of 14 before and after. Detected: the embedded `cancelled` case
+(now rebuilt by `cancelled_history`) and
+`test_settled_mismatch_at_limit[deadline]`, on both stores. Not
+detected: the other five runs, on both stores. The per-run table is in
+the investigations record, *Cancelled and failed endings under m27*.

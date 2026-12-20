@@ -174,6 +174,8 @@ tasks, lease acquisition, a restart function, a controllable clock,
 stage entry observations, durable timer reads and receipt counts.
 Run `await check_behaviour(adapter, example)` from the same module.
 The example exercises a timed pause, a named signal and completion.
+Its `stranger` is another principal of the same tenant: the kit requires that
+its `query`, `signal` and `cancel` on the example's run are refused with nothing changed.
 The repository's local and sample adapters can be checked with
 `uv run pytest tests/contract/test_workflow_engine.py -k test_public_workflow_kit --cov-fail-under=0`.
 Run the full suite separately for the coverage gate.
