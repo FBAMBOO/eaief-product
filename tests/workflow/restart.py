@@ -160,7 +160,9 @@ async def drive(policy, service, data, point, stop):
     if "binding" in data:
         from eaief.services.task_intake import Intake
 
-        binding = Intake(**{key: Ref(**value) for key, value in data["binding"].items()})
+        binding = Intake(
+            **{k: Ref(**v) if isinstance(v, dict) else v for k, v in data["binding"].items()}
+        )
         await tasks.intake.finish(ctx, binding, spec=spec)
     # Record invocations before entering the real stage, so an earlier
     # invocation cannot be masked by an idempotent result.

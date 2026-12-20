@@ -3061,6 +3061,15 @@ RUN-04, RUN-11, RUN-15, RUN-17, RUN-20 and RUN-21 declare only
 * Mutation rows 1 to 10 of 210.3.7(f) and 211.4.5 are in
   `docs/development/wp-13-action-mutations.md`; all ten were detected
   on both stores.
+* The full default suite at the first gate head found one failure the
+  H-1 records had not run: `test_resume_full_pipeline[RUN-01]` in
+  `tests/integration/test_workflow_interruptions.py`. `Intake` gained
+  `fresh`, a boolean, and the subprocess worker (`tests/workflow/restart.py`)
+  rebuilt every field of the printed binding as a `Ref`, so the worker
+  raised `TypeError` before RUN-03. Product code was not involved. The
+  worker now keeps the fields that are not references. Red: the SQLite
+  cell in the full suite, and both cells on PostgreSQL 19. Green:
+  `test_resume_full_pipeline` on SQLite, PostgreSQL 14 and 19.
 
 ### No disappearance (211.2.6)
 
