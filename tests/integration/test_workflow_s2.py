@@ -4,9 +4,10 @@ import pytest
 
 from tests.workflow.embedded import embedded_analysis
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A5", "WP13-A8", "WP13-A9")
 @pytest.mark.case("embedded-inspection")
 @pytest.mark.parametrize(
     "case", ["s2-earlier", "s2-earlier-model", "s2-later", "s2-later-model", "s2-missing"]

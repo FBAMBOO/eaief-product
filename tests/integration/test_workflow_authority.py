@@ -16,9 +16,10 @@ from eaief.services.workflow import WorkflowAccess
 from tests.policy.examples import make_world, permit
 from tests.workflow.examples import OPTIONS, drive, engine, intake, pipeline, rows, setup
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("requester-recheck")
 @pytest.mark.parametrize("change", ["disabled", "policy"])
 async def test_requester_is_checked_again_after_suspension(world, change):
@@ -51,6 +52,7 @@ async def test_requester_is_checked_again_after_suspension(world, change):
     )
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("requester-bound-to-stored-run")
 async def test_service_cannot_derive_a_different_requester_or_tenant(world):
     w = world
@@ -81,6 +83,7 @@ async def test_service_cannot_derive_a_different_requester_or_tenant(world):
     assert derived.attributes["workflow_run"] == run.id and derived.roles == frozenset()
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("permit-without-binding")
 async def test_writer_refuses_an_unbound_permit_before_start(world, monkeypatch):
     w = world
@@ -104,6 +107,7 @@ async def test_writer_refuses_an_unbound_permit_before_start(world, monkeypatch)
     assert (await local.start(ctx, task, "unbound")).status == "pending"
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("bounded-tenant-recovery")
 async def test_revoked_coordinator_cannot_starve_a_second_tenant(world):
     w = world
@@ -130,6 +134,7 @@ async def test_revoked_coordinator_cannot_starve_a_second_tenant(world):
     assert len(calls) == 2
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("configured-tenants-only")
 async def test_unconfigured_tenant_is_never_scanned_and_stays_due(world, monkeypatch):
     other = await make_world(world.database)
@@ -154,6 +159,7 @@ async def test_unconfigured_tenant_is_never_scanned_and_stays_due(world, monkeyp
     assert [name for name, _ in calls] == ["scope"]
 
 
+@pytest.mark.ac("WP13-A1", "WP13-A4")
 @pytest.mark.case("task-intake")
 @pytest.mark.parametrize(
     "case", ["degraded", "below_minimum", "unsupported", "cancel", "requested", "late_cancel"]
@@ -357,6 +363,7 @@ async def _pending_intake(w, *, digest=None):
     return service, intake_service, ctx, pending, specification
 
 
+@pytest.mark.ac("WP13-A4")
 @pytest.mark.case("create-replay-binding")
 @pytest.mark.parametrize(
     "change", ["principal", "task", "operation", "run", "pipeline", "request", "control"]
@@ -413,6 +420,7 @@ async def test_create_replay_requires_its_binding(world, change):
     assert not await rows(w, Task)
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A5")
 @pytest.mark.case("signal-status")
 async def test_closed_operation_rejects_an_otherwise_current_signal(world, monkeypatch):
     from importlib import import_module
@@ -448,6 +456,7 @@ async def test_closed_operation_rejects_an_otherwise_current_signal(world, monke
     assert receipt.run == run and receipt.step == timer.target
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A10")
 @pytest.mark.case("engine-binds-run-principal")
 async def test_engine_refuses_another_principal_of_the_tenant(world):
     """M-1 (210.4): query, signal and cancel by a second requester of the same tenant."""
@@ -495,6 +504,7 @@ async def test_engine_refuses_another_principal_of_the_tenant(world):
         await adapter.cancel(other, run, "Stop another requester's task")
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("late-holder")
 async def test_successor_fence_blocks_an_expired_holder_before_work(world):
     service, ctx = await setup(world)
@@ -513,6 +523,7 @@ async def test_successor_fence_blocks_an_expired_holder_before_work(world):
     assert step.fence == new.fence and [name for name, _ in calls] == ["scope"]
 
 
+@pytest.mark.ac("WP13-A2")
 @pytest.mark.case("stored-stage-output-shape")
 @pytest.mark.parametrize(
     "stage,minimum",
@@ -599,6 +610,7 @@ async def test_stage_reader_requires_its_evidence(world, stage, minimum):
             await _result(unit, row, stage, len(cases) + len(changes))
 
 
+@pytest.mark.ac("WP13-A8")
 @pytest.mark.case("dispatch-binding")
 async def test_only_this_rounds_action_can_settle(world):
     """Keep the round and anchor fixed while substituting individual pieces of evidence."""
@@ -738,6 +750,7 @@ async def test_only_this_rounds_action_can_settle(world):
         assert outcomes == dict.fromkeys(wrong, "conflict"), outcomes
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("ballot-history")
 async def test_only_an_actual_approval_can_precede_a_revocation(world):
     from eaief.kernel.canonical import digest
@@ -800,6 +813,7 @@ async def test_only_an_actual_approval_can_precede_a_revocation(world):
                     await _check_ballot_receipt(unit, question)
 
 
+@pytest.mark.ac("WP13-A1")
 @pytest.mark.case("service-configuration")
 async def test_workflow_services_refuse_incoherent_configuration(world):
     """185.7: coordinators need one context per tenant; intake needs one store and positive bounds."""
@@ -876,6 +890,7 @@ def _request_rows(w, actor, key, *, linked=None, stated=None, **claims):
     return command, prompt, envelope
 
 
+@pytest.mark.ac("WP13-A4")
 @pytest.mark.case("intake-authenticated-request")
 async def test_intake_begin_requires_the_authenticated_request(world):
     """185.7: each disjunct of task_intake-182 refuses before any run is written."""
@@ -915,6 +930,7 @@ async def test_intake_begin_requires_the_authenticated_request(world):
     assert fresh.run != pending.run and len(await rows(w, WorkflowRun)) == len(before) + 1
 
 
+@pytest.mark.ac("WP13-A4")
 @pytest.mark.case("intake-finish-binding")
 async def test_intake_finish_requires_its_binding_and_a_pending_current_run(world, monkeypatch):
     """185.7: task_intake-291, 309.2, 309.3, 320 and 349 each refuse before a task exists."""
@@ -1016,6 +1032,7 @@ async def test_intake_finish_requires_its_binding_and_a_pending_current_run(worl
     assert late_spec.id not in await specified() and await tasks() == {control.task.id}
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("coordinator-open")
 async def test_workflow_open_requires_tenant_coordinator_and_current_authority(world, monkeypatch):
     """185.7: workflow-43, 46 and each disjunct of workflow-66 refuse inside open."""
@@ -1074,6 +1091,7 @@ async def test_workflow_open_requires_tenant_coordinator_and_current_authority(w
         assert decision.effect == "permit"
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("requester-stored-binding")
 async def test_requester_requires_its_lease_and_stored_requester(world):
     """185.7: workflow-82.2, 88.2, 92.1 and 92.2 refuse to derive a requester."""

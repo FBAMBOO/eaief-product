@@ -14,9 +14,10 @@ from eaief.kernel.refs import Ref
 from eaief.ports import transaction
 from tests.storage.examples import context
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("workflow-upgrade")
 async def test_populated_upgrade_preserves_legacy_records_and_supports_new_writes(database):
     ctx = context()
@@ -56,6 +57,7 @@ async def test_populated_upgrade_preserves_legacy_records_and_supports_new_write
         )
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("workflow-recovery-plans")
 async def test_due_and_checkpoint_lookups_have_native_indexes(database):
     ctx = context()
@@ -110,6 +112,7 @@ async def test_due_and_checkpoint_lookups_have_native_indexes(database):
             print(database.name, name, condition, plan)
 
 
+@pytest.mark.ac("WP13-A9")
 @pytest.mark.case("task-index-reader")
 async def test_task_index_requires_its_run(world, tmp_path):
     """200.6: the task index and the stored mode history must belong to the task being read."""
@@ -174,6 +177,7 @@ async def test_task_index_requires_its_run(world, tmp_path):
     await embedded_analysis(world, "cancelled", tmp_path, interruption=check)
 
 
+@pytest.mark.ac("WP13-A4", "WP13-A9")
 @pytest.mark.case("task-operation-binding")
 @pytest.mark.parametrize(
     "change", ["same-principal-task", "other-principal-task", "no-run", "foreign-task", "control"]

@@ -14,9 +14,10 @@ from eaief.model import StageCheckpoint, Task, WorkflowRun
 from tests.policy.examples import permit
 from tests.workflow.examples import drive, engine, setup
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("bound-human-review")
 @pytest.mark.parametrize(
     "difference",
@@ -339,6 +340,7 @@ async def _review_records(w, question):
         )
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("review-refusal-survey")
 async def test_review_refuses_unbound_reviewers_steps_and_commands(world):
     """185.7: each review refusal is reached alone, and the unaltered review still releases."""
@@ -583,6 +585,7 @@ async def test_review_refuses_unbound_reviewers_steps_and_commands(world):
             await reviews.released(s.ctx, address)
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("review-release-superseded")
 async def test_superseded_release_is_refused_before_the_raw_read(world):
     """210.6.1 (L-2): supersession is checked before the raw read and its policy decision."""
@@ -617,6 +620,7 @@ async def test_superseded_release_is_refused_before_the_raw_read(world):
     assert len(await rows(w, PolicyDecision)) == decisions
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("review-refusal-survey")
 async def test_review_requires_its_stored_evidence_and_escalation(world):
     """185.7: a decision without its command and a delivery that is not an escalation."""

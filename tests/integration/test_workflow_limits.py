@@ -11,9 +11,10 @@ from eaief.ports import transaction
 from eaief.ports.workflow import Advance
 from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup, temporary_failure
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("expiry-at-publication")
 async def test_renewal_requires_the_exact_unexpired_fence_and_rollback_on_loss(world):
     w = world
@@ -52,6 +53,7 @@ async def test_renewal_requires_the_exact_unexpired_fence_and_rollback_on_loss(w
     assert len(calls) == 2 and calls[0][1].request_id == calls[1][1].request_id
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("bounded-retry")
 @pytest.mark.parametrize("recover", [True, False])
 async def test_retry_only_on_explicit_problem_and_within_configured_bound(
@@ -88,6 +90,7 @@ async def test_retry_only_on_explicit_problem_and_within_configured_bound(
     assert end.transition_reason == (None if recover else "retry_exhausted")
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A4")
 @pytest.mark.case("deadline-or-fault")
 @pytest.mark.parametrize("fault", ["task", "stage", "programming"])
 async def test_deadlines_and_programming_errors_end_without_a_retry(world, fault, caplog):
@@ -135,6 +138,7 @@ async def test_deadlines_and_programming_errors_end_without_a_retry(world, fault
         assert history[-2].state == "blocked" and history[-2].transition_reason == "deadline"
 
 
+@pytest.mark.ac("WP13-A4", "WP13-A6")
 @pytest.mark.case("unassessed-block")
 async def test_unassessed_is_a_blocked_edge_only(world):
     w = world
@@ -163,6 +167,7 @@ async def test_unassessed_is_a_blocked_edge_only(world):
     assert (await local.query(ctx, run)).status == "failed"
 
 
+@pytest.mark.ac("WP13-A7")
 @pytest.mark.case("recover-model-budget")
 @pytest.mark.parametrize("crash", ["before", "incomplete", "terminal"])
 async def test_expiry_never_reuses_a_booked_send(world, monkeypatch, crash):
@@ -254,6 +259,7 @@ async def test_expiry_never_reuses_a_booked_send(world, monkeypatch, crash):
     assert await ledger.expire(w.request(), task, hold.id) == receipt
 
 
+@pytest.mark.ac("WP13-A8")
 @pytest.mark.case("S4")
 @pytest.mark.parametrize(
     "script",

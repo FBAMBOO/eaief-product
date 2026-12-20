@@ -8,7 +8,7 @@ from eaief.model import Task
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
 async def assert_suspended(w, local, ctx, service, run):
@@ -39,6 +39,7 @@ async def assert_suspended(w, local, ctx, service, run):
         assert tuple(await rows(w, HumanStep)) == (step,)
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("bound-human-review")
 @pytest.mark.parametrize(
     "case", ["release", "withhold", "expire", "adverse", "withheld", "superseded", "no-raw"]
@@ -208,6 +209,7 @@ async def test_review_requires_live_raw_access_and_exact_current_escalation(
     await w.chain()
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("bound-clarification")
 @pytest.mark.parametrize("expire", [False, True])
 async def test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expiry(world, expire):
@@ -304,12 +306,14 @@ async def test_clarification_restarts_with_one_verbatim_answer_or_blocks_on_expi
     await w.chain()
 
 
+@pytest.mark.ac("WP13-A8", "WP13-A9")
 @pytest.mark.case("embedded-inspection")
 @pytest.mark.parametrize("case", ["s2-clarify"])
 async def test_embedded_analysis_uses_the_gate_and_one_budgeted_call(world, case, tmp_path):
     await embedded_analysis(world, case, tmp_path)
 
 
+@pytest.mark.ac("WP13-A5", "WP13-A8")
 @pytest.mark.case("S4")
 @pytest.mark.parametrize("script", ["two of three", "late revoke"])
 async def test_s4_quorum_disposition(world, tmp_path, script):
@@ -318,6 +322,7 @@ async def test_s4_quorum_disposition(world, tmp_path, script):
     await embedded_analysis(world, "action-" + script, tmp_path, exercise=outcome)
 
 
+@pytest.mark.ac("WP13-A6")
 @pytest.mark.case("hybrid-delivery")
 @pytest.mark.parametrize("case", ["supported", "unsupported", "unassessed"])
 async def test_hybrid_applies_both_independent_gates(world, tmp_path, case):

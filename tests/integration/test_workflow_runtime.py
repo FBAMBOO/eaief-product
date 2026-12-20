@@ -4,12 +4,13 @@ import pytest
 
 from tests.workflow.embedded import embedded_analysis
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
 COHERENT = "Configure one coherent tenant and service pipeline."
 
 
+@pytest.mark.ac("WP13-A1")
 @pytest.mark.case("runtime-configuration")
 async def test_runtime_refuses_an_incoherent_installation(world, tmp_path, monkeypatch):
     """185.7: each configuration disjunct of the installation and the task runtime refuses alone."""
@@ -154,6 +155,7 @@ async def test_runtime_refuses_an_incoherent_installation(world, tmp_path, monke
     await embedded_analysis(world, "041-statement", tmp_path, interruption=check)
 
 
+@pytest.mark.ac("WP13-A1", "WP13-A4")
 @pytest.mark.case("runtime-entry-points")
 async def test_runtime_entry_points_refuse_foreign_or_unbound_targets(world, tmp_path):
     """185.7: create, run, cancel, delivered, operation reads, serve and close each refuse."""
@@ -518,6 +520,7 @@ ANALYSIS_DRIVER_CASES = {
 }
 
 
+@pytest.mark.ac("WP13-A2")
 @pytest.mark.case("analysis-stage-driver")
 @pytest.mark.parametrize("stage", list(ANALYSIS_DRIVER_CASES))
 async def test_analysis_stage_driver_refuses_inconsistent_inputs(
@@ -559,6 +562,7 @@ async def _planning(w, ctx, engine, t, create, prompt, envelope):
     return op, driver
 
 
+@pytest.mark.ac("WP13-A2")
 @pytest.mark.case("action-stage-driver")
 async def test_action_stage_driver_requires_a_final_recorded_model_answer(world, tmp_path):
     """185.7: planning and the final answer refuse an unfinished or unrecorded model reply."""
@@ -606,6 +610,7 @@ async def test_action_stage_driver_requires_a_final_recorded_model_answer(world,
     await embedded_analysis(world, "action-unconditional", tmp_path, interruption=check)
 
 
+@pytest.mark.ac("WP13-A2", "WP13-A6")
 @pytest.mark.case("action-agent-proposal")
 async def test_delegated_planning_requires_an_agent(world, tmp_path):
     """505.1: a hybrid task under an engine that has no agent proposal for that mode."""

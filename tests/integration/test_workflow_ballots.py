@@ -4,9 +4,10 @@ import pytest
 
 from tests.workflow.embedded import embedded_analysis
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A5", "WP13-A8")
 @pytest.mark.case("approval-steps")
 @pytest.mark.parametrize(
     "case",
@@ -22,6 +23,7 @@ async def test_action_at_the_task_boundary(world, tmp_path, case):
     await embedded_analysis(world, case, tmp_path)
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("ballot-guards")
 async def test_action_ballot_belongs_to_current_request(world, tmp_path):
     from tests.workflow.planning_checks import ballot
@@ -29,6 +31,7 @@ async def test_action_ballot_belongs_to_current_request(world, tmp_path):
     await embedded_analysis(world, "action-approved", tmp_path, exercise=ballot)
 
 
+@pytest.mark.ac("WP13-A5", "WP13-A8")
 @pytest.mark.case("S4")
 @pytest.mark.parametrize(
     "change",

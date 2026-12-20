@@ -13,9 +13,10 @@ from eaief.model import StageCheckpoint, Task, WorkflowRun
 from tests.policy.examples import permit
 from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("bound-clarification")
 @pytest.mark.parametrize(
     "damage",
@@ -295,6 +296,7 @@ async def _move(s, **fields):
     return row
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("clarification-refusals")
 async def test_clarification_service_requires_expiry_and_one_store(world):
     """185.7: a clarification service needs a positive integer expiry and the workflow store."""
@@ -325,6 +327,7 @@ async def test_clarification_service_requires_expiry_and_one_store(world):
     assert Clarifications(access, requirements, lifetime=1).lifetime == 1
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("clarification-refusals")
 async def test_prepare_requires_the_requested_current_question(world):
     """185.7: a question is prepared only for the requester's current, unanswered gate field."""
@@ -420,6 +423,7 @@ async def test_prepare_requires_the_requested_current_question(world):
     assert {r.id for r in await rows(w, SufficiencyReport)} >= {report.id, later.id}
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("clarification-refusals")
 async def test_answer_requires_the_requester_and_the_open_question(world):
     """185.7: only the requester's own first command answers the question the run waits on."""
@@ -515,6 +519,7 @@ async def test_answer_requires_the_requester_and_the_open_question(world):
     assert len(await rows(w, HumanStep)) == 5
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("clarification-refusals")
 async def test_closing_requires_the_suspended_clarification(world):
     """185.7: the clarify stage reads only this run's suspended clarification and its command."""
@@ -588,6 +593,7 @@ async def test_closing_requires_the_suspended_clarification(world):
     assert len(await rows(w, HumanStep)) == 4
 
 
+@pytest.mark.ac("WP13-A5")
 @pytest.mark.case("bound-clarification")
 @pytest.mark.parametrize("fault", ["ordinary", "answer", "author", "content", "spec-author"])
 async def test_accepted_clarification_uses_the_specification_its_answer_produced(world, fault):

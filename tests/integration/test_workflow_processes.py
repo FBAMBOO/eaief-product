@@ -44,7 +44,7 @@ from tests.oracles.workflow_history import KIT, completed_history
 from tests.requirements.examples import revise
 from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup, temporary_failure
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
 async def workers(
@@ -110,6 +110,7 @@ def vars_from_context(ctx):
     )
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("worker-race")
 async def test_distinct_processes_execute_each_step_once(world):
     w = world
@@ -125,6 +126,7 @@ async def test_distinct_processes_execute_each_step_once(world):
     assert (await local.query(ctx, run)).status == "completed"
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("killed-stage-publication")
 @pytest.mark.parametrize("point", ["publishing", "committed"])
 async def test_real_kill_on_each_side_of_publication(world, point):
@@ -165,6 +167,7 @@ def validation():
     )
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A4")
 @pytest.mark.case("atomic-two-edge-cancellation")
 async def test_kill_between_validation_and_cancellation_rolls_back_both_edges(world):
     w = world
@@ -190,6 +193,7 @@ async def test_kill_between_validation_and_cancellation_rolls_back_both_edges(wo
         ]
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A4")
 @pytest.mark.case("atomic-two-edge-deadline")
 @pytest.mark.parametrize("prior,via", [("scoped", "blocked"), ("retry_wait", "enriching")])
 async def test_deadline_does_not_strand_an_intermediate_revision(world, prior, via, monkeypatch):
@@ -222,6 +226,7 @@ async def test_deadline_does_not_strand_an_intermediate_revision(world, prior, v
     ]
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A9")
 @pytest.mark.case("kill-after-each-kit-stage")
 @pytest.mark.parametrize("last", KIT)
 async def test_fresh_process_finishes_only_the_suffix(world, last):
@@ -259,6 +264,7 @@ async def test_fresh_process_finishes_only_the_suffix(world, last):
     assert actual == expected
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A4")
 @pytest.mark.case("invalid-replan")
 async def test_undeclared_replan_rolls_back_without_failing_the_task(world):
     from eaief.kernel.errors import InvalidValue
@@ -286,6 +292,7 @@ async def test_undeclared_replan_rolls_back_without_failing_the_task(world):
     assert (await rows(world, Task))[0].state == TaskState.SCOPED
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A8")
 @pytest.mark.case("undeclared-reconciliation")
 async def test_cancel_undeclared_reconciliation(world):
     service, ctx = await setup(world)
@@ -315,6 +322,7 @@ async def test_cancel_undeclared_reconciliation(world):
     assert (ended.state, ended.transition_reason) == ("cancelled", "cancellation")
 
 
+@pytest.mark.ac("WP13-A2")
 @pytest.mark.case("dispatch-declaration")
 async def test_dispatch_declaration_binds_the_pipeline(world):
     from dataclasses import replace
@@ -414,6 +422,7 @@ def _stage(name, result, **options):
     return Stage(name, "1", apply, **options)
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("local-configuration-refusals")
 @pytest.mark.parametrize(
     "case",
@@ -455,6 +464,7 @@ async def test_local_configuration_refusals(world, monkeypatch, case):
         engine(world, service, stages)
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("local-start-refusals")
 @pytest.mark.parametrize(
     "case",
@@ -520,6 +530,7 @@ async def test_local_start_refusals(world, case):
     assert len(await rows(w, WorkflowRun)) == int(case == "214.1-second-run")
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A5")
 @pytest.mark.case("local-signal-refusals")
 @pytest.mark.parametrize(
     "case",
@@ -583,6 +594,7 @@ async def test_local_signal_refusals(world, monkeypatch, case):
     assert [t for t in await rows(w, WorkflowTimer) if t.state == "pending"] == [timer]
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("local-reopen-refusals")
 @pytest.mark.parametrize(
     "case",
@@ -661,6 +673,7 @@ async def test_local_reopen_refusals(world, case):
     assert max(t.revision for t in await rows(w, Task)) == before.task.revision
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("local-admission-refusals")
 @pytest.mark.parametrize(
     "case",
@@ -758,6 +771,7 @@ async def test_local_admission_refusals(world, monkeypatch, case):
     assert await local.query(ctx, run) == before
 
 
+@pytest.mark.ac("WP13-A2", "WP13-A3")
 @pytest.mark.case("local-stage-result-refusals")
 @pytest.mark.parametrize(
     "case",
@@ -857,6 +871,7 @@ def _prepared(name, result):
     return Stage(name, "1", apply, prepare=prepare)
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A4")
 @pytest.mark.case("local-disposition-refusals")
 @pytest.mark.parametrize(
     "case",
@@ -1059,6 +1074,7 @@ async def test_local_disposition_refusals(world, case):
 # 174.53 mutation matrix: engine group.
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("superseded-holder")
 async def test_superseded_generation_cannot_enter_or_write_a_stage(world):
     w = world
@@ -1087,6 +1103,7 @@ async def test_superseded_generation_cannot_enter_or_write_a_stage(world):
     assert step.fence == new.fence and [name for name, _ in calls] == ["scope"]
 
 
+@pytest.mark.ac("WP13-A2", "WP13-A4")
 @pytest.mark.case("illegal-task-edge")
 @pytest.mark.parametrize("case", ["received-to-enriching", "control"])
 async def test_stage_cannot_take_an_undeclared_task_edge(world, case):

@@ -13,7 +13,7 @@ from eaief.model import SignalReceipt, WorkflowTimer
 from eaief.ports.testing.workflow import Example, check_behaviour
 from tests.workflow.examples import OPTIONS, engine, intake, pipeline, rows, setup, stranger
 
-pytestmark = [pytest.mark.contract, pytest.mark.ac("WP13-A10")]
+pytestmark = [pytest.mark.contract]
 
 
 def install(tmp_path, monkeypatch):
@@ -31,6 +31,7 @@ def install(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(tmp_path))
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A10")
 @pytest.mark.case("installed-workflow-kit")
 @pytest.mark.parametrize("name", ["local", "sample"])
 @pytest.mark.anyio
@@ -74,6 +75,7 @@ async def test_public_workflow_kit(world, tmp_path, monkeypatch, name):
     assert await world.chain() > 0
 
 
+@pytest.mark.ac("WP13-A1", "WP13-A3")
 @pytest.mark.case("closed-workflow-configuration")
 def test_config_cannot_load_a_barrier_or_an_incapable_store():
     plugin = discover_plugins("eaief.workflow")["local"]
@@ -87,6 +89,7 @@ def test_config_cannot_load_a_barrier_or_an_incapable_store():
         plugin.factory(OPTIONS).bind(SimpleNamespace(store=object()), pipeline([]))
 
 
+@pytest.mark.ac("WP13-A2", "WP13-A6")
 @pytest.mark.case("registry-and-mode-table")
 def test_registry_matches_declared_stage_sequence_and_minimum_control_table():
     from itertools import combinations
@@ -136,6 +139,7 @@ def test_registry_matches_declared_stage_sequence_and_minimum_control_table():
         configured(all_names, c, model=False)
 
 
+@pytest.mark.ac("WP13-A4")
 @pytest.mark.case("delivery-state-table")
 def test_a_task_cannot_claim_more_than_the_delivery():
     from eaief.engine.stages import destination
@@ -181,6 +185,7 @@ def test_a_task_cannot_claim_more_than_the_delivery():
         destination("unknown", "released", controlled)
 
 
+@pytest.mark.ac("WP13-A1")
 @pytest.mark.case("embedded-store")
 @pytest.mark.anyio
 async def test_engine_open_requires_an_explicit_file_and_disposes_on_configuration_error(tmp_path):
@@ -211,6 +216,7 @@ async def test_engine_open_requires_an_explicit_file_and_disposes_on_configurati
     assert attempts[0].checkedout() == attempts[0].checkedin() == 0
 
 
+@pytest.mark.ac("WP13-A10")
 @pytest.mark.case("temporal-worker-contract")
 @pytest.mark.anyio
 async def test_temporal_client_requires_confirmation_of_the_same_run(monkeypatch):
@@ -320,6 +326,7 @@ async def test_temporal_client_requires_confirmation_of_the_same_run(monkeypatch
     assert exc.value.__context__ is None and "Private sample" not in str(exc.value)
 
 
+@pytest.mark.ac("WP13-A10")
 @pytest.mark.case("temporal-run-principal")
 @pytest.mark.anyio
 async def test_temporal_client_addresses_only_the_callers_own_workflow(monkeypatch):
@@ -432,6 +439,7 @@ async def test_temporal_client_addresses_only_the_callers_own_workflow(monkeypat
         await adapter.cancel(other, run, "Stop another requester's task")
 
 
+@pytest.mark.ac("WP13-A2")
 @pytest.mark.case("pipeline-independent-driver")
 def test_stage_names_belong_to_the_configured_pipeline():
     import ast

@@ -5,9 +5,10 @@ import pytest
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import rows
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A6", "WP13-A8")
 @pytest.mark.case("preflight-before-queue")
 async def test_submission_assessment_does_not_queue_or_consume_approval(world, tmp_path):
     from eaief.kernel.errors import StorageConflict
@@ -101,6 +102,7 @@ async def test_submission_assessment_does_not_queue_or_consume_approval(world, t
     assert external(original.instrument.path) == ([], [])
 
 
+@pytest.mark.ac("WP13-A5", "WP13-A6", "WP13-A8")
 @pytest.mark.case("approval-steps")
 @pytest.mark.parametrize(
     "case",
@@ -115,6 +117,7 @@ async def test_action_at_the_task_boundary(world, tmp_path, case):
     await embedded_analysis(world, case, tmp_path)
 
 
+@pytest.mark.ac("WP13-A8")
 @pytest.mark.case("action-publication")
 @pytest.mark.parametrize(
     "boundary",
@@ -137,6 +140,7 @@ async def test_action_refusal_at_publication(world, tmp_path, boundary, caplog):
     assert "Private draft text" not in caplog.text
 
 
+@pytest.mark.ac("WP13-A2", "WP13-A8")
 @pytest.mark.case("plan-guards")
 async def test_action_plan_boundaries(world, tmp_path):
     from tests.workflow.planning_checks import planning

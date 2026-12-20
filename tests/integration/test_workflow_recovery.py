@@ -8,9 +8,10 @@ from eaief.model import PolicyAuditRecord, StageCheckpoint, Task, WorkflowTimer
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("recover-after-downtime")
 async def test_resume_after_downtime_preserves_step_and_requester(world):
     w = world
@@ -62,6 +63,7 @@ async def test_resume_after_downtime_preserves_step_and_requester(world):
     assert saved == await restarted.query(ctx, run) and rebuilt == current
 
 
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("startup-and-claim")
 async def test_startup_recovers_a_due_run_and_leaves_a_live_claim_alone(world):
     import anyio
@@ -85,6 +87,7 @@ async def test_startup_recovers_a_due_run_and_leaves_a_live_claim_alone(world):
     assert not (await local.tick("later")).processed
 
 
+@pytest.mark.ac("WP13-A4")
 @pytest.mark.case("stale-initial-revision")
 async def test_old_received_task_cannot_start_another_run(world):
     from eaief.kernel.errors import StorageConflict
@@ -112,6 +115,7 @@ async def test_old_received_task_cannot_start_another_run(world):
     assert (await local.start(ctx, await intake(w, ctx), "fresh")).status == "pending"
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A4")
 @pytest.mark.case("cancel-held-run")
 async def test_cancellation_withdraws_worker_and_replays_only_the_same_reason(world):
     from eaief.kernel.errors import StorageConflict
@@ -138,6 +142,7 @@ async def test_cancellation_withdraws_worker_and_replays_only_the_same_reason(wo
     assert not await rows(w, StageCheckpoint)
 
 
+@pytest.mark.ac("WP13-A3", "WP13-A7")
 @pytest.mark.case("settled-round-recovery")
 async def test_settled_round_resumes_without_a_second_call_or_charge(world, monkeypatch):
     from eaief.kernel.errors import StorageConflict
@@ -237,6 +242,7 @@ async def test_settled_round_resumes_without_a_second_call_or_charge(world, monk
     await w.chain()
 
 
+@pytest.mark.ac("WP13-A1", "WP13-A4", "WP13-A7", "WP13-A8", "WP13-A9")
 @pytest.mark.case("embedded-inspection")
 @pytest.mark.parametrize(
     "case",
@@ -246,6 +252,7 @@ async def test_embedded_analysis_uses_the_gate_and_one_budgeted_call(world, case
     await embedded_analysis(world, case, tmp_path)
 
 
+@pytest.mark.ac("WP13-A8")
 @pytest.mark.case("S4")
 @pytest.mark.parametrize(
     "script",

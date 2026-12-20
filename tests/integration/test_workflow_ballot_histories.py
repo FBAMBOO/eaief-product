@@ -7,9 +7,10 @@ import pytest
 
 from tests.workflow.embedded import embedded_analysis
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A5", "WP13-A9")
 @pytest.mark.case("ballot-history")
 @pytest.mark.parametrize(
     "name",

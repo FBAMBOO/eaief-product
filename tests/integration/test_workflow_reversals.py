@@ -4,9 +4,10 @@ import pytest
 
 from tests.workflow.embedded import embedded_analysis
 
-pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
 
+@pytest.mark.ac("WP13-A5", "WP13-A8")
 @pytest.mark.case("new-action-after-compensation")
 async def test_reversal_requires_a_new_ballot(world, tmp_path):
     from tests.workflow.reversal import reversal
@@ -14,6 +15,7 @@ async def test_reversal_requires_a_new_ballot(world, tmp_path):
     await embedded_analysis(world, "action-approved", tmp_path, exercise=reversal("approval"))
 
 
+@pytest.mark.ac("WP13-A8")
 @pytest.mark.case("no-replan-after-compensation-at-bound")
 async def test_compensation_after_last_replan(world, tmp_path):
     from datetime import timedelta
@@ -82,6 +84,7 @@ async def test_compensation_after_last_replan(world, tmp_path):
     await embedded_analysis(world, "action-expiry", tmp_path, exercise=at_bound)
 
 
+@pytest.mark.ac("WP13-A4", "WP13-A8")
 @pytest.mark.case("compensation-bound")
 @pytest.mark.parametrize("case", ["zero", "deadline"])
 async def test_settled_mismatch_at_limit(world, tmp_path, case):
@@ -91,6 +94,7 @@ async def test_settled_mismatch_at_limit(world, tmp_path, case):
     await embedded_analysis(world, "action-different", tmp_path, exercise=reversal(case))
 
 
+@pytest.mark.ac("WP13-A8")
 @pytest.mark.case("missing-dispatch-outputs")
 async def test_missing_dispatch_outputs_remain_a_conflict(world, tmp_path, caplog):
     from unittest.mock import patch
@@ -164,6 +168,7 @@ async def test_missing_dispatch_outputs_remain_a_conflict(world, tmp_path, caplo
     await embedded_analysis(world, "action-different", tmp_path, exercise=exercise)
 
 
+@pytest.mark.ac("WP13-A8")
 @pytest.mark.case("stale-dispatch-evidence")
 @pytest.mark.parametrize("stale", [False, True], ids=["current", "previous"])
 async def test_replanned_dispatch_belongs_to_the_current_action(world, tmp_path, stale):
