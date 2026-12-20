@@ -3018,12 +3018,14 @@ RUN-04, RUN-11, RUN-15, RUN-17, RUN-20 and RUN-21 declare only
   one deadline of `Runtime.telemetry_seconds`, shielded, through
   `bounded_export`, which the enforcer's failure report now shares
   (`services/policy/enforcement.py`).
-* The stage wrapper `Tasks._prepare` flushes before each preparation,
-  times it, and records the span in `finally` with the stored attempt
-  and the outcome (`advanced`, `waiting`, `completed`, `closing`,
-  `cancelled`, or the error class from `eaief.kernel.errors`). `_work`
-  flushes when the engine call returns, also on an exception; `serve`
-  flushes after each tick.
+* The stage wrapper `Tasks._prepare` times each preparation and records
+  the span in `finally` with the stored attempt and the outcome
+  (`advanced`, `waiting`, `completed`, `closing`, `cancelled`, or the
+  error class from `eaief.kernel.errors`). `_work` flushes when the
+  engine call returns, also on an exception; `serve` flushes after each
+  tick. (At `5ef2831` the wrapper also flushed before each preparation;
+  ruling 217 removed that flush, see *Span export inside a stage's
+  deadline (217; F-1)* below.)
 * `Tasks.create` records RUN-01 and RUN-02 after intake's transaction
   commits, only when intake wrote them (`Intake.fresh`), attempt 1,
   and flushes when it returns.
@@ -3078,3 +3080,127 @@ RUN-04, RUN-11, RUN-15, RUN-17, RUN-20 and RUN-21 declare only
 For each of the seven reference tasks every design-table type whose
 condition holds in the stored records appears in the task's history.
 No service defect was found; the stop did not apply.
+
+## Span export inside a stage's deadline (217; F-1)
+
+### Trigger, expected and observed
+
+* **Trigger.** Finding F-1 (medium) of the Reviewer's delta review of
+  `5ef2831`, upheld by
+  [ruling 217](https://github.com/FBAMBOO/eaief-product/pull/86#issuecomment-7894183949).
+* **Expected (210.3.5, 217.3.1).** No export is awaited between the
+  adapter's entry into a stage and the return of the adapter call, so
+  an exporter's time is never charged to a stage, and one engine call
+  waits for telemetry at most one `telemetry_seconds`.
+* **Observed at `5ef2831`.** `prepare` began with
+  `await self.spans.flush()`. The adapter calls `stage.prepare` inside
+  `anyio.fail_after(stage_seconds)` and then compares the clock with the
+  stage's expiry (`adapters/workflow/local.py`, `_resume`). A hanging
+  exporter therefore spent the next stage's deadline: up to one budget
+  per stage, and the stage failed when the budget reached its limit.
+  Removing that flush (the Reviewer's h16) left every committed test
+  green, so no test guarded it.
+
+### Raw and delivered results
+
+The original failure is the Reviewer's trial `test_probe_budget_with_control`
+(stage limit 3 s, span budget 3.0 s, an exporter that never returns),
+with its control (the same run with an exporter that returns at once).
+It was copied into a scratch module, run with `-k sqlite` or
+`-k postgres` against a fresh PostgreSQL server per run, and never
+committed; 217.4.1 keeps it out of the suite because the control leaves
+about half a second of stage time. Raw: the flushes that held spans and
+their durations, the exporter awaits, the stored checkpoints that did
+not advance. Delivered: the task's state and outcome and the scenario
+oracle's verdict. The three stores gave the same results.
+
+| Head | Exporter | Raw: flushes (max s, sum s), exporter awaits, checkpoints not `advanced` | Delivered |
+|---|---|---|---|
+| `5ef2831` | control | 12 (0.0, 0.0), 13, RUN-21 `completed` | `completed`/`released`, passed |
+| `5ef2831` | hang | 3 (3.004, 9.01), 3, RUN-04 attempt 1 `failed` | `failed`, oracle failed |
+| candidate | control | 2 (≤ 0.001, ≤ 0.001), 13, RUN-21 `completed` | `completed`/`released`, passed |
+| candidate | hang | 2 (3.004, 6.008), 2, RUN-21 `completed` | `completed`/`released`, passed |
+
+At the candidate the hanging exporter costs `create` one budget and
+`run` one budget, outside every stage; the stages' timings are those of
+the control.
+
+### Searches
+
+* **At the point of failure: how the exporter's time reaches the
+  stage.** Reused from *Stage spans and per-stage notices (210.3, 211;
+  H-1)*: OpenTelemetry Python's `SimpleSpanProcessor.on_end` (v1.46.2)
+  exports on the path that ends the span, so the exporter's time lands
+  in whatever deadline encloses that path; Temporal's interceptor
+  (1.38.0) opens the span around the activity execution. The flush at
+  the start of `prepare` was that pattern inside `fail_after`. Producing
+  the correct result at that point means awaiting nothing there:
+  `record` already buffers without I/O.
+* **At the point of containment: keeping the exporter off the caller's
+  path.** Two implementations read for this entry:
+  - open-telemetry/opentelemetry-python at v1.46.2
+    ([`BatchProcessor`](https://github.com/open-telemetry/opentelemetry-python/blob/b70e79b4d8f7aa5f5f20f24c870bc1fad72b0244/opentelemetry-sdk/src/opentelemetry/sdk/_shared_internal/__init__.py#L175-L243),
+    used by `BatchSpanProcessor.on_end`). Technique: `emit` only
+    enqueues and a daemon worker thread exports. Limits: it needs a
+    background worker, which 217.3.4 leaves to the exporter of WP-18;
+    `force_flush` is a blocking call on the caller that does not use its
+    timeout (lines 238 to 243), and the export timeout is not passed on
+    (lines 100 to 102).
+  - open-telemetry/opentelemetry-python-contrib at `f591f05`
+    ([AWS Lambda instrumentation](https://github.com/open-telemetry/opentelemetry-python-contrib/blob/f591f054f9db7cde2e5508f430615ff04191d199/instrumentation/opentelemetry-instrumentation-aws-lambda/src/opentelemetry/instrumentation/aws_lambda/__init__.py#L355-L418)).
+    Technique: the handler runs to completion with its exception held,
+    then the tracer provider flushes once with `flush_timeout`, the
+    meter provider gets only what remains of the same budget, and the
+    handler's exception is raised afterwards: export after the unit of
+    work returns, one budget for the unit. This is the adopted design.
+    Limits: its test
+    ([`test_lambda_no_error_with_invalid_flush_timeout`](https://github.com/open-telemetry/opentelemetry-python-contrib/blob/f591f054f9db7cde2e5508f430615ff04191d199/instrumentation/opentelemetry-instrumentation-aws-lambda/tests/test_aws_lambda_instrumentation_manual.py#L370-L394))
+    checks only that the span arrives, not where the flush runs or how
+    long it waits; and the bound holds only if the provider honours its
+    timeout, the limit F-3 records for an exporter that ignores
+    cancellation.
+
+### Change and why it was adopted
+
+* `Tasks._prepare` no longer flushes. The remaining flushes are after
+  the adapter call has returned or raised: `_work` at the end of `run`,
+  `resume` and `recover`; `serve` after each tick; `create` after
+  intake's commit. Each holds one deadline of `telemetry_seconds` for
+  its whole batch, so one engine call (one tick of `serve`) waits at
+  most one budget with an exporter that honours cancellation. No port,
+  contract or configuration change; the workflow plugin is untouched,
+  so the rule holds for any plugin.
+* Adopted because it removes the exporter from every stage deadline
+  (the trial above), keeps the spans and their multisets (the span
+  tests and rows h01, h04, h05a, h08m and h14 are unchanged on three
+  stores), and answers F-2 with the same change. Not taken: a rule
+  tying `telemetry_seconds` to `stage_seconds` (217.3.3) and a
+  background export task (217.3.4).
+* Committed tests in `tests/integration/test_workflow_spans.py`
+  (part `workflow-spans`), on SQLite and PostgreSQL:
+  - the stage observer (`tests/oracles/stage_notices.py`) wraps the
+    adapter calls that run a stage (`advance`, `resume`, `tick`) and the
+    stage entry (`_resume`), and records every export that starts, or is
+    still pending, between a stage's entry and the return of that call.
+    The registry test asserts none over the seven reference runs, as do
+    the restart and retry tests. No wall-clock margin is involved;
+  - `test_one_engine_call_waits_for_its_spans_once_within_one_budget`:
+    with a hanging exporter and a 0.2 s budget, the `run` call of
+    `041-positive-statement` makes exactly one flush holding its eleven
+    spans, awaits the exporter once, and that export's deadline is the
+    one this flush set.
+* F-6.1: `tests/resilience/test_policy_failure_telemetry.py` gains
+  `test_caller_cancelled_during_the_failure_export_receives_the_cancellation`.
+* F-6.3: with the leak mutation in place, the content search at
+  `5ef2831`, run on its own before the key-set check, found a leaked
+  subject in all seven reference runs but a leaked objective only in the
+  three `s2-*` runs, where the objective is the prompt; in
+  `supported`, `041-statement`, `041-positive-statement` and
+  `action-approved` only the key-set check failed. The search now covers
+  the objective, subjects, constraints, criteria, ambiguity questions
+  and field values, and every attribute key and string value as well as
+  the serialised point, and runs before the key-set check. Both leaks
+  now fail the search itself in every run whose test searches.
+* Mutation rows, on SQLite, PostgreSQL 14 and 19, are in
+  `docs/development/wp-13-action-mutations.md`, *Span export after the
+  adapter call (217.4)*.

@@ -452,3 +452,32 @@ A first version of row 8 emitted `conflict.opened` with a policy
 decision as subject; the event model refused it at construction
 (`InvalidValue`, wrong subject prefix), so it was an error rather than a
 detection and was replaced by the row above.
+
+## Span export after the adapter call (217.4)
+
+Each row is one source replacement in the candidate tree, run with
+`-n 2` over the whole `tests/integration/test_workflow_spans.py` (13
+tests per store; row e02 over `tests/resilience/test_policy_failure_telemetry.py`
+and `test_admin_deadline_diagnostics.py`), on SQLite, PostgreSQL 14 and
+PostgreSQL 19, each PostgreSQL run against a fresh server, then
+restored. The control (no edit) passed 13 of 13 on each store. The
+detected tests were the same on all three stores.
+
+| Row | Mutation | Where | Detected (each store) | Failing assertion |
+|---|---|---|---|---|
+| f1a | flush put back at the start of `prepare` | `services/task_runtime.py`, `_prepare` | 9 of 13: registry ×7, retry, call budget | export inside the adapter call; one flush per call |
+| f1b | flush after the fenced publication, inside the adapter call | `services/task_runtime.py`, around the adapter's `stage` write | 10 of 13: registry ×7, restart, retry, call budget | export inside the adapter call; one flush per call |
+| f1c | flush after each stage, outside the adapter call | `services/task_runtime.py`, `run` | 1 of 13: call budget | one flush per call |
+| h01 | emission dropped | `services/task_runtime.py`, `_prepare` | 11 of 13 | span multiset |
+| h04 | constant attempt | `services/task_runtime.py`, `_prepare` | 1 of 13: retry | retry span attempt 2 |
+| h05a | trace replaced | `services/task_runtime.py`, `_prepare` | 8 of 13: registry ×7, restart | one trace per task |
+| h08m | flush inside the stage's store transaction | `services/task_runtime.py`, `_drive` | 9 of 13: registry ×7, retry, call budget | no export with a store transaction open |
+| h14 | intake replay marked fresh | `services/task_intake.py`, `begin` | 1 of 13: registry `supported` | span multiset |
+| f63a | a specification subject in an extra span attribute | `services/task_runtime.py`, `create` | 9 of 13: registry ×7, retry, exporter control | content search (registry, retry); key set (exporter control) |
+| f63b | the specification objective in an extra span attribute | `services/task_runtime.py`, `create` | 9 of 13: as f63a | as f63a |
+| e02 | caller cancellation swallowed in `bounded_export` | `services/policy/enforcement.py` | 1 of 18: the caller-cancelled test | caller receives `PolicyDenied`, not the cancellation |
+
+Rows h01 to h14 are the Reviewer's diffs of the delta review, applied
+unchanged except h08m, whose removal half no longer applies once
+`prepare` has no flush. f1c leaves the observer's check green, as it
+should: the flush runs after the adapter call has returned.

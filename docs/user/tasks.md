@@ -129,14 +129,24 @@ RUN-09 and RUN-10 run inside RUN-08 and have no span of their own.
 
 A span is an observation of an attempt. The committed record of the
 attempt is its `StageCheckpoint`. The engine buffers spans without I/O
-and exports them before the next stage starts preparing and when the
-engine call returns, never inside a store transaction. Export of each
-batch is bounded by `Runtime.telemetry_seconds` (default 1 second). An
-exporter that raises or does not return changes no result, checkpoint
-or task history; its spans are dropped. Spans still buffered when the
-process is killed are lost. A span is recorded when preparation ends,
-so an attempt whose publication is then refused shows its span but no
-checkpoint.
+and exports them only after the engine call has returned: at the end of
+`create`, `run`, `resume` and `recover`, and after each tick of
+`serve`. No export runs while a stage prepares or publishes, or inside
+a store transaction, so a slow exporter cannot use up a stage's
+deadline. The spans of all the stages one call ran leave together, and
+if the process is killed before the call returns they are lost
+together.
+
+One engine call (or one tick of `serve`) waits for its spans at most
+`Runtime.telemetry_seconds` (default 1 second) in total, however many
+stages it ran. The bound holds for an exporter that stops when it is
+cancelled; an exporter that ignores cancellation can hold the call
+longer. An exporter that raises or does not return changes no result,
+checkpoint or task history; the spans it did not export are dropped.
+
+A span's `outcome` is what preparation reported. If the publication
+that follows is refused, the span still says, for example, `advanced`,
+and no checkpoint exists for that attempt.
 
 ## Decisions, actions and spend
 
