@@ -56,6 +56,7 @@ WORKFLOW_PARTS = {
     ),
     # Ruling 208.4: the task-runtime survey items leave workflow-limits for a part of their own.
     "workflow-runtime": ("tests/integration/test_workflow_runtime.py",),
+    "workflow-spans": ("tests/integration/test_workflow_spans.py",),
     "workflow-recovery": ("tests/integration/test_workflow_recovery.py",),
     "workflow-human": (
         "tests/integration/test_workflow_human.py",
@@ -76,6 +77,7 @@ WORKFLOW_PARTS = {
 SCENARIO_PARTS = {
     "workflow-limits",
     "workflow-runtime",
+    "workflow-spans",
     "workflow-recovery",
     "workflow-human",
     "workflow-actions",
@@ -199,9 +201,9 @@ def test_only_the_scenario_and_reversal_entries_extend_the_item_timeout():
                 overridden.append(part["name"])
         assert sorted(overridden) == sorted(WORKFLOW_TIMEOUTS)
     # Also catch a shared option or an environment override outside the matrix.
-    assert str(workflow).count("faulthandler_timeout=150") == 18
+    assert str(workflow).count("faulthandler_timeout=150") == 20
     assert str(workflow).count("faulthandler_timeout=300") == 2
-    assert str(workflow).count("faulthandler") == 20
+    assert str(workflow).count("faulthandler") == 22
 
 
 def test_postgres_parts_partition_the_default_collection() -> None:
@@ -228,7 +230,7 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 18
+    assert len(parts) == 19
     governed = next(part for part in parts if part["name"] == "governed-integration")
     assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
     selections = [shlex.split(part["selection"]) for part in parts]
@@ -280,7 +282,7 @@ def default_collection():
     return collected()
 
 
-@pytest.mark.parametrize("index", range(18))
+@pytest.mark.parametrize("index", range(19))
 def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
     """Run each real part separately to keep the item deadline independent of part count."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
@@ -316,7 +318,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
                 assert "if" not in block, block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 16
+    assert len(parts) == len({part["name"] for part in parts}) == 17
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
