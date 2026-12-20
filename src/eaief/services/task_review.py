@@ -300,9 +300,12 @@ class Reviews:
             ):
                 raise MissingRecord("No review release.")
             await _verify_decision(unit, step, decision)
+            # A superseded delivery is refused before the raw read and its policy decision.
+            await escalation(unit, step.task, decision.delivery, decision.delivery_digest)
         view = await self.reader.read(ctx, step.task, step.target, raw=True)
         if not isinstance(view, RawDeliveryView) or view.raw_answer is None:
             raise MissingRecord("No review release.")
+        # The delivery may be superseded during the read: confirm it again before returning.
         async with transaction(self.access.store, ctx, write=False) as unit:
             await escalation(unit, step.task, decision.delivery, decision.delivery_digest)
         return Reviewed(view, decision_ref, decision.created_by)

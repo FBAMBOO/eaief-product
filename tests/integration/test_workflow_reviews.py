@@ -583,6 +583,40 @@ async def test_review_refuses_unbound_reviewers_steps_and_commands(world):
             await reviews.released(s.ctx, address)
 
 
+@pytest.mark.case("review-release-superseded")
+async def test_superseded_release_is_refused_before_the_raw_read(world):
+    """210.6.1 (L-2): supersession is checked before the raw read and its policy decision."""
+    from eaief.model import PolicyDecision
+    from eaief.services.requirements.store import reference
+    from tests.acceptance.test_verification_delivery import part, publish, raw, release
+    from tests.acceptance.test_verification_witnesses import observe
+    from tests.workflow.examples import rows
+
+    w = world
+    s = await _prepared_review(w)
+    t = s.t
+    decision = await s.reviews.decide(s.reviewer, s.command())
+    await s.local.resume(s.service, s.run, await s.local.acquire(s.run, "resumer"))
+    address = reference(decision)
+    # Positive control: the current escalation is released after one raw read.
+    with _calls(s.reviews) as seen:
+        released = await s.reviews.released(s.ctx, address)
+    assert released.original.raw_answer == s.text and seen["read"] == 1
+
+    await w.install(permit("*"), destinations=s.destinations)
+    observation = await observe(w, t.ctx, t.adapter, t.package, raw(part(t, value="X")))
+    newer, _, _, _ = await publish(t, release(t, observation))
+    assert newer.id == s.target.id and newer.revision == s.target.revision + 1
+    await s.policy()
+    decisions = len(await rows(w, PolicyDecision))
+    with _calls(s.reviews) as seen, pytest.raises(StorageConflict) as refused:
+        await s.reviews.released(s.ctx, address)
+    print("RAW-L2", {"read": seen["read"], "error": str(refused.value)})
+    assert str(refused.value) == "This delivery has been superseded."
+    assert seen["read"] == 0
+    assert len(await rows(w, PolicyDecision)) == decisions
+
+
 @pytest.mark.case("review-refusal-survey")
 async def test_review_requires_its_stored_evidence_and_escalation(world):
     """185.7: a decision without its command and a delivery that is not an escalation."""
