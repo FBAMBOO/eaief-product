@@ -354,8 +354,6 @@ class Tasks:
 
     def _prepare(self, name: str) -> Callable[[Invocation], Awaitable[Publish]]:
         async def prepare(item: Invocation) -> Publish:
-            # Spans of earlier attempts leave before this attempt does any work.
-            await self.spans.flush()
             started = self.spans.start()
             outcome = "cancelled"
             try:

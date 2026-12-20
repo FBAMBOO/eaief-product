@@ -1,8 +1,11 @@
 """Host-side stage spans: recorded without I/O, exported later under a bounded deadline.
 
 A span is an observation of one executed stage attempt. The committed record of the
-attempt is its ``StageCheckpoint``. Spans still buffered when the process is killed are
-lost; nothing here is awaited inside a store transaction or the fenced write.
+attempt is its ``StageCheckpoint``. The host exports buffered spans once an engine call (or
+a tick of ``serve``) has returned, under one budget for that call; no export is awaited
+between a stage's entry and the return of the adapter call, so neither a store transaction,
+the fenced write nor a stage deadline waits on an exporter. Spans still buffered when the
+process is killed are lost together.
 """
 
 from collections.abc import Mapping

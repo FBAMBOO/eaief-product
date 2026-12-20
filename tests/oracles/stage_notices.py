@@ -1,8 +1,8 @@
 """Rulings 210.3.7 and 211.4: stage spans and per-stage notice type sets.
 
 The observed side is a test-only instrument at the outbox append, the stage driver's
-step (``LocalWorkflow._resume`` and the stage wrapper) and intake ``begin`` and
-``finish``. The expected side comes from ``STAGES``, the pipeline and the scenario.
+step (``LocalWorkflow._resume`` and the stage wrapper), the adapter calls that run a
+stage (``advance``, ``resume`` and ``tick``) and intake ``begin`` and ``finish``. The expected side comes from ``STAGES``, the pipeline and the scenario.
 Whether a branch key holds, and which edges a stage took, is decided from stored
 records other than the outbox: new or revised aggregates between the two ends of one
 stage execution. Nothing here reads the outbox or an earlier run.
@@ -12,6 +12,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 import anyio
+import anyio.lowlevel
 
 from eaief.engine.stages import STAGES
 from eaief.kernel.refs import Ref
@@ -91,6 +92,12 @@ class StageObserver:
         self.spans = []
         self.open_units = 0
         self.inside: list[str] = []
+        # 217.3.1: adapter calls in progress, whether one of them has entered a stage, the
+        # exports in progress, and every export started or pending inside such a call.
+        self.calls = 0
+        self.in_stage = False
+        self.exporting = 0
+        self.staged: list[str] = []
 
     async def snapshot(self, task: Ref | None) -> Snapshot:
         with anyio.CancelScope(shield=True):
@@ -139,7 +146,24 @@ class StageObserver:
 
         resume = LocalWorkflow._resume
 
+        def adapter_call(method):
+            async def call(local, *args, **kwargs):
+                observer.calls += 1
+                try:
+                    return await method(local, *args, **kwargs)
+                finally:
+                    observer.calls -= 1
+                    if not observer.calls:
+                        observer.in_stage = False
+
+            return call
+
         async def resuming(local, pos, run, lease, epoch):
+            # A stage is entered only through an adapter call this observer wraps.
+            assert observer.calls, "stage entered outside advance, resume or tick"
+            if observer.exporting:
+                observer.staged.append("pending at stage entry")
+            observer.in_stage = True
             stage = local.stages[pos.run.cursor]
             iteration = stage.iteration
             if stage.prepare is not None:
@@ -193,10 +217,23 @@ class StageObserver:
             if observer.open_units:
                 # 210.3.5: an exporter awaited while a store transaction is open.
                 observer.inside.append(point.name)
+            # 217.3.1: no export starts, or is still pending, between a stage's entry and
+            # the return of the adapter call that entered it.
+            observer.exporting += 1
+            try:
+                if observer.in_stage:
+                    observer.staged.append(point.name)
+                await anyio.lowlevel.checkpoint()
+                if observer.in_stage:
+                    observer.staged.append(point.name)
+            finally:
+                observer.exporting -= 1
             observer.spans.append(point)
 
         patch.setattr(EventQueue, "append", appended)
         patch.setattr(LocalWorkflow, "_resume", resuming)
+        for name in ("advance", "resume", "tick"):
+            patch.setattr(LocalWorkflow, name, adapter_call(getattr(LocalWorkflow, name)))
         patch.setattr(Tasks, "_drive", driving)
         patch.setattr(TaskIntake, "begin", beginning)
         patch.setattr(TaskIntake, "finish", finishing)

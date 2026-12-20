@@ -235,3 +235,54 @@ async def test_exporter_failure_preserves_refusal_and_deadline(world, monkeypatc
         json.loads(record.getMessage())["attributes"], "reader", "OSError", world.ctx.request_id
     )
     assert PRIVATE not in caplog.text and record.exc_info is None
+
+
+async def test_caller_cancelled_during_the_failure_export_receives_the_cancellation(
+    world, monkeypatch, caplog
+):
+    """F-6.1: cancelling the caller while the failure signal is exported cancels the caller.
+
+    The bounded export must tell the caller's cancellation from an exporter that cancels
+    itself: the first propagates, with no refusal and no fallback log in its place.
+    """
+    telemetry = create_autospec(Telemetry, instance=True, spec_set=True)
+    entered = anyio.Event()
+    finished = []
+
+    async def hanging(context, point):
+        entered.set()
+        try:
+            await anyio.sleep_forever()
+        finally:
+            finished.append(True)
+
+    telemetry.log.side_effect = hanging
+    clock = world.database.clock
+    service = Enforcement(
+        world.database.store, clock, lambda: BuiltinEngine(clock), telemetry=telemetry, timeout=0.5
+    )
+
+    async def fail(*args, **kwargs):
+        raise OSError(PRIVATE)
+
+    monkeypatch.setattr(service.store, "begin", fail)
+    outcome: list[type[BaseException] | None] = []
+
+    async def call():
+        try:
+            await service.enforce(world.ctx, "admin.inspect", world.tenant)
+        except BaseException as exc:
+            outcome.append(type(exc))
+            raise
+        outcome.append(None)
+
+    with anyio.fail_after(2):
+        async with anyio.create_task_group() as group:
+            group.start_soon(call)
+            await entered.wait()
+            group.cancel_scope.cancel()
+    assert outcome == [anyio.get_cancelled_exc_class()]
+    telemetry.log.assert_awaited_once()
+    assert finished == [True]
+    assert not [record for record in caplog.records if SIGNAL in record.getMessage()]
+    assert not asyncio.current_task().cancelling()
