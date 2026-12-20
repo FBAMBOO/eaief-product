@@ -137,6 +137,19 @@ async def test_runtime_refuses_an_incoherent_installation(world, tmp_path, monke
             with pytest.raises(ConfigurationError, match="built-in policy engine is unavailable"):
                 async with installation(settings, location, configure()):
                     pytest.fail("No policy engine was installed.")
+        # 210.6.4: zero or two storage entry points are a configuration error, not an unpacking one.
+        from types import SimpleNamespace
+
+        group = dict(group="eaief.storage", name="open")
+        (opener,) = task_runtime.distribution("eaief").entry_points.select(**group)
+        for found in ((), (opener, opener)):
+            points = SimpleNamespace(select=lambda found=found, **_: found)
+            installed = SimpleNamespace(entry_points=points)
+            with monkeypatch.context() as patch:
+                patch.setattr(task_runtime, "distribution", lambda name, i=installed: i)
+                with pytest.raises(ConfigurationError, match="exactly one storage entry point"):
+                    async with installation(settings, location, configure()):
+                        pytest.fail("No single store was installed.")
 
     await embedded_analysis(world, "041-statement", tmp_path, interruption=check)
 

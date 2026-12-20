@@ -133,7 +133,10 @@ async def installation(
     """Open the installed SQL store and built-in policy for one host configuration."""
     if not location.strip():
         raise ConfigurationError("Provide an explicit store location.")
-    (entry,) = distribution("eaief").entry_points.select(group="eaief.storage", name="open")
+    entries = tuple(distribution("eaief").entry_points.select(group="eaief.storage", name="open"))
+    if len(entries) != 1:
+        raise ConfigurationError("Install exactly one storage entry point.")
+    (entry,) = entries
     plugin = discover_plugins("eaief.policy").get("builtin")
     if plugin is None:
         raise ConfigurationError("The built-in policy engine is unavailable.")
