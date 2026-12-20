@@ -244,6 +244,11 @@ async def embedded_analysis(
         stopped = await engine.tasks.cancel(ctx, command)
         assert stopped.status == "cancelled" and not sent
         assert await engine.tasks.cancel(ctx, command) == stopped
+        from tests.oracles.workflow_history import ANALYSIS, cancelled_history
+
+        # 210.6.2 (L-3): the cancelled run's checkpoints, audits and every task edge.
+        saved, task = await cancelled_history(w.database.store, ctx, op.run, ANALYSIS[:2])
+        assert saved == stopped and task == (await engine.tasks.read(ctx, op.task)).task
         return
     budgets = [
         definition(w, op.task, level, 20 if action else 1) for level in ("task", "stage", "tenant")

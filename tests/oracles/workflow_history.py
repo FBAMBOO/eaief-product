@@ -117,7 +117,7 @@ async def _check_audits(unit, tenant, marks):
         assert counts[Ref("other_registered", mark.id, mark.revision, tenant)] == 1, mark.stage
 
 
-async def _check_edges(unit, tenant, history, marks, *, reopened=False):
+async def _check_edges(unit, tenant, history, marks, *, reopened=False, cancelled=False):
     task = history[-1]
     query = select(outbox.c.wire).where(outbox.c.tenant == tenant, outbox.c.subject == task.id)
     edges = {}
@@ -152,6 +152,12 @@ async def _check_edges(unit, tenant, history, marks, *, reopened=False):
         # The explicit resume command owns exactly one transition between checkpoints.
         (extra,) = set(edges) - linked
         assert edges[extra].type == "eaief.task.blocked_to_enriching.v1"
+        linked.add(extra)
+    if cancelled:
+        # The cancel command writes no checkpoint and owns exactly the last transition.
+        (extra,) = set(edges) - linked
+        assert edges[extra].type == transitions[-1] and history[-1].state == "cancelled"
+        assert edges[extra].data.previous == history[-2].state
         linked.add(extra)
     assert linked == set(edges)
 
@@ -248,6 +254,32 @@ async def suspended_history(store, ctx, view, expected, steps, *, reopened=False
             for g in await (await unit.repository(Reservation)).list()
         ):
             await _check_spend(unit, task)
+
+
+async def cancelled_history(store, ctx, run, expected):
+    """Rebuild a run cancelled by its requester: checkpoints, addresses, audits and edges."""
+    async with transaction(store, ctx, write=False) as unit:
+        head = (await (await unit.repository(WorkflowRun)).history(run.id))[-1]
+        operation = await (await unit.repository(Operation)).get(head.operation)
+        history = await (await unit.repository(Task)).history(head.task.id)
+        task = history[-1]
+        assert (operation.status, operation.problem_code) == ("cancelled", "cancelled")
+        assert operation.run == run == task.run and head.task == operation.task
+        assert (task.state, task.transition_reason) == ("cancelled", "cancellation")
+        assert [row.revision for row in history] == list(range(1, task.revision + 1))
+        assert task.outcome is None and task.delivery is None
+        marks = sorted(
+            (m for m in await (await unit.repository(StageCheckpoint)).list() if m.run == run),
+            key=lambda m: m.sequence,
+        )
+        assert tuple(m.stage for m in marks) == expected
+        assert all(a.sequence < b.sequence for a, b in pairwise(marks))
+        for prior, current in pairwise(marks):
+            assert prior.next_stage == current.stage
+        await _check_addresses(unit, ctx.tenant, marks, None)
+        await _check_audits(unit, ctx.tenant, marks)
+        await _check_edges(unit, ctx.tenant, history, marks, cancelled=True)
+        return operation, task
 
 
 async def completed_history(store, ctx, run, expected):
