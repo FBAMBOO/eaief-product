@@ -3037,7 +3037,9 @@ RUN-04, RUN-11, RUN-15, RUN-17, RUN-20 and RUN-21 declare only
   store transaction entry and exit, the span exporter) and the expected
   side (`STAGES`, the pipeline, the scenario, stored records other than
   the outbox).
-* `tests/integration/test_workflow_runtime.py`:
+* `tests/integration/test_workflow_spans.py` (part `workflow-spans`;
+  the four tests moved there from `test_workflow_runtime.py` under
+  rulings 212.3.3 and 213):
   - `test_stage_spans_and_notice_types_follow_the_registry` over the
     seven reference tasks: exact span multiset, no export inside a
     transaction, the 144.19 content search, the per-stage type sets
