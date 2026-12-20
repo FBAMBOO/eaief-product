@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import timedelta
+from typing import Any
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
@@ -40,6 +41,31 @@ def _fingerprint(command: ClarifyTask) -> str:
     return digest(command.model_dump(mode="json"))
 
 
+def _field(report: SufficiencyReport) -> str | None:
+    """The one structured field a question asks for, or None if the sentence names none."""
+    if not report.awaited_input:
+        return None
+    field = report.awaited_input[0].removeprefix("Clarify field ").removesuffix(".")
+    if (
+        not field
+        or report.awaited_input[0] != f"Clarify field {field}."
+        or field in TaskSpecification.model_fields
+    ):
+        return None
+    return field
+
+
+def _produced(previous: TaskSpecification, field: str, answer: str) -> dict[str, Any]:
+    """The content an answer produces: the previous one with the field set and its doubt gone."""
+    fields = previous.fields.unpack() if previous.fields is not None else {}
+    values = {k: getattr(previous, k) for k in TaskSpecification.model_fields if k != "digest"}
+    values.update(
+        fields=JsonObject(fields | {field: answer}),
+        ambiguities=tuple(a for a in previous.ambiguities if a.field != field),
+    )
+    return values
+
+
 async def _question(
     unit: SecurityUnit, task: Ref, target: Ref
 ) -> tuple[TaskSpecification, str, str]:
@@ -54,12 +80,8 @@ async def _question(
     current = await latest_gate(unit, task, report.stage)
     if not isinstance(current, PublishedGate) or not current.current or current.report != report:
         raise StorageConflict("The question has changed.")
-    field = report.awaited_input[0].removeprefix("Clarify field ").removesuffix(".")
-    if (
-        not field
-        or report.awaited_input[0] != f"Clarify field {field}."
-        or field in TaskSpecification.model_fields
-    ):
+    field = _field(report)
+    if field is None:
         raise InvalidValue("The requested field needs a structured specification.")
     return (
         current.specification,
@@ -150,13 +172,8 @@ class Clarifications:
                 or question.asked_digest != asked
             ):
                 raise StorageConflict("The active request has changed.")
-            fields = previous.fields.unpack() if previous.fields is not None else {}
-            values = {
-                k: getattr(previous, k) for k in TaskSpecification.model_fields if k != "digest"
-            }
+            values = _produced(previous, field, command.answer)
             values.update(
-                fields=JsonObject(fields | {field: command.answer}),
-                ambiguities=tuple(a for a in previous.ambiguities if a.field != field),
                 revision=previous.revision + 1,
                 created_by=ctx.principal,
                 created_at=self.access.clock.now(),
@@ -227,17 +244,10 @@ async def close_clarification(step: Step) -> Advance:
     # The specification is the one the command produced: the previous content with the asked
     # field set to the answer, written by the command's author, who is the run's principal.
     previous = await (await step.unit.repository(TaskSpecification)).get(step.task.specification)
-    report = await (await step.unit.repository(SufficiencyReport)).get(question.target)
-    asked = report.awaited_input[0] if report.awaited_input else ""
-    field = asked.removeprefix("Clarify field ").removesuffix(".")
-    fields = previous.fields.unpack() if previous.fields is not None else {}
-    values = {k: getattr(previous, k) for k in TaskSpecification.model_fields if k != "digest"}
-    values.update(
-        fields=JsonObject(fields | {field: command.answer}),
-        ambiguities=tuple(a for a in previous.ambiguities if a.field != field),
-    )
+    field = _field(await (await step.unit.repository(SufficiencyReport)).get(question.target))
     if (
-        spec.digest != TaskSpecification(**values).digest
+        field is None
+        or spec.digest != TaskSpecification(**_produced(previous, field, command.answer)).digest
         or command.created_by != step.run.principal
         or spec.created_by != step.run.principal
     ):
