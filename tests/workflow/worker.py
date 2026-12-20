@@ -26,6 +26,8 @@ from tests.workflow.examples import OPTIONS, pipeline
 async def main():
     data = json.loads(sys.stdin.buffer.readline())
     service = RequestContext(**data["service"])
+    # The run's principal reads and cancels; the coordinator only leases and resumes.
+    requester = RequestContext(**data.get("requester", data["service"]))
     clock = ControllableClock(datetime.fromisoformat(data["now"]))
     db = (
         create_async_engine(
@@ -99,14 +101,14 @@ async def main():
                     policy, WorkflowAccess(policy, (service,)), lease, data["dispatch"], stop
                 )
             elif data["point"] == "recover":
-                op = await adapter.query(service, run)
+                op = await adapter.query(requester, run)
                 for _ in range(len(adapter.stages)):
                     if op.status == "completed":
                         break
                     lease = await adapter.acquire(run, "replacement")
                     op = await adapter.resume(service, run, lease)
             elif data["point"] == "intermediate" and data["lease"] is None:
-                op = await adapter.cancel(service, run, "Withdraw the count")
+                op = await adapter.cancel(requester, run, "Withdraw the count")
             else:
                 lease = Lease.model_validate_json(json.dumps(data["lease"]))
                 op = await adapter.resume(service, run, lease)

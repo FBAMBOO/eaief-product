@@ -47,7 +47,9 @@ from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("WP13-A3")]
 
 
-async def workers(w, service, run, point, lease=None, count=1, *, dispatch=None, script=None):
+async def workers(
+    w, service, run, point, lease=None, count=1, *, dispatch=None, script=None, requester=None
+):
     db = w.database
     schema = None
     if db.name == "postgres":
@@ -66,6 +68,9 @@ async def workers(w, service, run, point, lease=None, count=1, *, dispatch=None,
         data["dispatch"] = dispatch
     if script is not None:
         data["script"] = script
+    if requester is not None:
+        # 210.4.1: query and cancel belong to the run's principal, not the coordinator.
+        data["requester"] = dict(vars_from_context(requester))
     children = []
     try:
         for _ in range(count):
@@ -169,7 +174,9 @@ async def test_kill_between_validation_and_cancellation_rolls_back_both_edges(wo
     for _ in range(4):
         await drive(local, service, run)
     before = await local.query(ctx, run)
-    assert await workers(w, service, run, "intermediate") == [(-signal.SIGKILL, "intermediate")]
+    assert await workers(w, service, run, "intermediate", requester=ctx) == [
+        (-signal.SIGKILL, "intermediate")
+    ]
     assert await local.query(ctx, run) == before
     (current,) = await rows(w, Task)
     assert current.state == "validating"
@@ -244,7 +251,7 @@ async def test_fresh_process_finishes_only_the_suffix(world, last):
     assert [m.stage for m in marks] == list(KIT[: stop + 1])
     assert marks[-1].fence == lease.fence
     world.database.clock.advance(timedelta(seconds=61))
-    assert await workers(world, service, interrupted, "recover") == [
+    assert await workers(world, service, interrupted, "recover", requester=ctx) == [
         (0, f"completed {list(KIT[stop + 1 :])}")
     ]
     recovered, _, _, actual = await completed_history(stored, ctx, interrupted, KIT)
