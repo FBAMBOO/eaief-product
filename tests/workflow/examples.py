@@ -34,6 +34,13 @@ async def setup(w):
     return replace(w.request(), principal=service.id), replace(w.request(), principal=user.id)
 
 
+async def stranger(w, ctx):
+    """Another requester of the same tenant, under the same installed policy."""
+    other = w.target(prefix="pri")
+    await w.identity.create_principal(w.request(), other, "Second requester")
+    return replace(ctx, principal=other.id, request_id=w.service.ids.new("req"))
+
+
 async def intake(w, ctx):
     def values(cls):
         return dict(

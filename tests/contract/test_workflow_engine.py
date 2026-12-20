@@ -11,7 +11,7 @@ from eaief.kernel.errors import ConfigurationError
 from eaief.kernel.plugins import discover_plugins
 from eaief.model import SignalReceipt, WorkflowTimer
 from eaief.ports.testing.workflow import Example, check_behaviour
-from tests.workflow.examples import OPTIONS, engine, intake, pipeline, rows, setup
+from tests.workflow.examples import OPTIONS, engine, intake, pipeline, rows, setup, stranger
 
 pytestmark = [pytest.mark.contract, pytest.mark.ac("WP13-A10")]
 
@@ -68,6 +68,7 @@ async def test_public_workflow_kit(world, tmp_path, monkeypatch, name):
             ("scope", "assess", "finish"),
             timer,
             receipts,
+            await stranger(world, ctx),
         ),
     )
     assert await world.chain() > 0
@@ -317,6 +318,118 @@ async def test_temporal_client_requires_confirmation_of_the_same_run(monkeypatch
     with pytest.raises(StorageConflict) as exc:
         await adapter.query(ctx, run)
     assert exc.value.__context__ is None and "Private sample" not in str(exc.value)
+
+
+@pytest.mark.case("temporal-run-principal")
+@pytest.mark.anyio
+async def test_temporal_client_addresses_only_the_callers_own_workflow(monkeypatch):
+    """M-1 (210.4) for Temporal: the workflow address binds tenant, principal and run."""
+    import sys
+    from dataclasses import replace
+    from unittest.mock import AsyncMock, Mock
+
+    from eaief.kernel.clock import SystemClock
+    from eaief.kernel.context import ControlMode, RequestContext
+    from eaief.kernel.errors import StorageConflict
+    from eaief.kernel.ids import IdGenerator
+    from eaief.kernel.refs import Ref
+    from eaief.model import JsonObject, Operation, Task, TaskState, WorkflowSignal
+
+    monkeypatch.setitem(
+        sys.modules,
+        "temporalio.common",
+        SimpleNamespace(
+            WorkflowIDReusePolicy=SimpleNamespace(REJECT_DUPLICATE="reject"),
+            WorkflowIDConflictPolicy=SimpleNamespace(USE_EXISTING="existing"),
+        ),
+    )
+    clock = SystemClock()
+    ids = IdGenerator(clock)
+    tenant = ids.new("ten")
+    ctx = RequestContext(
+        tenant,
+        ids.new("pri"),
+        frozenset(),
+        {},
+        "Count",
+        ids.new("req"),
+        ids.new("trc"),
+        ControlMode.AGENT_AUTONOMOUS,
+    )
+    other = replace(ctx, principal=ids.new("pri"), request_id=ids.new("req"))
+    metadata = dict(tenant=tenant, created_at=clock.now(), created_by=ctx.principal, revision=1)
+    task = Task(
+        **metadata,
+        id=ids.new("tsk"),
+        state=TaskState.RECEIVED,
+        request=Ref("other_registered", ids.new("req"), 1, tenant),
+        specification=Ref("specification", ids.new("spc"), 1, tenant),
+    )
+    run = Ref("other_registered", "wfr_" + task.id[4:], 1, tenant)
+    op = Operation(
+        **metadata,
+        id=ids.new("opr"),
+        command=Ref("other_registered", ids.new("cmd"), 1, tenant),
+        status="running",
+        run=run,
+        task=Ref("task", task.id, 1, tenant),
+    )
+
+    def reply(name, command, **kwargs):
+        return {"fingerprint": command["fingerprint"], "operation": op.model_dump(mode="json")}
+
+    started = {}
+
+    def handle_for(workflow_id):
+        if workflow_id in started:
+            return started[workflow_id]
+        # A workflow that was never started answers nothing, as a real server reports it missing.
+        unknown = Mock()
+        unknown.query = AsyncMock(side_effect=RuntimeError("Workflow not found"))
+        unknown.execute_update = AsyncMock(side_effect=RuntimeError("Workflow not found"))
+        return unknown
+
+    async def start_workflow(workflow, command, *, id, **kwargs):
+        handle = started.setdefault(id, Mock())
+        handle.query = AsyncMock(side_effect=reply)
+        handle.execute_update = AsyncMock(side_effect=reply)
+        return handle
+
+    client = Mock()
+    client.get_workflow_handle = Mock(side_effect=handle_for)
+    client.start_workflow = start_workflow
+    adapter = (
+        discover_plugins("eaief.workflow")["temporal"]
+        .factory({"workflow": "Workshop", "task_queue": "Samples"})
+        .bind_client(client, AsyncMock())
+    )
+    assert await adapter.start(ctx, task, "start") == op
+    (owned,) = started.values()
+    wake = WorkflowSignal(name="answer", idempotency_key="wake", arguments=JsonObject({}))
+    raw = {}
+    for name, call in (
+        ("query", lambda: adapter.query(other, run)),
+        ("signal", lambda: adapter.signal(other, run, wake)),
+        ("cancel", lambda: adapter.cancel(other, run, "Stop another requester's task")),
+    ):
+        try:
+            raw[name] = {"returned": str(await call())}
+        except Exception as exc:
+            raw[name] = {"raised": type(exc).__name__}
+    reached = owned.query.await_count - 1 + owned.execute_update.await_count
+    print("RAW-M1-TEMPORAL", raw, "owner-workflow-calls", reached)
+    assert raw == {name: {"raised": "StorageConflict"} for name in ("query", "signal", "cancel")}
+    assert reached == 0
+    # The owner's own calls are the positive control.
+    assert await adapter.query(ctx, run) == op
+    await adapter.signal(ctx, run, wake)
+    assert await adapter.cancel(ctx, run, "Stop my task") == op
+    assert [c.args[0] for c in owned.execute_update.await_args_list] == [
+        "eaief.signal",
+        "eaief.cancel",
+    ]
+    with pytest.raises(StorageConflict):
+        await adapter.cancel(other, run, "Stop another requester's task")
 
 
 @pytest.mark.case("pipeline-independent-driver")

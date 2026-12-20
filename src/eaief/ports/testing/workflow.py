@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, StorageConflict
+from eaief.kernel.errors import InvalidValue, MissingRecord, PolicyDenied, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import JsonObject, Lease, Operation, Task, WorkflowSignal, WorkflowTimer
 from eaief.ports.adapters import WorkflowEngine
@@ -19,6 +19,7 @@ class Example:
     The first step waits for a named signal with the checkpoint ID as its only argument.
     The host observes actual stage entries and reads timers and receipts from durable storage.
     Expire advances the test clock past both the lease and the wait, within the task limit.
+    The stranger is another principal of the same tenant under the same policy as the context.
     """
 
     context: RequestContext
@@ -32,6 +33,7 @@ class Example:
     expected: tuple[str, str, str]
     timer: Callable[[Ref], Awaitable[WorkflowTimer]]
     receipts: Callable[[Ref], Awaitable[int]]
+    stranger: RequestContext
 
 
 def _require(condition: bool, detail: str) -> None:
@@ -45,6 +47,14 @@ async def _reject(call: Awaitable[object]) -> None:
     except (StorageConflict, InvalidValue):
         return
     raise InvalidValue("An invalid workflow request was accepted.")
+
+
+async def _refuse(call: Awaitable[object]) -> None:
+    try:
+        await call
+    except (PolicyDenied, MissingRecord):
+        return
+    raise InvalidValue("Another principal reached the run.")
 
 
 async def check_behaviour(adapter: WorkflowEngine, example: Example) -> None:
@@ -81,6 +91,16 @@ async def check_behaviour(adapter: WorkflowEngine, example: Example) -> None:
         return WorkflowSignal(name=name, idempotency_key=key, arguments=JsonObject({"step": step}))
 
     wake = signal(ex.signal_name, "wake", timer.target.id)
+    # Only the run's principal may read, wake or cancel it; nothing changes for the owner.
+    await _refuse(adapter.query(ex.stranger, run))
+    await _refuse(adapter.signal(ex.stranger, run, wake))
+    await _refuse(adapter.cancel(ex.stranger, run, "Stop"))
+    _require(
+        await adapter.query(ctx, run) == accepted[0]
+        and await ex.receipts(run) == 0
+        and (await ex.timer(run)) == timer,
+        "Another principal changed the run.",
+    )
     await _reject(adapter.signal(ctx, run, signal("unknown", "other", timer.target.id)))
     await _reject(adapter.signal(ctx, run, signal(ex.signal_name, "wrong", "another")))
     await adapter.signal(ctx, run, wake)

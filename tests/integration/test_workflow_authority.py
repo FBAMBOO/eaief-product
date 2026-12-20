@@ -448,6 +448,53 @@ async def test_closed_operation_rejects_an_otherwise_current_signal(world, monke
     assert receipt.run == run and receipt.step == timer.target
 
 
+@pytest.mark.case("engine-binds-run-principal")
+async def test_engine_refuses_another_principal_of_the_tenant(world):
+    """M-1 (210.4): query, signal and cancel by a second requester of the same tenant."""
+    from eaief.kernel.errors import PolicyDenied
+    from eaief.model import JsonObject, Operation, SignalReceipt, WorkflowSignal, WorkflowTimer
+    from tests.workflow.examples import stranger
+
+    service, ctx = await setup(world)
+    other = await stranger(world, ctx)
+    adapter = engine(world, service, pipeline([]))
+    run = (await adapter.start(ctx, await intake(world, ctx), "pause")).run
+    current = await drive(adapter, ctx, run)
+    (timer,) = await rows(world, WorkflowTimer)
+    wake = WorkflowSignal(
+        name="continue", idempotency_key="wake", arguments=JsonObject({"step": timer.target.id})
+    )
+    kinds = (Operation, Task, WorkflowRun, WorkflowTimer, SignalReceipt)
+
+    async def state():
+        return [await rows(world, kind) for kind in kinds]
+
+    before = await state()
+    raw = {}
+    for name, call in (
+        ("query", lambda: adapter.query(other, run)),
+        ("signal", lambda: adapter.signal(other, run, wake)),
+        ("cancel", lambda: adapter.cancel(other, run, "Stop another requester's task")),
+    ):
+        try:
+            result = await call()
+            raw[name] = {"returned": getattr(result, "status", result)}
+        except Exception as exc:
+            raw[name] = {"raised": type(exc).__name__}
+    after = await state()
+    print("RAW-M1", json.dumps({"raw": raw, "unchanged": after == before}))
+    assert raw == {name: {"raised": "PolicyDenied"} for name in ("query", "signal", "cancel")}
+    assert after == before
+    # The owner's own calls are the positive control.
+    assert await adapter.query(ctx, run) == current
+    await adapter.signal(ctx, run, wake)
+    assert len(await rows(world, SignalReceipt)) == 1
+    cancelled = await adapter.cancel(ctx, run, "Stop my task")
+    assert (cancelled.status, cancelled.problem_code) == ("cancelled", "cancelled")
+    with pytest.raises(PolicyDenied):
+        await adapter.cancel(other, run, "Stop another requester's task")
+
+
 @pytest.mark.case("late-holder")
 async def test_successor_fence_blocks_an_expired_holder_before_work(world):
     service, ctx = await setup(world)

@@ -249,7 +249,10 @@ class Local:
 
     async def query(self, context: RequestContext, run: Ref) -> Operation:
         async with self.access.open(context, "query", run, write=False) as (unit, _):
-            return (await read(unit, run)).operation
+            pos = await read(unit, run)
+            if pos.run.principal != context.principal:
+                raise PolicyDenied()
+            return pos.operation
 
     async def _pending_disposition(
         self, unit: SecurityUnit, pos: Position
@@ -320,13 +323,15 @@ class Local:
         if not reason.strip():
             raise InvalidValue("Cancellation requires a reason.")
         async with self._write(context, "cancel", run) as change:
+            pos = await read(change.unit, run)
+            if pos.run.principal != context.principal:
+                raise PolicyDenied()
             key = digest([context.principal, context.request_id])
             fingerprint = digest([run.id, reason])
             bindings = await change.unit.idempotency("workflow.cancel")
             prior = await _replay(bindings, key, fingerprint)
             if prior:
                 return await (await change.unit.repository(Operation)).get(prior)
-            pos = await read(change.unit, run)
             if pos.operation.status in CLOSED:
                 raise StorageConflict("The run has ended.")
             await self._ending(change, pos)
@@ -349,10 +354,12 @@ class Local:
         key = digest([context.principal, signal.idempotency_key])
         fingerprint = digest([run.id, signal.model_dump(mode="json")])
         async with self._write(context, "signal", run) as change:
+            pos = await read(change.unit, run)
+            if pos.run.principal != context.principal:
+                raise PolicyDenied()
             bindings = await change.unit.idempotency("workflow.signal")
             if await _replay(bindings, key, fingerprint):
                 return
-            pos = await read(change.unit, run)
             row = pos.run
             if (
                 pos.operation.status in CLOSED
