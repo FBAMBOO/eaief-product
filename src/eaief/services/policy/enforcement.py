@@ -250,15 +250,32 @@ class _ChangePhases(_PhaseTimes):
         return JsonObject(attributes)
 
 
-async def _export_before(
-    exporter: Telemetry, ctx: RequestContext | None, point: TelemetryPoint, deadline: float
-) -> bool:
+async def _export_before(export: Callable[[], Awaitable[None]], deadline: float) -> bool:
     # Expose the existing budget to AnyIO exporters. A direct task timeout also
     # interrupts a suspended exporter inside its own shielded cancellation scope.
     async with asyncio.timeout_at(deadline):
         with anyio.CancelScope(deadline=deadline):
-            await exporter.log(ctx, point)
+            await export()
             return True
+    return False
+
+
+async def bounded_export(export: Callable[[], Awaitable[None]], deadline: float) -> bool:
+    """Run one exporter call before ``deadline``; report whether it finished.
+
+    The call runs in its own task, so an exporter that raises, cancels itself or hangs
+    cannot replace the caller's result. Cancellation of the caller is preserved.
+    """
+    try:
+        # Isolate an exporter cancelling its own task from the service caller.
+        return await asyncio.create_task(_export_before(export, deadline))
+    except asyncio.CancelledError:
+        # An export can await its own cancelled future. Preserve caller cancellation.
+        task = asyncio.current_task()
+        if task is None or task.cancelling():
+            raise
+    except Exception:
+        pass
     return False
 
 
@@ -298,20 +315,11 @@ class Enforcement:
         """Use the remaining budget for export, with a local log even on deadline expiry."""
         try:
             point = TelemetryPoint(name=name, time=self.clock.now(), attributes=attributes)
-            if self.telemetry is not None:
-                try:
-                    # Isolate an exporter cancelling its own task from the service caller.
-                    if await asyncio.create_task(
-                        _export_before(self.telemetry, ctx, point, deadline)
-                    ):
-                        return
-                except asyncio.CancelledError:
-                    # An export can await its own cancelled future. Preserve caller cancellation.
-                    task = asyncio.current_task()
-                    if task is None or task.cancelling():
-                        raise
-                except Exception:
-                    pass
+            telemetry = self.telemetry
+            if telemetry is not None and await bounded_export(
+                lambda: telemetry.log(ctx, point), deadline
+            ):
+                return
             await _logging_telemetry().log(ctx, point)
         except Exception:
             # An exporter failure must never replace the public refusal.

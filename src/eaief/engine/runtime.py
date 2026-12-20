@@ -5,6 +5,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import ParamSpec, TypeVar, cast
 
+from eaief.kernel.plugins import discover_plugins
+from eaief.ports import Telemetry
 from eaief.services.task_runtime import (
     Advance,
     Enforcement,
@@ -14,9 +16,10 @@ from eaief.services.task_runtime import (
     Tasks,
     installation,
 )
+from eaief.services.task_spans import StageSpans
 from eaief.services.workflow import ConfigurationError, Disposition
 
-from .stages import destination, pipeline
+from .stages import STAGES, destination, pipeline
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -55,7 +58,16 @@ class Engine:
                 raise ConfigurationError("A delivery or review is still required.")
             return Advance(end.state, outcome=end.outcome)
 
-        self.tasks = Tasks(config, tuple(spec.name for spec in specs), final)
+        plugin = discover_plugins("eaief.telemetry").get(config.telemetry)
+        if plugin is None:
+            raise ConfigurationError("The configured telemetry adapter is not installed.")
+        spans = StageSpans(
+            cast(Telemetry, plugin.factory({})),
+            config.access.clock,
+            config.telemetry_seconds,
+            {name: row.span for name, row in STAGES.items() if row.within is None},
+        )
+        self.tasks = Tasks(config, tuple(spec.name for spec in specs), final, spans=spans)
         self.operations = Operations(config.access)
         self.requirements = config.enrichment.gate
         self.context = config.delivery.reader.context

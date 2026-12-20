@@ -1,7 +1,7 @@
 """Governed intake before the first task revision exists."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any, Literal
 
@@ -50,6 +50,8 @@ class Intake:
     task: Ref
     operation: Ref
     request: Ref
+    # True only for the call whose transaction wrote the RUN-01 and RUN-02 checkpoints.
+    fresh: bool = field(default=False, compare=False)
 
 
 _ORDER = (ControlMode.AGENT_AUTONOMOUS, ControlMode.HYBRID, ControlMode.EAIEF_CONTROLLED)
@@ -261,7 +263,7 @@ class TaskIntake:
             await require_lease(unit, lease)
             await (await unit.leases()).release(lease)
             await self.access.record(unit, ctx, decision, tuple(records))
-            return Intake(run, task, operation_ref, command.request)
+            return Intake(run, task, operation_ref, command.request, fresh=True)
 
     async def finish(
         self,

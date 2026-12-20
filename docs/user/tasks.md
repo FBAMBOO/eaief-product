@@ -103,6 +103,41 @@ first round). The worker recomputes the following steps from stored inputs.
 All four share the RUN-08 checkpoint. A completed retrieval and its
 recorded charge are reused, so restarting does not repeat either.
 
+### Stage spans
+
+The engine reports one span per executed stage attempt through the
+`Telemetry` adapter named by `Runtime.telemetry`. The name is an entry
+point in the `eaief.telemetry` group; the default is `logging`. An
+unknown name refuses the engine with a configuration error.
+
+| Field | Content |
+|---|---|
+| `name` | `eaief.stage.RUN-NN`, the stage's registry row |
+| `time` | When the attempt started, by the engine clock |
+| `value` | The attempt's duration in seconds |
+| `attributes` | `task_id`, `run_id`, `stage`, `iteration`, `attempt`, `outcome`, `trace_id` |
+
+`attempt` is the run's stored attempt. `outcome` is `advanced`,
+`waiting`, `completed`, `closing` or `cancelled`, or the error class
+name (for example `InvalidValue`) when the attempt failed. A span
+carries no prompt, specification value, answer, reason or error
+message.
+
+RUN-01 and RUN-02 are executed by intake and get their spans after
+intake commits; both report the intake's duration. RUN-06, RUN-07,
+RUN-09 and RUN-10 run inside RUN-08 and have no span of their own.
+
+A span is an observation of an attempt. The committed record of the
+attempt is its `StageCheckpoint`. The engine buffers spans without I/O
+and exports them before the next stage starts preparing and when the
+engine call returns, never inside a store transaction. Export of each
+batch is bounded by `Runtime.telemetry_seconds` (default 1 second). An
+exporter that raises or does not return changes no result, checkpoint
+or task history; its spans are dropped. Spans still buffered when the
+process is killed are lost. A span is recorded when preparation ends,
+so an attempt whose publication is then refused shows its span but no
+checkpoint.
+
 ## Decisions, actions and spend
 
 Control increases from `agent_autonomous` through `hybrid` to

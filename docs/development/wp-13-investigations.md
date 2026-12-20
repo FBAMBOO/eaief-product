@@ -2563,6 +2563,14 @@ directed at, not what driving that run would have done.
   because the check evaluates what is stored. The workflow refuses to
   advance on that revision since 209.4.3; the direct evaluation is not
   changed. Recorded here, no product change.
+* **Open limit beside it (211.3).** From the store alone a notice is
+  tied to its records by subject and evidence, not to a stage attempt.
+  A checkpoint links what the engine's own fenced transaction publishes
+  (the task edges and `Advance.events`). A service notice commits in the
+  service's transaction before the checkpoint, and a replayed call
+  writes no second notice, so linking it would need the outbox read by
+  request, which no port offers. It goes on the next-contract-version
+  card with the "a stage ended" event of 175.10.4.
 * **Disposition.** No product change, and no test that would claim to
   detect it (ruling 208.6). It is listed with the open limits in the PR
   body. Whether the storage port should carry a committed chain goes to
@@ -2828,7 +2836,10 @@ this table. A first run of the trial, before the worker correction,
 gave the same result for the other six runs; the kill test then failed
 in its control as well and is taken from the second run only.
 
-## Stage spans and per-stage notices (210.3, H-1): stopped under 210.3.8
+## Stage spans and per-stage notices (210.3, 211; H-1)
+
+The first three subsections record the stop under 210.3.8 at `42bbf33`.
+Ruling 211 answered it; the rest records what was built under 211.
 
 ### Trigger, expected and observed
 
@@ -2905,3 +2916,139 @@ published (210.8.4). Alternative for the Architect: (1) reconcile the
 (`Advance.events` already carries the edge), so the attempt is taken
 from stored state; (3) then the span per attempt with a bounded,
 contained export, as the two searches show.
+
+### Ruling 211: the registry moves, emission does not
+
+Each `STAGES` row in `src/eaief/engine/stages.py` now declares what the
+built stage does:
+
+* `notices`: the types every execution emits. `policy.decided` is first
+  on every executed row (the stage's own authorization).
+* `branches`: `(key, type)` pairs. A key comes from the closed set
+  `BRANCHES` in the same module, each with a one-line meaning. Every
+  executed row has `denied → audit.denied`.
+* `edges`: the edge families the row takes (`task`; `task approval
+  execution` on RUN-16 only).
+* `within`: RUN-06, RUN-07, RUN-09 and RUN-10 are marked
+  `within="RUN-08"` and declare nothing; 175.8 runs the round inside
+  RUN-08.
+
+Types no configuration of the built stage can produce left their rows,
+with operations the stage never calls (RUN-04 now declares only
+`profiles.select`).
+
+### Justification table (211.2.4)
+
+"always" means every execution that reaches the service work. Paths are
+under `src/eaief/`, at the candidate head.
+
+| Row | Type | Key or always | Producing write | Operation |
+|---|---|---|---|---|
+| every executed row | `policy.decided` | always | `services/policy/enforcement.py:375` | the stage's authorization (`intake.prompt`/`intake.envelope` for 01 and 02) |
+| every executed row | `audit.denied` | `denied` | `services/policy/enforcement.py:378` | the same authorization, on deny |
+| 01–21 with `task` | `task.<from>_to_<to>` | edges | `adapters/workflow/records.py:148` | the engine's fenced publication |
+| 03 | `validation.completed` | always | `services/requirements/intake.py:70` | `specifications.submit_bound`, `specifications.from_prompt` |
+| 03 | `task.received` | `task_created` | `services/task_intake.py:367` | intake `finish`, under the RUN-03 request key |
+| 03 | `model.invoked` | `observation_stored` | `adapters/models/observations.py:187` | `specifications.from_prompt` |
+| 03 | `budget.changed` | `ledger_changed` | `services/budget/accounting.py:117` | `specifications.from_prompt` (model budget) |
+| 05 | `gate.evaluated` | `report_stored` | `services/requirements/gate.py:350` | `requirements.evaluate` |
+| 05 | `gap.changed` | `gap_stored` | `services/requirements/gate.py:161` | `requirements.evaluate` |
+| 08 | `gate.evaluated`, `gap.changed` | `report_stored`, `gap_stored` | `services/requirements/gate.py:350`, `:161` | `requirements.evaluate` in the round |
+| 08 | `budget.changed` | `ledger_changed` | `services/budget/accounting.py:117` | `ledger.accounted_call` |
+| 08 | `model.invoked` | `observation_stored` | `adapters/models/observations.py:187` | `retrieval.execute` with an embedding provider |
+| 12 | `context.projected` | `package_stored` | `services/context/publication.py:129` | `context.project` |
+| 12 | `budget.changed` | `ledger_changed` | `services/budget/accounting.py:117` | `context.project` (remote count) |
+| 13 | `context.projected` | `package_stored` | `services/context/publication.py:129` | `context.reopen`, `context.project` (rebuild) |
+| 13 | `model.invoked`, `budget.changed` | `observation_stored`, `ledger_changed` | `adapters/models/observations.py:187`, `services/budget/accounting.py:117` | `calls.complete_context` |
+| 14 | `model.invoked`, `budget.changed` | `observation_stored`, `ledger_changed` | as for 13 | `calls.complete_context` |
+| 14 | `plan.proposed` | `plan_stored` | `services/planning/service.py:145` | `planning.propose` |
+| 14 | `plan.validated` | `plan_validated` | `services/planning/service.py:202` | `planning.validate` |
+| 16 | `approval.<from>_to_<to>` | edges | `services/approvals/decisions.py:123` | `broker.submit` (consumes the approval) |
+| 16 | `execution.<from>_to_<to>` | edges | `services/execution/journal.py:179` | `broker.submit`, `broker.reconcile` |
+| 16 | `receipt.observed` | `receipt_stored` | `services/execution/broker.py:1088` | `broker.submit`, `broker.reconcile` |
+| 16 | `budget.changed` | `ledger_changed` | `services/budget/accounting.py:117` | `broker.request` (tool budget) |
+| 18 | `context.projected`, `model.invoked`, `budget.changed` | `package_stored`, `observation_stored`, `ledger_changed` | as for 13 | `context.project`, `calls.complete_context` |
+| 19 | `validation.completed` | always | `services/verification/gate.py:444` | `gate.release` |
+| 19 | `result.released` | `released` | `services/verification/gate.py:448` | `gate.release` (released or qualified) |
+| 19 | `gap.changed` | `gap_stored` | `services/requirements/gate.py:161` | `gate.release` through `verification_gaps` |
+| 19 | `model.invoked`, `budget.changed` | `observation_stored`, `ledger_changed` | as for 13 | `gate.release` with a budgeted verifier |
+
+RUN-04, RUN-11, RUN-15, RUN-17, RUN-20 and RUN-21 declare only
+`policy.decided`, `denied` and their task edges.
+
+### Design-note row and built row (211.2.5)
+
+| Row | Design note | Built | Reason |
+|---|---|---|---|
+| 03 | M/B "?" | branches `observation_stored`, `ledger_changed` | only `from_prompt` calls a model |
+| 03 | `task.received` | branch `task_created` | written by intake `finish`, which is RUN-03's execution; a replay writes none |
+| 04 | `profiles install_configured/derive`, `requirement.changed`, `validation.completed?`, M/B? | `profiles.select`, no notice beyond P and T | the stage reads the installed profile; install and derivation are host operations (known limitation) |
+| 05 | `conflict.opened` if created | not declared | `requirements.evaluate` creates no conflict; `conflict.opened` is written only by catalogue derivation (`services/catalog/conflicts.py:147`) |
+| 06, 07, 09, 10 | own rows | `within="RUN-08"`, nothing declared | the round runs inside RUN-08 (175.8) |
+| 08 | B, M if provider invoked | plus `gate.evaluated`, `gap.changed` branches | the round's gate re-evaluation is RUN-08's execution |
+| 09, 10 | `conflict.opened` on creation | none | done within RUN-08; resolution creates no conflict |
+| 11 | `gap.changed`, `gate.evaluated` | none | RUN-11 reads the stored report; the writes are in RUN-05 and RUN-08 |
+| 15 | A, X if edge | task edges only | the approval is decided by a host command; consumption and execution are in RUN-16 |
+| 16 | A, X, `receipt.observed`, B | as designed | — |
+| 17 | `gap.changed` when stored | none | `broker.disposition` stores no gap in the built path |
+| 19 | `validation.completed`, `result.released` for released/qualified, B/M? | plus `gap.changed` branch | `verification_gaps` stores gaps during release |
+
+### Spans (210.3.2 to 210.3.6, 211.5)
+
+* `src/eaief/engine/runtime.py` resolves one `Telemetry` plugin from
+  `eaief.telemetry` by `Runtime.telemetry` (default `logging`); an
+  unknown name is a `ConfigurationError`. The enforcer is not wired.
+* `src/eaief/services/task_spans.py` (`StageSpans`) is the one helper.
+  `record` buffers a `TelemetryPoint` without I/O; `flush` exports under
+  one deadline of `Runtime.telemetry_seconds`, shielded, through
+  `bounded_export`, which the enforcer's failure report now shares
+  (`services/policy/enforcement.py`).
+* The stage wrapper `Tasks._prepare` flushes before each preparation,
+  times it, and records the span in `finally` with the stored attempt
+  and the outcome (`advanced`, `waiting`, `completed`, `closing`,
+  `cancelled`, or the error class from `eaief.kernel.errors`). `_work`
+  flushes when the engine call returns, also on an exception; `serve`
+  flushes after each tick.
+* `Tasks.create` records RUN-01 and RUN-02 after intake's transaction
+  commits, only when intake wrote them (`Intake.fresh`), attempt 1,
+  and flushes when it returns.
+* Nothing in `adapters/workflow` or in plugins emits; the port is
+  unchanged.
+
+### Tests and records
+
+* `tests/oracles/stage_notices.py` is the observer (outbox append, the
+  driver's `_resume`, the stage wrapper, intake `begin` and `finish`,
+  store transaction entry and exit, the span exporter) and the expected
+  side (`STAGES`, the pipeline, the scenario, stored records other than
+  the outbox).
+* `tests/integration/test_workflow_runtime.py`:
+  - `test_stage_spans_and_notice_types_follow_the_registry` over the
+    seven reference tasks: exact span multiset, no export inside a
+    transaction, the 144.19 content search, the per-stage type sets
+    (211.4) and no disappearance (211.2.6). `s2-clarify` is the
+    suspension and wake: RUN-11 waits, and a new engine resumes the task
+    under the original trace; `action-approved` waits at RUN-15;
+  - `test_stage_spans_keep_the_trace_and_stored_attempt_across_restart`;
+  - `test_stage_spans_record_a_retry_and_a_failed_stage`;
+  - `test_a_failing_span_exporter_changes_nothing` (control, raising,
+    hanging).
+* `tests/contract/test_workflow_engine.py`: branch keys in the closed
+  set, branch types in the catalogue, round-internal rows name an
+  executed pipeline row.
+* Red at `42bbf33` with the new test files copied in: 12 failed on
+  SQLite, 12 on PostgreSQL 14 and 19 (no spans, no `spans` attribute).
+  The first PostgreSQL 19 red attempt stalled in the SQLite
+  `s2-clarify` cell at `42bbf33` and was re-run with the PostgreSQL
+  cells only; the stall did not occur at the candidate. Green at the
+  candidate on all three stores. Contract test: red 1, green 1, each
+  store.
+* Mutation rows 1 to 10 of 210.3.7(f) and 211.4.5 are in
+  `docs/development/wp-13-action-mutations.md`; all ten were detected
+  on both stores.
+
+### No disappearance (211.2.6)
+
+For each of the seven reference tasks every design-table type whose
+condition holds in the stored records appears in the task's history.
+No service defect was found; the stop did not apply.

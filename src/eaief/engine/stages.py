@@ -14,9 +14,37 @@ from eaief.services.workflow import (
     TaskState,
 )
 
+# A branch notice is emitted only when its key holds in that execution. Each key is
+# decided by a stored record, never by the outbox.
+BRANCHES = MappingProxyType(
+    {
+        "denied": "A policy decision stored in this execution denies its action.",
+        "task_created": "Intake stores the task record.",
+        "report_stored": "The requirements gate stores a new sufficiency report.",
+        "gap_stored": "A new gap record is stored.",
+        "ledger_changed": "A budget reservation is stored or revised.",
+        "observation_stored": "A model observation is stored.",
+        "package_stored": "A context package is stored.",
+        "plan_stored": "A proposed plan is stored.",
+        "plan_validated": "A validation of the proposed plan is stored.",
+        "receipt_stored": "An execution receipt is stored.",
+        "released": "The stored delivery is released or qualified.",
+    }
+)
+# Families of state-change notices: task edges from ``states``, approval and execution
+# edges only on the rows whose services write those records.
+EDGES = ("task", "approval", "execution")
+
 
 @dataclass(frozen=True)
 class StageSpec:
+    """What the built stage does: its service calls and the notices those calls write.
+
+    ``notices`` are emitted by every execution that reaches its service work. ``branches``
+    pair a key of ``BRANCHES`` with the type emitted when that key holds. ``within`` names
+    the pipeline row whose execution performs a round-internal row.
+    """
+
     name: str
     phase: str
     states: tuple[TaskState, ...]
@@ -26,6 +54,9 @@ class StageSpec:
     notices: tuple[str, ...]
     budgets: tuple[str, ...]
     external: bool
+    branches: tuple[tuple[str, str], ...] = ()
+    edges: tuple[str, ...] = ()
+    within: str | None = None
 
     @property
     def span(self) -> str:
@@ -42,10 +73,16 @@ def _row(
     notices: str = "",
     budgets: str = "",
     *,
+    branches: str = "",
+    edges: str = "task",
     external: bool = False,
+    within: str | None = None,
 ) -> StageSpec:
-    # The policy notice belongs to every admission. Task edges are named by
-    # their actual endpoints, never by a synthetic stage event.
+    # Every execution records its policy decision; a denial adds the audit notice.
+    # Task edges are named by their actual endpoints, never by a synthetic stage event.
+    # A round-internal row runs inside its owner's execution and declares nothing itself.
+    executed = within is None
+    pairs = [pair.split("=") for pair in branches.split()]
     return StageSpec(
         f"RUN-{number:02}",
         phase,
@@ -53,15 +90,24 @@ def _row(
         tuple(inputs.split()),
         tuple(outputs.split()),
         tuple(operations.split()),
-        tuple(f"eaief.{stem}.v1" for stem in ("policy.decided", *notices.split())),
+        tuple(
+            f"eaief.{stem}.v1"
+            for stem in (("policy.decided",) if executed else ()) + tuple(notices.split())
+        ),
         tuple(budgets.split()),
         external,
+        tuple(
+            (key, f"eaief.{stem}.v1")
+            for key, stem in ([("denied", "audit.denied")] if executed else []) + pairs
+        ),
+        tuple(edges.split()) if executed else (),
+        within,
     )
 
 
 _ROWS = (
-    _row(1, "intake", "received", "text", "prompt", "intake.prompt"),
-    _row(2, "intake", "received", "prompt identity", "request", "intake.envelope"),
+    _row(1, "intake", "received", "text", "prompt", "intake.prompt", edges=""),
+    _row(2, "intake", "received", "prompt identity", "request", "intake.envelope", edges=""),
     _row(
         3,
         "intake",
@@ -69,8 +115,10 @@ _ROWS = (
         "request fields",
         "specification task",
         "specifications.submit_bound specifications.from_prompt",
-        "validation.completed task.received model.invoked budget.changed",
+        "validation.completed",
         "model",
+        branches="task_created=task.received observation_stored=model.invoked"
+        " ledger_changed=budget.changed",
         external=True,
     ),
     _row(
@@ -79,10 +127,7 @@ _ROWS = (
         "scoped enriching",
         "specification",
         "profile",
-        "profiles.install_configured profiles.derive",
-        "requirement.changed validation.completed model.invoked budget.changed",
-        "model",
-        external=True,
+        "profiles.select",
     ),
     _row(
         5,
@@ -91,19 +136,30 @@ _ROWS = (
         "specification profile",
         "report gaps",
         "requirements.evaluate",
-        "gate.evaluated gap.changed conflict.opened",
+        branches="report_stored=gate.evaluated gap_stored=gap.changed",
     ),
-    _row(6, "enrichment", "enriching", "report gaps", "scope", "enrichment.discover"),
-    _row(7, "enrichment", "enriching", "gaps scope", "plans keys", "enrichment.plan"),
+    _row(
+        6,
+        "enrichment",
+        "enriching",
+        "report gaps",
+        "scope",
+        "enrichment.discover",
+        within="RUN-08",
+    ),
+    _row(
+        7, "enrichment", "enriching", "gaps scope", "plans keys", "enrichment.plan", within="RUN-08"
+    ),
     _row(
         8,
         "enrichment",
         "enriching",
         "plans bounds",
         "results receipts",
-        "ledger.accounted_call retrieval.execute",
-        "model.invoked budget.changed",
-        "retrieval embedding",
+        "ledger.accounted_call retrieval.execute requirements.evaluate",
+        budgets="retrieval embedding",
+        branches="report_stored=gate.evaluated gap_stored=gap.changed"
+        " ledger_changed=budget.changed observation_stored=model.invoked",
         external=True,
     ),
     _row(
@@ -113,7 +169,7 @@ _ROWS = (
         "results",
         "witnesses",
         "retrieval.read_result",
-        "conflict.opened",
+        within="RUN-08",
     ),
     _row(
         10,
@@ -122,7 +178,7 @@ _ROWS = (
         "witnesses definitions",
         "evidence",
         "catalogue.resolve",
-        "conflict.opened",
+        within="RUN-08",
     ),
     _row(
         11,
@@ -130,8 +186,7 @@ _ROWS = (
         "enriching",
         "evidence gaps",
         "report stop",
-        "requirements.evaluate",
-        "gap.changed gate.evaluated",
+        "clarifications.prepare",
     ),
     _row(
         12,
@@ -140,8 +195,8 @@ _ROWS = (
         "report destination",
         "package",
         "context.project",
-        "context.projected model.invoked budget.changed",
-        "count",
+        budgets="count",
+        branches="package_stored=context.projected ledger_changed=budget.changed",
         external=True,
     ),
     _row(
@@ -150,9 +205,10 @@ _ROWS = (
         "enriching planning validating",
         "package purpose",
         "input observation",
-        "context.prepare_context calls.complete_context",
-        "model.invoked budget.changed",
-        "model",
+        "context.reopen context.project calls.complete_context",
+        budgets="model",
+        branches="package_stored=context.projected ledger_changed=budget.changed"
+        " observation_stored=model.invoked",
         external=True,
     ),
     _row(
@@ -162,8 +218,9 @@ _ROWS = (
         "package proposal",
         "plan validation",
         "calls.complete_context planning.propose planning.validate",
-        "model.invoked budget.changed plan.proposed plan.validated",
-        "model",
+        budgets="model",
+        branches="observation_stored=model.invoked ledger_changed=budget.changed"
+        " plan_stored=plan.proposed plan_validated=plan.validated",
         external=True,
     ),
     _row(
@@ -172,7 +229,7 @@ _ROWS = (
         "planning awaiting_approval",
         "plan risk",
         "admission approval",
-        "admission.admit approvals.request approvals.current_request broker.queue",
+        "broker.assess approvals.request approvals.current_request",
     ),
     _row(
         16,
@@ -180,9 +237,10 @@ _ROWS = (
         "executing cancel_requested reconciling",
         "intent grants",
         "execution receipts",
-        "broker.submit broker.reconcile broker.disposition",
-        "receipt.observed budget.changed",
-        "tool",
+        "broker.request broker.submit broker.reconcile",
+        budgets="tool",
+        branches="ledger_changed=budget.changed receipt_stored=receipt.observed",
+        edges="task approval execution",
         external=True,
     ),
     _row(
@@ -191,8 +249,7 @@ _ROWS = (
         "validating reconciling enriching planning",
         "execution gaps",
         "disposition",
-        "broker.disposition requirements.report_gap",
-        "gap.changed",
+        "broker.disposition",
     ),
     _row(
         18,
@@ -200,9 +257,10 @@ _ROWS = (
         "validating enriching",
         "results report",
         "package observation",
-        "context.reopen context.project calls.complete_context",
-        "context.projected model.invoked budget.changed",
-        "model count",
+        "context.project calls.complete_context",
+        budgets="model count",
+        branches="package_stored=context.projected ledger_changed=budget.changed"
+        " observation_stored=model.invoked",
         external=True,
     ),
     _row(
@@ -212,11 +270,20 @@ _ROWS = (
         "observation package",
         "validation delivery",
         "gate.release",
-        "validation.completed result.released budget.changed model.invoked",
+        "validation.completed",
         "verification",
+        branches="released=result.released gap_stored=gap.changed"
+        " ledger_changed=budget.changed observation_stored=model.invoked",
         external=True,
     ),
-    _row(20, "delivery", "validating", "delivery review", "view outcome", "reader.read"),
+    _row(
+        20,
+        "delivery",
+        "validating",
+        "delivery review",
+        "view outcome",
+        "reader.read reviews.prepare",
+    ),
     _row(
         21,
         "learn",

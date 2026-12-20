@@ -69,6 +69,7 @@ from eaief.services.task_actions import DISPATCH_STAGE, ActionSettings, ActionSt
 from eaief.services.task_clarification import Clarifications, close_clarification
 from eaief.services.task_intake import TaskIntake, select_mode
 from eaief.services.task_review import Reviews, close_review
+from eaief.services.task_spans import StageSpans, error_outcome
 from eaief.services.verification.gate import DeliveryGate
 from eaief.services.verification.read import DeliveryView
 from eaief.services.workflow import WorkflowAccess
@@ -124,6 +125,8 @@ class Runtime:
     close_seconds: int
     workflow: str = "local"
     actions: ActionSettings | None = None
+    telemetry: str = "logging"
+    telemetry_seconds: float = 1.0
 
 
 @asynccontextmanager
@@ -204,10 +207,16 @@ class Tasks:
     """Drive evidence-only work through the requirements, context and delivery services."""
 
     def __init__(
-        self, config: Runtime, stages: tuple[str, ...], final: Callable[[str, str], Advance]
+        self,
+        config: Runtime,
+        stages: tuple[str, ...],
+        final: Callable[[str, str], Advance],
+        *,
+        spans: StageSpans,
     ) -> None:
         c = config
         self.config = c
+        self.spans = spans
         self.actions = ActionSteps(c.access, c.actions) if c.actions else None
         self.access = c.access
         self.gate = c.delivery
@@ -300,8 +309,11 @@ class Tasks:
             try:
                 yield
             finally:
-                self._active.pop(scope)
-                done.set()
+                try:
+                    await self.spans.flush()
+                finally:
+                    self._active.pop(scope)
+                    done.set()
         if scope.cancelled_caught:
             raise OperationTimeout("Engine shutdown interrupted a stage.")
 
@@ -334,6 +346,7 @@ class Tasks:
                 holder = self.access.ids.new("req")
                 while not self._closed:
                     await self.workflow.tick(holder, sweep=self._sweep)
+                    await self.spans.flush()
                     await anyio.sleep(self._interval)
         except OperationTimeout:
             if not self._closed:
@@ -341,11 +354,61 @@ class Tasks:
 
     def _prepare(self, name: str) -> Callable[[Invocation], Awaitable[Publish]]:
         async def prepare(item: Invocation) -> Publish:
-            return await self._drive(name, item)
+            # Spans of earlier attempts leave before this attempt does any work.
+            await self.spans.flush()
+            started = self.spans.start()
+            outcome = "cancelled"
+            try:
+                result = await self._drive(name, item)
+                if isinstance(result, Advance):
+                    outcome = (
+                        "waiting"
+                        if result.wait_seconds is not None or result.human is not None
+                        else "completed"
+                        if result.outcome is not None
+                        else "advanced"
+                    )
+                    return self._commit(item, result)
+                outcome = "closing"
+                return result
+            except Exception as exc:
+                outcome = error_outcome(exc)
+                raise
+            finally:
+                row = item.run
+                self.spans.record(
+                    item.context,
+                    name,
+                    started,
+                    task=row.task.id,
+                    run=row.id,
+                    iteration=item.iteration * 2 + int(row.waiting is not None)
+                    if name == "RUN-15"
+                    else item.iteration,
+                    attempt=row.attempt,
+                    outcome=outcome,
+                    trace=row.trace_id,
+                )
 
         return prepare
 
-    async def _drive(self, name: str, item: Invocation) -> Publish:
+    def _commit(self, item: Invocation, result: Advance) -> Publish:
+        row = item.run
+        task = _task(row)
+
+        async def publish(step: Step) -> Advance:
+            if step.run != row or step.fence != item.lease.fence:
+                raise StorageConflict("Mismatched stage generation.")
+            if (
+                result.delivery
+                and await (await delivery_data(step.unit)).head(task) != result.delivery
+            ):
+                raise StorageConflict("A newer delivery exists.")
+            return result
+
+        return publish
+
+    async def _drive(self, name: str, item: Invocation) -> Advance | Publish:
         c = self.config
         ctx, row, run = item.context, item.run, item.lease.resource
         task = _task(row)
@@ -444,38 +507,23 @@ class Tasks:
                 idempotency_key=ctx.request_id,
             )
 
-        def commit(result: Advance) -> Publish:
-            async def publish(step: Step) -> Advance:
-                if step.run != row or step.fence != item.lease.fence:
-                    raise StorageConflict("Mismatched stage generation.")
-                if (
-                    result.delivery
-                    and await (await delivery_data(step.unit)).head(task) != result.delivery
-                ):
-                    raise StorageConflict("A newer delivery exists.")
-                return result
-
-            return publish
-
         if name == "RUN-03":
-            return commit(Advance(TaskState.SCOPED))
+            return Advance(TaskState.SCOPED)
         if name == "RUN-04":
             outputs = ((reference(profile), profile.digest),) if profile else ()
-            return commit(Advance(TaskState.ENRICHING, outputs=outputs))
+            return Advance(TaskState.ENRICHING, outputs=outputs)
         if name in ("RUN-05", "RUN-08"):
             request = EvaluateGate(**fields(), stage=c.label)
             if name == "RUN-05":
                 assessment = await self.requirements.evaluate(ctx, request)
-                return commit(Advance(outputs=((reference(assessment), assessment.digest),)))
+                return Advance(outputs=((reference(assessment), assessment.digest),))
             outcome = await c.enrichment.run(
                 ctx, request, round_limit=c.rounds, deadline=row.deadline, lease=item.lease
             )
-            return commit(
-                Advance(
-                    outputs=(
-                        (reference(outcome.run), outcome.run.digest),
-                        (reference(outcome.report), outcome.report.digest),
-                    )
+            return Advance(
+                outputs=(
+                    (reference(outcome.run), outcome.run.digest),
+                    (reference(outcome.report), outcome.report.digest),
                 )
             )
         if report is None:
@@ -483,22 +531,20 @@ class Tasks:
         if name == "RUN-11":
             if report.decision == "awaiting_input":
                 human = await self.clarifications.prepare(ctx, run, task, reference(report))
-                return commit(Advance(TaskState.WAITING_HUMAN, human=human))
+                return Advance(TaskState.WAITING_HUMAN, human=human)
             if report.decision in {"blocked", "not_evaluated"}:
-                return commit(
-                    Advance(
-                        TaskState.BLOCKED,
-                        reason="unassessed" if report.decision == "not_evaluated" else None,
-                    )
+                return Advance(
+                    TaskState.BLOCKED,
+                    reason="unassessed" if report.decision == "not_evaluated" else None,
                 )
-            return commit(Advance(outputs=((reference(report), report.digest),)))
+            return Advance(outputs=((reference(report), report.digest),))
         if name == "RUN-12":
             result = await self.context.project(
                 ctx, ProjectContext(**fields(), stage=c.label, adapter=adapter)
             )
             if isinstance(result, ContextBlock):
-                return commit(Advance(TaskState.BLOCKED))
-            return commit(Advance(outputs=((context_ref(result), result.digest),)))
+                return Advance(TaskState.BLOCKED)
+            return Advance(outputs=((context_ref(result), result.digest),))
         if self.actions is not None and c.actions is not None:
             if name == "RUN-14":
                 assert previous and command_id
@@ -507,9 +553,7 @@ class Tasks:
                     if agent is None:
                         raise ConfigurationError("Provide an agent proposal for this control mode.")
                     proposal = await agent(ctx, task, previous)
-                    return commit(
-                        await self.actions.propose(item, proposal.model_dump_json(), command_id)
-                    )
+                    return await self.actions.propose(item, proposal.model_dump_json(), command_id)
                 reply = await c.calls.complete_context(
                     ctx,
                     CallBudget(task, c.label, c.bounds, row.deadline),
@@ -525,8 +569,8 @@ class Tasks:
                 if recorded.output is None or recorded.output != reply[-1].text:
                     raise InvalidValue("Missing recorded plan.")
                 proposed = await self.actions.propose(item, recorded.output, command_id)
-                return commit(
-                    replace(proposed, outputs=((observation, recorded.digest), *proposed.outputs))
+                return replace(
+                    proposed, outputs=((observation, recorded.digest), *proposed.outputs)
                 )
             if name in ("RUN-15", "RUN-16", "RUN-17"):
                 async with self.access.open(ctx, "query", run, write=False) as (unit, _):
@@ -539,21 +583,19 @@ class Tasks:
                 if name == "RUN-15":
                     assert command_id
                     if row.waiting:
-                        return commit(await self.actions.after_ballot(item, action))
-                    return commit(
-                        await self.actions.prepare(
-                            item, action, installed, source.control_mode, command_id
-                        )
+                        return await self.actions.after_ballot(item, action)
+                    return await self.actions.prepare(
+                        item, action, installed, source.control_mode, command_id
                     )
                 if name == "RUN-16":
-                    return commit(await self.actions.execute(item, action, admission))
-                return commit(await self.actions.disposition(item, action, dispatch))
+                    return await self.actions.execute(item, action, admission)
+                return await self.actions.disposition(item, action, dispatch)
             if name == "RUN-18":
                 package = await self.context.project(
                     ctx, ProjectContext(**fields(), stage=c.label, adapter=c.adapter)
                 )
                 if isinstance(package, ContextBlock):
-                    return commit(Advance(TaskState.BLOCKED))
+                    return Advance(TaskState.BLOCKED)
                 answer = await c.calls.complete_context(
                     ctx,
                     CallBudget(task, c.label, c.bounds, row.deadline),
@@ -566,12 +608,10 @@ class Tasks:
                     raise InvalidValue("Missing final answer.")
                 async with self.access.open(ctx, "query", run, write=False) as (unit, _):
                     recorded = await (await unit.repository(ModelObservation)).get(observation)
-                return commit(
-                    Advance(
-                        outputs=(
-                            (context_ref(package), package.digest),
-                            (observation, recorded.digest),
-                        )
+                return Advance(
+                    outputs=(
+                        (context_ref(package), package.digest),
+                        (observation, recorded.digest),
                     )
                 )
 
@@ -586,18 +626,16 @@ class Tasks:
                     child, ProjectContext(**fields(), stage=c.label, adapter=adapter)
                 )
                 if isinstance(refreshed, ContextBlock):
-                    return commit(Advance(TaskState.BLOCKED))
+                    return Advance(TaskState.BLOCKED)
                 previous = context_ref(refreshed)
                 rebuilt = ((previous, refreshed.digest),)
                 view = await self.context.reopen(ctx, task, previous)
             if view.invalidated or view.verification != "verified":
-                return commit(Advance(TaskState.BLOCKED, outputs=rebuilt))
+                return Advance(TaskState.BLOCKED, outputs=rebuilt)
             if c.actions:
-                return commit(
-                    Advance(
-                        TaskState.PLANNING,
-                        outputs=((previous, rebuilt[0][1] if rebuilt else prior_digest),),
-                    )
+                return Advance(
+                    TaskState.PLANNING,
+                    outputs=((previous, rebuilt[0][1] if rebuilt else prior_digest),),
                 )
             answer = await c.calls.complete_context(
                 ctx, CallBudget(task, c.label, c.bounds, row.deadline), c.model, c.adapter, previous
@@ -607,18 +645,16 @@ class Tasks:
                 raise InvalidValue("Missing final model observation.")
             async with self.access.open(ctx, "query", run, write=False) as (unit, _):
                 recorded = await (await unit.repository(ModelObservation)).get(observation)
-            return commit(
-                Advance(TaskState.PLANNING, outputs=(*rebuilt, (observation, recorded.digest)))
-            )
+            return Advance(TaskState.PLANNING, outputs=(*rebuilt, (observation, recorded.digest)))
         if name == "RUN-18":
-            return commit(Advance(TaskState.VALIDATING))
+            return Advance(TaskState.VALIDATING)
         if name == "RUN-19":
             ref = await self.gate.release(
                 ctx, ReleaseResult(**fields(), result=previous, validations=())
             )
             async with self.access.open(ctx, "query", run, write=False) as (unit, _):
                 delivery = await (await delivery_data(unit)).get(ref)
-            return commit(Advance(outputs=((ref, delivery.digest),)))
+            return Advance(outputs=((ref, delivery.digest),))
         if name == "RUN-21" and row.waiting:
             return close_review
         delivered = await self.gate.reader.read(ctx, task, previous)
@@ -629,12 +665,10 @@ class Tasks:
                 step = await self.reviews.prepare(
                     c.reviewer, run, task, previous, target.digest, c.review_seconds
                 )
-                return commit(Advance(human=step))
-            return commit(Advance())
+                return Advance(human=step)
+            return Advance()
         if name == "RUN-21":
-            return commit(
-                replace(self.final(report.decision, delivered.disposition), delivery=previous)
-            )
+            return replace(self.final(report.decision, delivered.disposition), delivery=previous)
         raise InvalidValue("Unknown analysis stage.")
 
     async def create(
@@ -651,8 +685,26 @@ class Tasks:
             raise ConfigurationError("The engine has closed.")
         if self.config.manifest.tenant != ctx.tenant:
             raise MissingRecord("Task configuration unavailable.")
-        binding = await self.intake.begin(ctx, command, prompt, request, specification)
-        return await self.intake.finish(ctx, binding, spec=specification, budget=budget)
+        started = self.spans.start()
+        try:
+            binding = await self.intake.begin(ctx, command, prompt, request, specification)
+            if binding.fresh:
+                # Intake executes and checkpoints RUN-01 and RUN-02 in its committed write.
+                for name in ("RUN-01", "RUN-02"):
+                    self.spans.record(
+                        ctx,
+                        name,
+                        started,
+                        task=binding.task.id,
+                        run=binding.run.id,
+                        iteration=0,
+                        attempt=1,
+                        outcome="advanced",
+                        trace=ctx.trace_id,
+                    )
+            return await self.intake.finish(ctx, binding, spec=specification, budget=budget)
+        finally:
+            await self.spans.flush()
 
     async def read(self, ctx: RequestContext, task: Ref) -> TaskView:
         if task.kind != "task" or task.tenant != ctx.tenant:

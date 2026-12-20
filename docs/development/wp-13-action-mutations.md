@@ -420,3 +420,30 @@ cancelled or failed runs, on SQLite and PostgreSQL 19. Controls passed
 `test_settled_mismatch_at_limit[deadline]`, on both stores. Not
 detected: the other five runs, on both stores. The per-run table is in
 the investigations record, *Cancelled and failed endings under m27*.
+
+## Stage spans and per-stage notices (210.3.7(f), 211.4.5; H-1)
+
+Each row is one exact source replacement in a scratch worktree of the
+candidate, run on SQLite and PostgreSQL 19, then restored. Span rows run
+`test_stage_spans_and_notice_types_follow_the_registry[041-positive-statement]`,
+the restart test and the retry-and-failure test; notice rows run the
+registry test for `041-statement` and `action-approved`. The control
+(no edit) passed 10 of 10.
+
+| Row | Mutation | Where | Detected (SQLite, PostgreSQL 19) | Failing assertion |
+|---|---|---|---|---|
+| 1 | emission dropped (RUN-12) | `services/task_spans.py`, `record` | 2 of 3, 2 of 3 | span multiset |
+| 2 | emitted twice | `services/task_spans.py`, `record` | 3 of 3, 3 of 3 | span multiset and span order |
+| 3 | wrong stage name (RUN-08 named RUN-05) | `services/task_spans.py`, `record` | 1 of 3, 1 of 3 | span name against `STAGES` |
+| 4 | constant attempt | `services/task_runtime.py`, `_prepare` | 1 of 3, 1 of 3 | retry span attempt 2 |
+| 5 | trace id dropped | `services/task_spans.py`, attributes | 3 of 3, 3 of 3 | attribute key set |
+| 6 | flush moved inside the transaction | `services/task_runtime.py`, `_prepare` and the publish callback | 3 of 3, 3 of 3 | no export with a store transaction open |
+| 7 | declared notice removed from a row (RUN-19 `validation.completed`) | `engine/stages.py` | 2 of 2, 2 of 2 | RUN-19 surplus `validation.completed` |
+| 8 | undeclared notice emitted (`context.invalidated` beside `context.projected`) | `services/context/publication.py` | 2 of 2, 2 of 2 | RUN-12 surplus `context.invalidated` |
+| 9 | "always" notice suppressed at its producer (`policy.decided`) | `services/policy/enforcement.py` | 2 of 2, 2 of 2 | intake missing `policy.decided` |
+| 10 | branch notice suppressed where its key holds (`context.projected`) | `services/context/publication.py` | 2 of 2, 2 of 2 | RUN-12 missing `context.projected` |
+
+A first version of row 8 emitted `conflict.opened` with a policy
+decision as subject; the event model refused it at construction
+(`InvalidValue`, wrong subject prefix), so it was an error rather than a
+detection and was replaced by the row above.

@@ -94,7 +94,8 @@ def test_config_cannot_load_a_barrier_or_an_incapable_store():
 def test_registry_matches_declared_stage_sequence_and_minimum_control_table():
     from itertools import combinations
 
-    from eaief.engine.stages import STAGES, select_mode
+    from eaief.engine.runtime import ANALYSIS
+    from eaief.engine.stages import BRANCHES, EDGES, STAGES, select_mode
     from eaief.engine.stages import pipeline as configured
     from eaief.kernel.context import ControlMode
     from eaief.model.events import EVENTS
@@ -105,6 +106,19 @@ def test_registry_matches_declared_stage_sequence_and_minimum_control_table():
         assert stage.span == f"eaief.stage.{stage.name}"
         assert set(stage.notices) <= EVENTS.keys()
         assert not stage.external or stage.budgets
+        # 211.4.6: branch keys come from the closed set; a branch type is not also "always".
+        assert all(key in BRANCHES and kind in EVENTS for key, kind in stage.branches)
+        assert not {kind for _, kind in stage.branches} & set(stage.notices)
+        assert set(stage.edges) <= set(EDGES)
+        if stage.within is None:
+            assert stage.notices[0] == "eaief.policy.decided.v1"
+            assert ("denied", "eaief.audit.denied.v1") in stage.branches
+        else:
+            # A round-internal row names a pipeline row and declares nothing of its own.
+            assert stage.within in ANALYSIS and STAGES[stage.within].within is None
+            assert not (stage.notices or stage.branches or stage.edges)
+    assert {s.name for s in STAGES.values() if s.within} == {"RUN-06", "RUN-07", "RUN-09", "RUN-10"}
+    assert {s.name for s in STAGES.values() if "approval" in s.edges} == {"RUN-16"}
     a, h, c = (ControlMode.AGENT_AUTONOMOUS, ControlMode.HYBRID, ControlMode.EAIEF_CONTROLLED)
     modes = (a, h, c)
     matrix = {
