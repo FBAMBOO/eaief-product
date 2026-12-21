@@ -1,11 +1,14 @@
 """Measure SQLite worker losses when many engines open at once, from the project root.
 
-Use python -m tools.measure_sqlite_engine_burst {on,off} ENGINES BURSTS [--observe] [--times FILE].
+Use python -m tools.measure_sqlite_engine_burst {off,threads,ci} ENGINES BURSTS [--observe]
+[--times FILE] [--limit SECONDS].
 
 Each burst creates ENGINES engines on one file database through the product's
 ``database_engine``, opens one connection on each at the same time, runs SELECT 1 and
 disposes every engine. The project network audit hook stays installed, as in the test
-suite; ``on`` starts coverage with the repository's configuration first.
+suite. ``threads`` starts coverage first and follows threads only. ``ci`` starts it with
+the repository's own configuration, which CI uses and which follows threads and greenlets.
+The report records the setting and the concurrency that coverage applied.
 
 A loss is a worker that died before entering its target. The tool counts losses from
 the caller's side (``StorageWorkerUnavailable``) and from the interpreter's side (the
@@ -14,14 +17,23 @@ loss, every thread that was between the start of its bootstrap and the entry int
 target, and the last trace installation audited by another thread. Observation adds
 Python frames to thread bootstrap and one audit hook, so it can shift the rate.
 
+The bursts run in a child process. If a burst does not finish within ``--limit`` seconds
+(60 by default), the run ends as ``stalled``, which is neither a delivery nor a loss. The
+report then holds the number of the burst, the counts up to it and the stack of every
+thread, without the open times. The exit status is 1 after a stall and 0 otherwise.
+
 This tool is outside test collection and CI, like ``tools.measure_sqlite_bootstrap``.
 """
 
 import argparse
 import asyncio
 import contextvars
+import faulthandler
 import json
 import os
+import queue
+import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -181,34 +193,49 @@ async def measure(options):
     observer = Observer(lambda: current[0]) if options.observe else None
     if observer:
         observer.install()
-    cov = coverage.Coverage(data_file=None, config_file="pyproject.toml")
-    if options.coverage == "on":
+    override = {"concurrency": ["thread"]} if options.coverage == "threads" else {}
+    cov = coverage.Coverage(data_file=None, config_file="pyproject.toml", **override)
+    traced = options.coverage != "off"
+    if traced:
         cov.start()
     hook = threading.gettrace()
-    if bool(hook) != (options.coverage == "on"):
+    if bool(hook) != traced:
         raise RuntimeError("Unexpected thread trace configuration")
     outcomes = Counter()
     times = []
+    report = dict(
+        python=sys.version.split()[0],
+        coverage=coverage.__version__,
+        setting=options.coverage,
+        concurrency=cov.get_option("run:concurrency") if traced else None,
+        hook=getattr(hook, "__qualname__", None),
+        engines=options.engines,
+        observe=options.observe,
+    )
+
+    def progress(done):
+        report.update(
+            bursts=done,
+            outcomes=outcomes,
+            bootstrap_errors=errors[BOOTSTRAP_ERROR],
+            other_unraisable=sum(n for e, n in errors.items() if e != BOOTSTRAP_ERROR),
+        )
+        print(json.dumps(report), flush=True)
+
+    progress(0)
     begin = time.perf_counter()
     with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as scratch:
         path = Path(scratch) / "burst.sqlite"
         for index in range(options.bursts):
             current[0] = index
             outcomes += await burst(path, options.engines, times)
+            progress(index + 1)
     elapsed = time.perf_counter() - begin
     if hook:
         cov.stop()
-    report = dict(
-        python=sys.version.split()[0],
-        coverage=coverage.__version__,
-        hook=getattr(hook, "__qualname__", None),
-        engines=options.engines,
-        bursts=options.bursts,
-        observe=options.observe,
+    report.update(
+        stalled=None,
         seconds=round(elapsed, 2),
-        outcomes=outcomes,
-        bootstrap_errors=errors[BOOTSTRAP_ERROR],
-        other_unraisable=sum(n for e, n in errors.items() if e != BOOTSTRAP_ERROR),
         open_seconds=dict(
             median=median(times),
             p99=quantiles(times, n=100)[98] if len(times) > 1 else times[0],
@@ -220,17 +247,62 @@ async def measure(options):
         report["losses"] = observer.losses
     if options.times:
         Path(options.times).write_text(json.dumps(times), encoding="utf-8")
+    print(json.dumps(report), flush=True)
+
+
+def supervise(options):
+    """Run the bursts in a child process and end it when a burst exceeds the limit."""
+    lines = queue.SimpleQueue()
+
+    def read(stream):
+        for line in stream:
+            lines.put(line)
+        lines.put(None)
+
+    with tempfile.TemporaryFile("w+", encoding="utf-8") as stacks:
+        command = [sys.executable, "-m", "tools.measure_sqlite_engine_burst", *sys.argv[1:]]
+        child = subprocess.Popen(
+            [*command, "--child", str(stacks.fileno())],
+            stdout=subprocess.PIPE,
+            encoding="utf-8",
+            pass_fds=(stacks.fileno(),),
+        )
+        threading.Thread(target=read, args=(child.stdout,), daemon=True).start()
+        report = {}
+        try:
+            while (line := lines.get(timeout=options.limit)) is not None:
+                report = json.loads(line)
+            status = child.wait()
+        except queue.Empty:
+            status = 1
+            if report:  # The child registers the signal before its first line.
+                child.send_signal(signal.SIGUSR1)
+                time.sleep(2)  # The interpreter writes the stacks without the GIL.
+            child.kill()
+            child.wait()
+            stacks.seek(0)
+            report["stalled"] = dict(
+                burst=report.get("bursts"), limit_seconds=options.limit, stacks=stacks.read()
+            )
+        finally:
+            child.kill()
     print(json.dumps(report))
+    return status
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("coverage", choices=["on", "off"])
+    parser.add_argument("coverage", choices=["off", "threads", "ci"])
     parser.add_argument("engines", type=int)
     parser.add_argument("bursts", type=int)
     parser.add_argument("--observe", action="store_true")
     parser.add_argument("--times")
+    parser.add_argument("--limit", type=float, default=60.0)
+    parser.add_argument("--child", type=int, help=argparse.SUPPRESS)
     options = parser.parse_args()
-    if options.engines < 1 or options.bursts < 1:
-        parser.error("engines and bursts must be positive")
+    if options.engines < 1 or options.bursts < 1 or options.limit <= 0:
+        parser.error("engines, bursts and the limit must be positive")
+    if options.child is None:
+        sys.exit(supervise(options))
+    faulthandler.register(signal.SIGUSR1, file=options.child, all_threads=True)
     asyncio.run(measure(options))
