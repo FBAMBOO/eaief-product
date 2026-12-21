@@ -8,7 +8,6 @@ import threading
 from contextlib import asynccontextmanager
 from time import monotonic
 
-import anyio
 import pytest
 from aiosqlite import core
 from sqlalchemy import URL, event
@@ -212,7 +211,7 @@ async def test_same_engine_orders_bootstrap_but_allows_concurrent_opens(tmp_path
         await asyncio.wait_for(starting.wait(), timeout=5)
         tasks.append(asyncio.create_task(query()))
         await asyncio.wait_for(contending.wait(), timeout=5)
-        assert turns[0] is turns[1] and turns[0].statistics().tasks_waiting == 1
+        assert turns[0] is turns[1] is sqlite.START_TURN and turns[0].waiting == 1
         assert len(threads) == 1
         resume.set()
         assert await asyncio.gather(*tasks) == [1, 1]
@@ -224,8 +223,8 @@ async def test_same_engine_orders_bootstrap_but_allows_concurrent_opens(tmp_path
 
 
 async def test_expired_bootstrap_turn_never_starts_a_worker(tmp_path, monkeypatch):
-    # Hold the engine's existing startup turn while an independent request expires.
-    startup = anyio.Lock()
+    # Hold a private start turn while an independent request expires.
+    startup = sqlite.StartTurn()
     connect = sqlite.connect
 
     def use_held_turn(_startup, *args):
@@ -240,13 +239,22 @@ async def test_expired_bootstrap_turn_never_starts_a_worker(tmp_path, monkeypatc
             return (await db.exec_driver_sql("SELECT 1")).scalar_one()
 
     try:
-        async with startup:
+        async with holding(startup):
             with pytest.raises(TimeoutError, match="The SQLite connection open timed out"):
                 await asyncio.create_task(query())
-            assert not path.exists() and startup.statistics().tasks_waiting == 0
+            assert not path.exists() and startup.waiting == 0
         assert await query() == 1
     finally:
         await engine.dispose()
+
+
+@asynccontextmanager
+async def holding(turn):
+    token = await turn.acquire(asyncio.get_running_loop().time() + 30)
+    try:
+        yield token
+    finally:
+        turn.release(token)
 
 
 def observe_turn(tmp_path, monkeypatch):
@@ -276,17 +284,18 @@ def test_one_engine_contends_in_two_successive_event_loops(tmp_path, monkeypatch
             assert await read_one(engine) == 1
             await engine.dispose()
             turn = turns[0]
-            async with turn:
+            async with holding(turn):
                 pending = asyncio.create_task(read_one(engine))
                 await asyncio.sleep(0)  # Let the physical open queue behind this owner.
-                assert turns[-1] is turn and turn.statistics().tasks_waiting == 1
+                assert turns[-1] is turn and turn.waiting == 1
             assert await pending == 1
         finally:
             await engine.dispose()
 
     asyncio.run(contend())
     asyncio.run(contend())
-    assert len(turns) == 4 and all(turn is turns[0] for turn in turns)
+    assert len(turns) == 4 and all(turn is sqlite.START_TURN for turn in turns)
+    assert not sqlite.START_TURN.held and sqlite.START_TURN.waiting == 0
 
 
 async def test_cancelled_waiter_leaves_next_open_intact(tmp_path, monkeypatch):
@@ -295,17 +304,239 @@ async def test_cancelled_waiter_leaves_next_open_intact(tmp_path, monkeypatch):
         assert await read_one(engine) == 1
         await engine.dispose()
         turn = turns[0]
-        async with turn:
+        async with holding(turn):
             cancelled = asyncio.create_task(read_one(engine))
             following = asyncio.create_task(read_one(engine))
             await asyncio.sleep(0)
-            assert turn.statistics().tasks_waiting == 2
+            assert turn.waiting == 2
             cancelled.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await cancelled
-            assert turn.statistics().tasks_waiting == 1
+            assert turn.waiting == 1
         assert await following == 1
-        assert turn.statistics().tasks_waiting == 0 and not turn.locked()
-        assert len(turns) == 3 and all(seen is turn for seen in turns)
+        assert turn.waiting == 0 and not turn.held
+        assert len(turns) == 3 and all(seen is sqlite.START_TURN for seen in turns)
     finally:
         await engine.dispose()
+
+
+BOOTSTRAP_ERROR = "Cannot install a trace function while another trace function is being installed"
+
+
+@pytest.mark.parametrize("schedule", ["overlap", "sequential"])
+async def test_workers_of_two_engines_never_install_tracing_together(
+    tmp_path, monkeypatch, request, schedule
+):
+    # CPython 3.11 keeps one process-wide flag while it installs a trace function and
+    # refuses a second installer. The stand-in below raises that error for a worker that
+    # would overlap the installation of another worker. The first worker stays inside
+    # its installation while the second engine opens.
+    loop = asyncio.get_running_loop()
+    installing_first = asyncio.Event()
+    resume = threading.Event()
+    guard = threading.Lock()
+    installing, overlaps, threads, entered, bootstrap = [], [], [], [], []
+    connect = core.Connection.__await__
+    target = core._connection_worker_thread
+    install = sys.settrace
+    previous = sys.unraisablehook
+
+    def observe(proxy):
+        threads.append(proxy._thread)
+        return connect(proxy)
+
+    def run(*args):
+        entered.append(threading.current_thread())
+        target(*args)
+
+    def trace(hook):
+        thread = threading.current_thread()
+        if hook is not threading.gettrace() or thread not in threads:
+            return install(hook)
+        with guard:
+            if installing:
+                overlaps.append(threads.index(thread))
+                raise RuntimeError(BOOTSTRAP_ERROR)
+            installing.append(thread)
+        try:
+            if schedule == "overlap" and thread is threads[0]:
+                loop.call_soon_threadsafe(installing_first.set)
+                assert resume.wait(10)
+            return install(hook)
+        finally:
+            with guard:
+                installing.remove(thread)
+
+    def capture(details):
+        if str(details.exc_value) == BOOTSTRAP_ERROR:
+            bootstrap.append(str(details.exc_value))
+        else:
+            previous(details)
+
+    monkeypatch.setattr(core.Connection, "__await__", observe)
+    monkeypatch.setattr(core, "_connection_worker_thread", run)
+    monkeypatch.setattr(sys, "unraisablehook", capture)
+    if threading.gettrace() is None:
+        monkeypatch.setattr(threading, "_trace_hook", lambda *_: None)
+    monkeypatch.setattr(sys, "settrace", trace)
+    engines = [
+        database_engine(URL.create("sqlite", database=str(tmp_path / f"engine-{index}.sqlite")))
+        for index in range(2)
+    ]
+    tasks, started_while_first_installs = [asyncio.create_task(read_one(engines[0]))], None
+    try:
+        if schedule == "overlap":
+            await asyncio.wait_for(installing_first.wait(), timeout=5)
+            tasks.append(asyncio.create_task(read_one(engines[1])))
+            # Give the second open time to start its worker if nothing orders it.
+            await asyncio.wait((tasks[1],), timeout=0.5)
+            started_while_first_installs = len(threads)
+            resume.set()
+        else:
+            await tasks[0]
+            tasks.append(asyncio.create_task(read_one(engines[1])))
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+    finally:
+        resume.set()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for engine in engines:
+            await engine.dispose()
+    raw = dict(
+        starts=len(threads),
+        targets=len(entered),
+        overlapping_installs=overlaps,
+        bootstrap=bootstrap,
+        started_while_first_installs=started_while_first_installs,
+    )
+    delivered = [r if isinstance(r, int) else type(r).__name__ for r in results]
+    request.node.user_properties.extend(
+        [("raw", json.dumps(raw)), ("delivered", json.dumps(delivered))]
+    )
+    assert delivered == [1, 1], raw
+    assert raw == dict(
+        starts=2,
+        targets=2,
+        overlapping_installs=[],
+        bootstrap=[],
+        started_while_first_installs=1 if schedule == "overlap" else None,
+    )
+
+
+async def queue_behind(turn):
+    while turn.waiting == 0:
+        await asyncio.sleep(0.001)
+
+
+def test_turn_passes_to_a_caller_queued_on_another_thread_and_loop(tmp_path):
+    turn = sqlite.START_TURN
+    engine = database_engine(URL.create("sqlite", database=str(tmp_path / "threads.sqlite")))
+    held, queued = threading.Event(), threading.Event()
+    failures = []
+
+    async def hold():
+        async with holding(turn):
+            held.set()
+            # Release only once the other thread's open waits behind this holder.
+            assert await asyncio.to_thread(queued.wait, 10)
+
+    def owner():
+        try:
+            asyncio.run(hold())
+        except BaseException as error:  # Reported to the test thread below.
+            failures.append(error)
+            held.set()
+
+    async def contend():
+        pending = asyncio.create_task(read_one(engine))
+        try:
+            await asyncio.wait_for(queue_behind(turn), timeout=5)
+            queued.set()
+            return await pending
+        finally:
+            await engine.dispose()
+
+    thread = threading.Thread(target=owner)
+    thread.start()
+    try:
+        assert held.wait(10) and not failures
+        assert asyncio.run(contend()) == 1
+    finally:
+        queued.set()
+        thread.join(10)
+    assert not failures and not thread.is_alive()
+    assert not turn.held and turn.waiting == 0
+
+
+async def test_queued_open_lets_its_loop_run(tmp_path):
+    turn = sqlite.START_TURN
+    engine = database_engine(URL.create("sqlite", database=str(tmp_path / "loop.sqlite")))
+    ticks = 0
+
+    async def tick():
+        nonlocal ticks
+        while True:
+            await asyncio.sleep(0.001)
+            ticks += 1
+
+    try:
+        async with holding(turn):
+            pending = asyncio.create_task(read_one(engine))
+            ticker = asyncio.create_task(tick())
+            await asyncio.wait_for(queue_behind(turn), timeout=5)
+            await asyncio.sleep(0.05)
+            ticker.cancel()
+            assert ticks > 0 and not pending.done() and turn.waiting == 1
+        assert await pending == 1
+    finally:
+        await engine.dispose()
+    assert not turn.held and turn.waiting == 0
+
+
+async def test_exit_before_run_reads_liveness_before_entry():
+    loop = asyncio.get_running_loop()
+
+    def opening(thread):
+        file = sqlite._OpenFile(sqlite3.Connection, loop.time() + 5)
+        file.driver_thread = thread
+        return file
+
+    def finished(cls=threading.Thread):
+        thread = cls(target=lambda: None)
+        thread.start()
+        thread.join()
+        return thread
+
+    # A worker that died in bootstrap: started, dead and never entered.
+    dead = opening(finished())
+
+    # A worker that enters its target while liveness is read and has exited when
+    # that read returns. Reading entry first would report this worker as lost.
+    class EntersDuringLivenessRead(threading.Thread):
+        def is_alive(self):
+            alive = super().is_alive()
+            fast.run_entered.set()
+            return alive
+
+    fast = opening(finished(EntersDuringLivenessRead))
+    unassigned = opening(threading.Thread(target=lambda: None))
+    release = threading.Event()
+    live = threading.Thread(target=release.wait, args=(10,))
+    live.start()
+    slow = opening(live)
+    try:
+        classified = dict(
+            dead_before_run=dead.exited_before_run(),
+            fast_run_then_exit=fast.exited_before_run(),
+            identity_not_assigned=unassigned.exited_before_run(),
+            slow_but_live=slow.exited_before_run(),
+        )
+    finally:
+        release.set()
+        live.join(10)
+    assert fast.run_entered.is_set()
+    assert classified == dict(
+        dead_before_run=True,
+        fast_run_then_exit=False,
+        identity_not_assigned=False,
+        slow_but_live=False,
+    )

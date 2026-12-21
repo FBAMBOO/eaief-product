@@ -39,8 +39,10 @@ def database_engine(url: str | URL, timeout_ms: int = 5000) -> AsyncEngine:
                 connect_args={"timeout": timeout_ms / 1000},
                 hide_parameters=True,
             )
-            startup = anyio.Lock()
-            event.listen(engine.sync_engine, "do_connect", partial(sqlite.connect, startup))
+            # Every engine shares the process start turn. See sqlite.StartTurn.
+            event.listen(
+                engine.sync_engine, "do_connect", partial(sqlite.connect, sqlite.START_TURN)
+            )
             return engine
         if address.drivername in {"postgresql", "postgresql+asyncpg"}:
             return create_async_engine(

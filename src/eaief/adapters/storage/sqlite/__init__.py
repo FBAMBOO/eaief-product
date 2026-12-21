@@ -6,9 +6,11 @@ synchronous stop method, or raises ConfigurationError before starting the worker
 
 import asyncio
 import sqlite3
+from collections import deque
 from collections.abc import Callable
 from inspect import iscoroutinefunction
 from threading import Event, Lock, Thread, current_thread
+from time import monotonic
 from types import ModuleType
 from typing import Any, cast
 
@@ -27,6 +29,94 @@ from eaief.ports import storage_timing
 FAILED_OPEN_WAIT_SECONDS = 1.0
 _OPEN_TIMEOUT = "The SQLite connection open timed out."
 _DRIVER_LAYOUT = "The SQLite driver connection layout is unsupported."
+
+
+def _wake(future: asyncio.Future[None]) -> None:
+    if not future.done():
+        future.set_result(None)
+
+
+class _Waiter:
+    def __init__(self) -> None:
+        self.loop = asyncio.get_running_loop()
+        self.granted: asyncio.Future[None] = self.loop.create_future()
+        self.lease_until = 0.0
+
+
+class StartTurn:
+    """Admit one SQLite worker bootstrap at a time across engines, event loops and threads.
+
+    CPython 3.11 lets only one thread install a trace function at a time, and a thread that
+    loses that race dies before its target. Waiters queue in arrival order and suspend on
+    their own loop. A release passes the turn to the next waiter through that waiter's
+    loop. A waiter that is cancelled or expires passes on a turn it was granted. A
+    holder's claim lapses at its own open deadline, so a loop that never runs again
+    cannot hold the turn for longer than that.
+    """
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._holder: _Waiter | None = None
+        self._queue: deque[_Waiter] = deque()
+
+    async def acquire(self, open_by: float) -> object:
+        """Return a token for release, or raise TimeoutError at the caller's open deadline."""
+        waiter = _Waiter()
+        waiter.lease_until = monotonic() + open_by - waiter.loop.time()
+        with self._lock:
+            self._lapse()
+            if self._holder is None and not self._queue:
+                self._holder = waiter
+                return waiter
+            self._queue.append(waiter)
+        try:
+            async with asyncio.timeout_at(open_by):
+                await waiter.granted
+        except BaseException:
+            with self._lock:
+                if self._holder is waiter:
+                    self._pass_on()
+                else:
+                    # A granted claim can lapse before this waiter runs again.
+                    if waiter in self._queue:
+                        self._queue.remove(waiter)
+                    self._lapse()
+            raise
+        return waiter
+
+    @property
+    def held(self) -> bool:
+        with self._lock:
+            return self._holder is not None
+
+    @property
+    def waiting(self) -> int:
+        with self._lock:
+            return len(self._queue)
+
+    def release(self, token: object) -> None:
+        """End the holder's turn. A token whose claim already lapsed changes nothing."""
+        with self._lock:
+            if self._holder is token:
+                self._pass_on()
+
+    def _lapse(self) -> None:
+        if self._holder is not None and monotonic() >= self._holder.lease_until:
+            self._pass_on()
+
+    def _pass_on(self) -> None:
+        self._holder = None
+        while self._queue:
+            waiter = self._queue.popleft()
+            try:
+                waiter.loop.call_soon_threadsafe(_wake, waiter.granted)
+            except RuntimeError:  # A closed loop never resumes its waiter.
+                continue
+            self._holder = waiter
+            return
+
+
+START_TURN = StartTurn()
 
 
 def _stop_method(driver: aiosqlite.Connection) -> Callable[[], object]:
@@ -50,6 +140,7 @@ class _OpenFile:
         self.failed_at: float | None = None
         self.driver_thread: Thread | None = None
         self.run_entered = Event()
+        self.entered: asyncio.Future[None] = self.loop.create_future()
         self.worker: Thread | None = None
         self.started = Event()
         self.lock = Lock()
@@ -101,7 +192,19 @@ class _OpenFile:
             remaining = self.open_by - self.loop.time()
             if remaining <= 0:
                 return
-            await asyncio.wait((physical,), timeout=min(0.005, remaining))
+            await asyncio.wait(
+                (physical, self.entered),
+                timeout=min(0.005, remaining),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+
+    def enter(self) -> None:
+        self.run_entered.set()
+        try:
+            # Hand the start turn on without waiting for the next poll.
+            self.loop.call_soon_threadsafe(_wake, self.entered)
+        except RuntimeError:  # The caller's loop has closed.
+            pass
 
     def run_worker(self, run: Callable[[], None]) -> None:
         # The connect notification may never reach the loop, or the loop may already
@@ -160,7 +263,7 @@ class _Driver(ModuleType):
                 overrides = vars(thread)
 
                 def guarded_run() -> None:
-                    factory.run_entered.set()
+                    factory.enter()
                     # Release the per-instance override and its bound thread reference.
                     del overrides["run"]
                     factory.run_worker(run)
@@ -185,7 +288,7 @@ class CommitStamp:
 
 
 def connect(
-    startup: anyio.Lock,
+    startup: StartTurn,
     dialect: Dialect,
     record: ConnectionPoolEntry,
     args: tuple[Any, ...],
@@ -209,7 +312,7 @@ def connect(
 
 
 async def _open(
-    startup: anyio.Lock, dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any]
+    startup: StartTurn, dialect: Dialect, args: tuple[Any, ...], params: dict[str, Any]
 ) -> DBAPIConnection:
     """Bound delivery and cleanup. A native call that never returns cannot be interrupted."""
     loop = asyncio.get_running_loop()
@@ -221,11 +324,11 @@ async def _open(
         db = await greenlet_spawn(dialect.connect, *args, **{**params, "factory": opening})
         return db, loop.time()
 
-    # Only one bootstrap per engine at a time. Native opens and all database
-    # operations can overlap. Queueing consumes the existing open budget.
+    # Only one bootstrap in the process at a time, whichever engine or loop opens.
+    # Native opens and all database operations can overlap. Queueing consumes the
+    # existing open budget.
     try:
-        async with asyncio.timeout_at(open_by):
-            await startup.acquire()
+        turn = await startup.acquire(open_by)
     except TimeoutError:
         raise TimeoutError(_OPEN_TIMEOUT) from None
     try:
@@ -233,7 +336,7 @@ async def _open(
             raise TimeoutError(_OPEN_TIMEOUT)
         physical = asyncio.create_task(connect_physical())
     except BaseException:
-        startup.release()
+        startup.release(turn)
         raise
 
     waiters = (physical, opening.failed)
@@ -241,7 +344,7 @@ async def _open(
         try:
             await opening.wait_for_bootstrap(physical)
         finally:
-            startup.release()
+            startup.release(turn)
         done, _ = await asyncio.wait(
             waiters, timeout=max(0.0, open_by - loop.time()), return_when=asyncio.FIRST_COMPLETED
         )
