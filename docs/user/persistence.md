@@ -4,16 +4,17 @@ Install the core distribution for SQLite or the `postgres` extra for PostgreSQL 
 
 SQLite supports `aiosqlite>=0.22,<1`. The engine’s `timeout_ms` bounds the adapter’s initial wait for a physical connection and SQLite’s wait for a writer lock. It defaults to 5,000 milliseconds. If the native handle has already been created at the open deadline, the adapter allows up to one further second for handoff. Cleanup shares that same final window. An expired raw open raises `TimeoutError`. The store reports `storage-error` with the detail “The database connection is unavailable.” The adapter makes one attempt. Cancellation propagates to the caller, and an ordinary SQLite open failure retains the original driver exception in its cause chain.
 
-The startup turn orders workers of one SQLite engine only. Other engines and unrelated threads can still start at the same time. The turn ends when the worker enters its target, so native opens can overlap. Time in the queue counts against the existing open timeout. If the thread exits before reaching its target, the adapter raises `StorageWorkerUnavailable`. No native connection is admitted. At the [policy boundary](policy.md), a reader loss returns 503 (`storage-worker-unavailable`) and a writer loss returns the usual 403 refusal. A worker that reached its target and then stopped is still subject to the open and handoff deadlines.
+The startup turn admits one SQLite worker bootstrap at a time in the process, whichever engine, event loop or thread opens it. CPython 3.11 lets only one thread install a trace function at a time (coverage installs one in every thread). A worker that overlaps another thread's installation dies before its target. A caller waiting for the turn suspends on its own event loop. The turn ends when the worker enters its target, so native opens can overlap. Time in the queue counts against the existing open timeout. A cancelled or expired caller passes on the turn. A holder keeps the turn no longer than its own open deadline. Threads that the adapter does not start can still overlap a worker's start-up. If the thread exits before reaching its target, the adapter raises `StorageWorkerUnavailable`. No native connection is admitted. At the [policy boundary](policy.md), a reader loss returns 503 (`storage-worker-unavailable`) and a writer loss returns the usual 403 refusal. A worker that reached its target and then stopped is still subject to the open and handoff deadlines.
 
 ## Cost of the startup turn
 
-These local timings compare the parent (`8568f94`) and the ordered adapter on Linux with CPython 3.11.18, aiosqlite 0.22.1 and SQLAlchemy 2.1.9. Each sample measures one caller from requesting a connection to receiving it. Each group used a fresh pool on the same engine and an existing SQLite file. In a burst, all eight connections stayed open until the last caller received one. Pool disposal and ten warm-up groups per schedule were excluded. The 99th percentile uses nearest rank. Timing varies with host load.
+These local timings compare the turn per engine (`afc4a5e`) with the turn for the process on Linux with CPython 3.11.18, aiosqlite 0.22.1 and SQLAlchemy 2.1.9, without coverage. Each sample measures one caller from requesting a connection to receiving it. Each group used fresh pools and an existing SQLite file. In a burst, all connections stayed open until the last caller received one. Pool disposal and ten warm-up groups per schedule were excluded. The 99th percentile uses nearest rank. `python -m tools.measure_sqlite_open_cost` reproduces each row. Timing varies with host load.
 
 | Schedule | Median before | Median after | 99th percentile before | 99th percentile after |
 | --- | ---: | ---: | ---: | ---: |
-| 1,000 sequential opens | 1.593 ms | 1.706 ms | 5.477 ms | 2.918 ms |
-| 1,000 bursts of eight (8,000 opens) | 8.132 ms | 9.773 ms | 12.742 ms | 13.524 ms |
+| 1,000 sequential opens | 1.783 ms | 1.822 ms | 3.461 ms | 3.704 ms |
+| 1,000 bursts of eight on one engine (8,000 opens) | 9.181 ms | 9.050 ms | 19.951 ms | 15.904 ms |
+| 1,000 bursts of one open on each of fifty engines (50,000 opens) | 44.766 ms | 43.101 ms | 78.866 ms | 129.204 ms |
 
 ## Handoff and cleanup
 
