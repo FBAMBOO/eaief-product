@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import selectors
 import sqlite3
 import sys
 import threading
@@ -323,14 +324,15 @@ async def test_cancelled_waiter_leaves_next_open_intact(tmp_path, monkeypatch):
 BOOTSTRAP_ERROR = "Cannot install a trace function while another trace function is being installed"
 
 
-@pytest.mark.parametrize("schedule", ["overlap", "sequential"])
+@pytest.mark.parametrize("schedule", ["overlap", "sequential", "claim-lapsed"])
 async def test_workers_of_two_engines_never_install_tracing_together(
     tmp_path, monkeypatch, request, schedule
 ):
     # CPython 3.11 keeps one process-wide flag while it installs a trace function and
     # refuses a second installer. The stand-in below raises that error for a worker that
     # would overlap the installation of another worker. The first worker stays inside
-    # its installation while the second engine opens.
+    # its installation while the second engine opens. In "claim-lapsed" the turn's clock
+    # passes the first holder's deadline in that state, the one overlap the turn allows.
     loop = asyncio.get_running_loop()
     installing_first = asyncio.Event()
     resume = threading.Event()
@@ -359,7 +361,7 @@ async def test_workers_of_two_engines_never_install_tracing_together(
                 raise RuntimeError(BOOTSTRAP_ERROR)
             installing.append(thread)
         try:
-            if schedule == "overlap" and thread is threads[0]:
+            if schedule != "sequential" and thread is threads[0]:
                 loop.call_soon_threadsafe(installing_first.set)
                 assert resume.wait(10)
             return install(hook)
@@ -380,7 +382,10 @@ async def test_workers_of_two_engines_never_install_tracing_together(
         monkeypatch.setattr(threading, "_trace_hook", lambda *_: None)
     monkeypatch.setattr(sys, "settrace", trace)
     engines = [
-        database_engine(URL.create("sqlite", database=str(tmp_path / f"engine-{index}.sqlite")))
+        database_engine(
+            URL.create("sqlite", database=str(tmp_path / f"engine-{index}.sqlite")),
+            timeout_ms=30_000,
+        )
         for index in range(2)
     ]
     tasks, started_while_first_installs = [asyncio.create_task(read_one(engines[0]))], None
@@ -390,6 +395,13 @@ async def test_workers_of_two_engines_never_install_tracing_together(
             tasks.append(asyncio.create_task(read_one(engines[1])))
             # Give the second open time to start its worker if nothing orders it.
             await asyncio.wait((tasks[1],), timeout=0.5)
+            started_while_first_installs = len(threads)
+            resume.set()
+        elif schedule == "claim-lapsed":
+            await asyncio.wait_for(installing_first.wait(), timeout=5)
+            monkeypatch.setattr(sqlite, "monotonic", lambda: monotonic() + 31)
+            tasks.append(asyncio.create_task(read_one(engines[1])))
+            await asyncio.wait((tasks[1],), timeout=9)
             started_while_first_installs = len(threads)
             resume.set()
         else:
@@ -412,6 +424,17 @@ async def test_workers_of_two_engines_never_install_tracing_together(
     request.node.user_properties.extend(
         [("raw", json.dumps(raw)), ("delivered", json.dumps(delivered))]
     )
+    if schedule == "claim-lapsed":
+        # The late worker is lost and typed. test_worker_start maps it to 503 and 403.
+        assert delivered == [1, "StorageWorkerUnavailable"], raw
+        assert raw == dict(
+            starts=2,
+            targets=1,
+            overlapping_installs=[1],
+            bootstrap=[BOOTSTRAP_ERROR],
+            started_while_first_installs=2,
+        )
+        return
     assert delivered == [1, 1], raw
     assert raw == dict(
         starts=2,
@@ -464,6 +487,232 @@ def test_turn_passes_to_a_caller_queued_on_another_thread_and_loop(tmp_path):
         queued.set()
         thread.join(10)
     assert not failures and not thread.is_alive()
+    assert not turn.held and turn.waiting == 0
+
+
+class TurnClock:
+    """A controlled clock for the turn and its loops. Idle loops advance it to their next timer."""
+
+    def __init__(self, monkeypatch):
+        self.now = 0.0
+        self.loops = []
+        monkeypatch.setattr(sqlite, "monotonic", lambda: self.now)
+
+    def loop(self):
+        clock = self
+
+        class Selector(selectors.DefaultSelector):
+            def select(self, timeout=None):
+                ready = super().select(0)
+                if not ready:
+                    assert timeout is not None, "Nothing can wake this loop."
+                    clock.now += timeout
+                return ready
+
+        class Loop(asyncio.SelectorEventLoop):
+            def time(self):
+                return clock.now
+
+        loop = Loop(Selector())
+        self.loops.append(loop)
+        return loop
+
+    def queue(self, turn, loop, open_by):
+        """Queue one caller on its loop, then leave that loop stopped."""
+
+        async def attempt():
+            try:
+                token = await turn.acquire(open_by)
+            except TimeoutError:
+                return "TimeoutError", self.now
+            turn.release(token)
+            return "turn", self.now
+
+        waiting = turn.waiting
+        task = loop.create_task(attempt())
+        while turn.waiting == waiting:
+            loop.run_until_complete(asyncio.sleep(0))
+        return task
+
+    def close(self):
+        for loop in self.loops:
+            if not loop.is_closed():
+                pending = asyncio.all_tasks(loop)
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    loop.run_until_complete(asyncio.wait(pending))
+                loop.close()
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = TurnClock(monkeypatch)
+    yield clock
+    clock.close()
+
+
+@pytest.mark.parametrize(
+    ("holder", "served_at"), [("stalled", 2.0), ("running", 0.5)], ids=["stalled", "running"]
+)
+def test_waiter_gets_the_turn_at_a_stalled_holders_deadline(clock, holder, served_at):
+    turn = sqlite.StartTurn()
+    owner, caller = clock.loop(), clock.loop()
+    token = owner.run_until_complete(turn.acquire(2.0))  # This loop does not run again.
+    waiter = clock.queue(turn, caller, 16.0)
+    assert turn.held and turn.waiting == 1 and clock.now == 0.0
+    if holder == "running":
+        caller.call_later(0.5, turn.release, token)
+    assert caller.run_until_complete(waiter) == ("turn", served_at)
+    assert not turn.held and turn.waiting == 0
+    turn.release(token)  # A late release from the stalled holder changes nothing.
+    assert not turn.held
+
+
+@pytest.mark.parametrize(
+    ("loop_state", "served_at"),
+    [("stopped", 2.0), ("closed", 2.0), ("closed-before-grant", 1.0), ("running", 1.0)],
+)
+def test_turn_granted_to_a_loop_that_never_resumes_moves_on(clock, loop_state, served_at):
+    # The first holder's deadline is the latest of all. Only the granted waiter's own
+    # deadline can end its claim, so the next waiter must watch the queue ahead of it.
+    turn = sqlite.StartTurn()
+    first, stalling, caller = clock.loop(), clock.loop(), clock.loop()
+    token = first.run_until_complete(turn.acquire(64.0))
+    granted = clock.queue(turn, stalling, 2.0)
+    waiter = clock.queue(turn, caller, 32.0)
+    assert turn.waiting == 2 and clock.now == 0.0
+
+    def hand_over():
+        if loop_state == "closed-before-grant":
+            stalling.close()
+        turn.release(token)
+        if loop_state == "closed":
+            stalling.close()
+        if loop_state == "running":
+            stalling.run_until_complete(granted)
+
+    # A running loop cannot run another one, so bring the clock to the hand-over first.
+    caller.run_until_complete(asyncio.sleep(1.0))
+    hand_over()
+    assert caller.run_until_complete(waiter) == ("turn", served_at)
+    assert not turn.held and turn.waiting == 0
+    if loop_state == "stopped":
+        # The stalled caller resumes after its claim lapsed and gets no turn.
+        assert stalling.run_until_complete(granted) == ("TimeoutError", served_at)
+    if stalling.is_closed():
+        granted._log_destroy_pending = False  # Its loop is gone, so it stays pending.
+
+
+@pytest.mark.parametrize("holder", ["stalled", "running"])
+def test_open_behind_a_stalled_holder_is_delivered(tmp_path, request, holder):
+    # Real clocks and a real worker. The caller has ten seconds left after the stalled
+    # holder's one-second deadline, and the delivered result shows which one it met.
+    turn = sqlite.START_TURN
+    engine = database_engine(
+        URL.create("sqlite", database=str(tmp_path / "stalled.sqlite")), timeout_ms=11_000
+    )
+    owner = asyncio.new_event_loop()
+    lease = 1.0 if holder == "stalled" else 30.0
+    raw = {}
+
+    async def contend():
+        pending = asyncio.create_task(read_one(engine))
+        try:
+            if holder == "running":
+                await asyncio.wait_for(queue_behind(turn), timeout=5)
+                raw["queued"] = turn.waiting
+                turn.release(token)
+            return await pending
+        except TimeoutError as error:
+            return type(error).__name__
+        finally:
+            await engine.dispose()
+
+    start = monotonic()
+    token = owner.run_until_complete(turn.acquire(owner.time() + lease))
+    try:
+        delivered = asyncio.run(contend())
+        raw["seconds"] = monotonic() - start
+    finally:
+        turn.release(token)
+        owner.close()
+    request.node.user_properties.extend(
+        [("raw", json.dumps(raw)), ("delivered", json.dumps(delivered))]
+    )
+    assert delivered == 1, raw
+    # Not before the deadline of a stalled holder, and before that of a running one.
+    assert raw["seconds"] >= lease if holder == "stalled" else raw["seconds"] < lease
+    assert not turn.held and turn.waiting == 0
+
+
+@pytest.mark.parametrize("claim", ["lapsed", "current"])
+def test_holder_that_resumes_after_its_claim_lapsed_starts_no_worker(
+    tmp_path, monkeypatch, request, claim
+):
+    # Stop the holder's loop between its admission and the first step of its physical
+    # open. Shift the turn's clock past every deadline while the loop is stopped.
+    turn = sqlite.START_TURN
+    paths = [tmp_path / name for name in ("holder.sqlite", "next.sqlite")]
+    engines = [
+        database_engine(URL.create("sqlite", database=str(path)), timeout_ms=30_000)
+        for path in paths
+    ]
+    starts = []
+    connect = core.Connection.__await__
+    wait = sqlite._OpenFile.wait_for_bootstrap
+    owner = asyncio.new_event_loop()
+    skipped = 0.0
+    monkeypatch.setattr(sqlite, "monotonic", lambda: monotonic() + skipped)
+
+    def observe(proxy):
+        starts.append(proxy._thread)
+        return connect(proxy)
+
+    async def stop_first(self, physical):
+        if self.loop is owner:
+            owner.stop()
+        await wait(self, physical)
+
+    async def follow():
+        try:
+            return await read_one(engines[1])
+        finally:
+            await engines[1].dispose()
+
+    monkeypatch.setattr(core.Connection, "__await__", observe)
+    monkeypatch.setattr(sqlite._OpenFile, "wait_for_bootstrap", stop_first)
+    raw, delivered = {}, {}
+    task = owner.create_task(read_one(engines[0]))
+    try:
+        owner.run_forever()
+        assert turn.held and not starts and not task.done()
+        if claim == "lapsed":
+            skipped = 31.0
+            delivered["next"] = asyncio.run(follow())
+        raw["started_while_stopped"] = len(starts)
+        try:
+            delivered["holder"] = owner.run_until_complete(task)
+        except TimeoutError as error:
+            delivered["holder"] = str(error)
+        raw["started_after_resume"] = len(starts) - raw["started_while_stopped"]
+        raw["holder_file"] = paths[0].exists()
+    finally:
+        if not task.done():
+            task.cancel()
+            owner.run_until_complete(asyncio.gather(task, return_exceptions=True))
+        owner.run_until_complete(engines[0].dispose())
+        owner.run_until_complete(owner.shutdown_default_executor())
+        owner.close()
+    request.node.user_properties.extend(
+        [("raw", json.dumps(raw)), ("delivered", json.dumps(delivered))]
+    )
+    if claim == "lapsed":
+        assert raw == dict(started_while_stopped=1, started_after_resume=0, holder_file=False)
+        assert delivered == dict(next=1, holder="The SQLite connection open timed out.")
+    else:
+        assert raw == dict(started_while_stopped=0, started_after_resume=1, holder_file=True)
+        assert delivered == dict(holder=1)
     assert not turn.held and turn.waiting == 0
 
 

@@ -37,10 +37,11 @@ def _wake(future: asyncio.Future[None]) -> None:
 
 
 class _Waiter:
-    def __init__(self) -> None:
+    def __init__(self, open_by: float) -> None:
         self.loop = asyncio.get_running_loop()
         self.granted: asyncio.Future[None] = self.loop.create_future()
-        self.lease_until = 0.0
+        # Loops need not share a clock, so compare deadlines on the monotonic one.
+        self.lease_until = monotonic() + open_by - self.loop.time()
 
 
 class StartTurn:
@@ -49,9 +50,13 @@ class StartTurn:
     CPython 3.11 lets only one thread install a trace function at a time, and a thread that
     loses that race dies before its target. Waiters queue in arrival order and suspend on
     their own loop. A release passes the turn to the next waiter through that waiter's
-    loop. A waiter that is cancelled or expires passes on a turn it was granted. A
-    holder's claim lapses at its own open deadline, so a loop that never runs again
-    cannot hold the turn for longer than that.
+    loop. A waiter that is cancelled or expires passes on a turn it was granted.
+
+    A holder's claim lapses at its own open deadline, even if its loop never runs again.
+    Every waiter looks again at the first deadline among the holder and the waiters ahead
+    of it, so the queue moves on then without a release or another caller. A caller
+    whose claim lapsed must not start a worker: check holds() directly before the start.
+    A worker that is still in its bootstrap when the claim lapses can overlap the next.
     """
 
     def __init__(self) -> None:
@@ -61,8 +66,7 @@ class StartTurn:
 
     async def acquire(self, open_by: float) -> object:
         """Return a token for release, or raise TimeoutError at the caller's open deadline."""
-        waiter = _Waiter()
-        waiter.lease_until = monotonic() + open_by - waiter.loop.time()
+        waiter = _Waiter(open_by)
         with self._lock:
             self._lapse()
             if self._holder is None and not self._queue:
@@ -70,19 +74,29 @@ class StartTurn:
                 return waiter
             self._queue.append(waiter)
         try:
-            async with asyncio.timeout_at(open_by):
-                await waiter.granted
+            while not waiter.granted.done():
+                with self._lock:
+                    pause = self._until_next_look(waiter)
+                if pause <= 0:
+                    raise TimeoutError
+                await asyncio.wait((waiter.granted,), timeout=pause)
+            # A granted claim can lapse before this waiter runs again.
+            if not self.holds(waiter):
+                raise TimeoutError
         except BaseException:
             with self._lock:
                 if self._holder is waiter:
                     self._pass_on()
-                else:
-                    # A granted claim can lapse before this waiter runs again.
-                    if waiter in self._queue:
-                        self._queue.remove(waiter)
-                    self._lapse()
+                elif waiter in self._queue:
+                    self._queue.remove(waiter)
             raise
         return waiter
+
+    def holds(self, token: object) -> bool:
+        """Report whether the token still has the turn and its claim has not lapsed."""
+        with self._lock:
+            holder = self._holder
+            return holder is not None and holder is token and monotonic() < holder.lease_until
 
     @property
     def held(self) -> bool:
@@ -104,10 +118,25 @@ class StartTurn:
         if self._holder is not None and monotonic() >= self._holder.lease_until:
             self._pass_on()
 
+    def _until_next_look(self, waiter: _Waiter) -> float:
+        """Return the seconds to the first deadline that can end this waiter's wait."""
+        self._lapse()
+        now = monotonic()
+        until = waiter.lease_until
+        # The turn can reach any waiter ahead, and that waiter's loop can stall as well.
+        for other in (self._holder, *self._queue):
+            if other is waiter:
+                break
+            if other is not None and other.lease_until > now:
+                until = min(until, other.lease_until)
+        return until - now
+
     def _pass_on(self) -> None:
         self._holder = None
         while self._queue:
             waiter = self._queue.popleft()
+            if monotonic() >= waiter.lease_until:  # Its own wait has already expired.
+                continue
             try:
                 waiter.loop.call_soon_threadsafe(_wake, waiter.granted)
             except RuntimeError:  # A closed loop never resumes its waiter.
@@ -321,6 +350,10 @@ async def _open(
     opening = _OpenFile(params.get("factory", sqlite3.Connection), open_by)
 
     async def connect_physical() -> tuple[DBAPIConnection, float]:
+        # The loop can stall between the admission and this first step. The driver
+        # starts its thread below without yielding to the loop again.
+        if not startup.holds(turn):
+            raise TimeoutError(_OPEN_TIMEOUT)
         db = await greenlet_spawn(dialect.connect, *args, **{**params, "factory": opening})
         return db, loop.time()
 
@@ -332,7 +365,7 @@ async def _open(
     except TimeoutError:
         raise TimeoutError(_OPEN_TIMEOUT) from None
     try:
-        if loop.time() >= open_by:
+        if not startup.holds(turn):
             raise TimeoutError(_OPEN_TIMEOUT)
         physical = asyncio.create_task(connect_physical())
     except BaseException:
