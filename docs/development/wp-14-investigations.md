@@ -1,0 +1,107 @@
+# WP-14 investigations
+
+## Design evidence for 229.3 and 229.45
+
+Linux, 2026-12-22. Baseline e78014f. The paired searches below ran concurrently before design selection. These are readings of pinned source and tests. No upstream test was executed. Observations describe the starting tree or explicitly identified prior evidence. The proposed controls remain to be run after the design decision. No service change or independent verification is claimed.
+
+### Dependencies and propagation
+
+- Failure search `site:github.com django collector collect related_objects cascade deletion tests`
+- Containment search `site:github.com django RestrictedError restricted_objects deletion tests`
+
+A derived claim can have two parents, with a package and a delivery below it. One-hop propagation misses the delivery and visiting both branches can double-apply an effect. Expect exactly one outcome per target per cause. The starting [hook](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/src/eaief/services/context/invalidation.py#L62-L92) accepts source, object and evidence causes only.
+
+Django 5.2 [collects related batches](https://github.com/django/django/blob/5.2/django/db/models/deletion.py#L307-L324) and [recurses for cascade](https://github.com/django/django/blob/5.2/django/db/models/deletion.py#L22-L31). At containment it [removes already collected targets before refusing outstanding restrictions](https://github.com/django/django/blob/5.2/django/db/models/deletion.py#L373-L394). [Indirect and diamond tests](https://github.com/django/django/blob/5.2/tests/delete/tests.py#L228-L277) refuse a branch and allow a common ancestor deletion. Foreign keys describe the graph there. Here task and cache uses need explicit edges. Collect unique targets before scheduling their different effects. Test a diamond, both depths and an unrelated branch.
+
+### Late cache fill
+
+- Failure search `site:github.com facebook folly cache invalidation generation OR site:github.com ben-manes caffeine invalidate during load compute cache test`
+- Containment search `site:github.com redis redis-py client side caching invalidation IN_PROGRESS cache connection tests`
+
+A fill starts before revocation and finishes afterwards. A local cache can resurrect the value. Expect a rejected late publication and a successful unchanged fill. The baseline [knowledge module](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/src/eaief/services/knowledge/__init__.py#L1-L1) has no fill protocol.
+
+Caffeine v3.2.0 [checks the original value and write time inside compute](https://github.com/ben-manes/caffeine/blob/v3.2.0/caffeine/src/main/java/com/github/benmanes/caffeine/cache/BoundedLocalCache.java#L1379-L1404). Its [controlled invalidation](https://github.com/ben-manes/caffeine/blob/v3.2.0/caffeine/src/test/java/com/github/benmanes/caffeine/cache/RefreshAfterWriteTest.java#L861-L899) leaves the Caffeine key absent after the refresh. redis-py v6.2.0 [reserves a temporary entry](https://github.com/redis/redis-py/blob/v6.2.0/redis/connection.py#L912-L925), [deletes on invalidation](https://github.com/redis/redis-py/blob/v6.2.0/redis/connection.py#L1000-L1006) and [requires a surviving entry to cache the reply](https://github.com/redis/redis-py/blob/v6.2.0/redis/connection.py#L953-L973). Its [two-client test](https://github.com/redis/redis-py/blob/v6.2.0/tests/test_cache.py#L67-L86) checks replacement after mutation, not a forced overlap. Neither local mechanism orders independent engines. Use the authoritative writer at fill and at read. Force both commit orders.
+
+Reuse [WP-09 writer ordering](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/docs/development/wp-09-investigations.md#L3-L12) and the [split-read mutant](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/docs/development/wp-09-investigations.md#L35-L43), [WP-10 reservation control](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/docs/development/wp-10-investigations.md#L184-L199) and [WP-13 blocked reprojection](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/docs/development/wp-13-investigations.md#L567-L591). A repeated address can still be invalid. A writer can admit an operation but cannot recall an external send.
+
+### Independent promotion
+
+- Failure search `site:github.com go-gitea gitea pull review commit id dismiss stale approvals tests`
+- Containment search `site:github.com go-gitea gitea required approvals block merge self review tests`
+
+A stale approval or the author's own vote can be counted as authority. Expect only eligible independent reviewers of this exact content and destination. The [transition validator](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/src/eaief/model/governance.py#L395-L408) checks the edge, with unqualified review references.
+
+Gitea v1.24.0 [records reviewer, commit and staleness](https://github.com/go-gitea/gitea/blob/v1.24.0/models/issues/review.go#L335-L355) and [can clear staleness for a specific commit](https://github.com/go-gitea/gitea/blob/v1.24.0/models/issues/review.go#L575-L588). Its [count](https://github.com/go-gitea/gitea/blob/v1.24.0/models/issues/pull.go#L774-L797) filters official, undismissed approvals and optionally stale ones. [Merge refuses insufficient approvals](https://github.com/go-gitea/gitea/blob/v1.24.0/services/pull/merge.go#L579-L581). The [integration case](https://github.com/go-gitea/gitea/blob/v1.24.0/tests/integration/pull_merge_test.go#L859-L877) is unmerged before review and merged after a non-author approves the SHA. It does not demonstrate a self-review refusal or current eligibility. Bind mandatory digest, destination and person. Test self, changed content and disabled voter separately against a valid chain.
+
+### Holds and externally initiated deletion
+
+- Failure search `site:github.com minio minio object lock legal hold delete retention tests`
+- Containment search `site:github.com minio minio replication delete marker version object locked retention test`
+
+An upstream tombstone arrives while preservation is required. [Deletion checks the hold first](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/src/eaief/services/sources/objects.py#L220-L235) so refusal also stops ordinary-use suppression. Expect immediate disappearance and preserved held bytes. Local removal must still fail under hold.
+
+MinIO RELEASE.2025-04-22T22-12-26Z [distinguishes marker and version identities](https://github.com/minio/minio/blob/RELEASE.2025-04-22T22-12-26Z/cmd/bucket-replication.go#L415-L426) and [passes replication state to deletion](https://github.com/minio/minio/blob/RELEASE.2025-04-22T22-12-26Z/cmd/bucket-replication.go#L555-L575). The [retention check](https://github.com/minio/minio/blob/RELEASE.2025-04-22T22-12-26Z/cmd/bucket-object-lock.go#L52-L72) distinguishes a marker from a held version. The [metadata tests](https://github.com/minio/minio/blob/RELEASE.2025-04-22T22-12-26Z/internal/bucket/object/lock/lock_test.go#L440-L476) exercise on and off only. No joint replication-under-hold control established. Reuse [WP-10 hold, expiry and erasure controls](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/docs/development/wp-10-investigations.md#L238-L255), including its Moto comparison. Split suppression from removal. Check both origins, expiry, last release and an unrelated readable object.
+
+### Restoring a pre-deletion copy
+
+- Failure search `site:github.com etcd-io etcd watch restore revision compact stale snapshot tests`
+- Containment search `site:github.com kubernetes client-go reflector watch expired relist replace deleted tests`
+
+A disconnected copy misses a delete. Expect survivors to return and absent keys to stay absent. The [legacy restore](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/legacy/src/eaief/knowledge/invalidation/__init__.py#L176-L202) checks live eligibility on both sides but has no shared notice cursor.
+
+etcd v3.6.0 [bumps the latest revision and marks compaction](https://github.com/etcd-io/etcd/blob/v3.6.0/etcdutl/snapshot/v3_snapshot.go#L371-L393) on [configured restore](https://github.com/etcd-io/etcd/blob/v3.6.0/etcdutl/snapshot/v3_snapshot.go#L318-L322). Its [watch test](https://github.com/etcd-io/etcd/blob/v3.6.0/tests/e2e/ctl_v3_snapshot_test.go#L391-L416) rejects stale watches and receives a fresh write. A bumped counter cannot reconstruct lost tombstones. Kubernetes client-go v0.32.0 [compares incoming, queued and known keys](https://github.com/kubernetes/client-go/blob/v0.32.0/tools/cache/delta_fifo.go#L636-L707). Its [relist test](https://github.com/kubernetes/client-go/blob/v0.32.0/tools/cache/delta_fifo_test.go#L542-L566) expects a surviving sync, a prior deletion and a missed deletion marker. Absence means deletion only with a complete authoritative list. Stage offline, replay and reconcile against live authority before switching. Test an old backup, a newer survivor and a gap.
+
+### Observation output after erasure, issue 63
+
+- Failure search `site:github.com matrix-org synapse redact event content prune event test`
+- Containment search `site:github.com matrix-org synapse get event redacted cache tests`
+
+Prior observation in #63 on both stores was a readable 94-byte answer after erasure despite unavailable input. The [current observation reader](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/src/eaief/adapters/models/_access.py#L103-L130) checks classification and returns the observation without checking the package. Expect no output for any reader after erasure and exact unchanged output for an intact package.
+
+Synapse v1.98.0 [constructs a pruned event with a reason](https://github.com/matrix-org/synapse/blob/v1.98.0/synapse/storage/databases/main/events_worker.py#L1570-L1580), [keeps both representations](https://github.com/matrix-org/synapse/blob/v1.98.0/synapse/storage/databases/main/events_worker.py#L1400-L1414) and [can block or substitute on read](https://github.com/matrix-org/synapse/blob/v1.98.0/synapse/storage/databases/main/events_worker.py#L695-L702). The [before and after test](https://github.com/matrix-org/synapse/blob/v1.98.0/tests/storage/test_redaction.py#L136-L174) preserves identity with empty content. This is no proof of physical deletion. Require a package check across readers, separate observation, raw and delivered outcomes, and independently inspect stored bytes under and after hold. Reuse [WP-10 surviving commitments](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/docs/development/wp-10-investigations.md#L238-L246).
+
+### Behavioural reference only
+
+| Behaviour at the baseline | Disposition and reason |
+| --- | --- |
+| [Feedback and transition with proof](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/legacy/src/eaief/knowledge/__init__.py#L198-L238) | Change immediate feedback promotion to configured proposal. Keep proof revalidation and the expected revision check. Replace the tenant epoch as authority with ordered notices and exact current state so unrelated records survive. |
+| [Distinct author, verifier and approver](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/legacy/src/eaief/knowledge/__init__.py#L180-L189) and [read](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/legacy/src/eaief/knowledge/__init__.py#L240-L252) | Keep independent people and live scope checks. Move exclusions and additional publisher requirements to policy. |
+| [Cache and disclosures](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/legacy/src/eaief/knowledge/invalidation/__init__.py#L57-L74) | Keep ordered publication and receipts. Drop standalone consumer databases in favour of indexed use records in the same store. |
+| [Read for task and recheck](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/legacy/src/eaief/knowledge/invalidation/__init__.py#L104-L129) | Keep both. Recheck on every subsequent action including resume to cover suspensions. |
+| [Impact and invalidate](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/legacy/src/eaief/knowledge/invalidation/__init__.py#L131-L174) | Keep pending and cleared outcomes. Change configured consumer enumeration to actual recorded transitive uses. Separate revocation from byte removal for holds. |
+| [Restore](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/legacy/src/eaief/knowledge/invalidation/__init__.py#L176-L202) | Keep validation of backup and live rows, add ordered replay for missed changes. |
+| [Hold, inspect and release](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/legacy/src/eaief/knowledge/invalidation/__init__.py#L204-L242) | Keep controlled preservation, inspection and logged release. Drop the separate vault protocol. Protect the support chain in the same writer and respect overlapping holds. |
+
+The future independent run must compare an untouched baseline, a failing or mutated path, a valid neighbour and a restored control on both stores. Read the persisted effects against an independent key. Keep original failures and raw outputs apart from public results.
+
+## Pre-implementation probes for 229.46(1)
+
+### Wire compatibility
+
+Regenerated the baseline bundle in memory and checked equality with the tracked v3 JSON. Built scratch Pydantic shapes inheriting the existing command and revision types, extracted the proposed optional properties and merged definitions into a copy. Each of the following changes alone and the combination returned `compatible` from [the published checker](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/src/eaief/model/contracts.py#L235-L274).
+
+- Each of series, scope, knowledge_class, valid_from and valid_until on KnowledgeItem and ProposeKnowledge, plus KnowledgeItem.content_digest and ProposeKnowledge.dependencies.
+- SubmitFeedback.category, ContextItem.knowledge, Hold.released_at, Hold.released_by, Hold.release_reason, the Hold description and InvalidationNotice.effects.
+- New definitions InvalidationEffect, KnowledgeReview, KnowledgeFlag, KnowledgeDeletion, LearnRecord, RecordKnowledgeReview, RejectKnowledge, QuarantineKnowledge, DeleteKnowledge, SupersedeKnowledge, PlaceHold, ReleaseHold, CloseKnowledgeFlag and DeleteSourceObject.
+
+The candidate passed Draft 2020-12 schema checking. A first auxiliary reference walk assumed one root and incorrectly reported Condition missing. The [nested definition](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/contracts/v3/eaief.v3.schema.json#L12352-L12359) belongs to the [dependency resource](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/contracts/v3/eaief.v3.schema.json#L12556-L12561). Checking local definitions at each resource boundary passed. Making category required, removing quarantined and removing an Event alternative each returned `breaking`. No edge, generated file or service was changed. Old wire round trips and model validation still require implementation tests.
+
+### Standalone plan checks
+
+Each proposed table had 12,288 synthetic rows across two tenants, followed by ANALYZE and 19 populated reads with LIMIT 16 per engine. SQLite 3.54.1 used EXPLAIN QUERY PLAN. PostgreSQL 14.25 and 19.0 used EXPLAIN (COSTS OFF) as a restricted reader with forced tenant policies and a transaction-bound tenant lookup. The same statements also returned rows. No scan preference was forced. Every key below starts with tenant. P and numbered indexes are the primary key and the additional indexes in declaration order in the design note. SQLite used SEARCH in every case. PostgreSQL used Index Scan except where indicated.
+
+| Table | Equality prefix or range in addition to tenant | Index and exceptions |
+| --- | --- | --- |
+| k_active | scope_id, series | P |
+| k_edge | parent kind, ID, revision for knowledge and the same plus child kind for evidence and information, then child kind, ID, revision in reverse | P three times and 1 in reverse, covering on SQLite and index only on PostgreSQL |
+| k_cover | kind, ident, live / live, expiry at or before cutoff / hid | P / 1 (PostgreSQL bitmap index and heap, then sort) / 2 |
+| k_notice | done = 0 ordered by seq / seq | 1 / P |
+| k_effect | kind, ident, rev, pending / seq, pending | 1 / 2 |
+| k_review | item, body, dest | P, covering and index only |
+| k_flag | kind, ident, rev / opened | P / 1 |
+| k_learn | done = 0 | 1, covering and index only |
+| k_copy | owner, addr | P |
+| k_stop | kind, ident, rev | P |
+| k_inbox | kind, ident, rev | P, covering and index only |
+
+These are plan observations on scratch relations. The migration, real isolation controls, refusal cases, populated upgrade and application queries remain unverified.
