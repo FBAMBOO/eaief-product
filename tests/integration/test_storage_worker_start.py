@@ -570,6 +570,20 @@ def test_waiter_gets_the_turn_at_a_stalled_holders_deadline(clock, holder, serve
     assert not turn.held
 
 
+def test_expired_waiter_is_skipped_when_the_holders_claim_lapses(clock):
+    turn = sqlite.StartTurn()
+    owner, stalling, caller = clock.loop(), clock.loop(), clock.loop()
+    owner.run_until_complete(turn.acquire(1.0))
+    expired = clock.queue(turn, stalling, 0.5)
+    live = clock.queue(turn, caller, 3.0)
+    assert turn.waiting == 2 and clock.now == 0.0
+
+    # Neither the holder nor the first waiter runs as their deadlines pass.
+    assert caller.run_until_complete(live) == ("turn", 1.0)
+    assert not turn.held and turn.waiting == 0
+    assert stalling.run_until_complete(expired) == ("TimeoutError", 1.0)
+
+
 @pytest.mark.parametrize(
     ("loop_state", "served_at"),
     [("stopped", 2.0), ("closed", 2.0), ("closed-before-grant", 1.0), ("running", 1.0)],
