@@ -82,7 +82,7 @@ Regenerated the baseline bundle in memory and checked equality with the tracked 
 
 - Each of series, scope, knowledge_class, valid_from and valid_until on KnowledgeItem and ProposeKnowledge, plus KnowledgeItem.content_digest and ProposeKnowledge.dependencies.
 - SubmitFeedback.category, ContextItem.knowledge, Hold.released_at, Hold.released_by, Hold.release_reason, the Hold description and InvalidationNotice.effects.
-- New definitions InvalidationEffect, KnowledgeReview, KnowledgeFlag, KnowledgeDeletion, LearnRecord, RecordKnowledgeReview, RejectKnowledge, QuarantineKnowledge, DeleteKnowledge, SupersedeKnowledge, PlaceHold, ReleaseHold, CloseKnowledgeFlag and DeleteSourceObject.
+- New definitions InvalidationEffect, KnowledgeReview, KnowledgeFlag, KnowledgeDeletion, LearnRecord, RecordKnowledgeReview, RejectKnowledge, QuarantineKnowledge, DeleteKnowledge, SupersedeKnowledge (a pre-ruling probe only: ruling 231.6 replaced it with `PublishKnowledge.replaces`, and no contract, code or test defines it), PlaceHold, ReleaseHold, CloseKnowledgeFlag and DeleteSourceObject.
 
 The candidate passed Draft 2020-12 schema checking. A first auxiliary reference walk assumed one root and incorrectly reported Condition missing. The [nested definition](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/contracts/v3/eaief.v3.schema.json#L12352-L12359) belongs to the [dependency resource](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/contracts/v3/eaief.v3.schema.json#L12556-L12561). Checking local definitions at each resource boundary passed. Making category required, removing quarantined and removing an Event alternative each returned `breaking`. No edge, generated file or service was changed. Old wire round trips and model validation still require implementation tests.
 
@@ -192,3 +192,54 @@ current permission can vote. The ordinary default permits a publisher to have
 participated earlier. Both supplied classes flag a successor review on supersession.
 Missing supersession configuration falls back to quarantine. The configuration
 contains no automatic learning permission.
+
+## Checkpoint 2 observations
+
+### Current reviewers and prior promotions (236.5, 236.6)
+
+Trigger: A and B approve verification at quorum one, then A loses roles, is
+disabled or loses `knowledge.review` under the policy bundle. Expected: B alone
+satisfies quorum, a lapsed denial no longer vetoes, and the refusal names the
+stage. Observed at ee059b1: A's lapsed review refused the whole promotion with
+"Review denied, expired or unbound." The research recorded for this failure
+(Gitea v1.24.0 review submission, approval counts and dismissal tests; Django 5.2
+identity change for the workflow recheck) was reused. The adopted counting takes
+each person's latest review per stage, disregards a person who is not eligible now,
+counts only eligible approvals toward quorum, lets the latest eligible denial
+refuse, requires the promoter's own approval and checks a past promoter against
+the reviews as recorded. The audit of a promotion or refusal lists the disregarded
+reviews. A reviewer recheck is built as a plain request context, so a workflow
+continuation's run and coordinator attributes stay with the promotion.
+
+`tests/integration/test_knowledge_reviews.py` failed 10 cases at ee059b1 on SQLite,
+PostgreSQL 14 and PostgreSQL 19 and passes with the change on all three. The
+controls that already passed at ee059b1 were each run under the reviewer's fault:
+R3 (policy recheck removed), R5 (promoter approval), R8b (certificate premises),
+S2 (storage tenant check), S3 (end of hold) and H3 (maintenance expiry) each turn
+their test red on all three stores, as does the continuation fault that keeps the
+continuation type for a reviewer recheck.
+
+### Lost support is refused as missing, not as quorum
+
+Trigger: an item reaches accepted, its only source object is then deleted, and the
+publisher promotes it. Expected: "Evidence is no longer available." with nothing
+disregarded. Observed with the first draft of the counting change: each earlier
+voter's own availability check raised MissingRecord, every vote was disregarded,
+and the refusal read "Review quorum not met at verified."
+
+- Failure search `site:github.com go-gitea gitea CheckPullMergeable head branch does not exist before HasEnoughApprovals test`
+- Containment search `site:github.com gerrit submit requirement evaluate change not found before approvals label vote test`
+
+Gitea v1.24.0 [checks that the head branch still exists](https://github.com/go-gitea/gitea/blob/v1.24.0/services/automerge/automerge.go#L251-L259)
+before it [runs the merge check](https://github.com/go-gitea/gitea/blob/v1.24.0/services/automerge/automerge.go#L291)
+whose [branch protection step](https://github.com/go-gitea/gitea/blob/v1.24.0/services/pull/check.go#L170-L173)
+[counts approvals](https://github.com/go-gitea/gitea/blob/v1.24.0/services/pull/merge.go#L579-L581). The state of the object is settled before any vote is counted.
+Gitea logs and skips there rather than returning a typed refusal, so only the
+ordering was taken. The Gerrit search returned documentation of submit requirement
+expressions and no implementation of this ordering. The adopted change evaluates
+the content commitment under the promoter's own view before counting votes; a
+MissingRecord raised for one voter afterwards means only that voter cannot see the
+support. `test_lost_support_is_refused_as_missing_not_as_quorum` fails without the
+check and passes with it on all three stores. The existing tombstone control in
+`test_knowledge_ordering.py` passes unchanged.
+

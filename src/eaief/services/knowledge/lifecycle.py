@@ -30,7 +30,7 @@ from eaief.services.policy import Enforcement
 
 from .notices import issue
 from .records import Writer, execute, ref
-from .reviews import KnowledgeRules, commitment, record, reviews
+from .reviews import KnowledgeRules, ReviewResult, commitment, record, reviews
 
 Promotion = VerifyKnowledge | AcceptKnowledge | PublishKnowledge
 Withdrawal = QuarantineKnowledge | RejectKnowledge | RevokeKnowledge
@@ -58,7 +58,11 @@ async def history(w: Writer, key: Ref) -> tuple[KnowledgeItem, ...]:
 
 
 async def move(
-    w: Writer, item: KnowledgeItem, destination: State, reason: str, votes: tuple[Ref, ...] = ()
+    w: Writer,
+    item: KnowledgeItem,
+    destination: State,
+    reason: str,
+    votes: ReviewResult | None = None,
 ) -> Ref:
     transition("knowledge", item.state.value, destination.value)
     next_item = KnowledgeItem(
@@ -80,7 +84,7 @@ async def move(
         item=key,
         previous=item.state,
         current=destination,
-        reviews=votes,
+        reviews=votes.approvals if votes else (),
         reason=reason,
     )
     change_ref = await w.append(change)
@@ -104,7 +108,14 @@ async def move(
         )
     )
     await w.audit(
-        JsonObject({"transition": asdict(change_ref), "item": asdict(key), "reason": reason})
+        JsonObject(
+            {
+                "transition": asdict(change_ref),
+                "item": asdict(key),
+                "reason": reason,
+                **({"disregarded": votes.disregarded} if votes else {}),
+            }
+        )
     )
     data = await knowledge_data(w.unit)
     if destination in (State.REVOKED, State.SUPERSEDED, State.QUARANTINED):

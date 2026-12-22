@@ -5,9 +5,11 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import TypedDict
 
+from pydantic import JsonValue
+
 from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, StorageConflict
+from eaief.kernel.errors import InvalidValue, PolicyDenied, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import Command, JsonObject, PolicyDecision, Revision, SubmitFeedback
 from eaief.ports import SecurityUnit
@@ -66,6 +68,14 @@ class Writer:
         await self.policy.change_record(self.unit, self.ctx, self.decision, outcome)
 
 
+class ReviewRefusal(PolicyDenied):
+    """Signal a failed review check before the first domain write."""
+
+    def __init__(self, reason: str, disregarded: list[JsonValue]) -> None:
+        super().__init__(reason)
+        self.disregarded = disregarded
+
+
 async def execute(
     policy: Enforcement,
     ctx: RequestContext,
@@ -74,7 +84,7 @@ async def execute(
     command: Command,
     effect: Callable[[Writer], Awaitable[Ref | None]],
 ) -> Ref:
-    """Commit a held refusal before raising it. Replays never repeat a domain effect."""
+    """Commit hold and review refusals before raising them. Replays never repeat a domain effect."""
     if command.tenant != ctx.tenant or command.created_by != ctx.principal or command.revision != 1:
         raise InvalidValue("Command identity mismatch.")
     fingerprint = digest([action, ctx.principal, asdict(target), command.digest])
@@ -93,17 +103,30 @@ async def execute(
                 receipt = stored
         if receipt is None:
             writer = Writer(policy, ctx, unit, decision, policy.clock.now())
-            result = await effect(writer)
-            receipt = JsonObject(
-                {"fingerprint": fingerprint, "result": asdict(result) if result else None}
-            )
+            try:
+                result = await effect(writer)
+            except ReviewRefusal as refusal:
+                receipt = JsonObject(
+                    {
+                        "fingerprint": fingerprint,
+                        "result": None,
+                        "denial": str(refusal),
+                        "disregarded": refusal.disregarded,
+                    }
+                )
+                status = "refused"
+            else:
+                receipt = JsonObject(
+                    {"fingerprint": fingerprint, "result": asdict(result) if result else None}
+                )
+                status = "committed" if result else "refused by legal hold"
             await writer.audit(
                 JsonObject(
                     receipt.unpack()
                     | {
                         "request": ctx.request_id,
                         "reason": getattr(command, "reason", None),
-                        "status": "committed" if result else "refused by legal hold",
+                        "status": status,
                     }
                 )
             )
@@ -113,4 +136,7 @@ async def execute(
         raw = receipt.unpack()["result"]
         if isinstance(raw, dict):
             return Ref(str(raw["kind"]), str(raw["id"]), int(str(raw["revision"])), ctx.tenant)
+        denial = receipt.unpack().get("denial")
+    if isinstance(denial, str):
+        raise PolicyDenied(denial)
     raise StorageConflict("A legal hold prevents deletion of this target.")

@@ -1,6 +1,6 @@
 """Resolve current evidence and stage-specific human votes under the publication writer."""
 
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass
 from typing import Literal
 
 from pydantic import JsonValue
@@ -32,7 +32,7 @@ from eaief.ports.source_storage import source_data
 from eaief.services.catalog.witnesses import audience, authorized, bound_witness, in_span
 from eaief.services.sources.objects import object_head
 
-from .records import Writer, ref
+from .records import ReviewRefusal, Writer, ref
 
 
 class Duty(Value):
@@ -198,12 +198,35 @@ STAGES = (
 )
 
 
+@dataclass(frozen=True)
+class ReviewResult:
+    """The counted approvals and the audit-only exclusions for one transition."""
+
+    approvals: tuple[Ref, ...]
+    disregarded: list[JsonValue]
+
+
+def _reviewer(ctx: RequestContext, principal: str) -> RequestContext:
+    # A continuation belongs to its requester alone. Resolve each vote from storage.
+    return RequestContext(
+        ctx.tenant,
+        principal,
+        frozenset(),
+        {},
+        ctx.purpose,
+        ctx.request_id,
+        ctx.trace_id,
+        ctx.control_mode,
+    )
+
+
 async def eligible(
     w: Writer,
     ctx: RequestContext,
     duty: Duty,
     participants: dict[str, set[str]],
     item: KnowledgeItem,
+    stage: State,
 ) -> None:
     caller = (await audience(w.unit, ctx)).caller
     if (
@@ -211,7 +234,7 @@ async def eligible(
         or caller.roles.isdisjoint(duty.roles)
         or any(caller.principal in participants.get(group, set()) for group in duty.exclude)
     ):
-        raise PolicyDenied("The reviewer is ineligible or excluded.")
+        raise PolicyDenied(f"Caller is ineligible for {stage.value}.")
     address, _ = await commitment(w, item, caller)
     if address != item.content_digest:
         raise StorageConflict("The reviewed content changed.")
@@ -224,7 +247,7 @@ async def reviews(
     rule: Rule,
     *,
     recording: bool = False,
-) -> tuple[Ref, ...]:
+) -> ReviewResult:
     """Revisit every earlier destination. Only the latest recorded vote of each person counts."""
     current = history[-1]
     claim = await (await w.unit.repository(Claim)).get(current.claim)
@@ -232,17 +255,23 @@ async def reviews(
     data = await knowledge_data(w.unit)
     state = await w.unit.security()
     approved = []
+    ignored: list[JsonValue] = []
+    # Support lost for everyone is refused as missing before any vote is counted. A voter's
+    # own MissingRecord below then means that voter alone cannot see the support.
+    await commitment(w, current, (await audience(w.unit, w.ctx)).caller)
     for previous, stage in STAGES:
         item = next((r for r in history if r.state == previous), None)
         if item is None or not item.content_digest or item.content_digest != current.content_digest:
             raise StorageConflict("Missing reviewed stage.")
         duty = rule.duty(stage)
         if stage == destination:
-            await eligible(w, w.ctx, duty, persons, item)
+            await eligible(w, w.ctx, duty, persons, item, stage)
             if recording:
-                return ()
+                return ReviewResult((), ignored)
         votes = await data.votes(ref(item), item.content_digest, stage.value)
-        voters = set()
+        voters: set[str] = set()
+        recorded: set[str] = set()
+        denied = False
         for key in votes:
             vote = await (await w.unit.repository(KnowledgeReview)).get(key)
             index = digest([asdict(ref(item)), stage.value, vote.reviewer])
@@ -252,36 +281,57 @@ async def reviews(
             if latest.unpack()["id"] != key.id:
                 continue
             decision = await (await w.unit.repository(PolicyDecision)).get(vote.policy)
-            ctx = replace(w.ctx, principal=vote.reviewer)
             if (
                 vote.created_by != vote.reviewer
                 or vote.destination != stage
                 or vote.item != ref(item)
                 or vote.content_digest != item.content_digest
-                or vote.decision != "approve"
+                or vote.decision not in ("approve", "deny")
                 or decision.principal != vote.reviewer
                 or decision.resource != vote.item
                 or decision.action != "knowledge.review"
                 or decision.effect != "permit"
                 or latest.unpack()["digest"] != vote.digest
-                or not await w.policy.eligible(w.unit, ctx, decision.action, vote.item)
             ):
-                raise PolicyDenied("Review denied, expired or unbound.")
-            await eligible(w, ctx, duty, persons, item)
+                raise PolicyDenied("Review is not bound to this transition.")
+            if vote.decision == "approve":
+                recorded.add(vote.reviewer)
+            ctx = _reviewer(w.ctx, vote.reviewer)
+            allowed = await w.policy.eligible(w.unit, ctx, decision.action, vote.item)
+            if allowed:
+                try:
+                    await eligible(w, ctx, duty, persons, item, stage)
+                except (PolicyDenied, MissingRecord):
+                    allowed = False
+            if not allowed:
+                ignored.append(
+                    {
+                        "review": asdict(key),
+                        "reviewer": vote.reviewer,
+                        "decision": vote.decision,
+                        "stage": stage.value,
+                    }
+                )
+                continue
+            if vote.decision == "deny":
+                denied = True
+                continue
             await proofs(w, item, vote.proofs, duty.require_assessment)
             voters.add(vote.reviewer)
             approved.append(key)
+        if denied:
+            raise ReviewRefusal(f"Eligible denial stands at {stage.value}.", ignored)
         if len(voters) < duty.quorum:
-            raise PolicyDenied("Missing required reviews.")
+            raise ReviewRefusal(f"Review quorum not met at {stage.value}.", ignored)
         if stage == destination:
             if w.ctx.principal not in voters:
-                raise PolicyDenied("The promoter must have reviewed this destination.")
-            return tuple(approved)
-        # A later promotion cannot silently exchange the people who authorised a prior stage.
+                raise ReviewRefusal("The promoter must have reviewed this destination.", ignored)
+            return ReviewResult(tuple(approved), ignored)
+        # Passed stages cannot receive later votes. Preserve their original separation of duties.
         promoted = next((r for r in history if r.state == stage), None)
-        if promoted is None or promoted.created_by not in voters:
+        if promoted is None or promoted.created_by not in recorded:
             raise PolicyDenied("The earlier promotion is unbound.")
-        persons[stage.value] = voters
+        persons[stage.value] = recorded
     raise InvalidValue("No review path for this state.")
 
 
