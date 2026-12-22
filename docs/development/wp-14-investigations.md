@@ -313,3 +313,47 @@ capture would readmit the unchanged file. Making the difference report all
 entries fails all three cases of `test_local_deletion_while_the_file_stays_at_its_source`,
 and refusing every readmission of a deleted locator fails the changed and
 returned cases, on all three stores.
+
+### Preservation worker for hold expiry (236.7 item 1)
+
+`HoldExpiry` in `services/knowledge/preservation.py` calls `Holds.expire` for
+each configured tenant under that tenant's maintenance context, page by page
+under a fresh request identifier each time, until nothing is due. It then waits
+`interval_seconds` from `ExpirySettings`, which is validated configuration data.
+A context whose principal is not the one `Holds` was configured with is refused
+when the worker is built. A failed pass is reported per tenant and retried on
+the next interval. Each page is one transaction, so a killed worker loses at
+most an uncommitted page, and a second worker on the same store picks up only
+what is still due.
+
+Defect found during the work. Trigger: closing the first version of the worker
+while a pass was inside a SQLite transaction. Expected: the worker stops and the
+test finishes. Observed: once in a clean run, teardown waited on the closing
+SQLite connection (`aiosqlite` close pending, its thread gone) until the stall
+diagnostics stopped the run. At the point of failure, the first version's
+`close` cancelled the whole serving scope, including a pass in progress. At the
+point of containment, `close` now cancels only the pause between passes, lets
+the current pass commit and cancels it only after `close_seconds`.
+`test_close_lets_the_pass_in_progress_commit` fails on all three stores when
+the old cancellation is restored. The same teardown wait appears when a test
+deliberately cancels a pass that never ends on SQLite. Nothing in this package
+cancels a store operation in a clean run, so the wait is reported rather than
+changed here.
+
+Searches (2026-12-22):
+- Failure point: `site:github.com anyio periodic worker graceful shutdown cancel
+  only the sleep not the running iteration`. AnyIO cancellation docs (scopes and
+  shielding); taskvisor and cf-mini-chat (Rust workers that stop at the wait and
+  abort after a deadline). The design matches the deadline-then-abort pattern;
+  the in-repository precedent is `Tasks.close`.
+- Containment point: `site:github.com aiosqlite close hangs after task cancelled
+  during transaction thread`. sqlx #2057 (a cancelled begin leaves the
+  connection's transaction state wrong) and encode/databases #554 (wait for an
+  open transaction before shutting down) describe the same class. No aiosqlite
+  issue for this exact symptom turned up. It is not adopted here beyond avoiding
+  the cancellation.
+
+Fault trials (each red on SQLite, PostgreSQL 14 and PostgreSQL 19): reuse one
+request identifier (receipts answer for later pages; five tests fail or stall
+under their bound), a single pass with no loop, no draining after the first
+page, no per-tenant error handling, and cancel-on-close.
