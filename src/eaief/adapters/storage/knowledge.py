@@ -19,6 +19,7 @@ edges = knowledge_indexes["knowledge_dependencies"]
 covers = knowledge_indexes["knowledge_hold_coverage"]
 reviews = knowledge_indexes["knowledge_reviews"]
 notices = knowledge_indexes["knowledge_notices"]
+effects = knowledge_indexes["knowledge_effects"]
 segments = knowledge_indexes["knowledge_preserved_segments"]
 inbox = knowledge_indexes["knowledge_feedback"]
 learning = knowledge_indexes["knowledge_learning"]
@@ -81,24 +82,31 @@ class SQLKnowledgeData:
                 )
 
     async def link(self, parents: set[Ref], child: Ref) -> None:
+        """Record each edge once; a repeated use of the same revision adds nothing."""
         self._local(child, *parents)
         with self.scope.operation(write=True):
-            if parents:
-                await self.scope.db.execute(
-                    insert(edges),
-                    [
-                        dict(
-                            tenant=self.tenant,
-                            parent_kind=p.kind,
-                            parent_id=p.id,
-                            parent_revision=p.revision,
-                            child_kind=child.kind,
-                            child_id=child.id,
-                            child_revision=child.revision,
-                        )
-                        for p in parents
-                    ],
+            target = dict(
+                tenant=self.tenant,
+                child_kind=child.kind,
+                child_id=child.id,
+                child_revision=child.revision,
+            )
+            known = {
+                (r.parent_kind, r.parent_id, r.parent_revision)
+                for r in await self.scope.db.execute(select(edges).filter_by(**target))
+            }
+            rows = [
+                dict(
+                    **target,
+                    parent_kind=p.kind,
+                    parent_id=p.id,
+                    parent_revision=p.revision,
                 )
+                for p in sorted(parents, key=lambda r: (r.kind, r.id, r.revision))
+                if (p.kind, p.id, p.revision) not in known
+            ]
+            if rows:
+                await self.scope.db.execute(insert(edges), rows)
 
     async def dependants(self, parent: Ref) -> tuple[Ref, ...]:
         self._local(parent)
@@ -271,12 +279,39 @@ class SQLKnowledgeData:
             )
             if notice.revision == 1:
                 await self.scope.db.execute(insert(notices).values(**key, **values))
+                rows = [
+                    dict(
+                        tenant=self.tenant,
+                        sequence=sequence,
+                        kind=e.target.kind,
+                        identifier=e.target.id,
+                        revision=e.target.revision,
+                        operation=e.operation,
+                        pending=e.status != "done",
+                    )
+                    for e in notice.effects or ()
+                ]
+                if rows:
+                    await self.scope.db.execute(insert(effects), rows)
             else:
                 result = await self.scope.db.execute(
                     update(notices).filter_by(**key, revision=notice.revision - 1).values(**values)
                 )
                 if result.rowcount != 1:
                     raise StorageConflict("Notice position changed.")
+                for e in notice.effects or ():
+                    if e.status == "done":
+                        await self.scope.db.execute(
+                            update(effects)
+                            .filter_by(
+                                tenant=self.tenant,
+                                sequence=sequence,
+                                kind=e.target.kind,
+                                identifier=e.target.id,
+                                revision=e.target.revision,
+                            )
+                            .values(pending=False)
+                        )
 
     async def pending(self, limit: int) -> tuple[Ref, ...]:
         with self.scope.operation():
@@ -287,6 +322,17 @@ class SQLKnowledgeData:
                 .limit(limit)
             )
             return tuple(Ref("other_registered", r.notice, r.revision, self.tenant) for r in rows)
+
+    async def outstanding(self, target: Ref) -> bool:
+        """A notice not yet applied to any revision of the target."""
+        self._local(target)
+        with self.scope.operation():
+            found = await self.scope.db.scalar(
+                select(effects.c.sequence)
+                .filter_by(tenant=self.tenant, kind=target.kind, identifier=target.id, pending=True)
+                .limit(1)
+            )
+            return found is not None
 
     async def receive(self, target: Ref, feedback: Ref) -> None:
         self._local(target, feedback)

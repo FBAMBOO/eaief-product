@@ -27,6 +27,7 @@ from eaief.model import (
 from eaief.model import KnowledgeState as State
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.policy import Enforcement
+from eaief.services.requirements.store import Writes
 
 from .notices import issue
 from .records import Writer, execute, ref
@@ -167,6 +168,14 @@ class Knowledge:
         return await execute(
             self.policy, ctx, "knowledge." + ACTIONS[type(command)], target, command, apply
         )
+
+    async def read(self, ctx: RequestContext, item: Ref) -> KnowledgeItem:
+        """A reviewer's read of any revision, candidates included. Tasks use KnowledgeUse."""
+        async with Writes(self.policy).authorised(ctx, "knowledge.read", item, write=False) as (
+            unit,
+            _,
+        ):
+            return await (await unit.repository(KnowledgeItem)).get(item)
 
     async def _propose(self, w: Writer, command: ProposeKnowledge) -> Ref:
         fields = w.envelope("knw")
