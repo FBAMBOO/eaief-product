@@ -31,6 +31,7 @@ def ref(row: Revision) -> Ref:
         "obj": "information",
         "pol": "policy_decision",
         "src": "source",
+        "fbk": "feedback",
     }.get(row.prefix, "other_registered")
     return Ref(kind, row.id, row.revision, row.tenant)
 

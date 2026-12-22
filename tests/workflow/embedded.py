@@ -111,7 +111,16 @@ def runtime_for(w, ctx, t, action, manifest, service, reviewer, sent, case, answ
 
 
 async def embedded_analysis(
-    world, case, tmp_path, *, exercise=None, interruption=None, retrieve=False, hybrid=False
+    world,
+    case,
+    tmp_path,
+    *,
+    exercise=None,
+    interruption=None,
+    retrieve=False,
+    hybrid=False,
+    created=None,
+    after=None,
 ):
     import json
     from dataclasses import replace
@@ -238,6 +247,8 @@ async def embedded_analysis(
     )
     t.task = op.task
     assert op.status == "running"
+    if created is not None:
+        await created(w, ctx, engine, op)
     with pytest.raises(ConfigurationError):
         engine.sync(engine.tasks.read, ctx, op.task)
     if case == "cancelled":
@@ -528,4 +539,6 @@ async def embedded_analysis(
         assert delivered.delivered_answer is None
     for budget in budgets:
         assert await figures(ledger, w, budget) == (0, 1, False)
+    if after is not None:
+        await after(w, ctx, engine, op, t)
     await w.chain()

@@ -19,6 +19,7 @@ covers = knowledge_indexes["knowledge_hold_coverage"]
 reviews = knowledge_indexes["knowledge_reviews"]
 notices = knowledge_indexes["knowledge_notices"]
 segments = knowledge_indexes["knowledge_preserved_segments"]
+inbox = knowledge_indexes["knowledge_feedback"]
 items = context_indexes["context_item_texts"]
 
 
@@ -284,3 +285,31 @@ class SQLKnowledgeData:
                 .limit(limit)
             )
             return tuple(Ref("other_registered", r.notice, r.revision, self.tenant) for r in rows)
+
+    async def receive(self, target: Ref, feedback: Ref) -> None:
+        self._local(target, feedback)
+        with self.scope.operation(write=True):
+            await self.scope.db.execute(
+                insert(inbox).values(
+                    tenant=self.tenant,
+                    kind=target.kind,
+                    identifier=target.id,
+                    revision=target.revision,
+                    feedback=feedback.id,
+                )
+            )
+
+    async def received(self, target: Ref) -> tuple[Ref, ...]:
+        self._local(target)
+        with self.scope.operation():
+            rows = await self.scope.db.scalars(
+                select(inbox.c.feedback)
+                .filter_by(
+                    tenant=self.tenant,
+                    kind=target.kind,
+                    identifier=target.id,
+                    revision=target.revision,
+                )
+                .order_by(inbox.c.feedback)
+            )
+            return tuple(Ref("feedback", key, 1, self.tenant) for key in rows)

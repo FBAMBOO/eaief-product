@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import ParamSpec, TypeVar, cast
 
+from eaief.services.knowledge import FeedbackIntake, deliveries
 from eaief.services.task_runtime import (
     Advance,
     Enforcement,
@@ -71,6 +72,14 @@ class Engine:
         self.delivery = config.delivery
         self.catalogue = self.requirements.catalogue
         self.retrieval = config.enrichment.retrieval
+        # Present access to the target is decided by the readers that serve it.
+        self.feedback = FeedbackIntake(
+            self.policy,
+            {
+                "task": self.tasks.read,
+                "delivery": deliveries(self.policy, self.delivery.reader.read),
+            },
+        )
 
     @classmethod
     @asynccontextmanager
