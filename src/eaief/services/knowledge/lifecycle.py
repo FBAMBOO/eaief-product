@@ -58,6 +58,20 @@ async def history(w: Writer, key: Ref) -> tuple[KnowledgeItem, ...]:
     return rows
 
 
+async def affected(w: Writer, item: KnowledgeItem) -> tuple[Ref, ...]:
+    """Every dependant recorded against any revision of the item, each once, in edge order.
+
+    A use or a derived item records the exact revision it relied on. A later stop of the item
+    starts from a later revision, so it resolves the item back to all its revisions.
+    """
+    data = await knowledge_data(w.unit)
+    found: dict[Ref, None] = {}
+    for revision in await (await w.unit.repository(KnowledgeItem)).history(item.id):
+        for dependant in await data.dependants(ref(revision)):
+            found.setdefault(dependant, None)
+    return tuple(found)
+
+
 async def move(
     w: Writer,
     item: KnowledgeItem,
@@ -128,7 +142,7 @@ async def move(
             ref(w.decision),
             ref(item),
             reason,
-            await data.dependants(ref(item)),
+            await affected(w, item),
         )
     if item.state == State.ACTIVE and destination != State.SUPERSEDED:
         if item.scope and item.series:
