@@ -24,7 +24,7 @@ These local timings compare the turn per engine (`afc4a5e`) with the turn for th
 
 Fifty engines at once without coverage pay for the turn at the 99th percentile. The other ranges overlap and show no difference. `python -m tools.measure_sqlite_open_cost` reproduces the first three rows. Each of its groups uses fresh pools and an existing file, keeps all connections open until the last caller has one, and excludes pool disposal and ten warm-up groups. `python -m tools.measure_sqlite_engine_burst` reproduces the rows with coverage. Its bursts create new engines, install the test network guard and have no warm-up, so compare those rows with each other only.
 
-Each queued waiter checks the next deadline ahead of it, so the number of checks grows with the square of the queue length (500 waiters behind a stalled holder took about 4,900 checks and 520 ms of CPU time, with the latest timeout 142 ms late), though the product opens at most fifty engines at once.
+Each queued open looks again at the first deadline among the holder and the opens ahead of it, and each look goes through the queue, so the number of looks grows about in proportion to the queue length while the work of all looks together grows with its square: 500 opens queued behind a stalled holder, with deadlines 1 ms apart, went through 1.3 to 1.4 million queue entries in 0.5 to 0.7 s of CPU time, and the latest time-out came 30 to 140 ms late, depending on host load. Fifty engines at once, the largest burst measured above, is not a limit of the product.
 
 ## Handoff and cleanup
 
