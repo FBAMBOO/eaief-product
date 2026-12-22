@@ -9,6 +9,7 @@ from sqlalchemy import select
 from eaief.adapters.storage.schema import audit_entries
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.errors import BudgetRefused
+from eaief.model import Reservation
 from eaief.model.context_address import context_ref
 from eaief.ports import transaction
 from eaief.services.budget import BudgetedCalls, BudgetLedger, CallBudget
@@ -17,6 +18,7 @@ from tests.acceptance.test_context_projection import command, service
 from tests.catalog.examples import finding
 from tests.contract.test_model_observation_recovery import EXCHANGE, MODEL, TEXT, provider
 from tests.integration.test_budget_ledger import definition, expiry, figures, quantity
+from tests.providers.invocations import assert_invoked, invocations
 from tests.requirements.examples import gate, register, requirement, revise, source, spec, workshop
 from tests.security.test_provider_transport import Keys, peer
 from tests.storage.examples import bind_admin
@@ -88,10 +90,15 @@ async def test_refusal_survives_limit_increase(world):
         )
         assert await receipt() == (before, committed)
         assert not connections and not received
+        assert not await invocations(w)
         assert await stored_counts(w) == [0, 0, 0]
         assert await figures(ledger, w, limit) == (0, 0, False)
         delivered = await calls.complete_context(w.request(), cover, live, adapter, package)
         assert delivered[-1].text == TEXT
         assert len(connections) == len(received) == 1
         assert await stored_counts(w) == [1, 1, 1]
+        async with transaction(w.database.store, w.ctx, False) as unit:
+            holds = await (await unit.repository(Reservation)).list()
+        (hold,) = holds
+        await assert_invoked(w, delivered[-1].observation.id, (hold,))
         assert await figures(ledger, w, limit) == (0, 1, False)

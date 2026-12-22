@@ -34,6 +34,7 @@ from eaief.model import (
 from eaief.ports import transaction
 from eaief.ports.testing import model_provider_kit
 from tests.policy.examples import permit
+from tests.providers.invocations import assert_invoked, invocations
 from tests.providers.peer import single_connection
 from tests.security.test_provider_transport import Keys, endpoint, peer
 
@@ -174,9 +175,11 @@ async def test_confirmed_observation_gates_completion_and_readback(world, monkey
             assert not replies
             persisted = fault is None or fault[0] == 2 or fault == (1, "landed")
             if not persisted:
+                assert not await invocations(w, identifier)
                 with pytest.raises(MissingRecord):
                     await model.readback(ctx, identifier)
                 continue
+            await assert_invoked(w, identifier)
             observed = await model.readback(ctx, identifier)
             assert observed.egress_decision is not None and observed.call.classification == "public"
             async with transaction(w.database.store, ctx, False) as unit:
@@ -259,11 +262,14 @@ async def test_effective_denial_has_one_terminal_identity_and_no_transport(world
             async with transaction(w.database.store, w.ctx, False) as unit:
                 rows = await (await unit.repository(ModelObservation)).list()
             row = next(row for row in rows if row.egress_decision.id == problem.value.decision)
+            assert not await invocations(w, row.id)
             assert row.revision == 1 and row.call.state == "denied" and row.output is None
             assert not row.call.attempts and row.call.cost.amount is None
         assert not received and not connections and not keys.names
         replies.append((200, canonical_json(EXCHANGE["response"])))
-        assert (await model.complete(w.request(), request())).text == TEXT
+        result = await model.complete(w.request(), request())
+        assert result.text == TEXT
+        await assert_invoked(w, result.observation.id)
         assert len(received) == len(connections) == 1
 
 

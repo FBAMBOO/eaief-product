@@ -1,5 +1,6 @@
 """Specification intake and the durable causes of unsuccessful proposal attempts."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, replace
 
 from eaief.kernel.canonical import digest
@@ -105,6 +106,39 @@ class Specifications:
             unit, self.writes.policy, ctx, reference(spec), "Task specification accepted."
         )
         return spec
+
+    async def submit_bound(
+        self,
+        ctx: RequestContext,
+        task: Ref,
+        fingerprint: str,
+        prepare: Callable[[SecurityUnit], Awaitable[TaskSpecification]],
+        *,
+        initial: bool = False,
+    ) -> TaskSpecification:
+        """Run a binding check and publish its specification in one authorized write."""
+        require_task(ctx, task)
+
+        async def save(unit: SecurityUnit) -> TaskSpecification:
+            spec = await prepare(unit)
+            if initial:
+                state = await unit.security()
+                if spec.revision != 1 or await state.get("task-specification", task.id) is not None:
+                    raise InvalidValue("Intake must supply the first specification.")
+            else:
+                current = await specification(unit, task)
+                if spec.id != current.id or spec.revision != current.revision + 1:
+                    raise InvalidValue("Clarification must revise the current specification.")
+            return await self._save(unit, ctx, task, spec)
+
+        return await self.writes.run(
+            ctx,
+            "requirement.specify",
+            task,
+            digest(["initial" if initial else "clarify", asdict(task), fingerprint]),
+            TaskSpecification,
+            save,
+        )
 
     async def submit(
         self, ctx: RequestContext, task: Ref, spec: TaskSpecification

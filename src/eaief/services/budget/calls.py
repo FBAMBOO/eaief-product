@@ -16,60 +16,20 @@ from eaief.model import (
     ModelObservation,
     RetrievalPlan,
     RetrievalResult,
-    TokenUsage,
 )
 from eaief.model.base import Value
-from eaief.model.budget import Basis, Dimension
+from eaief.model.budget import Dimension
 from eaief.model.verification import CitationQuestion
 from eaief.ports import Embedder, ModelProvider
 from eaief.ports.context_call import CitationProvider, ContextBudgetAdmission, ContextProvider
 
+from .accounting import measured_usage as measured_usage
 from .ledger import BudgetLedger
 
 
 @runtime_checkable
 class ObservationReader(Protocol):
     async def readback(self, context: RequestContext, observation_id: str) -> ModelObservation: ...
-
-
-def measured_usage(details: ModelCallDetails | None, upper: BudgetQuantity) -> BudgetObservation:
-    """Convert a WP-08 observation into the caller's dimension without inventing a measurement."""
-    if details is not None:
-        if upper.dimension == "cost" and details.cost.amount is not None and details.cost.currency:
-            return BudgetObservation(
-                basis=details.cost.basis,
-                quantity=BudgetQuantity(
-                    dimension="cost",
-                    unit=details.cost.currency,
-                    value=format(details.cost.amount, "f"),
-                ),
-            )
-        if upper.dimension == "calls" and details.attempts:
-            return BudgetObservation(
-                basis="actual",
-                quantity=BudgetQuantity(
-                    dimension="calls", unit="calls", value=len(details.attempts)
-                ),
-            )
-        if upper.dimension == "tokens":
-            usages: tuple[TokenUsage, ...]
-            if details.total_tokens is not None:
-                usages = (details.total_tokens,)
-            else:
-                usages = (details.prompt_tokens, details.completion_tokens)
-            if all(u.count is not None for u in usages):
-                basis: Basis = (
-                    "estimated" if any(u.basis == "estimated" for u in usages) else "actual"
-                )
-                return BudgetObservation(
-                    basis=basis,
-                    quantity=BudgetQuantity(
-                        dimension="tokens",
-                        unit="tokens",
-                        value=sum(u.count for u in usages if u.count is not None),
-                    ),
-                )
-    return BudgetObservation(basis="unknown")
 
 
 class PlanExecutor(Protocol):

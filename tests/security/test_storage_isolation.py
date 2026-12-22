@@ -348,6 +348,24 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
                         child_revision=1,
                     )
                 )
+            if table == "workflow_work":
+                await unit.scope.db.execute(
+                    insert(metadata.tables[table]).values(
+                        tenant=ctx.tenant, run="run", task=prompt.id, revision=1, due=1
+                    )
+                )
+            if table == "workflow_steps":
+                await unit.scope.db.execute(
+                    insert(metadata.tables[table]).values(
+                        tenant=ctx.tenant,
+                        run="run",
+                        sequence=1,
+                        stage="intake",
+                        iteration=0,
+                        attempt=1,
+                        checkpoint="checkpoint",
+                    )
+                )
             if table in action_indexes:
                 from tests.storage.action_examples import action_fields
 

@@ -24,6 +24,7 @@ from tests.integration.test_budget_ledger import (
     observation,
     quantity,
 )
+from tests.oracles.budget import Wallet
 from tests.policy.examples import permit
 
 pytestmark = [
@@ -112,6 +113,12 @@ async def test_fifty_concurrent_reservations(world, shared, schedule_seed):
     grants = {r for r in results if r is not None}
     refusals = results.count(None)
     assert len(grants) == 11 and len(grants) + refusals == 50
+    # Equal unit requests arrive before any hold expires. Order does not
+    # influence the total accepted count or the recomputed balance.
+    wallet = Wallet(11)
+    expected = sum(wallet.reserve(1, 0, 1) for _ in order)
+    assert (len(grants), refusals) == (expected, 50 - expected)
+    assert await figures(ledger, world, item) == wallet.balance()
     assert await figures(ledger, world, item) == (11, 0, False)
     async with transaction(world.database.store, world.ctx, write=False) as unit:
         persisted = await (await unit.repository(Reservation)).list()

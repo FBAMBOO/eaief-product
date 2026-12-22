@@ -26,15 +26,19 @@ from eaief.model import (
     EvaluateGate,
     Gap,
     JsonObject,
+    Lease,
     Requirement,
     Reservation,
     RetrievalPlan,
     RetrievalResult,
     SufficiencyReport,
     TaskSpecification,
+    WorkflowRun,
 )
 from eaief.model.budget import Basis, BudgetSpend, Dimension
 from eaief.ports import SecurityUnit
+from eaief.ports.storage import require_lease
+from eaief.ports.workflow_storage import workflow_data
 from eaief.services.budget import BudgetLedger
 from eaief.services.budget.accounting import bound, total
 from eaief.services.retrieval.plans import Retrieval
@@ -165,6 +169,97 @@ async def open_gaps(
     return result
 
 
+async def _holder(unit: SecurityUnit, ctx: RequestContext, task: Ref, lease: Lease) -> None:
+    await require_lease(unit, lease)
+    position = await (await unit.repository(WorkflowRun)).get(
+        await (await workflow_data(unit)).head(lease.resource)
+    )
+    if (
+        position.task.id != task.id
+        or position.principal != ctx.principal
+        or position.tenant != ctx.tenant
+    ):
+        raise StorageConflict("The worker is not bound to this task.")
+
+
+@dataclass(frozen=True)
+class _Round:
+    """Bind the exact results to their charge. Journal references, never search content."""
+
+    request: str
+    number: int
+    lease: Lease
+    ctx: RequestContext
+    task: Ref
+    keys: tuple[str, ...]
+    plans: tuple[RetrievalPlan, ...]
+
+    @property
+    def key(self) -> str:
+        return digest([self.request, self.number])
+
+    async def save(
+        self, unit: SecurityUnit, groups: Results, receipts: tuple[Reservation, ...]
+    ) -> None:
+        await _holder(unit, self.ctx, self.task, self.lease)
+        state = await unit.security()
+        head = await state.get("enrichment-request", self.request)
+        if (
+            head is None
+            or head.unpack().get("completed") != self.number
+            or await state.get("enrichment-round", self.key)
+        ):
+            raise StorageConflict("Another worker published the round.")
+        await state.put(
+            "enrichment-round",
+            self.key,
+            JsonObject(
+                {
+                    "keys": list(self.keys),
+                    "plans": [
+                        asdict(Ref("retrieval_plan", p.id, p.revision, p.tenant))
+                        for p in self.plans
+                    ],
+                    "results": [[asdict(reference(row)) for row in group] for group in groups],
+                    "receipts": [asdict(reference(row)) for row in receipts],
+                }
+            ),
+        )
+        await state.put(
+            "enrichment-request",
+            self.request,
+            JsonObject(head.unpack() | {"completed": self.number + 1}),
+        )
+
+    async def restore(
+        self, unit: SecurityUnit
+    ) -> tuple[tuple[RetrievalPlan, ...], Results, tuple[Reservation, ...]]:
+        await _holder(unit, self.ctx, self.task, self.lease)
+        saved = await (await unit.security()).get("enrichment-round", self.key)
+        if saved is None or saved.unpack()["keys"] != list(self.keys):
+            raise SnapshotConflict("A completed retrieval round cannot be matched.")
+        entry = saved.unpack()
+        refs = TypeAdapter(tuple[Ref, ...])
+        plans = await unit.repository(RetrievalPlan)
+        results = await unit.repository(RetrievalResult)
+        ledger = await unit.repository(Reservation)
+        addresses = refs.validate_json(canonical_json(entry["plans"]))
+        originals = tuple([await plans.get(ref) for ref in addresses])
+        groups = TypeAdapter(tuple[tuple[Ref, ...], ...]).validate_json(
+            canonical_json(entry["results"])
+        )
+        hits: list[tuple[RetrievalResult, ...]] = []
+        for address, group in zip(addresses, groups, strict=True):
+            rows = tuple([await results.get(hit) for hit in group])
+            if any(row.plan != address or row.created_by != self.ctx.principal for row in rows):
+                raise StorageConflict("This round has a different result binding.")
+            hits.append(rows)
+        receipts = tuple(
+            [await ledger.get(ref) for ref in refs.validate_json(canonical_json(entry["receipts"]))]
+        )
+        return originals, tuple(hits), receipts
+
+
 class Enrichment:
     """Compose the gate, a deployment's planner, the WP-07 retrieval service and the ledger."""
 
@@ -205,6 +300,7 @@ class Enrichment:
         keys: tuple[str, ...],
         deadline: datetime,
         number: int,
+        journal: _Round | None = None,
     ) -> tuple[Results, tuple[Reservation, ...]] | None:
         entered = False
 
@@ -227,6 +323,7 @@ class Enrichment:
                 retrieve,
                 self.budget.observe,
                 consumes=self.budget.dimensions,
+                publish=journal.save if journal else None,
             )
         except BudgetRefused:
             if entered:
@@ -245,6 +342,7 @@ class Enrichment:
         deadline: datetime,
         as_of: datetime | None = None,
         known_at: datetime | None = None,
+        lease: Lease | None = None,
     ) -> EnrichmentOutcome:
         if type(round_limit) is not int or round_limit < 0:
             raise ConfigurationError("Supply a finite nonnegative enrichment round limit.")
@@ -263,6 +361,7 @@ class Enrichment:
                 as_utc(known_at).isoformat() if known_at else None,
             ]
         )
+        completed = 0
         request = digest([ctx.principal, ctx.request_id])
         async with self.gate.writes.authorised(ctx, "gate.evaluate", command.task, write=True) as (
             unit,
@@ -270,7 +369,20 @@ class Enrichment:
         ):
             state = await unit.security()
             saved = await state.get("enrichment-request", request)
-            if saved:
+            if lease is not None:
+                await _holder(unit, ctx, command.task, lease)
+            if saved and lease is not None and "run" not in saved.unpack():
+                fields = saved.unpack()
+                if (
+                    fields.get("fingerprint") != fingerprint
+                    or fields.get("owner") != lease.resource.id
+                ):
+                    raise StorageConflict("The enrichment belongs to another operation.")
+                completed = int(str(fields["completed"]))
+                start = as_utc(datetime.fromisoformat(str(fields["started"])))
+                effective = as_utc(as_of or start)
+                run = None
+            elif saved:
                 fields = saved.unpack()
                 if fields.get("fingerprint") != fingerprint or not isinstance(
                     fields.get("run"), str
@@ -287,9 +399,10 @@ class Enrichment:
                 )
             else:
                 run = None
-                await state.put(
-                    "enrichment-request", request, JsonObject({"fingerprint": fingerprint})
-                )
+                binding: dict[str, JsonValue] = {"fingerprint": fingerprint}
+                if lease is not None:
+                    binding.update(owner=lease.resource.id, started=start.isoformat(), completed=0)
+                await state.put("enrichment-request", request, JsonObject(binding))
                 await self.gate.policy.change_record(
                     unit, ctx, decision, JsonObject({"operation": "enrichment started"})
                 )
@@ -326,7 +439,7 @@ class Enrichment:
             if all(g.needs_input for g in hard):
                 stop = "awaiting_input"
                 break
-            if clock.now() >= end:
+            if len(rounds) >= completed and clock.now() >= end:
                 stop = "deadline"
                 break
             if len(rounds) == round_limit:
@@ -360,7 +473,7 @@ class Enrichment:
                     hits.setdefault(member, []).extend(
                         h for h in executed[key] if h not in hits.get(member, [])
                     )
-            if clock.now() >= end:
+            if len(rounds) >= completed and clock.now() >= end:
                 stop = "deadline"
                 break
             if not unique:
@@ -378,11 +491,24 @@ class Enrichment:
                 )
                 for p in unique.values()
             )
-            outcome = await self._execute(ctx, command, current, tuple(unique), end, len(rounds))
-            if outcome is None:
-                stop = "budget_exhausted"
-                break
-            results, charged = outcome
+            journal = (
+                _Round(request, len(rounds), lease, ctx, command.task, tuple(unique), current)
+                if lease is not None
+                else None
+            )
+            if journal and len(rounds) < completed:
+                async with self.gate.writes.authorised(
+                    ctx, "gate.evaluate", command.task, write=False
+                ) as (unit, _):
+                    current, results, charged = await journal.restore(unit)
+            else:
+                outcome = await self._execute(
+                    ctx, command, current, tuple(unique), end, len(rounds), journal
+                )
+                if outcome is None:
+                    stop = "budget_exhausted"
+                    break
+                results, charged = outcome
             receipts.extend(charged)
             before = (report.gaps, report.evidence, len(found))
             for key, group in zip(unique, results, strict=True):
@@ -420,6 +546,8 @@ class Enrichment:
                 stop = "no_progress"
                 break
 
+        if len(rounds) < completed:
+            raise SnapshotConflict("A completed round no longer has the same inputs.")
         final = await self.gate.evaluate(
             child(ctx, "final"),
             command,
@@ -444,6 +572,11 @@ class Enrichment:
             unit,
             decision,
         ):
+            if lease is not None:
+                await _holder(unit, ctx, command.task, lease)
+                recorded = await (await unit.security()).get("enrichment-request", request)
+                if recorded is None or recorded.unpack().get("completed") != len(rounds):
+                    raise StorageConflict("Enrichment progress has changed.")
             await (await unit.repository(EnrichmentRun)).append(record, 0)
             saved_hits: list[JsonValue] = [
                 [asdict(k), [asdict(h) for h in v]] for k, v in hits.items()

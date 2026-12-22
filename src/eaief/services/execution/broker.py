@@ -1,6 +1,6 @@
 """Govern external tool calls from admitted intent through independently observed receipt."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from typing import Literal
@@ -112,6 +112,19 @@ class PreparedCall:
         return JsonObject((self.discovery.unpack() if self.discovery else {}) | values)
 
 
+@dataclass(frozen=True)
+class Assessment:
+    """An admitted intent and its evaluated submission risk. No submission authority is reserved."""
+
+    target: Ref
+    intent: ActionIntent
+    decision: PolicyDecision
+    risk: str
+
+
+QueueCheck = Callable[[SecurityUnit, PolicyDecision], Awaitable[None]]
+
+
 class ExecutionBroker:
     """The sole service that invokes bound Tool methods."""
 
@@ -163,8 +176,32 @@ class ExecutionBroker:
             )
         return Subject(intent, cap, route)
 
-    async def queue(self, ctx: RequestContext, command: RequestExecution) -> Execution:
-        return await self._queue(ctx, command)
+    async def assess(
+        self, ctx: RequestContext, command: RequestExecution
+    ) -> Assessment | Execution:
+        """Evaluate a validated action before seeking approval, without allocating an execution."""
+        admitted = await self.admission.admit(ctx, command)
+        if admitted.kind == "execution":
+            return await self.read(ctx, admitted)
+        subject = await self._subject(ctx, admitted)
+        validate_instance(subject.cap.input_schema, subject.intent.parameters.unpack())
+        ranks: list[str] = []
+        decision = await self.policy.enforce(
+            ctx,
+            "tool.submit",
+            admitted,
+            submission=replace(subject.risk, observe=ranks.append),
+            bind_identity=True,
+        )
+        if not ranks or decision.effect == "deny":
+            raise PolicyDenied()
+        return Assessment(admitted, subject.intent, decision, ranks[-1])
+
+    async def queue(
+        self, ctx: RequestContext, command: RequestExecution, *, check: QueueCheck | None = None
+    ) -> Execution:
+        """An optional caller fence can refuse publication, never authorize it."""
+        return await self._queue(ctx, command, check=check)
 
     async def _queue(
         self,
@@ -174,6 +211,7 @@ class ExecutionBroker:
         compensates: Ref | None = None,
         compensation_permit: PolicyDecision | None = None,
         parent_lease: Lease | None = None,
+        check: QueueCheck | None = None,
     ) -> Execution:
         try:
             admitted = await self.admission.admit(ctx, command)
@@ -207,6 +245,13 @@ class ExecutionBroker:
                     conflict = StorageConflict("The key belongs to a different compensation.")
                     return JsonObject({"operation_outcome": "refused", "reason": conflict.code})
                 return JsonObject({"replayed": True})
+            if check is not None:
+                try:
+                    async with unit.savepoint():
+                        await check(unit, decision)
+                except StorageConflict as error:
+                    conflict = error
+                    return JsonObject({"operation_outcome": "refused", "reason": error.code})
             original = None
             if compensates:
                 await require_current(unit, ctx, (compensation_permit, original_read))
@@ -324,11 +369,29 @@ class ExecutionBroker:
         return await self.read(ctx, execution_ref(row))
 
     async def request(
-        self, ctx: RequestContext, command: RequestExecution, approval: Ref | None = None
+        self,
+        ctx: RequestContext,
+        command: RequestExecution,
+        approval: Ref | None = None,
+        *,
+        check: QueueCheck | None = None,
     ) -> Execution:
-        row = await self.queue(ctx, command)
+        row = await self.queue(ctx, command, check=check)
         if row.state != State.QUEUED:
             return row
+        if check is not None:
+            try:
+                async with transaction(self.policy.store, ctx, write=False) as unit:
+                    permit = await (await unit.repository(PolicyDecision)).get(row.decision)
+                    await check(unit, permit)
+            except Exception:
+                # The queued revision is already durable. A failed check of any
+                # kind withholds submission. If withdrawal itself cannot be
+                # confirmed, leave the task at dispatch for fenced recovery.
+                try:
+                    return await self.cancel(ctx, execution_ref(row))
+                except Exception as error:
+                    raise StorageConflict("Queue withdrawal requires recovery.") from error
         return await self.submit(ctx, execution_ref(row), approval)
 
     async def _lease(
