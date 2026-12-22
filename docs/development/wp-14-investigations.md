@@ -487,3 +487,57 @@ and the comparison fails.
 Searches: the outbox research for item F covers this stage. Its consumers
 commit the effect and the consumption marker together, the technique used
 here. The kill harness follows the expiry worker's (236.7 item 1).
+
+### A stopped item invalidates its context packages (229.29)
+
+Trigger: a task's context package carries an item built from a published
+knowledge item, and that item is then revoked or superseded. Expected: the
+package is invalid for every later read, with the existing reason, and the
+model call on it is refused. Observed on the starting tree: the invalidation
+hook accepted only source, object and evidence causes, and no package recorded
+the knowledge item it carried, so nothing reached the package.
+
+Change:
+- A package records the knowledge item of each of its items as a dependency,
+  keyed by the item and not by its revision, so a stop on any later revision
+  reaches it.
+- The hook accepts a knowledge cause with the existing reasons. A revocation
+  gives `revoked`, a supersession `superseded` and a quarantine `withdrawn`.
+- The stop invalidates the packages in its own transaction and names them on
+  its notice with status `done`; the notice pass has nothing left to do for
+  them. Tasks and derived items stay `pending` for that pass.
+- The lost-footing record applies only to evidence, object and source causes.
+  A stopped knowledge item reaches the items derived from it through its
+  notice (229.33).
+
+No path yet puts a knowledge item into a package. The configured selectors of
+229.25 have no field in the task profile or the contract. The test therefore
+stands in for the selector: after a recorded `knowledge.use`, it binds the
+evidence item of the package to the exact knowledge revision, as 229.25
+describes. A package projected before the use carries no knowledge and is the
+control.
+
+`tests/integration/test_knowledge_context.py`, for revocation and supersession:
+- Raw: the invalidation mark with its reason and cause, one
+  `eaief.context.invalidated.v1` event naming the package, no mark on the
+  control, and the package listed `done` on the notice.
+- Delivered: reopening shows the package invalidated with its items unchanged,
+  and the model call is refused before any connection. On revocation the
+  control package still reaches the model.
+
+Timings with coverage under the 60 s default: SQLite 25.9 s, PostgreSQL 14
+20.6 s, PostgreSQL 19 19.7 s at most.
+
+Faults:
+- The package does not record its knowledge item.
+- The stop names the packages but does not invalidate them.
+- The packages stay `pending` on the notice.
+
+Each is red on all three stores. The first two stay red with the raw-state
+checks removed.
+
+Searches: reused. The design-evidence entry "Dependencies and propagation"
+covers the failure point, the hook that accepted no knowledge cause. "Late
+cache fill" and the WP-10 reservation control cover the containment point, the
+writer refusing an invalidated package at the model reservation. That
+mechanism is reused unchanged.

@@ -27,11 +27,13 @@ async def issue(
     *,
     applied: bool = False,
     operations: Mapping[Ref, str] | None = None,
+    done: frozenset[Ref] = frozenset(),
 ) -> Ref:
     """The audit entry owns the position, including when there are no dependants.
 
     Each effect says what the pass does to its target: `invalidate` stops reliance (a derived
-    item is quarantined), `flag` opens a review flag and leaves the target as it is.
+    item is quarantined), `flag` opens a review flag and leaves the target as it is. Targets in
+    `done` were dealt with in the issuing transaction (a context package is invalidated there).
     """
     notice = InvalidationNotice(
         id=ids.new("inv"),
@@ -46,7 +48,7 @@ async def issue(
             InvalidationEffect(
                 target=r,
                 operation=(operations or {}).get(r, "invalidate"),
-                status="done" if applied else "pending",
+                status="done" if applied or r in done else "pending",
             )
             for r in affected
         ),

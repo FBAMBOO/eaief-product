@@ -24,6 +24,9 @@ from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.source_storage import source_data
 
 Reason = Literal["erased", "revoked", "withdrawn", "superseded", "unreadable"]
+# Kinds whose loss strands the knowledge resting on them. A stopped knowledge item reaches the
+# items derived from it through its own notice instead (229.33).
+FOOTING = ("evidence", "information", "source")
 
 
 async def index_dependencies(unit: SecurityUnit, package: ContextPackage) -> None:
@@ -39,6 +42,9 @@ async def index_dependencies(unit: SecurityUnit, package: ContextPackage) -> Non
     dependencies = (
         causes | objects | {(await sources.get(ref)).provenance.source for ref in objects}
     )
+    # A knowledge item reached the package through its evidence-backed item (229.25). Any stop of
+    # the item, on any later revision, reaches the package through this key (229.29).
+    dependencies.update(item.knowledge for item in package.items if item.knowledge is not None)
     state = await unit.security()
     for target in dependencies:
         await state.put(
@@ -60,6 +66,8 @@ async def strand(unit: SecurityUnit, cause: Ref, reason: Reason) -> None:
     of any item resting on the cause is refused; the governed notice pass then quarantines each
     one with its own transition and notice (229.34).
     """
+    if cause.kind not in FOOTING:
+        return
     data = await knowledge_data(unit)
     if not await data.resting(cause.kind, cause.id):
         return
@@ -82,7 +90,7 @@ async def invalidate(
     """Run in the authorised source, catalogue or revocation writer; repeat calls are inert."""
     if cause.tenant != ctx.tenant:
         raise MissingRecord("Context dependency unavailable.")
-    if cause.kind not in ("evidence", "information", "source") or reason not in (
+    if cause.kind not in (*FOOTING, "knowledge") or reason not in (
         "erased",
         "revoked",
         "withdrawn",
@@ -90,7 +98,7 @@ async def invalidate(
         "unreadable",
     ):
         raise InvalidValue(
-            "Supply a source, object or evidence dependency and its invalidation reason."
+            "Supply a source, object, evidence or knowledge dependency and its invalidation reason."
         )
     data = await context_data(unit)
     refs = set(await data.dependents(cause))

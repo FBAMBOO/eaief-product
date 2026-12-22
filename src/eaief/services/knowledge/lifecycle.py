@@ -25,7 +25,9 @@ from eaief.model import (
     transition,
 )
 from eaief.model import KnowledgeState as State
+from eaief.ports.context_storage import context_data
 from eaief.ports.knowledge_storage import knowledge_data
+from eaief.services.context.invalidation import Reason, invalidate
 from eaief.services.policy import Enforcement
 from eaief.services.requirements.store import Writes
 
@@ -36,6 +38,12 @@ from .reviews import KnowledgeRules, ReviewResult, commitment, record, reviews
 Promotion = VerifyKnowledge | AcceptKnowledge | PublishKnowledge
 Withdrawal = QuarantineKnowledge | RejectKnowledge | RevokeKnowledge
 Request = ProposeKnowledge | RecordKnowledgeReview | Promotion | Withdrawal | DeleteKnowledge
+# A stop of the item invalidates the packages built on it, with the existing reasons (229.29).
+CONTEXT_REASONS: dict[State, Reason] = {
+    State.REVOKED: "revoked",
+    State.SUPERSEDED: "superseded",
+    State.QUARANTINED: "withdrawn",
+}
 ACTIONS = {
     ProposeKnowledge: "propose",
     RecordKnowledgeReview: "review",
@@ -180,8 +188,18 @@ async def move(
         )
     )
     data = await knowledge_data(w.unit)
-    if destination in (State.REVOKED, State.SUPERSEDED, State.QUARANTINED):
+    if destination in CONTEXT_REASONS:
         dependants = await affected(w, item)
+        # Packages built on any revision of the item are invalid from this commit (229.29).
+        await invalidate(
+            w.unit, w.ctx, ref(item), CONTEXT_REASONS[destination], w.policy.ids, w.now
+        )
+        packages = tuple(
+            sorted(
+                await (await context_data(w.unit)).dependents(ref(item)),
+                key=lambda r: (r.id, r.revision),
+            )
+        )
         await issue(
             w.unit,
             w.ctx,
@@ -190,10 +208,11 @@ async def move(
             ref(w.decision),
             ref(item),
             reason,
-            dependants,
+            (*dependants, *packages),
             operations=(
                 await operations(w, dependants, rules) if destination == State.SUPERSEDED else None
             ),
+            done=frozenset(packages),
         )
     if item.state == State.ACTIVE and destination != State.SUPERSEDED:
         if item.scope and item.series:

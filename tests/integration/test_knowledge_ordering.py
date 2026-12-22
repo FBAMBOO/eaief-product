@@ -119,6 +119,11 @@ async def case(world):
     await source(workshop, {"inspection": finding()}, ("kiln",))
     workshop.later()
     [(evidence, key)] = await witnesses(w)
+    return await prepare(w, evidence, key)
+
+
+async def prepare(w, evidence, key):
+    """Register the reviewers, claim, assessment and procedure for knowledge on one witness."""
     actors = []
     for role in ("reviewer", "publisher"):
         await w.identity.set_role(w.request(), w.tenant, role, True)
