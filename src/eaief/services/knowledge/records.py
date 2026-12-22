@@ -70,11 +70,14 @@ class Writer:
 
 
 class ReviewRefusal(PolicyDenied):
-    """Signal a failed review check before the first domain write."""
+    """Signal a failed review check before the first domain write.
 
-    def __init__(self, reason: str, disregarded: list[JsonValue]) -> None:
+    The knowledge writer records it as a refusal; anywhere else it is an ordinary access denial.
+    """
+
+    def __init__(self, reason: str, disregarded: list[JsonValue] | None = None) -> None:
         super().__init__(reason)
-        self.disregarded = disregarded
+        self.disregarded = disregarded or []
 
 
 async def execute(
