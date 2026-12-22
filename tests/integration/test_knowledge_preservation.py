@@ -13,7 +13,12 @@ from sqlalchemy import select
 from eaief import model as m
 from eaief.adapters.policy.builtin import BuiltinEngine
 from eaief.adapters.storage.schema import audit_entries
-from eaief.kernel.errors import ConfigurationError, MissingRecord, StorageConflict
+from eaief.kernel.errors import (
+    ConfigurationError,
+    MissingRecord,
+    OperationTimeout,
+    StorageConflict,
+)
 from eaief.ports import transaction
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.knowledge import Holds
@@ -204,6 +209,56 @@ async def test_close_lets_the_pass_in_progress_commit(case, monkeypatch):
     assert await ended(w, [due])
     with pytest.raises(ConfigurationError):
         await worker.serve()
+
+
+@pytest.mark.case("hold-expiry-close-wakes")
+async def test_close_wakes_a_worker_waiting_out_its_interval(case, monkeypatch):
+    w = case.w
+    holds = Holds(w.service, maintenance=w.ctx.principal)
+    expire, waited = holds.expire, anyio.Event()
+
+    async def counted(ctx, tenant, limit):
+        result = await expire(ctx, tenant, limit)
+        waited.set()
+        return result
+
+    monkeypatch.setattr(holds, "expire", counted)
+    worker = HoldExpiry(
+        holds, (w.ctx,), ExpirySettings.model_validate_json(b'{"interval_seconds": 600, "page": 1}')
+    )
+    with anyio.fail_after(30):
+        async with anyio.create_task_group() as group:
+            group.start_soon(worker.serve)
+            await waited.wait()
+            # The pass has ended and the worker waits out a ten-minute interval: close ends it now.
+            await worker.close()
+
+
+@pytest.mark.case("hold-expiry-close-deadline")
+async def test_a_pass_that_outlasts_the_close_deadline_is_cut_off_and_reported(case, monkeypatch):
+    w = case.w
+    holds = Holds(w.service, maintenance=w.ctx.principal)
+    due = await place(case, holds, 1)
+    w.database.clock.advance(timedelta(seconds=1))
+    entered = anyio.Event()
+
+    async def stuck(ctx, tenant, limit):
+        entered.set()
+        await anyio.sleep_forever()
+
+    monkeypatch.setattr(holds, "expire", stuck)
+    settings = ExpirySettings.model_validate_json(
+        b'{"interval_seconds": 0.02, "page": 1, "close_seconds": 0.2}'
+    )
+    worker = HoldExpiry(holds, (w.ctx,), settings)
+    with anyio.fail_after(30):
+        async with anyio.create_task_group() as group:
+            group.start_soon(worker.serve)
+            await entered.wait()
+            with pytest.raises(OperationTimeout):
+                await worker.close()
+    # Nothing of the cut-off pass committed: the hold is still in force.
+    assert not await ended(w, [due])
 
 
 @pytest.mark.case("hold-expiry-configuration")

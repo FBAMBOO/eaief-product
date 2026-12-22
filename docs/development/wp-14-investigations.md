@@ -332,8 +332,8 @@ test finishes. Observed: once in a clean run, teardown waited on the closing
 SQLite connection (`aiosqlite` close pending, its thread gone) until the stall
 diagnostics stopped the run. At the point of failure, the first version's
 `close` cancelled the whole serving scope, including a pass in progress. At the
-point of containment, `close` now cancels only the pause between passes, lets
-the current pass commit and cancels it only after `close_seconds`.
+point of containment, `close` now wakes the pause between passes, lets the
+current pass commit and cuts it off only at `close_seconds`.
 `test_close_lets_the_pass_in_progress_commit` fails on all three stores when
 the old cancellation is restored. The same teardown wait appears when a test
 deliberately cancels a pass that never ends on SQLite. Nothing in this package
@@ -357,3 +357,16 @@ Fault trials (each red on SQLite, PostgreSQL 14 and PostgreSQL 19): reuse one
 request identifier (receipts answer for later pages; five tests fail or stall
 under their bound), a single pass with no loop, no draining after the first
 page, no per-tenant error handling, and cancel-on-close.
+
+Second defect, in the worker's first commit. Trigger: the contract test
+`test_effect_methods_belong_to_execution`. Expected: no cancellation call outside
+the execution services. Observed: `close` cancelled the pause scope and the
+serving scope by hand. The pause is now a wait on a wake event under
+`move_on_after(interval_seconds)`, and `close` narrows the serving scope's
+deadline to `close_seconds` instead of cancelling it. The contract test passes
+unchanged. Two tests pin the behaviour the cancellation calls used to give:
+`test_close_wakes_a_worker_waiting_out_its_interval` (an interval of 600 s still closes
+promptly) and `test_a_pass_that_outlasts_the_close_deadline_is_cut_off_and_reported` (a stuck pass ends
+with `OperationTimeout` and the hold stays). Each is red on SQLite, PostgreSQL
+14 and PostgreSQL 19 when its part of `close` is removed, as is cutting off a
+pass that would otherwise commit.

@@ -54,7 +54,7 @@ class HoldExpiry:
         self.settings = settings
         self._closed = False
         self._scope: anyio.CancelScope | None = None
-        self._pause: anyio.CancelScope | None = None
+        self._wake = anyio.Event()
         self._done = anyio.Event()
 
     async def tick(self) -> ExpiryPass:
@@ -82,23 +82,19 @@ class HoldExpiry:
             with anyio.CancelScope() as self._scope:
                 while not self._closed:
                     await self.tick()
-                    with anyio.CancelScope() as self._pause:
-                        if not self._closed:
-                            await anyio.sleep(self.settings.interval_seconds)
-                    self._pause = None
+                    with anyio.move_on_after(self.settings.interval_seconds):
+                        await self._wake.wait()
         finally:
             self._done.set()
 
     async def close(self) -> None:
-        """Stop after the pass in progress; cancel it only when it outlasts the deadline."""
+        """Stop after the pass in progress; a pass that outlasts the deadline is cut off there."""
         self._closed = True
-        if self._scope is None:
+        self._wake.set()
+        scope = self._scope
+        if scope is None:
             return
-        if self._pause is not None:
-            self._pause.cancel()
-        try:
-            with anyio.fail_after(self.settings.close_seconds):
-                await self._done.wait()
-        except TimeoutError:
-            self._scope.cancel()
-            raise OperationTimeout("Worker shutdown exceeded the configured deadline.") from None
+        scope.deadline = min(scope.deadline, anyio.current_time() + self.settings.close_seconds)
+        await self._done.wait()
+        if scope.cancelled_caught:
+            raise OperationTimeout("Worker shutdown exceeded the configured deadline.")
