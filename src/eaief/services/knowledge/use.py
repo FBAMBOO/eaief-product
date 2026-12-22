@@ -54,14 +54,21 @@ async def admit(
     if item.valid_from is None or not in_span(item.valid_from, item.valid_until, now):
         raise MissingRecord("Knowledge is not in force.")
     for parent in item.dependencies:
+        # A superseded parent leaves a derived item of a `flag` class in use once its flag is
+        # open (231.4). Until the pass applies the supersession notice, the outstanding effect
+        # on this item refuses it; under a `quarantine` class the pass then stops it.
         latest = (await repo.history(parent.id))[-1]
-        if latest.state != State.ACTIVE:
+        if latest.state not in (State.ACTIVE, State.SUPERSEDED):
             raise MissingRecord("Knowledge rests on an item no longer in use.")
     for key in (slot, *item.dependencies):
         if await data.outstanding(key):
             raise MissingRecord("A notice against this knowledge is outstanding.")
     view = await audience(unit, ctx, epoch)
     witnesses = tuple([await usable(unit, view, key, now) for key in item.evidence])
+    # Recorded loss of footing, including a loss the evidence check cannot see (unreadable).
+    for key in (slot, *item.dependencies):
+        if await data.stranded(key):
+            raise MissingRecord("Support this knowledge rests on is no longer available.")
     claim = await (await unit.repository(Claim)).get(item.claim)
     return Admitted(item, claim, witnesses)
 

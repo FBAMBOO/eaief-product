@@ -73,6 +73,7 @@ class KnowledgeRules(Value):
     classes: tuple[Rule, ...]
     default_class: Text
     default_scope: Text
+    derivation_depth: Positive = 8
 
     def rule(self, name: str | None) -> Rule:
         matches = [r for r in self.classes if r.knowledge_class == name]

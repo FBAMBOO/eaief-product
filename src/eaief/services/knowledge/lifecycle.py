@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, StorageConflict
+from eaief.kernel.errors import InvalidValue, PolicyDenied, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import (
     AcceptKnowledge,
@@ -72,12 +72,59 @@ async def affected(w: Writer, item: KnowledgeItem) -> tuple[Ref, ...]:
     return tuple(found)
 
 
+async def derivation(w: Writer, dependencies: tuple[Ref, ...], bound: int) -> int:
+    """The depth a new item would have, refusing a cycle or a depth over the configured bound.
+
+    An item with no dependencies has depth 0. The walk follows the recorded dependencies of each
+    exact revision with an on-path set, so a corrupted cycle is refused rather than followed.
+    """
+    repo = await w.unit.repository(KnowledgeItem)
+    known: dict[Ref, int] = {}
+
+    async def walk(key: Ref, path: frozenset[str]) -> int:
+        if key.id in path:
+            raise InvalidValue("Knowledge dependencies form a cycle.")
+        if key not in known:
+            parent = await repo.get(key)
+            inner = path | {key.id}
+            known[key] = max([await walk(d, inner) for d in parent.dependencies], default=-1) + 1
+        return known[key]
+
+    depth = max([await walk(d, frozenset()) for d in dependencies], default=-1) + 1
+    if depth > bound:
+        raise InvalidValue("Knowledge derivation is deeper than the configured bound.")
+    return depth
+
+
+async def operations(
+    w: Writer, dependants: tuple[Ref, ...], rules: KnowledgeRules | None
+) -> dict[Ref, str]:
+    """On supersession, a derived item of a `flag` class is flagged; everything else is stopped.
+
+    The class setting is read from the derived item's own class. A class the rules do not name,
+    or no rules at all, reads as `quarantine` (231.4).
+    """
+    repo = await w.unit.repository(KnowledgeItem)
+    chosen: dict[Ref, str] = {}
+    for dependant in dependants:
+        if dependant.kind != "knowledge" or rules is None:
+            continue
+        child = await repo.get(dependant)
+        try:
+            setting = rules.rule(child.knowledge_class).on_supersession
+        except PolicyDenied:
+            setting = "quarantine"
+        chosen[dependant] = "flag" if setting == "flag" else "invalidate"
+    return chosen
+
+
 async def move(
     w: Writer,
     item: KnowledgeItem,
     destination: State,
     reason: str,
     votes: ReviewResult | None = None,
+    rules: KnowledgeRules | None = None,
 ) -> Ref:
     transition("knowledge", item.state.value, destination.value)
     next_item = KnowledgeItem(
@@ -134,6 +181,7 @@ async def move(
     )
     data = await knowledge_data(w.unit)
     if destination in (State.REVOKED, State.SUPERSEDED, State.QUARANTINED):
+        dependants = await affected(w, item)
         await issue(
             w.unit,
             w.ctx,
@@ -142,7 +190,10 @@ async def move(
             ref(w.decision),
             ref(item),
             reason,
-            await affected(w, item),
+            dependants,
+            operations=(
+                await operations(w, dependants, rules) if destination == State.SUPERSEDED else None
+            ),
         )
     if item.state == State.ACTIVE and destination != State.SUPERSEDED:
         if item.scope and item.series:
@@ -194,6 +245,7 @@ class Knowledge:
     async def _propose(self, w: Writer, command: ProposeKnowledge) -> Ref:
         fields = w.envelope("knw")
         rule = self.rules.rule(command.knowledge_class or self.rules.default_class)
+        await derivation(w, command.dependencies or (), self.rules.derivation_depth)
         raw = KnowledgeItem(
             **fields,
             state=State.RAW,
@@ -241,7 +293,7 @@ class Knowledge:
                 raise StorageConflict("Publication slot changed.")
             if prior:
                 previous = (await history(w, prior))[-1]
-                await move(w, previous, State.SUPERSEDED, reason)
+                await move(w, previous, State.SUPERSEDED, reason, rules=self.rules)
         result = await move(w, item, destination, reason, votes)
         _, parents = await commitment(w, item, w.ctx)
         await data.link(parents, result)

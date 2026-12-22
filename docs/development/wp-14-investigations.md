@@ -370,3 +370,78 @@ promptly) and `test_a_pass_that_outlasts_the_close_deadline_is_cut_off_and_repor
 with `OperationTimeout` and the hold stays). Each is red on SQLite, PostgreSQL
 14 and PostgreSQL 19 when its part of `close` is removed, as is cutting off a
 pass that would otherwise commit.
+
+### Derived knowledge and lost footing (229.33, 229.34, ruling 231.4)
+
+`Propagation` in `services/knowledge/propagation.py` applies what a stop's notice
+names. The stop itself, its notice and the refusal of every later use commit in
+the transaction that changes the state (item D). The pass works under each
+tenant's configured principal, one target per transaction: the effect, its
+audit entry and the notice's progress commit together.
+
+- Revocation, quarantine or deletion of a parent quarantines every live child,
+  whatever its class. The child's own transition issues its own notice at a
+  later position, so the same pass reaches the next level. The walk is breadth
+  first through notice positions.
+- Supersession reads the child's class. Under `on_supersession: flag` the child
+  stays active and gets an open `KnowledgeFlag`; it is served only while its
+  own evidence still passes, and the superseded parent does not stop it. Under
+  `quarantine`, or for a class the rules do not name, the child is quarantined.
+  Nothing is rebound to the successor.
+- A target that is already stopped is marked done without a change. That is
+  the visited set, and it ends a cycle that corrupted data might hold.
+- `derivation_depth` (default 8) is data in `KnowledgeRules` and the policy
+  document. It is checked when an item is proposed: a deeper chain or a cycle
+  among the named dependencies is refused. The pass itself has no depth limit,
+  so lowering the bound later truncates nothing.
+- Lost footing. When source or catalogue invalidation retracts an evidence
+  record, information record or source object that knowledge rests on, it
+  records a durable stop in `knowledge_stops`, once per cause, in the same
+  transaction. From then on, a use of any item resting on it is refused as
+  missing support. The pass reads the stops after a cursor held in security
+  state and quarantines each live item resting on the cause, with a reason
+  naming it; that quarantine notifies what rests on those items in turn.
+
+Costs:
+- A flagged child of a superseded parent is refused until the pass has written
+  its flag, because the outstanding notice blocks use (design note: use is
+  allowed only once no blocking notice remains). The gap is one pass interval.
+- Each use checks the footing stops of its slot and dependencies, which costs
+  one indexed join per use. The pass scans stops by sequence, which has no
+  separate index; the cursor keeps each scan short.
+- Notices whose remaining effects name tasks, deliveries or packages are read
+  again on every pass until their handlers land (229.29, 229.31, 229.32).
+- The design note's protection against unsafe configuration reductions (for
+  example a lowered depth bound or a class switched from quarantine to flag
+  while children exist) is not part of this checkpoint.
+
+Tests (`tests/integration/test_knowledge_derived.py`, SQLite, PostgreSQL 14 and
+19, each under the 60 s default with coverage; the slowest is 22.6 s): revocation
+over three levels with one notice per level; supersession under flag and under
+quarantine; a class the rules do not name; a cycle written directly into the
+edges; the depth bound; an erased source object; a revoked source; and
+unreadable evidence, refused at once and quarantined by the pass. Ten faults are
+red on all three stores: no quarantine of a child, flag applied as invalidate,
+flag not written, an unnamed class flagged, no visited set, no depth check, a
+superseded parent refused under flag, a footing stop not recorded, not checked
+at use, and not quarantined by the pass.
+
+Searches (2026-12-22):
+- Failure point: `github data lineage downstream propagation quarantine derived
+  datasets when upstream revoked cycle detection max depth implementation`.
+  DataHub and Datadog impact analysis only give depth-limited queries. The
+  `antigen` crate 0.6.0 (antigen-rs/antigen, commit 8b2e0402,
+  `src/scan/lineage.rs`, `detect_lineage_failures`) uses iterative DFS with
+  white, grey and black marks and a hard `max_depth`, and reports one failure
+  per cycle and per chain that is too deep instead of truncating. Adopted for
+  the check at proposal: reject a cycle or an over-deep chain, report it, and
+  never cut silently. Its limit is that it is a static scan with no revocation
+  or state change.
+- Containment point: `github outbox durable cursor apply invalidation per item
+  transaction idempotent "dead letter" stale upstream mark downstream stale`.
+  Transactional outbox libraries (stable event identifiers, at-least-once
+  delivery, idempotent consumers, per-job retry). The notice and stop tables
+  serve as the outbox; each target's effect commits with its progress, so a
+  repeated delivery finds it done. The spicedb read-after-write reading from
+  item C is reused for the refusal at use. Neither provides class-dependent
+  flag or quarantine semantics, which follow ruling 231.4.

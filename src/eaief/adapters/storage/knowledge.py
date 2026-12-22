@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.errors import MissingRecord, StorageConflict, StorageIntegrity
@@ -23,6 +23,8 @@ effects = knowledge_indexes["knowledge_effects"]
 segments = knowledge_indexes["knowledge_preserved_segments"]
 inbox = knowledge_indexes["knowledge_feedback"]
 learning = knowledge_indexes["knowledge_learning"]
+flags = knowledge_indexes["knowledge_flags"]
+stops = knowledge_indexes["knowledge_stops"]
 items = context_indexes["context_item_texts"]
 
 
@@ -313,11 +315,12 @@ class SQLKnowledgeData:
                             .values(pending=False)
                         )
 
-    async def pending(self, limit: int) -> tuple[Ref, ...]:
+    async def pending(self, limit: int, after: int = 0) -> tuple[Ref, ...]:
         with self.scope.operation():
             rows = await self.scope.db.execute(
                 select(notices)
                 .filter_by(tenant=self.tenant, done=False)
+                .where(notices.c.sequence > after)
                 .order_by(notices.c.sequence)
                 .limit(limit)
             )
@@ -330,6 +333,113 @@ class SQLKnowledgeData:
             found = await self.scope.db.scalar(
                 select(effects.c.sequence)
                 .filter_by(tenant=self.tenant, kind=target.kind, identifier=target.id, pending=True)
+                .limit(1)
+            )
+            return found is not None
+
+    async def position(self, notice: Ref) -> int:
+        """The audit position that a notice was issued at."""
+        self._local(notice)
+        with self.scope.operation():
+            found = await self.scope.db.scalar(
+                select(notices.c.sequence).filter_by(tenant=self.tenant, notice=notice.id)
+            )
+            if found is None:
+                raise MissingRecord("Notice unavailable.")
+            return int(found)
+
+    async def flag(self, target: Ref, sequence: int, flag: Ref) -> None:
+        """Open one review flag on the exact revision for the notice at that position."""
+        self._local(target, flag)
+        with self.scope.operation(write=True):
+            await self.scope.db.execute(
+                insert(flags).values(
+                    tenant=self.tenant,
+                    kind=target.kind,
+                    identifier=target.id,
+                    revision=target.revision,
+                    sequence=sequence,
+                    flag_id=flag.id,
+                    opened=True,
+                )
+            )
+
+    async def flagged(self, target: Ref) -> tuple[tuple[int, Ref], ...]:
+        """Open flags on any revision of the target, by notice position."""
+        self._local(target)
+        with self.scope.operation():
+            rows = await self.scope.db.execute(
+                select(flags.c.sequence, flags.c.flag_id)
+                .filter_by(tenant=self.tenant, kind=target.kind, identifier=target.id, opened=True)
+                .order_by(flags.c.sequence)
+            )
+            return tuple(
+                (r.sequence, Ref("other_registered", r.flag_id, 1, self.tenant)) for r in rows
+            )
+
+    async def stop(self, cause: Ref) -> int | None:
+        """Record lost support once, at the next stop position. A repeat returns None."""
+        self._local(cause)
+        key = dict(
+            tenant=self.tenant, kind=cause.kind, identifier=cause.id, revision=cause.revision
+        )
+        with self.scope.operation(write=True):
+            if await self.scope.db.scalar(select(stops.c.sequence).filter_by(**key)) is not None:
+                return None
+            last = await self.scope.db.scalar(
+                select(func.max(stops.c.sequence)).filter_by(tenant=self.tenant)
+            )
+            sequence = int(last or 0) + 1
+            await self.scope.db.execute(insert(stops).values(**key, sequence=sequence))
+            return sequence
+
+    async def stops(self, after: int, limit: int) -> tuple[tuple[int, Ref], ...]:
+        with self.scope.operation():
+            rows = await self.scope.db.execute(
+                select(stops)
+                .filter_by(tenant=self.tenant)
+                .where(stops.c.sequence > after)
+                .order_by(stops.c.sequence)
+                .limit(limit)
+            )
+            return tuple(
+                (r.sequence, Ref(r.kind, r.identifier, r.revision, self.tenant)) for r in rows
+            )
+
+    async def resting(self, kind: str, identifier: str) -> tuple[Ref, ...]:
+        """Knowledge revisions recorded against any revision of one parent, in edge order."""
+        with self.scope.operation():
+            rows = await self.scope.db.execute(
+                select(edges.c.child_id, edges.c.child_revision)
+                .filter_by(
+                    tenant=self.tenant,
+                    parent_kind=kind,
+                    parent_id=identifier,
+                    child_kind="knowledge",
+                )
+                .order_by(edges.c.child_id, edges.c.child_revision)
+            )
+            return tuple(Ref("knowledge", r.child_id, r.child_revision, self.tenant) for r in rows)
+
+    async def stranded(self, child: Ref) -> bool:
+        """Whether support the exact revision rests on has been recorded as lost."""
+        self._local(child)
+        with self.scope.operation():
+            found = await self.scope.db.scalar(
+                select(stops.c.sequence)
+                .join(
+                    edges,
+                    (edges.c.tenant == stops.c.tenant)
+                    & (edges.c.parent_kind == stops.c.kind)
+                    & (edges.c.parent_id == stops.c.identifier),
+                )
+                .where(
+                    stops.c.tenant == self.tenant,
+                    edges.c.child_kind == child.kind,
+                    edges.c.child_id == child.id,
+                    edges.c.child_revision == child.revision,
+                    stops.c.kind.in_(("evidence", "information", "source")),
+                )
                 .limit(1)
             )
             return found is not None

@@ -1,6 +1,7 @@
 {
   "default_scope": "workshop",
   "default_class": "catalogue_finding",
+  "derivation_depth": 8,
   "classes": [
     {
       "knowledge_class": "catalogue_finding",

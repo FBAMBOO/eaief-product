@@ -1,5 +1,6 @@
 """Issue committed notice positions and append progress without changing their scope."""
 
+from collections.abc import Mapping
 from dataclasses import asdict
 from datetime import datetime
 
@@ -25,8 +26,13 @@ async def issue(
     affected: tuple[Ref, ...],
     *,
     applied: bool = False,
+    operations: Mapping[Ref, str] | None = None,
 ) -> Ref:
-    """The audit entry owns the position, including when there are no dependants."""
+    """The audit entry owns the position, including when there are no dependants.
+
+    Each effect says what the pass does to its target: `invalidate` stops reliance (a derived
+    item is quarantined), `flag` opens a review flag and leaves the target as it is.
+    """
     notice = InvalidationNotice(
         id=ids.new("inv"),
         tenant=ctx.tenant,
@@ -38,7 +44,9 @@ async def issue(
         affected=affected,
         effects=tuple(
             InvalidationEffect(
-                target=r, operation="invalidate", status="done" if applied else "pending"
+                target=r,
+                operation=(operations or {}).get(r, "invalidate"),
+                status="done" if applied else "pending",
             )
             for r in affected
         ),

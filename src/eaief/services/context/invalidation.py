@@ -53,6 +53,24 @@ async def check_holds(unit: SecurityUnit, obj: Ref, source: Ref, now: Instant) -
     return bool(await data.holds(obj, now) or await data.holds(source, now))
 
 
+async def strand(unit: SecurityUnit, cause: Ref, reason: Reason) -> None:
+    """Record lost footing for the knowledge that rests on the cause, in this transaction.
+
+    Knowledge records its evidence, source object and source as parents. From this commit a use
+    of any item resting on the cause is refused; the governed notice pass then quarantines each
+    one with its own transition and notice (229.34).
+    """
+    data = await knowledge_data(unit)
+    if not await data.resting(cause.kind, cause.id):
+        return
+    if await data.stop(cause) is not None:
+        await (await unit.security()).put(
+            "knowledge-footing",
+            digest(asdict(cause)),
+            JsonObject({"reason": reason}),
+        )
+
+
 async def invalidate(
     unit: SecurityUnit,
     ctx: RequestContext,
@@ -107,6 +125,7 @@ async def invalidate(
         if await check_holds(unit, cause, obj.provenance.source, now):
             await (await knowledge_data(unit)).preserve(cause, obj.provenance.source)
         await data.erase(cause)
+    await strand(unit, cause, reason)
     changed = []
     for ref in sorted(refs, key=lambda item: (item.id, item.revision)):
         key = digest(asdict(ref))
