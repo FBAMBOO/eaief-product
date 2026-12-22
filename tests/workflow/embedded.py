@@ -460,6 +460,16 @@ async def embedded_analysis(
     )
     view = await engine.tasks.read(ctx, op.task)
     assert len(view.modes) == 1 and view.waiting is None
+    if view.task.delivery is not None:
+        from eaief.ports.knowledge_storage import LearningBatch, knowledge_data
+
+        # 231.3: the terminal step scheduled learning for its delivery, once, and ran nothing.
+        async with transaction(w.database.store, ctx, write=False) as unit:
+            due = await (await knowledge_data(unit)).due(100)
+        delivered_id = view.task.delivery.id
+        assert [b for b in due if b.run == op.run.id] == [
+            LearningBatch(op.run.id, delivered_id, delivered_id)
+        ]
     if hybrid:
         assert view.task.effective_mode == ControlMode.HYBRID
     if (

@@ -1,6 +1,7 @@
 """Resolve current evidence and stage-specific human votes under the publication writer."""
 
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from typing import Literal
 
 from pydantic import JsonValue
@@ -27,9 +28,17 @@ from eaief.model import (
 )
 from eaief.model import KnowledgeState as State
 from eaief.model.base import Positive, Text
+from eaief.ports import SecurityUnit
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.source_storage import source_data
-from eaief.services.catalog.witnesses import audience, authorized, bound_witness, in_span
+from eaief.services.catalog.witnesses import (
+    Audience,
+    BoundWitness,
+    audience,
+    authorized,
+    bound_witness,
+    in_span,
+)
 from eaief.services.sources.objects import object_head
 
 from .records import ReviewRefusal, Writer, ref
@@ -78,6 +87,32 @@ def distinct(refs: tuple[Ref, ...]) -> tuple[Ref, ...]:
     return tuple(sorted(refs, key=lambda r: (r.kind, r.id, r.revision)))
 
 
+async def usable(unit: SecurityUnit, view: Audience, key: Ref, now: datetime) -> BoundWitness:
+    """The witness as knowledge may rest on it now: final, current, authorised and in force."""
+    witness = await bound_witness(unit, view, key, now)
+    e, obj = witness.evidence, witness.obj
+    source = obj.provenance.source
+    head = await object_head(await source_data(unit), source, obj.provenance.locator)
+    latest = (await (await unit.repository(Source)).history(source.id))[-1]
+    if (
+        not e.is_final
+        or witness.superseded
+        or not authorized(e)
+        or latest.state != SourceState.ACTIVE
+        or head is None
+        or head.deleted
+        or head.withheld
+        or head.object_ref != e.object_ref
+        or any(
+            not in_span(v.valid_from, v.valid_until, now)
+            or not in_span(v.recorded_at, v.superseded_at, now)
+            for v in (e.validity, obj.validity)
+        )
+    ):
+        raise MissingRecord("Evidence is no longer available.")
+    return witness
+
+
 async def commitment(w: Writer, item: KnowledgeItem, ctx: RequestContext) -> tuple[str, set[Ref]]:
     """Include immutable support commitments while excluding every lifecycle field."""
     if (
@@ -96,28 +131,9 @@ async def commitment(w: Writer, item: KnowledgeItem, ctx: RequestContext) -> tup
     support = {item.claim, *item.evidence, *item.dependencies}
     evidence: list[JsonValue] = []
     for key in distinct(item.evidence):
-        witness = await bound_witness(w.unit, view, key, w.now)
-        e, obj = witness.evidence, witness.obj
-        source = obj.provenance.source
-        head = await object_head(await source_data(w.unit), source, obj.provenance.locator)
-        latest = (await (await w.unit.repository(Source)).history(source.id))[-1]
-        if (
-            not e.is_final
-            or witness.superseded
-            or not authorized(e)
-            or latest.state != SourceState.ACTIVE
-            or head is None
-            or head.deleted
-            or head.withheld
-            or head.object_ref != e.object_ref
-            or any(
-                not in_span(v.valid_from, v.valid_until, w.now)
-                or not in_span(v.recorded_at, v.superseded_at, w.now)
-                for v in (e.validity, obj.validity)
-            )
-        ):
-            raise MissingRecord("Evidence is no longer available.")
-        support.update((source, e.object_ref))
+        witness = await usable(w.unit, view, key, w.now)
+        e = witness.evidence
+        support.update((witness.obj.provenance.source, e.object_ref))
         evidence.append([asdict(key), e.digest])
     dependencies: list[JsonValue] = []
     for key in distinct(item.dependencies):

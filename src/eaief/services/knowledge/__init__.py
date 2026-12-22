@@ -2,6 +2,7 @@
 
 from .feedback import FeedbackIntake, deliveries
 from .holds import Holds, Preservation
+from .learning import Learning, LearningRules, LearnPass
 from .lifecycle import Knowledge
 from .preservation import ExpirySettings, HoldExpiry
 from .records import category
@@ -14,6 +15,9 @@ __all__ = [
     "Holds",
     "Knowledge",
     "KnowledgeRules",
+    "LearnPass",
+    "Learning",
+    "LearningRules",
     "Preservation",
     "category",
     "deliveries",

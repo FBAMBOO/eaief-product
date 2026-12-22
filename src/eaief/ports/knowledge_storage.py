@@ -1,5 +1,6 @@
 """Knowledge projection capabilities of an active storage transaction."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, runtime_checkable
 
@@ -8,6 +9,15 @@ from eaief.kernel.refs import Ref
 from eaief.model import Hold, InvalidationNotice, KnowledgeReview
 
 from .storage import UnitOfWork
+
+
+@dataclass(frozen=True, order=True)
+class LearningBatch:
+    """One unit of learning work: a final run, its delivery and the batch identity."""
+
+    run: str
+    delivery: str
+    batch: str
 
 
 class KnowledgeData(Protocol):
@@ -31,6 +41,11 @@ class KnowledgeData(Protocol):
     async def pending(self, limit: int) -> tuple[Ref, ...]: ...
     async def receive(self, target: Ref, feedback: Ref) -> None: ...
     async def received(self, target: Ref) -> tuple[Ref, ...]: ...
+    async def addressed(self, kind: str, identifier: str) -> tuple[Ref, ...]: ...
+    async def schedule(self, batch: LearningBatch) -> bool: ...
+    async def scheduled(self, delivery: str) -> str | None: ...
+    async def due(self, limit: int) -> tuple[LearningBatch, ...]: ...
+    async def learned(self, batch: LearningBatch) -> None: ...
 
 
 @runtime_checkable

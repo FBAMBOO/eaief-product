@@ -13,6 +13,7 @@ from eaief.services.catalog.witnesses import audience, bound_witness
 from eaief.services.policy import Enforcement
 from eaief.services.requirements.store import Writes
 
+from .learning import late
 from .records import Writer, category, execute
 
 Reader = Callable[[RequestContext, Ref], Awaitable[object]]
@@ -75,6 +76,7 @@ class FeedbackIntake:
                 )
             )
             await (await knowledge_data(w.unit)).receive(command.target, key)
+            await late(w.unit, command.target, key)
             return key
 
         return await execute(

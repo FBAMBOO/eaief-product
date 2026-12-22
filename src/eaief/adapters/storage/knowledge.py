@@ -8,6 +8,7 @@ from eaief.kernel.canonical import digest
 from eaief.kernel.errors import MissingRecord, StorageConflict, StorageIntegrity
 from eaief.kernel.refs import Ref
 from eaief.model import Hold, InvalidationNotice, KnowledgeReview
+from eaief.ports.knowledge_storage import LearningBatch
 
 from .connection import Scope
 from .schema import context_indexes, knowledge_indexes
@@ -20,6 +21,7 @@ reviews = knowledge_indexes["knowledge_reviews"]
 notices = knowledge_indexes["knowledge_notices"]
 segments = knowledge_indexes["knowledge_preserved_segments"]
 inbox = knowledge_indexes["knowledge_feedback"]
+learning = knowledge_indexes["knowledge_learning"]
 items = context_indexes["context_item_texts"]
 
 
@@ -313,3 +315,58 @@ class SQLKnowledgeData:
                 .order_by(inbox.c.feedback)
             )
             return tuple(Ref("feedback", key, 1, self.tenant) for key in rows)
+
+    async def addressed(self, kind: str, identifier: str) -> tuple[Ref, ...]:
+        """Feedback on any revision of one target, in feedback order."""
+        with self.scope.operation():
+            rows = await self.scope.db.scalars(
+                select(inbox.c.feedback)
+                .filter_by(tenant=self.tenant, kind=kind, identifier=identifier)
+                .order_by(inbox.c.feedback)
+            )
+            return tuple(Ref("feedback", key, 1, self.tenant) for key in rows)
+
+    async def schedule(self, batch: LearningBatch) -> bool:
+        """Add a batch once. A batch already present, done or not, is left as it is."""
+        key = dict(tenant=self.tenant, run=batch.run, delivery=batch.delivery, batch=batch.batch)
+        with self.scope.operation(write=True):
+            if await self.scope.db.scalar(select(learning.c.done).filter_by(**key)) is not None:
+                return False
+            await self.scope.db.execute(insert(learning).values(**key, done=False))
+            return True
+
+    async def scheduled(self, delivery: str) -> str | None:
+        """The run of a delivery whose learning was scheduled at completion, if any."""
+        with self.scope.operation():
+            run = await self.scope.db.scalar(
+                select(learning.c.run).filter_by(
+                    tenant=self.tenant, delivery=delivery, batch=delivery
+                )
+            )
+            return None if run is None else str(run)
+
+    async def due(self, limit: int) -> tuple[LearningBatch, ...]:
+        with self.scope.operation():
+            rows = await self.scope.db.execute(
+                select(learning.c.run, learning.c.delivery, learning.c.batch)
+                .filter_by(tenant=self.tenant, done=False)
+                .order_by(learning.c.run, learning.c.delivery, learning.c.batch)
+                .limit(limit)
+            )
+            return tuple(LearningBatch(r.run, r.delivery, r.batch) for r in rows)
+
+    async def learned(self, batch: LearningBatch) -> None:
+        with self.scope.operation(write=True):
+            result = await self.scope.db.execute(
+                update(learning)
+                .filter_by(
+                    tenant=self.tenant,
+                    run=batch.run,
+                    delivery=batch.delivery,
+                    batch=batch.batch,
+                    done=False,
+                )
+                .values(done=True)
+            )
+            if result.rowcount != 1:
+                raise StorageConflict("Learning batch already done.")

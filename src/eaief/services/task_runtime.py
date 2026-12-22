@@ -60,6 +60,7 @@ from eaief.ports.workflow import Advance as Advance
 from eaief.ports.workflow import Invocation, Publish, Stage, Step
 from eaief.ports.workflow_storage import dispatch_status, proposed_action, workflow_data
 from eaief.services.budget import BudgetedCalls, CallBudget
+from eaief.services.knowledge.learning import scheduling
 from eaief.services.policy import Enforcement as Enforcement
 from eaief.services.requirements import Enrichment
 from eaief.services.requirements.profiles import select_profile
@@ -127,6 +128,11 @@ class Runtime:
     actions: ActionSettings | None = None
     telemetry: str = "logging"
     telemetry_seconds: float = 1.0
+
+
+def terminal(name: str, publish: Publish) -> Publish:
+    """RUN-21 keeps its terminal operation and schedules learning in the same transaction."""
+    return scheduling(publish) if name == "RUN-21" else publish
 
 
 @asynccontextmanager
@@ -366,9 +372,9 @@ class Tasks:
                         if result.outcome is not None
                         else "advanced"
                     )
-                    return self._commit(item, result)
+                    return terminal(name, self._commit(item, result))
                 outcome = "closing"
-                return result
+                return terminal(name, result)
             except Exception as exc:
                 outcome = error_outcome(exc)
                 raise
