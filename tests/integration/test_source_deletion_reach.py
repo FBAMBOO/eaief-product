@@ -282,3 +282,39 @@ async def test_withheld_revision_is_unreachable_through_earlier_snapshot(world):
     assert await ingest.release(w.request(), relaxed, s2, NOTICE)
     assert await fetched(w, service, relaxed, s2) == oversized
     assert await fetched(w, service, relaxed, s1) is MissingRecord
+
+
+@pytest.mark.parametrize("later", ["unchanged", "changed", "returned"])
+async def test_local_deletion_while_the_file_stays_at_its_source(world, later):
+    """236.7 item 3: only a change at the source, or a disappearance and return, readmits."""
+    w = world
+    s = await ingested(w)
+    await by_request(w, s)
+    before = len(await history(w, s.current))
+    # The file is still at the source: an unchanged capture keeps it withdrawn.
+    await reconfigure(w, s, RECORDS | {"later.txt": "A later notice."})
+    assert (await head(w, s.current)).deleted
+    assert len(await history(w, s.current)) == before
+    with pytest.raises(MissingRecord):
+        await s.ingest.read(w.request(), s.current, NOTICE)
+    assert await fetched(w, s.service, s.current, s.snapshot) is MissingRecord
+    if later == "unchanged":
+        return
+    if later == "returned":
+        await tombstone(w, s)
+        assert len(await history(w, s.current)) == before
+        await reconfigure(w, s, RECORDS)
+        expected = FIRST
+    else:
+        await reconfigure(w, s, RECORDS | {NOTICE: CHANGED})
+        expected = CHANGED
+    objects = sorted(await history(w, s.current), key=lambda o: o.revision)
+    assert [o.lifecycle_status for o in objects] == ["raw", "revoked", "raw"]
+    admitted = await s.ingest.read(w.request(), s.current, NOTICE)
+    assert admitted.provenance.snapshot == s.snapshot and admitted.revision == 3
+    assert await fetched(w, s.service, s.current, s.snapshot) == expected
+    # No earlier revision comes back into use through its own snapshot or registration.
+    assert await fetched(w, s.service, s.current, s.s1) is MissingRecord
+    assert NOTICE not in await page(w, s.service, s.current, s.s1)
+    assert NOTICE not in await registered(w, s.service, s.first)
+    assert await raw(w, s) == FIRST

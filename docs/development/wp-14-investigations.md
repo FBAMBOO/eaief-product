@@ -287,3 +287,29 @@ and with only the delivery check removed, on all three stores, except the
 never-deleted control, which passes either way by design.
 `test_incremental_objects_resolve_to_original_bytes_and_permit` asserted the old
 behaviour for deleted files and now expects the refusal for them only.
+
+### Refused deletion replay and local deletion at a live source (236.7 items 2 and 3)
+
+Both behaviours were accepted as built; no defect was investigated and no
+search was run. The tests pin them.
+
+Item 2. Trigger: a source deletion refused under a legal hold, the hold
+released, then the same command replayed by request identifier and by
+idempotency key. Expected and observed: the original refusal both times, one
+refusal audit entry, no object revision, and a new command deletes. A command
+under the same request identifier with a different idempotency key is a
+conflict, because the key is part of the command digest. With refusal receipts
+no longer stored, the replay deletes and
+`test_replayed_refusal_stays_refused_after_release_and_a_new_command_deletes`
+fails on SQLite, PostgreSQL 14 and PostgreSQL 19.
+
+Item 3. Trigger: a deletion by request while the file is still at the source,
+followed by captures in which the file is unchanged, changed, or gone and back.
+Expected and observed: unchanged stays withdrawn with no new revision; changed
+or returned admits revision 3, read through its own snapshot; snapshot 1 and
+the first registration stay unreachable; the archived bytes stay. The behaviour
+rests on the capture difference: a connector that reported every entry on each
+capture would readmit the unchanged file. Making the difference report all
+entries fails all three cases of `test_local_deletion_while_the_file_stays_at_its_source`,
+and refusing every readmission of a deleted locator fails the changed and
+returned cases, on all three stores.

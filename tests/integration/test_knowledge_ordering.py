@@ -320,6 +320,52 @@ async def test_overlapping_holds_preserve_support_and_do_not_stop_revocation(cas
     assert await w.chain() > 0
 
 
+@pytest.mark.case("knowledge-refusal-replay")
+async def test_replayed_refusal_stays_refused_after_release_and_a_new_command_deletes(case):
+    """236.7 item 2: a refusal is the stored outcome of that command, not a pending one."""
+    w = case.w
+    holds = Holds(w.service)
+    hold = await holds.place(
+        w.request(),
+        command(w, w.ctx, m.PlaceHold, target=case.obj, reason="Keep the inspection record."),
+    )
+    refused = command(w, w.ctx, m.DeleteSourceObject, target=case.obj, reason="Remove.")
+    first = w.request()
+    with pytest.raises(StorageConflict, match="legal hold"):
+        await holds.delete_source(first, refused)
+    await holds.release(
+        w.request(), command(w, w.ctx, m.ReleaseHold, hold=hold, reason="Inspection complete.")
+    )
+    # The same request identifier, then the same idempotency key under a new request.
+    for ctx in (first, w.request()):
+        with pytest.raises(StorageConflict, match="A legal hold prevents deletion"):
+            await holds.delete_source(ctx, refused)
+    with pytest.raises(StorageConflict, match="different arguments"):
+        await holds.delete_source(
+            first, command(w, w.ctx, m.DeleteSourceObject, target=case.obj, reason="Remove.")
+        )
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        [*_, head] = await (await unit.repository(m.InformationObject)).history(case.obj.id)
+        assert head.revision == case.obj.revision
+    renewed = command(w, w.ctx, m.DeleteSourceObject, target=case.obj, reason="Remove.")
+    deleted = await holds.delete_source(w.request(), renewed)
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        [*_, head] = await (await unit.repository(m.InformationObject)).history(case.obj.id)
+        assert head.revision > case.obj.revision
+        rows = [
+            json.loads(v)
+            for v in await unit.scope.db.scalars(
+                select(audit_entries.c.wire).filter_by(tenant=w.ctx.tenant)
+            )
+        ]
+    statuses = [r.get("details", {}).get("status") for r in rows]
+    assert statuses.count("refused by legal hold") == 1
+    assert statuses.count("committed") >= 3
+    with pytest.raises(StorageConflict, match="A legal hold prevents deletion"):
+        await holds.delete_source(first, refused)
+    assert await holds.delete_source(w.request(), renewed) == deleted
+
+
 @pytest.mark.case("knowledge-lost-evidence")
 async def test_tombstone_after_vote_blocks_promotion_but_allows_quarantine_and_rejection(case):
     w = case.w
