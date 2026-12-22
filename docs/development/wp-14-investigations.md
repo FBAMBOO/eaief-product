@@ -243,3 +243,47 @@ support. `test_lost_support_is_refused_as_missing_not_as_quorum` fails without t
 check and passes with it on all three stores. The existing tombstone control in
 `test_knowledge_ordering.py` passes unchanged.
 
+
+### Deleted revisions through earlier snapshots (ruling 239, #105)
+
+Trigger: a source with two files is ingested (snapshot 1), and one file is then
+removed at the source and ingested again (tombstone), or deleted by request.
+Expected (239.3): the snapshot fetch, the page of records and the historical
+registration no longer return the withdrawn revision through snapshot 1, while
+the sibling, another object with the same bytes and a later admitted revision
+through its own snapshot stay readable. Observed before the change on SQLite,
+PostgreSQL 14 and PostgreSQL 19: all three reads returned the withdrawn content.
+The same reads after quarantine also returned the withheld content (239.5).
+
+Reused research for the same failure: the MinIO RELEASE.2025-04-22T22-12-26Z
+version and delete-marker reads and the Synapse v1.98.0 delivery filter recorded
+for checkpoint 1 above and in the cp2 decision record. Neither binds a locator to
+a snapshot chain. Two further searches covered the uncovered stage, ordering a
+captured revision against later withdrawals:
+
+- Failure search `site:github.com lakeFS read object at commit after hard delete garbage collection test`
+- Containment search `site:github.com delta lake time travel deleted file vacuum read older version test FileNotFoundException`
+
+Both returned documentation rather than code. lakeFS documents that a commit
+which still lists a hard-deleted object answers a read of that object with
+410 Gone while keeping the commit metadata: suppression by object at read,
+with history intact. No source or test was located, so only the stated
+behaviour was taken. Delta Lake makes an older version unreadable by
+removing its files, which 231.5 excludes here.
+
+Adopted: `reachable` in `services/sources/objects.py` decides by object and
+revision. A raw revision followed by a withdrawal (tombstone, deletion by
+request or quarantine) is unreachable. A snapshot's content for a locator is the
+latest raw revision captured at or before it, found by walking the source's
+linear header chain back to the nearest snapshot that admitted a revision. A
+registration is readable from the source revision that admitted the live
+revision. Locators with no withdrawal in their history skip the walk. `Sources.fetch` checks before the
+read and again after the connector or archive call on both branches;
+`Sources.discover` leaves suppressed records out after the call; `Sources.read`
+leaves withdrawn memory inputs out. A current-flag test alone would reopen
+snapshot 1 after a readmission, and a digest test would hide the twin.
+`tests/integration/test_source_deletion_reach.py` fails with the guard removed,
+and with only the delivery check removed, on all three stores, except the
+never-deleted control, which passes either way by design.
+`test_incremental_objects_resolve_to_original_bytes_and_permit` asserted the old
+behaviour for deleted files and now expects the refusal for them only.

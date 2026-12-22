@@ -1,0 +1,284 @@
+"""Ruling 239: a deleted or withheld source revision is unreachable through earlier snapshots.
+
+Each test keeps the stored state (raw: archive entry, blob bytes, object head) apart from what
+the three product reads deliver (snapshot fetch, page of records, historical registration).
+"""
+
+import json
+from dataclasses import dataclass
+
+import pytest
+
+from eaief import model as m
+from eaief.adapters.policy.builtin import BuiltinEngine
+from eaief.adapters.sources.local import MemoryConnector, MemoryOptions
+from eaief.adapters.sources.plugins import Factory
+from eaief.kernel.errors import EAIEFError, MissingRecord
+from eaief.kernel.plugins import Plugin, discover_plugins
+from eaief.kernel.refs import Ref
+from eaief.model import InformationObject, JsonObject
+from eaief.ports import transaction
+from eaief.ports.source_storage import source_data
+from eaief.services.knowledge import Holds
+from eaief.services.policy import Enforcement
+from eaief.services.sources import Ingestion, Sources
+from eaief.services.sources.objects import object_head
+from tests.integration.test_knowledge_ordering import command
+from tests.integration.test_source_manifest import activate
+from tests.policy.examples import permit
+
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
+
+NOTICE, SIBLING, TWIN = "notice.txt", "sibling.txt", "twin.txt"
+FIRST = "The kiln inspection notice is open."
+CHANGED = "The kiln inspection notice reopened with new hours."
+LIVE = "The sibling notice stays current."
+# The twin is another object with the same bytes, hence the same digest, as the notice.
+RECORDS = {NOTICE: FIRST, SIBLING: LIVE, TWIN: FIRST}
+
+
+class LiveMemory(MemoryConnector):
+    """The memory fixture served by its connector rather than from the archive."""
+
+    name = "livememory"
+
+
+def live_plugins():
+    factory = Factory("livememory", MemoryOptions, LiveMemory, archived_fetch=False)
+    return discover_plugins("eaief.sources") | {
+        "livememory": Plugin(manifest=factory.manifest, factory=factory)
+    }
+
+
+@dataclass
+class Setup:
+    service: Sources
+    ingest: Ingestion
+    first: Ref
+    s1: Ref
+    current: Ref
+    snapshot: Ref
+
+
+async def ingested(w, connector="memory", plugins=None):
+    await w.install(permit("*"))
+    service = Sources(w.service, {}, plugins=plugins) if plugins else Sources(w.service, {})
+    ingest = Ingestion(service)
+    first = await activate(w, service, connector, {"records": RECORDS})
+    s1 = (await ingest.run(w.request(), first)).snapshot
+    return Setup(service, ingest, first, s1, first, s1)
+
+
+async def head(w, source, locator=NOTICE):
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        return await object_head(await source_data(unit), source, locator)
+
+
+async def history(w, source, locator=NOTICE):
+    found = await head(w, source, locator)
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        return await (await unit.repository(InformationObject)).history(found.object_ref.id)
+
+
+async def reconfigure(w, s, records):
+    s.current = await s.service.configure(
+        w.request(), s.current, JsonObject({"records": records}), {}
+    )
+    s.snapshot = (await s.ingest.run(w.request(), s.current)).snapshot
+
+
+async def tombstone(w, s):
+    await reconfigure(w, s, {k: v for k, v in RECORDS.items() if k != NOTICE})
+
+
+async def by_request(w, s, service=None):
+    target = (await head(w, s.current)).object_ref
+    delete = command(w, w.ctx, m.DeleteSourceObject, target=target, reason="Withdraw.")
+    assert await Holds(service or w.service).delete_source(w.request(), delete) is not None
+
+
+async def outcome(call):
+    try:
+        return await call
+    except EAIEFError as error:
+        return type(error)
+
+
+async def fetched(w, service, source, snapshot, locator=NOTICE):
+    record = await outcome(service.fetch(w.request(), source, snapshot, locator))
+    return record if isinstance(record, type) else record.raw_bytes(4096).decode()
+
+
+async def page(w, service, source, snapshot):
+    result = await service.discover(w.request(), source, snapshot, None, 10)
+    return {r.locator: r.raw_bytes(4096).decode() for r in result.records}
+
+
+async def registered(w, service, source):
+    return (await service.read(w.request(), source)).configuration.unpack()["records"]
+
+
+async def raw(w, s, snapshot=None):
+    """The stored bytes stay: the archive entry and blob behind the earlier snapshot."""
+    snapshot = snapshot or s.s1
+    entry = await s.service.archive.entry(w.request(), s.current, snapshot, NOTICE)
+    record = await entry.record(w.request(), snapshot, s.service.archive.blobs)
+    return record.raw_bytes(4096).decode()
+
+
+@pytest.mark.parametrize("deletion", ["tombstone", "request"])
+async def test_deleted_revision_is_unreachable_through_earlier_snapshot(world, deletion):
+    w = world
+    s = await ingested(w)
+    assert await fetched(w, s.service, s.first, s.s1) == FIRST
+    await (tombstone if deletion == "tombstone" else by_request)(w, s)
+    stored = await head(w, s.current)
+    assert stored.deleted and await raw(w, s) == FIRST
+    # Delivered: none of the three reads returns the withdrawn revision.
+    for source in (s.first, s.current):
+        assert await fetched(w, s.service, source, s.s1) is MissingRecord
+    assert await page(w, s.service, s.current, s.s1) == {SIBLING: LIVE, TWIN: FIRST}
+    assert await registered(w, s.service, s.first) == {SIBLING: LIVE, TWIN: FIRST}
+    # Controls: the sibling and the same-digest twin in the same snapshot stay readable.
+    assert await fetched(w, s.service, s.current, s.s1, SIBLING) == LIVE
+    assert await fetched(w, s.service, s.current, s.s1, TWIN) == FIRST
+    with pytest.raises(MissingRecord):
+        await s.ingest.read(w.request(), s.current, NOTICE)
+
+
+@pytest.mark.parametrize("readmitted", [FIRST, CHANGED], ids=["unchanged", "changed"])
+async def test_readmission_is_readable_only_through_its_own_snapshots(world, readmitted):
+    w = world
+    s = await ingested(w)
+    await tombstone(w, s)
+    gone = s.current
+    await reconfigure(w, s, RECORDS | {NOTICE: readmitted})
+    objects = sorted(await history(w, s.current), key=lambda o: o.revision)
+    assert [o.lifecycle_status for o in objects] == ["raw", "revoked", "raw"]
+    latest = await s.ingest.read(w.request(), s.current, NOTICE)
+    assert latest.provenance.snapshot == s.snapshot and latest.revision == 3
+    assert await raw(w, s) == FIRST
+    # The newly admitted revision is readable through its own snapshot and registration.
+    assert await fetched(w, s.service, s.current, s.snapshot) == readmitted
+    assert (await page(w, s.service, s.current, s.snapshot))[NOTICE] == readmitted
+    assert (await registered(w, s.service, s.current))[NOTICE] == readmitted
+    # The earlier snapshot never returns the earlier bytes again, even byte-identical ones.
+    assert await fetched(w, s.service, s.current, s.s1) is MissingRecord
+    assert NOTICE not in await page(w, s.service, s.current, s.s1)
+    assert NOTICE not in await registered(w, s.service, s.first)
+    assert NOTICE not in await registered(w, s.service, gone)
+    # A later unchanged capture of the readmitted revision stays readable.
+    await reconfigure(w, s, RECORDS | {NOTICE: readmitted, "later.txt": "A later notice."})
+    assert await fetched(w, s.service, s.current, s.snapshot) == readmitted
+
+
+async def test_never_deleted_record_stays_readable_through_earlier_snapshot(world):
+    w = world
+    s = await ingested(w)
+    await reconfigure(w, s, RECORDS | {SIBLING: "The sibling notice changed."})
+    assert await fetched(w, s.service, s.current, s.s1, SIBLING) == LIVE
+    assert (await page(w, s.service, s.current, s.s1))[SIBLING] == LIVE
+    assert (await registered(w, s.service, s.first))[SIBLING] == LIVE
+
+
+async def test_suppression_survives_a_restart(world):
+    w = world
+    s = await ingested(w)
+    await tombstone(w, s)
+    # A fresh engine and service over the same store: no process memory answers.
+    engine = Enforcement(
+        w.database.store, w.database.clock, lambda: BuiltinEngine(w.database.clock)
+    )
+    restarted = Sources(engine, {})
+    assert await fetched(w, restarted, s.current, s.s1) is MissingRecord
+    assert await page(w, restarted, s.current, s.s1) == {SIBLING: LIVE, TWIN: FIRST}
+    assert NOTICE not in await registered(w, restarted, s.first)
+    assert await fetched(w, restarted, s.current, s.s1, SIBLING) == LIVE
+
+
+@pytest.mark.parametrize("read", ["archive-fetch", "connector-fetch", "connector-discover"])
+async def test_withdrawal_between_read_and_delivery_is_not_delivered(world, monkeypatch, read):
+    w = world
+    if read == "archive-fetch":
+        s = await ingested(w)
+    else:
+        s = await ingested(w, "livememory", live_plugins())
+    seen: list[str] = []
+    original_entry, original_page = s.service.archive.entry, s.service.archive.page
+
+    async def entry(ctx, source, snapshot, locator):
+        found = await original_entry(ctx, source, snapshot, locator)
+        if locator == NOTICE and not seen:
+            seen.append(
+                (await found.record(ctx, snapshot, s.service.archive.blobs))
+                .raw_bytes(4096)
+                .decode()
+            )
+            await by_request(w, s)
+        return found
+
+    async def listed(ctx, source, snapshot, section, after, batch):
+        rows = await original_page(ctx, source, snapshot, section, after, batch)
+        if section == "source_entries" and not seen:
+            seen.append(",".join(sorted(rows)))
+            await by_request(w, s)
+        return rows
+
+    # Raw: the read itself returned the notice; delivered: the second look withholds it.
+    if read == "connector-discover":
+        monkeypatch.setattr(s.service.archive, "page", listed)
+        assert await page(w, s.service, s.current, s.s1) == {SIBLING: LIVE, TWIN: FIRST}
+        assert seen == [",".join(sorted(RECORDS))]
+    else:
+        monkeypatch.setattr(s.service.archive, "entry", entry)
+        assert await fetched(w, s.service, s.current, s.s1) is MissingRecord
+        assert seen == [FIRST]
+    assert (await head(w, s.current)).deleted
+
+
+async def test_held_object_is_read_through_hold_inspection_only(world):
+    w = world
+    s = await ingested(w)
+    holds = Holds(w.service)
+    target = (await head(w, s.current)).object_ref
+    held = await holds.place(
+        w.request(), command(w, w.ctx, m.PlaceHold, target=target, reason="Preserve.")
+    )
+    await tombstone(w, s)
+    assert (await head(w, s.current)).deleted and await raw(w, s) == FIRST
+    assert await fetched(w, s.service, s.current, s.s1) is MissingRecord
+    assert NOTICE not in await page(w, s.service, s.current, s.s1)
+    assert NOTICE not in await registered(w, s.service, s.first)
+    # The preserved revision is read through hold inspection, which records the access.
+    preserved = await holds.inspect(w.request(), held)
+    kept = [r for r in preserved.records if isinstance(r, InformationObject)]
+    assert [r.provenance.snapshot for r in kept] == [s.s1]
+    assert FIRST in json.dumps(kept[0].payload.content.unpack())
+
+
+async def test_withheld_revision_is_unreachable_through_earlier_snapshot(world):
+    """239.5, named separately: quarantine withholds on the next read, release readmits."""
+    w = world
+    await w.install(permit("*"))
+    service = Sources(w.service, {})
+    ingest = Ingestion(service)
+    rules = {"ingestion": {"raw_bytes": 64}}
+    first = await activate(w, service, "memory", {"records": RECORDS} | rules)
+    s1 = (await ingest.run(w.request(), first)).snapshot
+    oversized = "The kiln inspection notice now carries an attachment too large to admit here."
+    later = await service.configure(
+        w.request(), first, JsonObject({"records": RECORDS | {NOTICE: oversized}} | rules), {}
+    )
+    s2 = (await ingest.run(w.request(), later)).snapshot
+    assert (await head(w, later)).withheld
+    for snapshot in (s1, s2):
+        assert await fetched(w, service, later, snapshot) is MissingRecord
+        assert NOTICE not in await page(w, service, later, snapshot)
+    assert NOTICE not in await registered(w, service, first)
+    assert await fetched(w, service, later, s1, SIBLING) == LIVE
+    relaxed = await service.configure(
+        w.request(), later, JsonObject({"records": RECORDS | {NOTICE: oversized}}), {}
+    )
+    assert await ingest.release(w.request(), relaxed, s2, NOTICE)
+    assert await fetched(w, service, relaxed, s2) == oversized
+    assert await fetched(w, service, relaxed, s1) is MissingRecord

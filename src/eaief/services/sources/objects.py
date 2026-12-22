@@ -60,6 +60,58 @@ async def object_head(data: SourceData, source: Ref, locator: str) -> Head | Non
     return head
 
 
+async def reachable(
+    unit: SecurityUnit,
+    source: Ref,
+    locator: str,
+    *,
+    snapshot: Ref | None = None,
+    registration: int | None = None,
+) -> bool:
+    """Whether content captured for a locator may still reach an ordinary reader (ruling 239.3).
+
+    The decision is by object and revision. A raw revision that a withdrawal (deletion by
+    tombstone or by request, or quarantine) follows is unreachable for good. Only revisions
+    admitted after the last withdrawal are readable, through the snapshot that captured them and
+    its descendants, or through a registration no older than the admitting source revision.
+    """
+    data = await source_data(unit)
+    head = await object_head(data, source, locator)
+    if head is None:
+        return True
+    history = await (await unit.repository(InformationObject)).history(head.object_ref.id)
+    withdrawals = [o.revision for o in history if o.lifecycle_status == LifecycleStatus.REVOKED]
+    if not withdrawals:
+        return True
+    if head.deleted or head.withheld:
+        return False
+    last = max(withdrawals)
+    live = [o for o in history if o.revision > last]
+    if not live:
+        return False
+    if registration is not None:
+        return registration >= min(live, key=lambda o: o.revision).provenance.source.revision
+    if snapshot is None:
+        return True
+    captured: dict[str, int] = {}
+    for o in history:
+        if o.lifecycle_status != LifecycleStatus.REVOKED:
+            at = o.provenance.snapshot.id
+            captured[at] = max(captured.get(at, 0), o.revision)
+    # The content a snapshot holds is the latest raw revision captured at or before it, found by
+    # walking the source's linear header chain back to the nearest snapshot that admitted one.
+    step: str | None = snapshot.id
+    seen: set[str] = set()
+    while step is not None and step not in seen:
+        seen.add(step)
+        if step in captured:
+            return captured[step] > last
+        header = await data.get("source_views", source.id, step)
+        previous = header.unpack().get("previous") if header else None
+        step = previous if isinstance(previous, str) else None
+    return False
+
+
 async def save_head(data: SourceData, source: Ref, head: Head) -> None:
     await data.put(
         "object_heads", source.id, digest(head.locator), JsonObject(head.model_dump(mode="json"))

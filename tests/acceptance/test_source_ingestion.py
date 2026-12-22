@@ -32,7 +32,9 @@ async def test_incremental_objects_resolve_to_original_bytes_and_permit(
         if key in first:
             original = objects.pop(0)
             assert original.lifecycle_status == "raw"
-            await verify(world, ingestion, original, initial, key, first[key])
+            # Ruling 239.3: a deletion that follows a revision makes it unreachable for good.
+            readable = key in second
+            await verify(world, ingestion, original, initial, key, first[key], readable)
         if key in second:
             latest = objects.pop(0)
             await verify(world, ingestion, latest, updated, key, second[key])
@@ -50,7 +52,7 @@ async def test_incremental_objects_resolve_to_original_bytes_and_permit(
     assert await world.chain() == count + 1
 
 
-async def verify(world, ingestion, obj, run, locator, expected):
+async def verify(world, ingestion, obj, run, locator, expected, readable=True):
     p = obj.provenance
     assert (p.source, p.snapshot, p.locator, p.access_decision) == (
         run.source,
@@ -59,9 +61,13 @@ async def verify(world, ingestion, obj, run, locator, expected):
         run.decision,
     )
     assert p.retrieved_at == world.database.clock.now()
-    # A later configuration can still serve an earlier immutable snapshot.
-    fetched = await ingestion.sources.fetch(world.request(), p.source, p.snapshot, locator)
-    assert fetched.raw_bytes(len(expected)) == expected
+    # A later configuration can still serve an earlier immutable snapshot, unless deleted since.
+    if readable:
+        fetched = await ingestion.sources.fetch(world.request(), p.source, p.snapshot, locator)
+        assert fetched.raw_bytes(len(expected)) == expected
+    else:
+        with pytest.raises(MissingRecord):
+            await ingestion.sources.fetch(world.request(), p.source, p.snapshot, locator)
     assert p.content_digest == "sha256:" + hashlib.sha256(expected).hexdigest()
     decision, audit, _ = await world.evidence(p.access_decision.id)
     assert (decision.action, decision.effect, decision.resource) == (
