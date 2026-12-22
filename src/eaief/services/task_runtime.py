@@ -55,6 +55,7 @@ from eaief.model.context_address import context_ref
 from eaief.ports.adapters import PolicyEngine, WorkflowEngine
 from eaief.ports.context_call import ContextProvider
 from eaief.ports.delivery_storage import delivery_data
+from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.storage import SecurityUnit, require_lease
 from eaief.ports.workflow import Advance as Advance
 from eaief.ports.workflow import Invocation, Publish, Stage, Step
@@ -69,6 +70,7 @@ from eaief.services.requirements.store import reference
 from eaief.services.task_actions import DISPATCH_STAGE, ActionSettings, ActionSteps
 from eaief.services.task_clarification import Clarifications, close_clarification
 from eaief.services.task_intake import TaskIntake, select_mode
+from eaief.services.task_knowledge import ROUTED, outstanding, reevaluation
 from eaief.services.task_review import Reviews, close_review
 from eaief.services.task_spans import StageSpans, error_outcome
 from eaief.services.verification.gate import DeliveryGate
@@ -175,6 +177,18 @@ class TaskView:
 
 async def _close(step: Step) -> Advance:
     raise InvalidValue("The workflow requires service preparation.")
+
+
+# Stages that may return a task to RUN-05: an answer, a replan, or a knowledge re-evaluation.
+RETURNS = frozenset({*ROUTED, "RUN-17"})
+
+
+@dataclass(frozen=True)
+class _Reevaluated:
+    """RUN-05's result, with the last notice position it closes when it publishes."""
+
+    advance: Advance
+    through: int
 
 
 def _task(row: WorkflowRun) -> Ref:
@@ -285,9 +299,7 @@ class Tasks:
                     "1",
                     _close,
                     prepare=self._prepare(name),
-                    after_answer=stages.index("RUN-05")
-                    if name in ("RUN-12", "RUN-14", "RUN-15", "RUN-17")
-                    else None,
+                    after_answer=stages.index("RUN-05") if name in RETURNS else None,
                     resume_question=name == "RUN-15",
                     settles=DISPATCH_STAGE if name == "RUN-17" else None,
                     proposal="RUN-14" if name == "RUN-17" else None,
@@ -363,7 +375,9 @@ class Tasks:
             started = self.spans.start()
             outcome = "cancelled"
             try:
-                result = await self._drive(name, item)
+                driven = await self._drive(name, item)
+                through = driven.through if isinstance(driven, _Reevaluated) else None
+                result = driven.advance if isinstance(driven, _Reevaluated) else driven
                 if isinstance(result, Advance):
                     outcome = (
                         "waiting"
@@ -372,7 +386,7 @@ class Tasks:
                         if result.outcome is not None
                         else "advanced"
                     )
-                    return terminal(name, self._commit(item, result))
+                    return terminal(name, self._commit(item, result, through))
                 outcome = "closing"
                 return terminal(name, result)
             except Exception as exc:
@@ -396,7 +410,7 @@ class Tasks:
 
         return prepare
 
-    def _commit(self, item: Invocation, result: Advance) -> Publish:
+    def _commit(self, item: Invocation, result: Advance, through: int | None = None) -> Publish:
         row = item.run
         task = _task(row)
 
@@ -408,11 +422,14 @@ class Tasks:
                 and await (await delivery_data(step.unit)).head(task) != result.delivery
             ):
                 raise StorageConflict("A newer delivery exists.")
+            if through is not None:
+                # The re-evaluation commits with the closing of what it re-evaluated (229.31).
+                await (await knowledge_data(step.unit)).settle(task, through)
             return result
 
         return publish
 
-    async def _drive(self, name: str, item: Invocation) -> Advance | Publish:
+    async def _drive(self, name: str, item: Invocation) -> Advance | Publish | _Reevaluated:
         c = self.config
         ctx, row, run = item.context, item.run, item.lease.resource
         task = _task(row)
@@ -442,6 +459,12 @@ class Tasks:
                 raise PolicyDenied("This pipeline can no longer honor the active control mode.")
             if name == "RUN-12" and item.task.state == TaskState.WAITING_HUMAN:
                 return close_clarification
+            if name in ROUTED and await outstanding(unit, task):
+                # A knowledge item this task used was stopped (229.31).
+                back = reevaluation(item.task.state)
+                if back is not None:
+                    return back
+            through = await (await knowledge_data(unit)).through(task) if name == "RUN-05" else None
             if has_command:
                 state = await unit.security()
                 # Replaying this stage must submit byte-identical command metadata.
@@ -520,7 +543,8 @@ class Tasks:
             request = EvaluateGate(**fields(), stage=c.label)
             if name == "RUN-05":
                 assessment = await self.requirements.evaluate(ctx, request)
-                return Advance(outputs=((reference(assessment), assessment.digest),))
+                evaluated = Advance(outputs=((reference(assessment), assessment.digest),))
+                return evaluated if through is None else _Reevaluated(evaluated, through)
             outcome = await c.enrichment.run(
                 ctx, request, round_limit=c.rounds, deadline=row.deadline, lease=item.lease
             )
@@ -584,6 +608,7 @@ class Tasks:
                         admission = await _result(unit, row, "RUN-15", 2 * iteration)
                     if name == "RUN-17":
                         dispatch = await _result(unit, row, DISPATCH_STAGE, iteration)
+                        reevaluate = await outstanding(unit, task)
                 if name == "RUN-15":
                     assert command_id
                     if row.waiting:
@@ -593,7 +618,7 @@ class Tasks:
                     )
                 if name == "RUN-16":
                     return await self.actions.execute(item, action, admission)
-                return await self.actions.disposition(item, action, dispatch)
+                return await self.actions.disposition(item, action, dispatch, reevaluate)
             if name == "RUN-18":
                 package = await self.context.project(
                     ctx, ProjectContext(**fields(), stage=c.label, adapter=c.adapter)

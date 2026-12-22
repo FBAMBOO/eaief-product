@@ -40,6 +40,7 @@ from eaief.ports.delivery_storage import Decision, Dependency, StoredClaim, deli
 from eaief.ports.source_manifest import byte_address
 from eaief.services.policy.enforcement import authority
 from eaief.services.requirements.intake import require_task
+from eaief.services.task_knowledge import require_current
 
 from .certificates import GATE, certify, claim_certificates, metadata, target
 from .qualification import MARKING, Qualified, qualify
@@ -212,6 +213,7 @@ class DeliveryGate:
                 await self._bind(unit, keys, fingerprint, prior)
                 return prior
             await confirm(unit, ctx, choice.decision)
+            await require_current(unit, command.task)
             current = await collect(unit)
             if current != basis or current.source.observation.output != raw:
                 raise SnapshotConflict("The stored verification inputs changed before delivery.")

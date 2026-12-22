@@ -541,3 +541,107 @@ covers the failure point, the hook that accepted no knowledge cause. "Late
 cache fill" and the WP-10 reservation control cover the containment point, the
 writer refusing an invalidated package at the model reservation. That
 mechanism is reused unchanged.
+
+### Open tasks are re-evaluated after a stop (229.31)
+
+Trigger: a task that is not final has recorded `knowledge.use` of an item,
+and the item is then quarantined, revoked or superseded. Expected: before the
+task's next model call, tool call or delivery it returns to RUN-05 over
+published task edges, on a new iteration, and no effect runs on the stopped
+item; a final task is not reopened. Observed on the starting tree: the stop's
+notice named the task, but the effect stayed `pending` and nothing read it.
+The task went on to its model call and delivery.
+
+Change:
+- The pending effect on the notice is the task's mark; no second record is
+  kept. It is written with the stop, before any effect worker runs.
+- Every stage after RUN-05 that can lead to a model call, a tool call or a
+  delivery (RUN-08, 11, 12, 13, 14, 15, 18, 19) checks the mark first. If it
+  is set, the stage publishes only the way back to RUN-05.
+- The way back depends on the state (174.7 stands, no new state or edge):
+  - `enriching` and `retry_wait` start a new iteration with no task move;
+  - `scoped`, `waiting_human`, `blocked`, `planning`, `awaiting_approval` and
+    `validating` take their published edge to `enriching`;
+  - `executing` has no edge back. The submission refuses, the stage records
+    the refusal as `validating`, and RUN-17 returns the task from there;
+  - `reconciling` settles first; `cancel_requested` finishes cancelling;
+    `received` has run no stage that can use knowledge;
+  - final states are never reopened.
+- RUN-05 closes the marks issued before it started, in the transaction that
+  publishes it. A notice issued while RUN-05 runs stays pending and returns
+  the task again.
+- A new iteration without a task move still advances the iteration epoch.
+  The epoch is now one past the previous epoch when the task revision has not
+  moved, so a second return never resolves the earlier iteration's
+  checkpoints.
+- A stop committed after a stage's check is held at the effect itself. The
+  model reservation, the action submission, the delivery release and the
+  review release each refuse in their own transaction while the mark is set.
+  The refusal is a storage conflict, so the stage leaves no checkpoint and is
+  retried once its lease lapses.
+- The notice pass records a task's effect `done` once RUN-05 has closed it,
+  or at once when the task is final. A target with no task record stays
+  `pending`.
+
+`tests/integration/test_knowledge_tasks.py`:
+- A quarantine lands as RUN-13 starts and the worker dies before the
+  checkpoint. A new engine resumes the task after the lease lapses.
+  - Raw: no RUN-13 checkpoint, the mark stored, no model call.
+  - Delivered: RUN-13 publishes only the return to RUN-05, on a new iteration,
+    with the task still `enriching` (no self-edge). A revocation landing as
+    RUN-08 starts returns it once more, again on a new iteration. Both effects
+    close, and no model call was made.
+- On the verification-delivery scene, the stop lands after a model call.
+  - Raw: the next call and the release are both refused, and no delivery is
+    written.
+  - Delivered: once the mark is closed, as RUN-05 would close it, the call
+    goes through and the release delivers.
+- A cancelled task is stopped on. It stays cancelled, running it changes
+  nothing, and the pass closes its effect.
+
+`tests/unit/test_task_knowledge.py` checks the answer for each of the 17 task
+states against the published machine, and the routed stages.
+
+The 229.29 test's positive control used the same task. It now first checks
+that the task's next call is held, and then closes the mark before the control
+call (changed test, 229.47).
+
+Timings with coverage under the 60 s default, longest test:
+- SQLite: 30.3 to 32.9 s over four runs.
+- PostgreSQL 14: 32.8 s.
+- PostgreSQL 19: 29.9 s.
+
+Faults, each red on all three stores:
+- No return to RUN-05.
+- RUN-05 does not close the mark.
+- No guard at the model call.
+- No guard at the release.
+- The epoch is the task revision only.
+- The pass skips tasks.
+- The pass ignores final states.
+
+Not covered by a test: the guards at action submission and review release,
+and the `executing` route through RUN-17. Each would need the action or review
+pipeline past the 60 s limit.
+
+Searches, run in parallel:
+- Failure point. Terms: "github durable workflow engine re-run step when
+  upstream input invalidated replay new iteration checkpoint source code".
+  - Read dotflow-io/dotflow a5d80fa4: `Workflow._enforce_input_fingerprint`
+    in `dotflow/core/workflow.py`, with `tests/core/test_workflow_input_change.py`.
+  - The technique is a stored fingerprint compared when a run resumes, with a
+    reuse, raise or reset policy.
+  - Its limits: it is checked only at the start, and reset clears every
+    checkpoint.
+  - Taken: check the dependency at resume and before every routed stage.
+  - Not taken: here the old iteration is kept and a new one starts.
+- Containment point. Terms: "github fencing check inside commit transaction
+  refuse side effect while invalidation pending outbox guard implementation".
+  - Read gruelbox/transaction-outbox 6ef22532:
+    `TransactionOutboxImpl.processNowInternal`, which locks the entry in the
+    transaction that invokes it and skips it when the lock fails. Blocked
+    entries are not processed until unblocked; see
+    `AbstractAcceptanceTest.blockAndThenUnblockForRetry`.
+  - Taken: the recheck inside the effect's own transaction.
+  - Its limit: the lock covers only the entry's own row, so the dependency
+    lookup here is added.

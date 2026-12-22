@@ -25,6 +25,7 @@ from eaief.ports.workflow import Advance, Step
 from eaief.ports.workflow_storage import workflow_data
 from eaief.services.policy.enforcement import Continuation
 from eaief.services.requirements.store import reference
+from eaief.services.task_knowledge import require_current
 from eaief.services.verification.gate import confirm
 from eaief.services.verification.read import DeliveryReader, RawDeliveryView
 from eaief.services.workflow import WorkflowAccess
@@ -253,6 +254,8 @@ class Reviews:
             await self._open(unit, ctx, step, permit)
             if command.decision == "release" and await _adverse(unit, command.delivery):
                 raise PolicyDenied("The gate found an adverse material assessment.")
+            if command.decision == "release":
+                await require_current(unit, command.task)
             decision = ReviewDecision(
                 id=self.access.ids.new("rvd"),
                 tenant=ctx.tenant,

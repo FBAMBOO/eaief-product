@@ -337,6 +337,46 @@ class SQLKnowledgeData:
             )
             return found is not None
 
+    async def through(self, target: Ref) -> int | None:
+        """The last notice position with an effect still pending on any revision of the target."""
+        self._local(target)
+        with self.scope.operation():
+            found = await self.scope.db.scalar(
+                select(func.max(effects.c.sequence)).filter_by(
+                    tenant=self.tenant, kind=target.kind, identifier=target.id, pending=True
+                )
+            )
+            return None if found is None else int(found)
+
+    async def settle(self, target: Ref, through: int) -> int:
+        """Close the target's pending effects up to a notice position; later notices stay open."""
+        self._local(target)
+        with self.scope.operation(write=True):
+            result = await self.scope.db.execute(
+                update(effects)
+                .filter_by(tenant=self.tenant, kind=target.kind, identifier=target.id, pending=True)
+                .where(effects.c.sequence <= through)
+                .values(pending=False)
+            )
+            return int(result.rowcount)
+
+    async def settled(self, target: Ref, sequence: int) -> bool:
+        """Whether no effect of the notice at this position is pending on the target."""
+        self._local(target)
+        with self.scope.operation():
+            found = await self.scope.db.scalar(
+                select(effects.c.sequence)
+                .filter_by(
+                    tenant=self.tenant,
+                    sequence=sequence,
+                    kind=target.kind,
+                    identifier=target.id,
+                    pending=True,
+                )
+                .limit(1)
+            )
+            return found is None
+
     async def position(self, notice: Ref) -> int:
         """The audit position that a notice was issued at."""
         self._local(notice)

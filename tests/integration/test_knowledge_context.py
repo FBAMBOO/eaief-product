@@ -6,12 +6,14 @@ import pytest
 
 from eaief import model as m
 from eaief.kernel.canonical import canonical_json, digest
-from eaief.kernel.errors import MissingRecord
+from eaief.kernel.errors import MissingRecord, StorageConflict
 from eaief.model.context_address import context_ref
 from eaief.ports import transaction
+from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.context import selection
 from eaief.services.knowledge import KnowledgeUse
 from eaief.services.knowledge.records import ref
+from eaief.services.task_knowledge import OUTSTANDING
 from tests.acceptance.test_context_lifecycle import events
 from tests.acceptance.test_context_projection import command as project
 from tests.acceptance.test_context_projection import service
@@ -98,7 +100,17 @@ async def test_a_stopped_item_invalidates_every_package_built_on_it(world, monke
             await live.complete_context(w.request(), task, step.stage, adapter, package)
         assert not connections
         if stop == "revoked":
-            # Positive control: the package without the item still reaches the model.
+            # The task itself used the item: its next call waits for re-evaluation (229.31).
+            with pytest.raises(StorageConflict, match=f"^{OUTSTANDING}$"):
+                await live.complete_context(w.request(), task, step.stage, adapter, plain)
+            assert not connections
+            # Stand-in for RUN-05's re-evaluation: the mark is settled. The invalidated package
+            # stays refused; the package without the item reaches the model (positive control).
+            async with transaction(w.database.store, w.ctx) as unit:
+                data = await knowledge_data(unit)
+                await data.settle(task, await data.through(task))
+            with pytest.raises(MissingRecord, match=r"^The package is invalidated\.$"):
+                await live.complete_context(w.request(), task, step.stage, adapter, package)
             call = live.complete_context(w.request(), task, step.stage, adapter, plain)
             assert (await call).text == TEXT and len(connections) == len(received) == 1
     async with transaction(w.database.store, w.ctx, False) as unit:

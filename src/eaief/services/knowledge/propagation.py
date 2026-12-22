@@ -15,7 +15,11 @@ Lost footing (229.34). The source and catalogue invalidation records a stop for 
 knowledge rests on. The pass quarantines every live item resting on it, which in turn notifies
 what rests on those items.
 
-Effects on kinds this pass has no handler for (tasks, deliveries, packages) stay pending.
+Tasks (229.31). A task's effect is closed by the task itself when RUN-05 re-evaluates it; this pass
+then records that progress on the notice, and closes the effect of a task that is final, which is
+never reopened.
+
+Effects on kinds this pass has no handler for (deliveries) stay pending.
 """
 
 from collections.abc import Iterable
@@ -25,12 +29,13 @@ from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import ConfigurationError, EAIEFError, StorageConflict
 from eaief.kernel.refs import Ref
-from eaief.model import InvalidationNotice, JsonObject, KnowledgeFlag, KnowledgeItem
+from eaief.model import InvalidationNotice, JsonObject, KnowledgeFlag, KnowledgeItem, Task
 from eaief.model import KnowledgeState as State
 from eaief.ports import SecurityUnit
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.policy import Enforcement
 from eaief.services.requirements.store import Writes
+from eaief.services.task_knowledge import FINAL
 
 from .lifecycle import move
 from .notices import progress
@@ -172,12 +177,30 @@ class Propagation:
             for e in current.effects or ()
             if e.status != "done" and e.target.kind in HANDLED
         ]
+        for task in {e.target for e in current.effects or () if e.status != "done"}:
+            if task.kind == "task":
+                await self._task(ctx, notice, sequence, task)
         for key, revisions in grouped(targets).items():
             outcome = await self._target(ctx, notice, sequence, key, revisions)
             if outcome == "quarantined":
                 applied.quarantined[ctx.tenant] += 1
             elif outcome == "flagged":
                 applied.flagged[ctx.tenant] += 1
+
+    async def _task(self, ctx: RequestContext, notice: Ref, sequence: int, task: Ref) -> None:
+        async with Writes(self.policy).authorised(
+            self._request(ctx), ACTION, notice, write=True
+        ) as (unit, decision):
+            current = await self._latest(unit, notice)
+            if all(e.status == "done" for e in current.effects or () if e.target == task):
+                return
+            # A target without a task record (another consumer kind's id) stays pending.
+            history = await (await unit.repository(Task)).history(task.id)
+            final = bool(history) and history[-1].state in FINAL
+            if not final and not await (await knowledge_data(unit)).settled(task, sequence):
+                return
+            w = Writer(self.policy, ctx, unit, decision, self.policy.clock.now())
+            await progress(w, ref(current), sequence, {task})
 
     @staticmethod
     async def _latest(unit: SecurityUnit, notice: Ref) -> InvalidationNotice:

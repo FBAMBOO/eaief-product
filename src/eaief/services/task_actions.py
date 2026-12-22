@@ -31,6 +31,7 @@ from eaief.model import (
     RequestApproval,
     RequestExecution,
     StageCheckpoint,
+    Task,
     TaskState,
     ValidatePlan,
     Validation,
@@ -52,6 +53,7 @@ from eaief.services.planning.service import current_plan
 from eaief.services.policy.risk import RISK
 from eaief.services.requirements.store import reference
 from eaief.services.task_intake import select_mode
+from eaief.services.task_knowledge import require_current
 from eaief.services.workflow import WorkflowAccess
 
 DISPATCH_STAGE = "RUN-16"
@@ -466,6 +468,7 @@ class ActionSteps:
 
         async def check(unit: SecurityUnit, decision: PolicyDecision) -> None:
             await require_lease(unit, item.lease)
+            await require_current(unit, command.intent.task)
             if await (await workflow_data(unit)).head(run) != reference(item.run):
                 raise StorageConflict("The task moved before queueing.")
             assessed = await (await unit.repository(PolicyDecision)).get(submitted)
@@ -522,16 +525,25 @@ class ActionSteps:
         return Advance(state, outputs=((target, row.digest),))
 
     async def disposition(
-        self, item: Invocation, command: RequestExecution, dispatch: StageCheckpoint
+        self,
+        item: Invocation,
+        command: RequestExecution,
+        dispatch: StageCheckpoint,
+        reevaluate: bool = False,
     ) -> Advance:
+        """Settle the dispatch. A submission refused for a pending knowledge notice, and never
+        queued, returns the task to RUN-05 unless its cancellation was requested (229.31)."""
         ctx = item.context
         if dispatch.run != item.lease.resource:
             raise StorageConflict("Missing execution record.")
         async with self.access.open(ctx, "query", dispatch.run, write=False) as (unit, _):
             status = await dispatch_status(unit, dispatch, DISPATCH_STAGE, command)
+            before = await (await unit.repository(Task)).get(dispatch.inputs[0][0])
         if status is None:
             if item.task.state != TaskState.VALIDATING:
                 raise StorageConflict("Missing execution record.")
+            if reevaluate and before.state == TaskState.EXECUTING:
+                return Advance(TaskState.ENRICHING, replan=True)
             return Advance(TaskState.BLOCKED)
         target, _ = dispatch.outputs[-1]
         state = await self.broker.disposition(ctx, target)
