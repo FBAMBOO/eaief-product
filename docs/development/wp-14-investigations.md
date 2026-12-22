@@ -645,3 +645,124 @@ Searches, run in parallel:
   - Taken: the recheck inside the effect's own transaction.
   - Its limit: the lock covers only the entry's own row, so the dependency
     lookup here is added.
+
+### Deliveries that relied on a stopped item are flagged (229.32)
+
+Trigger: a task used an item and then delivered a result. The item is then
+quarantined, revoked or superseded. Expected: the delivery is flagged for
+review, with the notice as the reason. Its raw and delivered answers stay
+stored unchanged, and a reader of the delivery sees the flag. A reviewer can
+list the flag and close it with a recorded outcome; the close is authorised
+and audited. Observed on the starting tree: nothing linked a delivery to the
+knowledge its task used. The stop's notice named only the task, no flag was
+opened, and no service listed or closed flags.
+
+Change:
+- The release records the exact item revisions the task used as the
+  delivery's own dependencies, in the release's transaction (design note,
+  line 140). A use is counted only while the item is still the active one: a
+  stop holds the release until the task is re-evaluated (229.31), so an
+  earlier stopped use is not carried forward.
+- The stop reaches the delivery through those edges, so a version released
+  before the use is not named.
+- In the stop's own transaction, each named delivery that was delivered gets
+  an open `KnowledgeFlag` keyed by the exact version and the notice. That
+  means released, qualified, or an escalation a reviewer released. The
+  notice records the effect as `flag`, done.
+- A withheld result, or an escalation nobody released, is named for its
+  lineage only. The effect is `lineage`, done, and no flag is opened (design
+  note: "without being counted as delivered").
+- Both delivery views (`DeliveryView` and `RawDeliveryView`, and so the
+  human-release view built on them) carry a read projection of the flags on
+  that exact version: reference, status and reason. Nothing changes on the
+  `Delivery` wire.
+  - The reason is the stop's reason, shown under the same rule as the gate's
+    own reasons: only to a reader who may see all of the delivery's
+    dependencies. Any other reader sees `knowledge_notice`.
+- `KnowledgeFlags.list` returns a tenant's flags by status, under
+  `knowledge.flag.list` and the current policy.
+- `KnowledgeFlags.close` closes one flag under `knowledge.flag.close`, at the
+  flag revision the reviewer saw. It requires an outcome, writes a new flag
+  revision and an audit entry naming the target, the notice and the outcome,
+  and returns the same receipt on a replay.
+- Closing changes nothing else. The item stays stopped, the task's own notice
+  stays pending, and the delivery keeps its answers, disposition and review.
+- A flag gives no right to read what it names.
+- Flags on derived items (229.33) use the same opening path.
+
+`tests/integration/test_knowledge_flags.py`, on the verification-delivery
+scene:
+- A version released after the use, then a revocation.
+  - Raw: the stored row, wire included, is byte-identical. The notice records
+    `flag`, done, and one open flag is indexed.
+  - Delivered: both readers see the flag with the stop's reason, and every
+    other field of both views is unchanged.
+- In the same test, the reviewer side:
+  - A reviewer forbidden `knowledge.flag.close` is refused, and the flag stays
+    open.
+  - A close at a revision the reviewer did not see is a conflict.
+  - The close records the outcome. A replay returns the same receipt, and a
+    second close is a conflict.
+  - The open list is then empty and the closed list holds the new revision.
+  - The audit entry names the outcome and the target. The view shows the flag
+    as closed.
+  - The delivery is still byte-identical, the item still revoked, and the
+    task's notice still pending.
+- A version released before the use (control) and a withheld version after
+  it, then a revocation.
+  - Raw: the first is not named. The withheld one is named as `lineage`,
+    done, with no flag.
+  - Delivered: both views are unchanged, and the ordinary reader still gets
+    no raw answer and no delivered answer for the withheld one.
+
+Timings with coverage under the 60 s default:
+
+| Test | SQLite | PostgreSQL 14 | PostgreSQL 19 |
+|---|---|---|---|
+| Flagged and closed | 24.1 s | 23.2 s | 21.2 s |
+| Control and withheld | 26.0 s | 25.6 s | 23.3 s |
+
+Faults, each red on all three stores:
+- The release records no knowledge dependencies.
+- The stop opens no flag.
+- A withheld result is flagged.
+- Readers are not shown the flag.
+- A close at a stale revision is accepted.
+- The close leaves the index open.
+- The close is checked against another action.
+
+Not covered by a test:
+- Flagging an escalation a reviewer released. That needs the review pipeline
+  past the 60 s limit.
+- Hiding the reason from a reader without full access.
+- Not carrying forward a use that a stop has already ended.
+
+Searches, run in parallel:
+- Failure point. Terms: "github datahub incident raise resolve dataset
+  upstream assertion failure resolution note source code".
+  - Read datahub-project/datahub 07537630:
+    `UpdateIncidentStatusResolver.get` in
+    `datahub-graphql-core/.../resolvers/incident/`, with
+    `UpdateIncidentResolverTest`.
+  - The technique: an incident is a separate record that names the asset,
+    and the asset itself is not changed. A resolution sets the state with an
+    actor and time stamp and an optional message, checked against the
+    privilege to edit incidents on the asset.
+  - Taken: the flag as a separate record keyed by the target, with its
+    resolution authorised and stamped.
+  - Its limits: the update is read-modify-write with no expected version,
+    the message is optional, and a repeated call is not recognised. Here the
+    outcome is required, the close is checked against the revision seen, and
+    a replay returns the receipt.
+- Containment point. Terms: "github optimistic concurrency close review flag
+  expected version idempotency key audit log implementation".
+  - Read tyevans/eventsource-py e239ec5b:
+    `check_expected` in `src/eventsource/adapters/_common/expected_version.py`,
+    with `tests/unit/ports/test_expected_version.py`.
+  - The technique: one shared check that the stored version equals the
+    asserted one before an append, raising a conflict otherwise.
+  - Taken: the close compares the flag's current revision with the one in the
+    command inside the closing transaction. The index update closes only an
+    open flag.
+  - Its limit: it guards the append only. Here the same transaction also
+    writes the index, the receipt and the audit entry.

@@ -1,6 +1,7 @@
 """Knowledge application service."""
 
 from .feedback import FeedbackIntake, deliveries
+from .flags import KnowledgeFlags
 from .holds import Holds, Preservation
 from .learning import Learning, LearningRules, LearnPass
 from .lifecycle import Knowledge
@@ -18,6 +19,7 @@ __all__ = [
     "HoldExpiry",
     "Holds",
     "Knowledge",
+    "KnowledgeFlags",
     "KnowledgeRules",
     "KnowledgeUse",
     "LearnPass",

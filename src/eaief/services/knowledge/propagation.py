@@ -19,7 +19,7 @@ Tasks (229.31). A task's effect is closed by the task itself when RUN-05 re-eval
 then records that progress on the notice, and closes the effect of a task that is final, which is
 never reopened.
 
-Effects on kinds this pass has no handler for (deliveries) stay pending.
+Deliveries (229.32) are flagged by the stop itself, and their effects are issued done.
 """
 
 from collections.abc import Iterable
@@ -27,9 +27,9 @@ from dataclasses import asdict, dataclass, replace
 
 from eaief.kernel.canonical import digest
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import ConfigurationError, EAIEFError, StorageConflict
+from eaief.kernel.errors import ConfigurationError, EAIEFError
 from eaief.kernel.refs import Ref
-from eaief.model import InvalidationNotice, JsonObject, KnowledgeFlag, KnowledgeItem, Task
+from eaief.model import InvalidationNotice, JsonObject, KnowledgeItem, Task
 from eaief.model import KnowledgeState as State
 from eaief.ports import SecurityUnit
 from eaief.ports.knowledge_storage import knowledge_data
@@ -37,6 +37,7 @@ from eaief.services.policy import Enforcement
 from eaief.services.requirements.store import Writes
 from eaief.services.task_knowledge import FINAL
 
+from .flags import open_flag
 from .lifecycle import move
 from .notices import progress
 from .records import Writer, ref
@@ -231,7 +232,7 @@ class Propagation:
             outcome: str | None = None
             if item.state in LIVE:
                 if operation == "flag":
-                    await self._flag(w, item, ref(current), sequence)
+                    await open_flag(w, ref(item), ref(current), sequence)
                     outcome = "flagged"
                 else:
                     await move(
@@ -243,14 +244,3 @@ class Propagation:
                     outcome = "quarantined"
             await progress(w, ref(current), sequence, todo)
             return outcome
-
-    @staticmethod
-    async def _flag(w: Writer, item: KnowledgeItem, notice: Ref, sequence: int) -> None:
-        target = ref(item)
-        data = await knowledge_data(w.unit)
-        if any(position == sequence for position, _ in await data.flagged(target)):
-            raise StorageConflict("The flag for this notice is already open.")
-        flag = KnowledgeFlag(**w.envelope("kfl"), target=target, notice=notice, status="open")
-        key = await w.append(flag)
-        await data.flag(target, sequence, key)
-        await w.audit(JsonObject({"flag": asdict(key), "target": asdict(target)}))

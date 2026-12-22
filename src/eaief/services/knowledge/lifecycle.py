@@ -31,6 +31,7 @@ from eaief.services.context.invalidation import Reason, invalidate
 from eaief.services.policy import Enforcement
 from eaief.services.requirements.store import Writes
 
+from .flags import delivered, open_flag
 from .notices import issue
 from .records import Writer, execute, ref
 from .reviews import KnowledgeRules, ReviewResult, commitment, record, reviews
@@ -200,7 +201,13 @@ async def move(
                 key=lambda r: (r.id, r.revision),
             )
         )
-        await issue(
+        # A delivery records the exact revisions its task used (229.32). Each delivered one is
+        # flagged in this transaction; a withheld one keeps its lineage only.
+        deliveries = [d for d in dependants if d.kind == "other_registered" and d.id[:4] == "dlv_"]
+        flagged = [d for d in deliveries if await delivered(w.unit, d)]
+        chosen = await operations(w, dependants, rules) if destination == State.SUPERSEDED else {}
+        chosen |= {d: "flag" if d in flagged else "lineage" for d in deliveries}
+        notice = await issue(
             w.unit,
             w.ctx,
             w.policy.ids,
@@ -209,11 +216,13 @@ async def move(
             ref(item),
             reason,
             (*dependants, *packages),
-            operations=(
-                await operations(w, dependants, rules) if destination == State.SUPERSEDED else None
-            ),
-            done=frozenset(packages),
+            operations=chosen,
+            done=frozenset((*packages, *deliveries)),
         )
+        if flagged:
+            sequence = await data.position(notice)
+            for delivery in flagged:
+                await open_flag(w, delivery, notice, sequence)
     if item.state == State.ACTIVE and destination != State.SUPERSEDED:
         if item.scope and item.series:
             await data.swap(item.scope, item.series, ref(item), None)

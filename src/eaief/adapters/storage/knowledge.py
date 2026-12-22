@@ -417,6 +417,64 @@ class SQLKnowledgeData:
                 (r.sequence, Ref("other_registered", r.flag_id, 1, self.tenant)) for r in rows
             )
 
+    async def marks(self, target: Ref) -> tuple[Ref, ...]:
+        """Every flag, open or closed, on the exact revision of the target, by notice position."""
+        self._local(target)
+        with self.scope.operation():
+            rows = await self.scope.db.scalars(
+                select(flags.c.flag_id)
+                .filter_by(
+                    tenant=self.tenant,
+                    kind=target.kind,
+                    identifier=target.id,
+                    revision=target.revision,
+                )
+                .order_by(flags.c.sequence)
+            )
+            return tuple(Ref("other_registered", key, 1, self.tenant) for key in rows)
+
+    async def flags(self, opened: bool, after: str, limit: int) -> tuple[Ref, ...]:
+        """One page of the tenant's flags with this status, in flag identifier order."""
+        with self.scope.operation():
+            rows = await self.scope.db.scalars(
+                select(flags.c.flag_id)
+                .filter_by(tenant=self.tenant, opened=opened)
+                .where(flags.c.flag_id > after)
+                .order_by(flags.c.flag_id)
+                .limit(limit)
+            )
+            return tuple(Ref("other_registered", key, 1, self.tenant) for key in rows)
+
+    async def close_flag(self, flag: Ref) -> None:
+        """Close one open flag. A flag that is not open is a conflict."""
+        self._local(flag)
+        with self.scope.operation(write=True):
+            done = await self.scope.db.execute(
+                update(flags)
+                .filter_by(tenant=self.tenant, flag_id=flag.id, opened=True)
+                .values(opened=False)
+            )
+            if done.rowcount != 1:
+                raise StorageConflict("The flag is not open.")
+
+    async def relied(self, kind: str, identifier: str) -> tuple[Ref, ...]:
+        """Knowledge revisions recorded as used by any revision of one consumer, each once."""
+        with self.scope.operation():
+            rows = await self.scope.db.execute(
+                select(edges.c.parent_id, edges.c.parent_revision)
+                .filter_by(
+                    tenant=self.tenant,
+                    child_kind=kind,
+                    child_id=identifier,
+                    parent_kind="knowledge",
+                )
+                .distinct()
+                .order_by(edges.c.parent_id, edges.c.parent_revision)
+            )
+            return tuple(
+                Ref("knowledge", r.parent_id, r.parent_revision, self.tenant) for r in rows
+            )
+
     async def stop(self, cause: Ref) -> int | None:
         """Record lost support once, at the next stop position. A repeat returns None."""
         self._local(cause)
