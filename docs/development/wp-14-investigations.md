@@ -445,3 +445,45 @@ Searches (2026-12-22):
   repeated delivery finds it done. The spicedb read-after-write reading from
   item C is reused for the refusal at use. Neither provides class-dependent
   flag or quarantine semantics, which follow ruling 231.4.
+
+### Restart of the propagation pass (229.35)
+
+`tests/integration/test_knowledge_restart.py` runs the pass in a child process
+with its own engine (`tests/knowledge/propagation_worker.py`) and kills it with
+SIGKILL at a named point:
+
+- inside a target's transaction, after its quarantine is written and before
+  the commit;
+- between two targets, after the first one committed;
+- inside the footing transaction, after two of its three quarantines.
+
+After each kill the test reads the raw record and the delivered result
+separately. The raw record holds only what committed: one target done with its
+notice's progress, the other still pending, or for the footing nothing moved
+and the cursor unchanged. Delivery already refuses the derived item, or the item
+that lost its footing, whatever its raw state. A fresh pass with a new policy
+engine, carrying nothing from the killed process, then finishes the work.
+
+For notices, the test builds a second identical graph in the same store and
+runs an uninterrupted pass over it in the same child-process harness. The two
+outcomes must be equal. Each item, named by its role, is compared on its state,
+its stopping transitions and their reasons, its notices with effects and
+statuses, its flags, and the audit entries naming it. A further pass changes
+nothing. Every lost-footing cause here is the case's one evidence record, so the
+footing case is run once uninterrupted and once killed, and both must end in the
+same recorded outcome.
+
+Timings on SQLite, PostgreSQL 14 and PostgreSQL 19, with coverage under the 60 s
+default: 29.3, 29.5 and 25.2 s at most.
+
+Faults:
+- The notice's progress committed in its own transaction before the effect.
+- The footing cursor committed before the quarantines.
+
+Each is red on all three stores, and still red with the raw-state checks
+removed. The restarted pass then finds less work than the uninterrupted one,
+and the comparison fails.
+
+Searches: the outbox research for item F covers this stage. Its consumers
+commit the effect and the consumption marker together, the technique used
+here. The kill harness follows the expiry worker's (236.7 item 1).
