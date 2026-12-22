@@ -12,7 +12,6 @@ from eaief.model import (
     ContextPackage,
     Event,
     Evidence,
-    Hold,
     InformationObject,
     JsonObject,
     RevisionNotice,
@@ -21,6 +20,7 @@ from eaief.model.base import Instant
 from eaief.model.context_address import context_ref
 from eaief.ports import SecurityUnit
 from eaief.ports.context_storage import context_data
+from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.source_storage import source_data
 
 Reason = Literal["erased", "revoked", "withdrawn", "superseded", "unreadable"]
@@ -48,15 +48,9 @@ async def index_dependencies(unit: SecurityUnit, package: ContextPackage) -> Non
         )
 
 
-async def check_holds(unit: SecurityUnit, obj: Ref, source: Ref, now: Instant) -> None:
-    repository = await unit.repository(Hold)
-    for hold in await repository.list():
-        if (
-            hold.target.tenant == obj.tenant
-            and (hold.target.kind, hold.target.id) in ((obj.kind, obj.id), (source.kind, source.id))
-            and (hold.expires_at is None or hold.expires_at > now)
-        ):
-            raise StorageConflict("A legal hold prevents deletion of this object.")
+async def check_holds(unit: SecurityUnit, obj: Ref, source: Ref, now: Instant) -> bool:
+    data = await knowledge_data(unit)
+    return bool(await data.holds(obj, now) or await data.holds(source, now))
 
 
 async def invalidate(
@@ -110,7 +104,8 @@ async def invalidate(
             or deleted_head.object_ref.id != cause.id
         ):
             raise StorageConflict("Erasure requires a committed or staged source tombstone.")
-        await check_holds(unit, cause, obj.provenance.source, now)
+        if await check_holds(unit, cause, obj.provenance.source, now):
+            await (await knowledge_data(unit)).preserve(cause, obj.provenance.source)
         await data.erase(cause)
     changed = []
     for ref in sorted(refs, key=lambda item: (item.id, item.revision)):

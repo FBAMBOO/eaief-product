@@ -31,6 +31,7 @@ from .references import (
     GapRef,
     GateRef,
     InformationRef,
+    KnowledgeRef,
     ModeDecisionRef,
     PolicyRef,
     ProfileRef,
@@ -390,6 +391,7 @@ class ContextItem(Value):
     subjects: tuple[Text, ...] = Field(default=(), exclude_if=lambda v: not v)
     predicate: Text | None = Field(default=None, exclude_if=lambda v: v is None)
     authority: AuthorityScope | None = Field(default=None, exclude_if=lambda v: v is None)
+    knowledge: KnowledgeRef | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ContextPackage(Revision):

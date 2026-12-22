@@ -105,3 +105,90 @@ Each proposed table had 12,288 synthetic rows across two tenants, followed by AN
 | k_inbox | kind, ident, rev | P, covering and index only |
 
 These are plan observations on scratch relations. The migration, real isolation controls, refusal cases, populated upgrade and application queries remain unverified.
+
+## Checkpoint 1 observations
+
+Ruling 231.6 replaced the preliminary supersession command with the optional
+`PublishKnowledge.replaces`. The preflight returned `compatible`. On the generated
+export all 33 individual changes and the union returned `compatible`. Making the
+category required on the wire, deleting the quarantine state and dropping an event
+alternative each returned `breaking`. All eight old canonical examples came from the
+application at e78014f. The category remains optional on the wire and is required
+at admission. The original content address is recomputed independently on every
+embedded S1, S2 and S4 model call.
+
+The 0012 writer populated SQLite and PostgreSQL 19 with six revision wires including
+a hold. After 0013 the application role read the six identical wires, located the
+hold and retired its projection. The separate application plan test captured SQL
+from the port calls on 1,024 filler rows per table. Both databases used indexes
+for the publication slot, children by knowledge, evidence and object revision,
+effective holds and ordered pending notices. PostgreSQL used no sequential scan
+and SQLite used no table scan. An extra preservation table keeps exact segment
+bytes when a tombstone arrives during a hold. Serving segments are suppressed
+immediately. The last covering release or expiry clears the preserved bytes.
+The original objects stay immutable under 231.5.
+
+### Strict collection typing
+
+- Failure search `site:github.com/python/mypy "Need type annotation for" empty list inference partial types`
+- Containment search `site:github.com/python/mypy tests empty list "var-annotated" annotated list pass`
+
+Raw result from the first strict run was four errors. Two empty accumulators
+had no definite element type. Two inferred nested lists were too narrow for
+mutable JSON values. The expected result was a checked column vector, a byte
+vector and two JSON arrays, with incompatible entries still rejected.
+
+In mypy v1.16.1 the [partial inference branch](https://github.com/python/mypy/blob/v1.16.1/mypy/checker.py#L4287-L4308)
+and [empty-list fixture](https://github.com/python/mypy/blob/v1.16.1/test-data/unit/check-expressions.test#L1940-L1943)
+show when an initializer needs help. The [dictionary diagnostic](https://github.com/python/mypy/blob/v1.16.1/mypy/messages.py#L724-L739)
+and [typed good and bad entries](https://github.com/python/mypy/blob/v1.16.1/test-data/unit/check-expressions.test#L1658-L1665)
+distinguish the valid assignment from a mismatched one. Adopted explicit types at
+the four construction sites. No suppression. The same strict command passed all
+309 source files. These are static controls. The populated-store and promotion
+checks exercise the delivered values.
+
+### Synthetic reviewer setup
+
+- Failure search `site:github.com/pydantic/pydantic SecretStr constructor get_secret_value types.py`
+- Containment search `site:github.com/pydantic/pydantic test_types SecretStr repr test string validation`
+
+The initial fixture passed a preparation object to authentication. Expected
+a live reviewer, observed one setup error after 11 passing contract checks.
+The service returned its uniform authentication failure. No vote was delivered.
+Pydantic v2.11.7 [reads the wrapped value](https://github.com/pydantic/pydantic/blob/v2.11.7/pydantic/types.py#L1541-L1551)
+and [tests display and retrieval separately](https://github.com/pydantic/pydantic/blob/v2.11.7/tests/test_types.py#L4355-L4375).
+This has no one-time handoff mechanism. Use the existing
+[caller transfer](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/src/eaief/services/admin/keys.py#L51-L66)
+and [valid and refused identity controls](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/tests/security/test_policy_identity.py#L94-L144).
+The corrected fixture authenticated all four actors. The first eight ordering
+cases passed across both stores, including refusal of the agent vote and acceptance
+of the eligible human vote. Product authentication was unchanged.
+
+### Proof envelope
+
+- Failure search `site:github.com/pydantic/pydantic AliasPath nested data extract fields`
+- Containment search `site:github.com/pydantic/pydantic AliasPath test validation alias missing nested fields tests`
+
+The first read looked for the claim at the top level. The
+[certificate writer](https://github.com/FBAMBOO/eaief-product/blob/e78014f78b2a7e00c3e87bb832bf5826bcf1e14f/src/eaief/services/verification/certificates.py#L92-L107)
+places it under inputs. The original two-case test refused the mismatched claim as
+expected but also raised InvalidValue on the matching one, so neither led to
+verification. Pydantic v2.11.7 [walks an explicit path](https://github.com/pydantic/pydantic/blob/v2.11.7/pydantic/aliases.py#L39-L54)
+and [tests a valid path and an incompatible container](https://github.com/pydantic/pydantic/blob/v2.11.7/tests/test_aliases.py#L597-L600).
+Path extraction alone does not establish provenance. The adopted check reads the
+nested claim and binds the envelope result and parameters to the actual stored
+result and procedure. The repeated pair in
+`test_review_reads_actual_certificate_envelope_and_result` refused the different
+claim and promoted the matching one on both stores. The upstream examples above
+were read as source and tests. They were not executed.
+
+### Default policy example
+
+The adjacent `knowledge-policy.json` is an English synthetic composition input.
+Each vote names an exact destination. The default verifier differs from the author
+and the approver differs from both. High-risk publication requires a fourth person.
+Only enabled people with the configured roles, a stored human designation and
+current permission can vote. The ordinary default permits a publisher to have
+participated earlier. Both supplied classes flag a successor review on supersession.
+Missing supersession configuration falls back to quarantine. The configuration
+contains no automatic learning permission.

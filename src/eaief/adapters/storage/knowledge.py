@@ -1,0 +1,286 @@
+"""Indexed publication, proof, notice and preservation projections under the tenant writer."""
+
+from datetime import datetime
+
+from sqlalchemy import insert, select, update
+
+from eaief.kernel.canonical import digest
+from eaief.kernel.errors import MissingRecord, StorageConflict, StorageIntegrity
+from eaief.kernel.refs import Ref
+from eaief.model import Hold, InvalidationNotice, KnowledgeReview
+
+from .connection import Scope
+from .schema import context_indexes, knowledge_indexes
+from .workflow import ticks
+
+slots = knowledge_indexes["knowledge_active"]
+edges = knowledge_indexes["knowledge_dependencies"]
+covers = knowledge_indexes["knowledge_hold_coverage"]
+reviews = knowledge_indexes["knowledge_reviews"]
+notices = knowledge_indexes["knowledge_notices"]
+segments = knowledge_indexes["knowledge_preserved_segments"]
+items = context_indexes["context_item_texts"]
+
+
+class SQLKnowledgeData:
+    """All changes participate in the issuing command's transaction."""
+
+    def __init__(self, scope: Scope) -> None:
+        self.scope = scope
+        self.tenant = scope.tenant
+
+    def _local(self, *refs: Ref) -> None:
+        if any(r.tenant != self.tenant for r in refs):
+            raise MissingRecord("Knowledge record unavailable.")
+
+    async def active(self, scope: str, series: str) -> Ref | None:
+        with self.scope.operation():
+            row = (
+                await self.scope.db.execute(
+                    select(slots).filter_by(
+                        tenant=self.tenant, scope_key=digest(scope), series_key=digest(series)
+                    )
+                )
+            ).one_or_none()
+            if row is None:
+                return None
+            if row.scope != scope or row.series != series:
+                raise StorageIntegrity("Publication key mismatch.")
+            return Ref("knowledge", row.item, row.item_revision, self.tenant) if row.item else None
+
+    async def swap(self, scope: str, series: str, expected: Ref | None, target: Ref | None) -> None:
+        if target:
+            self._local(target)
+        with self.scope.operation(write=True):
+            if await self.active(scope, series) != expected:
+                raise StorageConflict("Publication slot changed.")
+            key = dict(tenant=self.tenant, scope_key=digest(scope), series_key=digest(series))
+            values = dict(
+                item=target.id if target else None,
+                item_revision=target.revision if target else None,
+            )
+            result = await self.scope.db.execute(
+                update(slots)
+                .filter_by(
+                    **key,
+                    scope=scope,
+                    series=series,
+                    item=expected.id if expected else None,
+                    item_revision=expected.revision if expected else None,
+                )
+                .values(**values)
+            )
+            if result.rowcount != 1:
+                if expected:
+                    raise StorageConflict("Publication slot changed.")
+                await self.scope.db.execute(
+                    insert(slots).values(**key, scope=scope, series=series, **values)
+                )
+
+    async def link(self, parents: set[Ref], child: Ref) -> None:
+        self._local(child, *parents)
+        with self.scope.operation(write=True):
+            if parents:
+                await self.scope.db.execute(
+                    insert(edges),
+                    [
+                        dict(
+                            tenant=self.tenant,
+                            parent_kind=p.kind,
+                            parent_id=p.id,
+                            parent_revision=p.revision,
+                            child_kind=child.kind,
+                            child_id=child.id,
+                            child_revision=child.revision,
+                        )
+                        for p in parents
+                    ],
+                )
+
+    async def dependants(self, parent: Ref) -> tuple[Ref, ...]:
+        self._local(parent)
+        with self.scope.operation():
+            rows = await self.scope.db.execute(
+                select(edges).filter_by(
+                    tenant=self.tenant,
+                    parent_kind=parent.kind,
+                    parent_id=parent.id,
+                    parent_revision=parent.revision,
+                )
+            )
+            return tuple(Ref(r.child_kind, r.child_id, r.child_revision, self.tenant) for r in rows)
+
+    async def record_review(self, vote: KnowledgeReview) -> None:
+        self._local(vote.item)
+        with self.scope.operation(write=True):
+            await self.scope.db.execute(
+                insert(reviews).values(
+                    tenant=self.tenant,
+                    item=vote.item.id,
+                    item_revision=vote.item.revision,
+                    content_digest=vote.content_digest,
+                    destination=vote.destination.value,
+                    reviewer=vote.reviewer,
+                    proof=vote.id,
+                )
+            )
+
+    async def votes(self, item: Ref, body: str, destination: str) -> tuple[Ref, ...]:
+        self._local(item)
+        with self.scope.operation():
+            rows = await self.scope.db.scalars(
+                select(reviews.c.proof)
+                .filter_by(
+                    tenant=self.tenant,
+                    item=item.id,
+                    item_revision=item.revision,
+                    content_digest=body,
+                    destination=destination,
+                )
+                .order_by(reviews.c.reviewer, reviews.c.proof)
+            )
+            return tuple(Ref("other_registered", key, 1, self.tenant) for key in rows)
+
+    async def hold(self, record: Hold, targets: set[Ref]) -> None:
+        self._local(*targets)
+        with self.scope.operation(write=True):
+            await self.scope.db.execute(
+                insert(covers),
+                [
+                    dict(
+                        tenant=self.tenant,
+                        kind=kind,
+                        identifier=key,
+                        live=True,
+                        hold_id=record.id,
+                        hold_revision=record.revision,
+                        expiry=ticks(record.expires_at) if record.expires_at else None,
+                    )
+                    for kind, key in {(r.kind, r.id) for r in targets}
+                ],
+            )
+
+    async def holds(self, target: Ref, now: datetime) -> tuple[Ref, ...]:
+        self._local(target)
+        with self.scope.operation():
+            result = await self.scope.db.execute(
+                select(covers)
+                .filter_by(tenant=self.tenant, kind=target.kind, identifier=target.id, live=True)
+                .where(covers.c.expiry.is_(None) | (covers.c.expiry > ticks(now)))
+            )
+            return tuple(
+                Ref("other_registered", r.hold_id, r.hold_revision, self.tenant) for r in result
+            )
+
+    async def expiring(self, now: datetime, limit: int) -> tuple[Ref, ...]:
+        with self.scope.operation():
+            rows = await self.scope.db.execute(
+                select(covers)
+                .filter_by(tenant=self.tenant, live=True)
+                .where(covers.c.expiry <= ticks(now))
+                .order_by(covers.c.expiry, covers.c.hold_id)
+                .limit(limit)
+            )
+            return tuple(
+                dict.fromkeys(
+                    Ref("other_registered", r.hold_id, r.hold_revision, self.tenant) for r in rows
+                )
+            )
+
+    async def preserve(self, obj: Ref, source: Ref) -> None:
+        self._local(obj, source)
+        with self.scope.operation(write=True):
+            query = select(
+                items.c.tenant,
+                items.c.source_object,
+                items.c.identifier,
+                items.c.revision,
+                items.c.position,
+                items.c.body,
+            ).filter_by(tenant=self.tenant, source_object=obj.id, erased=False)
+            rows = [
+                dict(
+                    tenant=self.tenant,
+                    source=source.id,
+                    source_object=obj.id,
+                    package=r.identifier,
+                    revision=r.revision,
+                    position=r.position,
+                    body=r.body,
+                )
+                for r in await self.scope.db.execute(query)
+            ]
+            if rows:
+                await self.scope.db.execute(insert(segments), rows)
+
+    async def preserved(self, obj: Ref) -> tuple[bytes, ...]:
+        self._local(obj)
+        with self.scope.operation():
+            return tuple(
+                await self.scope.db.scalars(
+                    select(segments.c.body)
+                    .filter_by(tenant=self.tenant, source_object=obj.id)
+                    .where(segments.c.body.is_not(None))
+                    .order_by(segments.c.package, segments.c.revision, segments.c.position)
+                )
+            )
+
+    async def end_hold(self, hold: Ref, now: datetime) -> int:
+        self._local(hold)
+        with self.scope.operation(write=True):
+            match = dict(
+                tenant=self.tenant, hold_id=hold.id, hold_revision=hold.revision, live=True
+            )
+            targets = (await self.scope.db.execute(select(covers).filter_by(**match))).all()
+            if not targets:
+                raise StorageConflict("Hold already ended.")
+            await self.scope.db.execute(update(covers).filter_by(**match).values(live=False))
+            removed = 0
+            for row in targets:
+                if row.kind not in ("information", "source"):
+                    continue
+                key = segments.c.source_object if row.kind == "information" else segments.c.source
+                pairs = await self.scope.db.execute(
+                    select(segments.c.source_object, segments.c.source)
+                    .distinct()
+                    .filter_by(tenant=self.tenant)
+                    .where(key == row.identifier, segments.c.body.is_not(None))
+                )
+                for obj, source in pairs:
+                    if not await self.holds(
+                        Ref("information", obj, 1, self.tenant), now
+                    ) and not await self.holds(Ref("source", source, 1, self.tenant), now):
+                        result = await self.scope.db.execute(
+                            update(segments)
+                            .filter_by(tenant=self.tenant, source_object=obj)
+                            .where(segments.c.body.is_not(None))
+                            .values(body=None)
+                        )
+                        removed += result.rowcount
+            return removed
+
+    async def track(self, notice: InvalidationNotice, sequence: int) -> None:
+        self._local(notice.cause, *notice.affected)
+        with self.scope.operation(write=True):
+            key = dict(tenant=self.tenant, sequence=sequence, notice=notice.id)
+            values = dict(
+                done=all(e.status == "done" for e in notice.effects or ()), revision=notice.revision
+            )
+            if notice.revision == 1:
+                await self.scope.db.execute(insert(notices).values(**key, **values))
+            else:
+                result = await self.scope.db.execute(
+                    update(notices).filter_by(**key, revision=notice.revision - 1).values(**values)
+                )
+                if result.rowcount != 1:
+                    raise StorageConflict("Notice position changed.")
+
+    async def pending(self, limit: int) -> tuple[Ref, ...]:
+        with self.scope.operation():
+            rows = await self.scope.db.execute(
+                select(notices)
+                .filter_by(tenant=self.tenant, done=False)
+                .order_by(notices.c.sequence)
+                .limit(limit)
+            )
+            return tuple(Ref("other_registered", r.notice, r.revision, self.tenant) for r in rows)

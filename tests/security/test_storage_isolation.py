@@ -15,6 +15,7 @@ from eaief.adapters.storage.schema import (
     catalogue_indexes,
     context_indexes,
     delivery_indexes,
+    knowledge_indexes,
     leases,
     metadata,
     retrieval_indexes,
@@ -348,6 +349,14 @@ async def test_unfiltered_application_sql_is_scoped_on_each_table(pg_database, t
                         child_revision=1,
                     )
                 )
+            if table in knowledge_indexes:
+                target = knowledge_indexes[table]
+                sample = {
+                    column.name: column.type.python_type(1)
+                    for column in target.c
+                    if column.name != "tenant"
+                }
+                await unit.scope.db.execute(insert(target).values(tenant=ctx.tenant, **sample))
             if table == "workflow_work":
                 await unit.scope.db.execute(
                     insert(metadata.tables[table]).values(

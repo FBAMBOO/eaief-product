@@ -28,6 +28,7 @@ from .references import (
     TaskRef,
     ValidationRef,
 )
+from .state_machines import KnowledgeState
 from .tasks import Requirement
 
 
@@ -266,6 +267,7 @@ class SubmitFeedback(Command):
     target: Ref
     detail: Text
     evidence: tuple[EvidenceRef, ...]
+    category: Text | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ProposeKnowledge(Command):
@@ -274,6 +276,12 @@ class ProposeKnowledge(Command):
     kind: Literal["propose_knowledge"] = "propose_knowledge"
     claim: ClaimRef
     evidence: tuple[EvidenceRef, ...]
+    series: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    scope: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    knowledge_class: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    valid_from: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    valid_until: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    dependencies: tuple[Ref, ...] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class VerifyKnowledge(Command):
@@ -300,6 +308,7 @@ class PublishKnowledge(Command):
     item: KnowledgeRef
     content_digest: Digest
     reason: Text
+    replaces: KnowledgeRef | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class RevokeKnowledge(Command):
@@ -325,3 +334,71 @@ class ReleaseResult(Command):
     task: TaskRef
     result: Ref
     validations: tuple[ValidationRef, ...]
+
+
+class RecordKnowledgeReview(Command):
+    """Bind a review to an exact promotion."""
+
+    kind: Literal["record_knowledge_review"] = "record_knowledge_review"
+    item: KnowledgeRef
+    destination: KnowledgeState
+    content_digest: Digest
+    proofs: tuple[Ref, ...]
+    decision: Text
+
+
+class RejectKnowledge(Command):
+    """Reject a proposal."""
+
+    kind: Literal["reject_knowledge"] = "reject_knowledge"
+    item: KnowledgeRef
+    reason: Text
+
+
+class QuarantineKnowledge(Command):
+    """Withdraw an item for investigation."""
+
+    kind: Literal["quarantine_knowledge"] = "quarantine_knowledge"
+    item: KnowledgeRef
+    reason: Text
+
+
+class DeleteKnowledge(Command):
+    """Request removal of an item."""
+
+    kind: Literal["delete_knowledge"] = "delete_knowledge"
+    item: KnowledgeRef
+    reason: Text
+
+
+class PlaceHold(Command):
+    """Preserve a target and its support."""
+
+    kind: Literal["place_hold"] = "place_hold"
+    target: Ref
+    reason: Text
+    expires_at: Instant | None = None
+
+
+class ReleaseHold(Command):
+    """End a specific preservation obligation."""
+
+    kind: Literal["release_hold"] = "release_hold"
+    hold: Ref
+    reason: Text
+
+
+class CloseKnowledgeFlag(Command):
+    """Resolve an outstanding review."""
+
+    kind: Literal["close_knowledge_flag"] = "close_knowledge_flag"
+    flag: Ref
+    outcome: Text
+
+
+class DeleteSourceObject(Command):
+    """Request local deletion of a source object."""
+
+    kind: Literal["delete_source_object"] = "delete_source_object"
+    target: Ref
+    reason: Text

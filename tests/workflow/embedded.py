@@ -37,6 +37,24 @@ def runtime_for(w, ctx, t, action, manifest, service, reviewer, sent, case, answ
                 from eaief.ports.context_storage import context_data
 
                 t.package = await (await context_data(unit)).get(package)
+                # Independently recompute the pre-knowledge address for every S1/S2/S4 call.
+                from eaief.kernel.canonical import digest
+
+                original = t.package.model_dump(
+                    mode="json",
+                    exclude={
+                        "id",
+                        "revision",
+                        "created_at",
+                        "created_by",
+                        "digest",
+                        "content_digest",
+                        "egress_decision",
+                        "predecessor",
+                    },
+                )
+                assert all("knowledge" not in item for item in original["items"])
+                assert digest(original) == t.package.content_digest
             if action and adapter == action.options.planner:
                 text = action.proposal
             elif metrics:

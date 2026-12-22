@@ -1,0 +1,22 @@
+{
+  "default_scope": "workshop",
+  "default_class": "catalogue_finding",
+  "classes": [
+    {
+      "knowledge_class": "catalogue_finding",
+      "profile": {"name": "eaief.claim-assessment", "version": "1"},
+      "verified": {"roles": ["reviewer"], "quorum": 1, "exclude": ["author"], "require_assessment": true},
+      "accepted": {"roles": ["reviewer"], "quorum": 1, "exclude": ["author", "verified"], "require_assessment": false},
+      "active": {"roles": ["publisher"], "quorum": 1, "exclude": [], "require_assessment": false},
+      "on_supersession": "flag"
+    },
+    {
+      "knowledge_class": "high_risk",
+      "profile": {"name": "eaief.claim-assessment", "version": "1"},
+      "verified": {"roles": ["reviewer"], "quorum": 1, "exclude": ["author"], "require_assessment": true},
+      "accepted": {"roles": ["reviewer"], "quorum": 1, "exclude": ["author", "verified"], "require_assessment": false},
+      "active": {"roles": ["publisher"], "quorum": 1, "exclude": ["author", "verified", "accepted"], "require_assessment": false},
+      "on_supersession": "flag"
+    }
+  ]
+}

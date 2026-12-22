@@ -35,6 +35,7 @@ from .connection import Scope, connection_errors
 from .context import SQLContextData
 from .coordination import FencedLeases, RequestBindings
 from .delivery import SQLDeliveryData
+from .knowledge import SQLKnowledgeData
 from .outbox import EventQueue
 from .records import RevisionRepository
 from .registry import SQLInitialTypes
@@ -59,6 +60,9 @@ class SQLUnit(SecurityUnit):
 
     async def idempotency(self, operation: str) -> Idempotency:
         return RequestBindings(self.scope, operation)
+
+    async def knowledge_data(self) -> SQLKnowledgeData:
+        return SQLKnowledgeData(self.scope)
 
     async def workflow_data(self) -> SQLWorkflowData:
         return SQLWorkflowData(self.scope)
