@@ -17,8 +17,8 @@ from eaief.services.knowledge import Holds, KnowledgeUse
 from eaief.services.knowledge.notices import issue
 from eaief.services.knowledge.records import ref
 from eaief.services.policy import Enforcement
+from tests.integration.test_knowledge_ordering import RULES, command, row
 from tests.integration.test_knowledge_ordering import case as case
-from tests.integration.test_knowledge_ordering import command, row
 from tests.policy.examples import permit
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
@@ -58,7 +58,7 @@ async def users(w, key):
 @pytest.mark.case("knowledge-use-active-only")
 async def test_only_the_active_revision_is_served_and_reviewers_read_the_rest(case):
     w = case.w
-    use = KnowledgeUse(w.service)
+    use = KnowledgeUse(w.service, RULES)
     task = w.target("task", "tsk")
     scope = (await case.propose("draft")).scope
     item = await case.propose()
@@ -89,7 +89,7 @@ async def test_only_the_active_revision_is_served_and_reviewers_read_the_rest(ca
 @pytest.mark.case("knowledge-use-checks")
 async def test_each_use_checks_access_period_notices_footing_and_evidence(case):
     w = case.w
-    use = KnowledgeUse(w.service)
+    use = KnowledgeUse(w.service, RULES)
     task = w.target("task", "tsk")
     now = w.database.clock.now()
     parent = await publish(case)
@@ -162,7 +162,7 @@ async def test_a_revocation_through_one_engine_stops_the_next_read_of_another(ca
     try:
         store = SQLStore(connection, w.database.clock)
         other = KnowledgeUse(
-            Enforcement(store, w.database.clock, lambda: BuiltinEngine(w.database.clock))
+            Enforcement(store, w.database.clock, lambda: BuiltinEngine(w.database.clock)), RULES
         )
         for series, item in (("inspection", first), ("other", second)):
             assert (await other.use(w.request(), task, first.scope, series)).item == item

@@ -19,7 +19,7 @@ from tests.acceptance.test_context_projection import command as project
 from tests.acceptance.test_context_projection import service
 from tests.catalog.examples import finding, witnesses
 from tests.contract.test_model_observation_recovery import EXCHANGE, MODEL, TEXT, provider
-from tests.integration.test_knowledge_ordering import command, prepare
+from tests.integration.test_knowledge_ordering import RULES, command, prepare
 from tests.requirements.examples import gate, register, requirement, source, spec, workshop
 from tests.security.test_provider_transport import Keys, peer
 
@@ -55,7 +55,9 @@ async def test_a_stopped_item_invalidates_every_package_built_on_it(world, monke
     active = await case.promote(await case.ready(), 2)
     # The control package is built before the task uses the item and carries no knowledge.
     plain = context_ref(await context.project(w.request(), project(w, task, step.stage, adapter)))
-    admitted = await KnowledgeUse(w.service).use(w.request(), task, active.scope, "inspection")
+    admitted = await KnowledgeUse(w.service, RULES).use(
+        w.request(), task, active.scope, "inspection"
+    )
     assert admitted is not None and admitted.item == active
     # Stand-in for the configured selector (not yet wired, 229.25): the item reaches the
     # package as the existing evidence item, bound to the exact knowledge revision.

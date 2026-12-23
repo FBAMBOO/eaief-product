@@ -20,7 +20,7 @@ from eaief.services.retrieval.citations import evidence_segments
 from tests.acceptance.s1_verification_scenes import observe_script, prepare, wire
 from tests.acceptance.test_verification_delivery import publish, release
 from tests.catalog.examples import witnesses
-from tests.integration.test_knowledge_ordering import command, row
+from tests.integration.test_knowledge_ordering import RULES, command, row
 from tests.integration.test_knowledge_ordering import prepare as reviewers
 from tests.oracles.s1_verification import EDITION
 from tests.requirements.examples import meta, revise
@@ -85,7 +85,7 @@ async def activate(t, case, series):
     for index, stage in enumerate(("verified", "accepted", "active")):
         await case.vote(item, stage, case.actors[index])
         item = await case.promote(item, index)
-    admitted = await KnowledgeUse(w.service).use(w.request(), t.task, item.scope, series)
+    admitted = await KnowledgeUse(w.service, RULES).use(w.request(), t.task, item.scope, series)
     assert admitted is not None and admitted.item == item
     return item
 

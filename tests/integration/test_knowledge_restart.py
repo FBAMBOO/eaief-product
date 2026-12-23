@@ -131,7 +131,7 @@ async def tree(case, tag):
     right = await case.propose(f"{tag}-right", dependencies=(ref(root),))
     below = await case.propose(f"{tag}-below", dependencies=(ref(left),))
     task = w.target("task", "tsk")
-    assert await KnowledgeUse(w.service).use(w.request(), task, root.scope, f"{tag}-left")
+    assert await KnowledgeUse(w.service, RULES).use(w.request(), task, root.scope, f"{tag}-left")
     return {"root": root, "left": left, "right": right, "below": below}
 
 
@@ -143,7 +143,7 @@ async def tree(case, tag):
 )
 async def test_a_killed_notice_pass_resumes_to_the_uninterrupted_outcome(case, point, after):
     w = case.w
-    use = KnowledgeUse(w.service)
+    use = KnowledgeUse(w.service, RULES)
     killed = await tree(case, "killed")
     await revoke(case, killed["root"])
     code, out = await run(w, point, after)
@@ -190,7 +190,7 @@ async def stranded(case):
     item = await publish(case)
     child = await publish(case, "derived", dependencies=(ref(item),))
     draft = await case.propose("draft")
-    assert await KnowledgeUse(w.service).use(
+    assert await KnowledgeUse(w.service, RULES).use(
         w.request(), w.target("task", "tsk"), item.scope, "inspection"
     )
     async with transaction(w.database.store, w.ctx) as unit:
@@ -245,7 +245,7 @@ async def test_a_killed_footing_pass_resumes_to_the_uninterrupted_outcome(case, 
             assert await (await unit.security()).get("knowledge-footing-cursor", "position") is None
         # Delivered: the use is refused from the loss's own commit.
         with pytest.raises(MissingRecord, match="Support this knowledge rests on"):
-            await KnowledgeUse(w.service).use(
+            await KnowledgeUse(w.service, RULES).use(
                 w.request(), w.target("task", "tsk"), graph["item"].scope, "inspection"
             )
         resumed = await tick(restarted(w))

@@ -29,14 +29,15 @@ States (174.7 stands, no new state or edge):
   closes their effects.
 """
 
-from eaief.kernel.errors import StorageConflict
+from eaief.kernel.errors import MissingRecord, StorageConflict
 from eaief.kernel.refs import Ref
-from eaief.model import TaskState
+from eaief.model import KnowledgeItem, KnowledgeState, TaskState
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.storage import SecurityUnit
 from eaief.ports.workflow import Advance
 
 OUTSTANDING = "A knowledge notice against this task is outstanding."
+UNSUPPORTED = "Knowledge this task relied on rests on an item that is stopped or lost."
 ITERATE = frozenset({TaskState.ENRICHING, TaskState.RETRY_WAIT})
 REENTER = frozenset(
     {
@@ -77,6 +78,22 @@ async def outstanding(unit: SecurityUnit, task: Ref) -> bool:
 
 
 async def require_current(unit: SecurityUnit, task: Ref) -> None:
-    """Refuse an effect of a task while a knowledge notice against it is pending."""
+    """Refuse an effect of a task while a knowledge notice against it is pending.
+
+    Each active item the task relied on is checked as a use is (245.4.5): a stop or a loss of
+    footing anywhere below it holds the effect from that commit, before the pass reaches the item
+    and notifies the task. An item already stopped is skipped: its own notice reached the task.
+    """
+    from eaief.services.knowledge.use import standing
+
     if await outstanding(unit, task):
         raise StorageConflict(OUTSTANDING)
+    repo = await unit.repository(KnowledgeItem)
+    for key in await (await knowledge_data(unit)).relied("task", task.id):
+        latest = (await repo.history(key.id))[-1]
+        if latest.state != KnowledgeState.ACTIVE:
+            continue
+        try:
+            await standing(unit, Ref(key.kind, key.id, latest.revision, key.tenant))
+        except MissingRecord:
+            raise StorageConflict(UNSUPPORTED) from None

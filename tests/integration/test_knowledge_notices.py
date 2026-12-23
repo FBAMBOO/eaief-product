@@ -14,8 +14,8 @@ from eaief.services.knowledge import lifecycle as lifecycle_module
 from eaief.services.knowledge import use as use_module
 from eaief.services.knowledge.records import ref
 from eaief.services.policy import Enforcement
+from tests.integration.test_knowledge_ordering import RULES, command
 from tests.integration.test_knowledge_ordering import case as case
-from tests.integration.test_knowledge_ordering import command
 from tests.integration.test_knowledge_use import engine, publish, users
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
@@ -38,7 +38,7 @@ def check(notice, expected):
 @pytest.mark.case("knowledge-notice-dependants")
 async def test_each_stop_writes_one_notice_naming_every_recorded_dependant(case):
     w = case.w
-    use = KnowledgeUse(w.service)
+    use = KnowledgeUse(w.service, RULES)
     task, other = w.target("task", "tsk"), w.target("task", "tsk")
     parent = await publish(case)
     scope = parent.scope
@@ -121,7 +121,7 @@ async def test_a_use_and_a_revocation_that_overlap_miss_neither_outcome(case, mo
     try:
         store = SQLStore(connection, w.database.clock)
         use = KnowledgeUse(
-            Enforcement(store, w.database.clock, lambda: BuiltinEngine(w.database.clock))
+            Enforcement(store, w.database.clock, lambda: BuiltinEngine(w.database.clock)), RULES
         )
         revoke = command(w, w.ctx, m.RevokeKnowledge, item=ref(item), reason="Withdrawn.")
         if order == "use-first":
@@ -166,7 +166,7 @@ async def test_a_use_and_a_revocation_that_overlap_miss_neither_outcome(case, mo
         assert await use.use(w.request(), control, item.scope, "inspection") is None
         assert (await use.use(w.request(), control, item.scope, "other")).item == unrelated
         assert (
-            await KnowledgeUse(w.service).use(w.request(), control, item.scope, "other")
+            await KnowledgeUse(w.service, RULES).use(w.request(), control, item.scope, "other")
         ).item == unrelated
     finally:
         await connection.dispose()

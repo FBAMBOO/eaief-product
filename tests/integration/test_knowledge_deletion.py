@@ -312,7 +312,9 @@ async def test_a_deleted_source_object_leaves_every_source_side_place(world, del
             "requirements gate": (await gates.evaluate(w.request(), gate(w, t.task))).decision,
             # A task is served no item that rests on the object; a reviewer reads references only.
             "knowledge": (
-                await outcome(KnowledgeUse(engine).use(w.request(), t.task, active.scope, "x")),
+                await outcome(
+                    KnowledgeUse(engine, RULES).use(w.request(), t.task, active.scope, "x")
+                ),
                 read if isinstance(read, str) else VALUE in read.model_dump_json(),
             ),
         }

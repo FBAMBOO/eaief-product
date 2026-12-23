@@ -2,25 +2,34 @@
 
 A stop refuses every later use in its own commit. The governed pass then quarantines or flags each
 derived item, level by level, and quarantines every item whose evidence, object or source was lost.
+From the stop's commit every level is refused at use and at each task gate, before any pass has
+run (245.4.5).
 """
 
 import json
+from dataclasses import replace
 
 import pytest
 
 from eaief import model as m
-from eaief.kernel.errors import InvalidValue, MissingRecord
+from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict
+from eaief.model.information import EpistemicStatus, LifecycleStatus
 from eaief.model.state_machines import SourceState
 from eaief.ports import transaction
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.context.invalidation import invalidate
 from eaief.services.knowledge import Holds, Knowledge, KnowledgeRules, KnowledgeUse, Propagation
+from eaief.services.knowledge import propagation as propagation_module
+from eaief.services.knowledge import use as use_module
 from eaief.services.knowledge.records import ref
 from eaief.services.sources import Sources
+from eaief.services.task_knowledge import OUTSTANDING, UNSUPPORTED, require_current
+from tests.catalog.examples import Workshop, finding, witnesses
 from tests.integration.test_knowledge_notices import history
-from tests.integration.test_knowledge_ordering import RULES, command, row
+from tests.integration.test_knowledge_ordering import RULES, command, prepare, row
 from tests.integration.test_knowledge_ordering import case as case
-from tests.integration.test_knowledge_use import publish
+from tests.integration.test_knowledge_use import publish, ready
+from tests.requirements.examples import meta, source
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
 
@@ -71,7 +80,7 @@ async def revoke(case, item, reason="Withdrawn."):
 @pytest.mark.case("knowledge-derived-revocation")
 async def test_revoking_a_parent_quarantines_each_level_with_its_own_notice(case):
     w = case.w
-    use = KnowledgeUse(w.service)
+    use = KnowledgeUse(w.service, RULES)
     task = w.target("task", "tsk")
     parent = await publish(case)
     scope = parent.scope
@@ -114,7 +123,7 @@ async def test_revoking_a_parent_quarantines_each_level_with_its_own_notice(case
 async def test_supersession_flags_or_quarantines_the_child_by_its_class(case, setting):
     w = case.w
     case.service = Knowledge(w.service, rules(setting))
-    use = KnowledgeUse(w.service)
+    use = KnowledgeUse(w.service, RULES)
     task = w.target("task", "tsk")
     parent = await publish(case)
     scope = parent.scope
@@ -224,7 +233,7 @@ async def test_the_depth_bound_refuses_deeper_proposals_and_truncates_nothing(ca
 @pytest.mark.case("knowledge-footing-erased")
 async def test_an_erased_source_object_quarantines_what_rests_on_it(case):
     w = case.w
-    use = KnowledgeUse(w.service)
+    use = KnowledgeUse(w.service, RULES)
     task = w.target("task", "tsk")
     item = await publish(case)
     scope = item.scope
@@ -258,7 +267,7 @@ async def test_an_erased_source_object_quarantines_what_rests_on_it(case):
 @pytest.mark.case("knowledge-footing-revoked-source")
 async def test_a_revoked_source_quarantines_what_rests_on_it(case):
     w = case.w
-    use = KnowledgeUse(w.service)
+    use = KnowledgeUse(w.service, RULES)
     task = w.target("task", "tsk")
     item = await publish(case)
     obj = await row(w, m.InformationObject, case.obj)
@@ -276,7 +285,7 @@ async def test_a_revoked_source_quarantines_what_rests_on_it(case):
 @pytest.mark.case("knowledge-footing-unreadable")
 async def test_unreadable_evidence_is_refused_at_once_and_quarantined_by_the_pass(case):
     w = case.w
-    use = KnowledgeUse(w.service)
+    use = KnowledgeUse(w.service, RULES)
     task = w.target("task", "tsk")
     item = await publish(case)
     # An authorised catalogue writer reports the evidence unreadable. Its own checks still pass,
@@ -291,3 +300,226 @@ async def test_unreadable_evidence_is_refused_at_once_and_quarantined_by_the_pas
     assert applied.quarantined == {w.ctx.tenant: 1} and not applied.failed
     [moved] = [t for t in await transitions(w, item) if t.current == "quarantined"]
     assert moved.reason == "The evidence it rests on was unreadable."
+
+
+# Eight subjects, each with its own final witness: two chains of four, one witness per level.
+SUBJECTS = ("anvil", "bench", "crane", "drill", "easel", "forge", "gauge", "hoist")
+
+
+async def support(case, evidence, key):
+    """The same reviewers and procedure, with a claim and assessment on another witness."""
+    w = case.w
+    claim = m.Claim(
+        **meta(w, "clm"),
+        subjects=evidence.subjects,
+        predicate=evidence.predicate,
+        conclusion=evidence.conclusion,
+        citations=(key,),
+        material=True,
+        epistemic_status=EpistemicStatus.OBSERVED,
+        lifecycle_status=LifecycleStatus.RAW,
+    )
+    assessment = m.ClaimAssessment(
+        **meta(w, "asm"),
+        claim=ref(claim),
+        witnesses=(key,),
+        identity_matches=True,
+        authoritative=True,
+        final_in_force=True,
+        conclusion_supported=True,
+        competing_evidence=(),
+        outcome="supported",
+    )
+    async with transaction(w.database.store, w.ctx) as unit:
+        for record in (claim, assessment):
+            await (await unit.repository(type(record))).append(record, 0)
+    return replace(
+        case, claim=ref(claim), evidence=key, obj=evidence.object_ref, assessment=ref(assessment)
+    )
+
+
+@pytest.fixture
+async def ladder(world):
+    """A case on the first witness, and one case per witness for building chains."""
+    w = world
+    workshop = await Workshop(w).install()
+    await source(workshop, {n: finding((n,), "sealed") for n in SUBJECTS}, SUBJECTS)
+    workshop.later()
+    found = sorted(await witnesses(w), key=lambda pair: str(pair[0].subjects))
+    case = await prepare(w, *found[0])
+    return [await support(case, *pair) for pair in found]
+
+
+async def chain(cases, name):
+    """Publish one item per case, each resting on the one before it."""
+    levels = []
+    for index, level in enumerate(cases):
+        deps = (ref(levels[-1]),) if levels else ()
+        levels.append(await publish(level, f"{name}-{index}", dependencies=deps))
+    return levels
+
+
+async def served(use, w, scope, series):
+    """`served`, `none` (nothing occupies the slot) or the refusal's message."""
+    try:
+        got = await use.use(w.request(), w.target("task", "tsk"), scope, series)
+    except MissingRecord as refusal:
+        return str(refusal)
+    return "none" if got is None else "served"
+
+
+async def gate(w, task):
+    async with transaction(w.database.store, w.ctx) as unit:
+        try:
+            await require_current(unit, task)
+        except StorageConflict as refusal:
+            return str(refusal)
+    return "passes"
+
+
+async def unreadable(w, cause):
+    async with transaction(w.database.store, w.ctx) as unit:
+        await invalidate(unit, w.ctx, cause, "unreadable", w.service.ids, w.database.clock.now())
+
+
+GONE = "Knowledge rests on an item no longer in use."
+LOST = "Support this knowledge rests on is no longer available."
+
+
+@pytest.mark.ac("AC-15")
+@pytest.mark.case("knowledge-derived-chain-at-use")
+@pytest.mark.parametrize("cause", ["revoked", "unreadable"])
+async def test_every_level_of_a_chain_is_refused_from_the_stop_before_any_pass(ladder, cause):
+    """A chain of four, each level on its own witness (6a-2). The root is revoked, or its witness
+    reported unreadable; no pass runs. Every level is refused, the task that used the deepest
+    is held at its gates, and a sibling chain is served. After the pass the outcome holds."""
+    w = ladder[0].w
+    use = KnowledgeUse(w.service, RULES)
+    task = w.target("task", "tsk")
+    levels = await chain(ladder[:4], "left")
+    await chain(ladder[4:], "right")
+    scope = levels[0].scope
+    assert await use.use(w.request(), task, scope, "left-3")
+    assert await gate(w, task) == "passes"
+    if cause == "revoked":
+        await revoke(ladder[0], levels[0])
+    else:
+        await unreadable(w, ladder[0].evidence)
+    # Raw: the store as the stop left it, nothing applied yet.
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        assert await states(w, *levels[1:]) == ["active"] * 3
+        assert not await (await knowledge_data(unit)).outstanding(task)
+    # Delivered: every level refused at use, the deepest level's task held, the sibling served.
+    refused = [GONE] * 3 if cause == "revoked" else [LOST] * 4
+    first = 1 if cause == "revoked" else 0
+    assert [await served(use, w, scope, f"left-{i}") for i in range(first, 4)] == refused
+    assert await gate(w, task) == UNSUPPORTED
+    assert [await served(use, w, scope, f"right-{i}") for i in range(4)] == ["served"] * 4
+    applied = await propagation(case_of(ladder)).tick()
+    assert not applied.failed
+    assert await states(w, *levels[1:]) == ["quarantined"] * 3
+    assert [await served(use, w, scope, f"left-{i}") for i in range(4)] == ["none"] * 4
+    # The pass told the task through the deepest level's own notice.
+    assert await gate(w, task) == OUTSTANDING
+    assert [await served(use, w, scope, f"right-{i}") for i in range(4)] == ["served"] * 4
+
+
+def case_of(ladder):
+    return ladder[0]
+
+
+@pytest.mark.ac("AC-15")
+@pytest.mark.case("knowledge-derived-chain-ceiling")
+async def test_a_walk_past_the_fixed_ceiling_refuses(ladder, monkeypatch):
+    w = ladder[0].w
+    use = KnowledgeUse(w.service, RULES)
+    levels = await chain(ladder[:4], "left")
+    monkeypatch.setattr(use_module, "CEILING", 2)
+    assert await served(use, w, levels[0].scope, "left-2") == "served"
+    assert await served(use, w, levels[0].scope, "left-3") == (
+        "Knowledge rests on a chain too deep to check."
+    )
+
+
+@pytest.mark.ac("AC-15")
+@pytest.mark.case("knowledge-derived-depth-lowered")
+async def test_lowering_the_depth_bound_below_a_chain_fails_closed(ladder):
+    w = ladder[0].w
+    levels = await chain(ladder[:3], "left")
+    use = KnowledgeUse(w.service, rules(depth=1))
+    assert await served(use, w, levels[0].scope, "left-1") == "served"
+    assert await served(use, w, levels[0].scope, "left-2") == (
+        "Knowledge rests on a chain deeper than the configured bound."
+    )
+    assert await served(KnowledgeUse(w.service, RULES), w, levels[0].scope, "left-2") == "served"
+
+
+@pytest.mark.ac("AC-15")
+@pytest.mark.case("knowledge-class-removed")
+async def test_removing_a_class_that_live_items_use_fails_closed(case):
+    w = case.w
+    item = await publish(case)
+    # The item is of the `high_risk` class; these rules keep `catalogue_finding` only.
+    use = KnowledgeUse(w.service, rules(keep="catalogue_finding"))
+    assert await served(use, w, item.scope, "inspection") == (
+        "The knowledge class is no longer configured."
+    )
+    assert await served(KnowledgeUse(w.service, RULES), w, item.scope, "inspection") == "served"
+
+
+@pytest.mark.ac("AC-15")
+@pytest.mark.case("knowledge-footing-retry")
+async def test_a_failing_footing_cause_is_retried_and_the_pass_goes_on(ladder, monkeypatch):
+    w = ladder[0].w
+    first = await publish(ladder[0], "first")
+    second = await publish(ladder[1], "second")
+    for level in ladder[:2]:
+        await unreadable(w, level.evidence)
+    original = propagation_module.move
+    failures = []
+
+    async def failing(writer, item, *args, **kwargs):
+        if item.id == first.id and not failures:
+            failures.append(item.id)
+            raise StorageConflict("Injected failure.")
+        return await original(writer, item, *args, **kwargs)
+
+    monkeypatch.setattr(propagation_module, "move", failing)
+    applied = await propagation(ladder[0]).tick()
+    # The first cause failed and is recorded; the second was applied in the same tick.
+    assert applied.failed == {w.ctx.tenant: ["storage-conflict"]}
+    assert applied.quarantined == {w.ctx.tenant: 1}
+    assert await states(w, first, second) == ["active", "quarantined"]
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        assert await (await unit.security()).get("knowledge-footing-failed", "1")
+    again = await propagation(ladder[0]).tick()
+    assert not again.failed and again.quarantined == {w.ctx.tenant: 1}
+    assert await states(w, first, second) == ["quarantined", "quarantined"]
+    last = await propagation(ladder[0]).tick()
+    assert last.quarantined == {w.ctx.tenant: 0} and not last.failed
+
+
+@pytest.mark.ac("AC-15")
+@pytest.mark.case("knowledge-footing-unreadable-unrested")
+@pytest.mark.parametrize("kind", ["evidence", "information", "source"])
+async def test_unreadable_support_nothing_rested_on_refuses_a_later_proposal(case, kind):
+    w = case.w
+    obj = await row(w, m.InformationObject, case.obj)
+    cause = {"evidence": case.evidence, "information": case.obj, "source": obj.provenance.source}
+    await unreadable(w, cause[kind])
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        assert [c for _, c in await (await knowledge_data(unit)).stops(0, 10)] == [cause[kind]]
+    with pytest.raises(MissingRecord, match=LOST):
+        await case.propose()
+
+
+@pytest.mark.ac("AC-15")
+@pytest.mark.case("knowledge-footing-unreadable-promotion")
+async def test_a_candidate_whose_witness_became_unreadable_is_not_promoted(ladder):
+    w = ladder[0].w
+    candidate = await ready(ladder[0], "inspection")
+    control = await ready(ladder[1], "control")
+    await unreadable(w, ladder[0].evidence)
+    with pytest.raises(MissingRecord, match=LOST):
+        await ladder[0].promote(candidate, 2)
+    assert (await ladder[1].promote(control, 2)).state == "active"

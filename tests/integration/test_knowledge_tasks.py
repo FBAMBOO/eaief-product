@@ -12,11 +12,12 @@ from eaief.ports.delivery_storage import delivery_data
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.knowledge import KnowledgeUse, Propagation
 from eaief.services.knowledge.records import ref
-from eaief.services.task_knowledge import OUTSTANDING
+from eaief.services.task_knowledge import OUTSTANDING, UNSUPPORTED
 from tests.acceptance.test_verification_delivery import part, publish, raw, release, scene
 from tests.acceptance.test_verification_witnesses import observe
 from tests.catalog.examples import witnesses
 from tests.integration.test_knowledge_ordering import RULES, command, prepare
+from tests.integration.test_knowledge_use import publish as promoted
 from tests.oracles.workflow_history import ANALYSIS
 from tests.requirements.examples import meta
 from tests.workflow.embedded import embedded_analysis
@@ -67,7 +68,9 @@ async def item(w, consumer):
     [(evidence, key), *_] = [(e, k) for e, k in await witnesses(w) if e.is_final]
     case = await prepare(w, evidence, key)
     active = await case.promote(await case.ready(), 2)
-    admitted = await KnowledgeUse(w.service).use(w.request(), consumer, active.scope, "inspection")
+    admitted = await KnowledgeUse(w.service, RULES).use(
+        w.request(), consumer, active.scope, "inspection"
+    )
     assert admitted is not None and admitted.item == active
     assert not await pending(w, consumer)
     return case, active
@@ -176,6 +179,45 @@ async def test_a_stop_holds_the_model_call_and_the_delivery_until_reassessment(w
         data = await knowledge_data(unit)
         assert await data.settle(t.task, await data.through(t.task)) == 1
     assert not await pending(w, t.task)
+    again = await observe(w, t.ctx, t.adapter, t.package, text)
+    _, row, _, _ = await publish(t, release(t, again))
+    assert row.disposition == "released"
+
+
+@pytest.mark.case("knowledge-derived-chain-gates")
+async def test_a_stop_under_a_relied_item_holds_the_call_and_the_delivery_before_any_pass(world):
+    """The task relied on the deepest of four levels; the root is revoked and no pass has run.
+    No notice names the task yet, and both gates still hold it (245.4.5 b). After the pass
+    the deepest level's notice names it; settling that lets both through."""
+    w = world
+    t = await scene(w)
+    [(evidence, key), *_] = [(e, k) for e, k in await witnesses(w) if e.is_final]
+    case = await prepare(w, evidence, key)
+    levels = []
+    for name in ("inspection", "survey", "summary", "digest"):
+        deps = (ref(levels[-1]),) if levels else ()
+        levels.append(await promoted(case, name, dependencies=deps))
+    use = KnowledgeUse(w.service, RULES)
+    assert await use.use(w.request(), t.task, levels[0].scope, "digest")
+    text = raw(part(t))
+    observed = await observe(w, t.ctx, t.adapter, t.package, text)
+    await revoke(w, case, levels[0])
+    # Raw: the stop's notice names the second level's users only; nothing names this task.
+    assert not await pending(w, t.task)
+    # Delivered: both gates walk the relied item's footing and refuse.
+    with pytest.raises(StorageConflict, match=f"^{UNSUPPORTED}$"):
+        await observe(w, t.ctx, t.adapter, t.package, text)
+    with pytest.raises(StorageConflict, match=f"^{UNSUPPORTED}$"):
+        await t.gate.release(w.request(), release(t, observed))
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        assert await (await delivery_data(unit)).head(t.task) is None
+    await Propagation(w.service, RULES, (w.ctx,)).tick()
+    with pytest.raises(StorageConflict, match=HELD):
+        await observe(w, t.ctx, t.adapter, t.package, text)
+    async with transaction(w.database.store, w.ctx) as unit:
+        data = await knowledge_data(unit)
+        assert await data.settle(t.task, await data.through(t.task)) == 1
+    # The relied item is quarantined, so it no longer counts as relied on; the task proceeds.
     again = await observe(w, t.ctx, t.adapter, t.package, text)
     _, row, _, _ = await publish(t, release(t, again))
     assert row.disposition == "released"
