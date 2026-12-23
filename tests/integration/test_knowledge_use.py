@@ -20,6 +20,7 @@ from eaief.services.policy import Enforcement
 from tests.integration.test_knowledge_ordering import RULES, command, row
 from tests.integration.test_knowledge_ordering import case as case
 from tests.policy.examples import permit
+from tests.requirements.examples import revise
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
 SCOPE = "tenant"
@@ -158,13 +159,14 @@ async def test_a_revocation_through_one_engine_stops_the_next_read_of_another(ca
     task = w.target("task", "tsk")
     first = await publish(case)
     second = await publish(case, "other")
+    third = await publish(case, "third")
     connection = await engine(w.database)
     try:
         store = SQLStore(connection, w.database.clock)
         other = KnowledgeUse(
             Enforcement(store, w.database.clock, lambda: BuiltinEngine(w.database.clock)), RULES
         )
-        for series, item in (("inspection", first), ("other", second)):
+        for series, item in (("inspection", first), ("other", second), ("third", third)):
             assert (await other.use(w.request(), task, first.scope, series)).item == item
         await case.service.execute(
             w.request(),
@@ -173,5 +175,47 @@ async def test_a_revocation_through_one_engine_stops_the_next_read_of_another(ca
         # No process memory, epoch or expiry answers for the store: the next read sees the stop.
         assert await other.use(w.request(), task, first.scope, "inspection") is None
         assert (await other.use(w.request(), task, first.scope, "other")).item == second
+        # The third slot is unchanged, but a notice against its item now holds it back: the other
+        # engine keeps no admitted result either (K10b, 245.4.7).
+        async with transaction(w.database.store, w.ctx) as unit:
+            await issue(
+                unit,
+                w.ctx,
+                w.service.ids,
+                w.database.clock.now(),
+                w.target("policy_decision", "pol"),
+                ref(third),
+                "Under review.",
+                (ref(third),),
+            )
+        with pytest.raises(MissingRecord, match="outstanding"):
+            await other.use(w.request(), task, first.scope, "third")
+        assert (await other.use(w.request(), task, first.scope, "other")).item == second
     finally:
         await connection.dispose()
+
+
+@pytest.mark.case("knowledge-use-latest-revision")
+async def test_a_slot_naming_an_earlier_revision_is_refused(case):
+    """The publication slot still names an active revision, but a later revision of the same item
+    exists (written here directly, as an interleaved writer would leave it): the use is refused
+    by the latest-revision check alone (K1, 245.4.7). Control: another item is served."""
+    w = case.w
+    use = KnowledgeUse(w.service, RULES)
+    task = w.target("task", "tsk")
+    first = await publish(case)
+    second = await publish(case, "other")
+    assert (await use.use(w.request(), task, first.scope, "inspection")).item == first
+    later = revise(first, revision=first.revision + 1)
+    async with transaction(w.database.store, w.ctx) as unit:
+        await (await unit.repository(m.KnowledgeItem)).append(later, first.revision)
+    # Raw: the slot still names the earlier revision, which is active and in scope.
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        assert await (await knowledge_data(unit)).active(first.scope, "inspection") == ref(first)
+        rows = await (await unit.repository(m.KnowledgeItem)).history(first.id)
+    assert [r.state for r in rows[-2:]] == ["active", "active"]
+    # Delivered: refused, and the refused use is not recorded.
+    with pytest.raises(MissingRecord, match=r"^Knowledge is not active\.$"):
+        await use.use(w.request(), task, first.scope, "inspection")
+    assert await users(w, ref(later)) == ()
+    assert (await use.use(w.request(), task, first.scope, "other")).item == second

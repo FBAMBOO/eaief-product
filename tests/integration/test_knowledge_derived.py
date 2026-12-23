@@ -7,7 +7,7 @@ run (245.4.5).
 """
 
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 import pytest
 
@@ -29,7 +29,7 @@ from tests.integration.test_knowledge_notices import history
 from tests.integration.test_knowledge_ordering import RULES, command, prepare, row
 from tests.integration.test_knowledge_ordering import case as case
 from tests.integration.test_knowledge_use import publish, ready
-from tests.requirements.examples import meta, source
+from tests.requirements.examples import meta, revise, source
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
 
@@ -523,3 +523,100 @@ async def test_a_candidate_whose_witness_became_unreadable_is_not_promoted(ladde
     with pytest.raises(MissingRecord, match=LOST):
         await ladder[0].promote(candidate, 2)
     assert (await ladder[1].promote(control, 2)).state == "active"
+
+
+@pytest.mark.case("knowledge-derived-cycle")
+async def test_a_recorded_cycle_refuses_a_proposal_resting_on_it(case):
+    """Corrupted data: later revisions of a root and of its child name each other, an exact-revision
+    cycle. A proposal resting on it is refused (lifecycle.derivation walks with an on-path set);
+    without that set the walk does not end. Control: a proposal on the child, before the
+    corruption, is accepted."""
+    w = case.w
+    root = await publish(case)
+    child = await publish(case, "derived", dependencies=(ref(root),))
+    control = await case.propose("control", dependencies=(ref(child),))
+    assert control.state == "candidate"
+    later = replace(ref(child), revision=child.revision + 1)
+    looped = revise(root, revision=root.revision + 1, dependencies=[asdict(later)])
+    back = revise(child, revision=later.revision, dependencies=[asdict(ref(looped))])
+    async with transaction(w.database.store, w.ctx) as unit:
+        repo = await unit.repository(m.KnowledgeItem)
+        await repo.append(looped, root.revision)
+        await repo.append(back, child.revision)
+    with pytest.raises(InvalidValue, match=r"^Knowledge dependencies form a cycle\.$"):
+        await case.propose("looped", dependencies=(ref(looped),))
+    # Raw: nothing was proposed on the looped revision.
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        rows = await (await unit.repository(m.KnowledgeItem)).list()
+    assert not [r for r in rows if r.series == "looped"]
+
+
+@pytest.mark.case("knowledge-pass-two-engines")
+@pytest.mark.parametrize("setting", ["flag", "quarantine"])
+async def test_two_engines_running_the_pass_at_once_apply_each_effect_once(case, setting):
+    """Finding H (245.4.7). Two engines run the pass over the same supersession notice. The
+    second reads the notice's pending effects, then waits while the first applies every effect;
+    it then finds them done in its own write and applies nothing. Control: the first pass applies
+    the effect once, as a single pass does."""
+    import anyio
+
+    from eaief.adapters.policy.builtin import BuiltinEngine
+    from eaief.adapters.storage import SQLStore
+    from eaief.services.policy import Enforcement
+    from tests.integration.test_knowledge_use import engine
+
+    w = case.w
+    configured = rules(setting)
+    case.service = Knowledge(w.service, configured)
+    parent = await publish(case)
+    child = await publish(case, "derived", dependencies=(ref(parent),))
+    successor = await case.ready()
+    await case.promote(successor, 2, replaces=ref(parent))
+    [notice] = await notices(w, ref(parent))
+    connection = await engine(w.database)
+    try:
+        clock = w.database.clock
+        store = SQLStore(connection, clock)
+        first = propagation(case, configured)
+        second = Propagation(
+            Enforcement(store, clock, lambda: BuiltinEngine(clock)), configured, (w.request(),)
+        )
+        entered, applied = anyio.Event(), anyio.Event()
+        target = second._target
+        results = {}
+
+        async def held(*args):
+            entered.set()
+            await applied.wait()
+            return await target(*args)
+
+        second._target = held
+
+        async def late():
+            results["second"] = await second.tick()
+
+        with anyio.fail_after(60):
+            async with anyio.create_task_group() as group:
+                group.start_soon(late)
+                await entered.wait()
+                results["first"] = await first.tick()
+                between = (await notices(w, ref(parent)))[0]
+                applied.set()
+    finally:
+        await connection.dispose()
+    tenant = w.ctx.tenant
+    one, two = results["first"], results["second"]
+    assert not one.failed and not two.failed
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        flags = await (await knowledge_data(unit)).flagged(ref(child))
+    # Raw: the notice took no further revision from the second pass; one transition or one flag.
+    after = (await notices(w, ref(parent)))[0]
+    assert after == between and after.revision > notice.revision
+    assert {e.status for e in after.effects if e.target.id == child.id} == {"done"}
+    moved = [t for t in await transitions(w, child) if t.current == "quarantined"]
+    if setting == "flag":
+        assert (one.flagged[tenant], two.flagged[tenant]) == (1, 0)
+        assert len(flags) == 1 and moved == [] and await states(w, child) == ["active"]
+    else:
+        assert (one.quarantined[tenant], two.quarantined[tenant]) == (1, 0)
+        assert flags == () and len(moved) == 1 and await states(w, child) == ["quarantined"]
