@@ -766,3 +766,147 @@ Searches, run in parallel:
     open flag.
   - Its limit: it guards the append only. Here the same transaction also
     writes the index, the receipt and the audit entry.
+
+### One deletion path reaches every place (229.36, issue 63)
+
+The test walks every row of the 229.30 inventory (ruling 231.9). Each row
+is walked at once and after a restart, for three kinds of deletion: by
+request, by a tombstone from the source, and by a tombstone while a hold
+preserves the object. It keeps the stored bytes (raw) apart from what each
+product read returns (delivered). Two defects turned up. Both are fixed as a
+guard at the read.
+
+Issue 63, observation output after erasure:
+- Trigger: a context-backed call's output repeats a cited source text, and
+  the source object is then deleted.
+- Expected: no reader gets the output (AC-16 as read in 231.5). An output
+  whose package is intact stays readable byte for byte.
+- Observed on the starting tree, on both stores: input reproduction reported
+  `erased`, but a reader with `observation.read` got every output back byte
+  for byte. That included the answer that repeats the erased source.
+- Change: the journal reader refuses the whole observation when the input
+  record names a context package with any erased position. The scripted
+  replay reads through this reader, so it is covered too. A missing input
+  record is missing lineage and is also refused.
+  - The check runs again after the policy decision, so an erasure that
+    commits during the read is not missed.
+  - A direct prompt has no package, and nothing changes for it.
+  - A context-backed call keeps no observed input, so the scripted adapter
+    already refuses to load it into a replay. Only a direct prompt can be
+    replayed.
+
+Catalogue resolution between a deletion and the next derivation pass:
+- Trigger: a source object is deleted, and the catalogue is resolved, or a
+  gate evaluated, before the next `catalogue.derive` pass.
+- Expected: `Unknown(no_record)` and a blocked gate, at once.
+- Observed on the starting tree (SQLite, both deletion modes): resolution
+  returned the fact with the deleted object's evidence as its witness, and
+  the gate read `ready`. Only after the derivation pass did resolution return
+  `Unknown(no_record)` and the gate `blocked`.
+- Change: a witness whose source object is marked deleted is withheld by
+  every witness read. The deletion already records that mark on the object
+  head, so no new write dependency is needed.
+  - Resolution skips such a witness, as the derivation pass will. The result
+    is no record, not a withheld one.
+  - Knowledge gives its existing refusal, "Evidence is no longer available.",
+    so its tests are unchanged.
+
+`tests/integration/test_knowledge_deletion.py`, three tests, each run for
+each kind of deletion:
+- Rows above the package (sources settings, archive, registry, retrieval
+  index, catalogue, retrieval results, requirements gate), and the knowledge
+  service.
+  - The settings no longer list the object. Archive and registry reads,
+    and the stored retrieval result, give `MissingRecord`.
+  - Retrieval returns no hit carrying the object.
+  - The catalogue gives `Unknown(no_record)` and the gate `blocked`.
+  - A task is served no item. The reviewer's read of the item holds
+    references only.
+- The package and the rows below it (context, projections, verification,
+  workflow and actions, receipts).
+  - Reopen reports "not verifiable: erased item". Reproduction reports
+    `erased` with no wire.
+  - A new projection does not include the object.
+  - The released delivery gives no raw and no delivered answer.
+  - The raw scan finds the bytes in none of the workflow, action, task,
+    operation, audit, outbox, security, policy or receipt tables.
+- Model outputs (issue 63).
+  - Delivered: both outputs of the erased package are refused, every time.
+    That covers the released answer and the repeat, a read whose policy
+    decision returns only after the deletion commits, both walks, and after
+    a hold ends.
+  - Controls: a call whose package never held the object, and a direct
+    prompt, read back equal to the observations taken before the deletion.
+    The direct prompt's replay still returns its text. The intact package
+    still reopens as verified.
+- Raw, in every test: before the deletion the bytes are in
+  `context_item_texts`. After it they are gone from there at once, under a
+  hold too. The immutable tables keep them, as 231.5 allows: revisions,
+  source blobs, settings history, index segments and delivery decisions.
+- Under a hold, `knowledge_preserved_segments` also keeps the bytes, and only
+  `Holds.inspect` returns them. When the hold is released that copy is
+  removed, inspection reports `MissingRecord`, and the refusals above
+  stand.
+
+Timings with coverage under the 60 s default (slowest variant):
+
+| Test | SQLite | PostgreSQL 14 | PostgreSQL 19 |
+|---|---|---|---|
+| Rows above the package | 23.2 s | 18.2 s | 15.9 s |
+| Package and below | 21.3 s | at most 16.6 s | at most 14.9 s |
+| Model outputs | 19.3 s | at most 16.6 s | at most 14.9 s |
+
+Faults, each red on all three stores:
+- The journal reader does not check the package.
+- The reader checks the package only before the policy decision.
+- The catalogue keeps a deleted witness, neither skipped nor withheld.
+- The catalogue withholds a deleted witness but does not skip it.
+- Other witness reads accept a deleted witness. The gate then reads `ready`.
+
+Interpretations and limits:
+- The reader refuses on erasure, not on a knowledge stop. A stop leaves its
+  deliveries readable and flagged (229.32), so the outputs behind them stay
+  readable as well.
+- The adapter does not re-check each position's current access: adapters
+  may not import services. The read still requires `observation.read` with
+  the call's classification.
+- The task runtime's internal reads of the call it has just made are not
+  routed through this guard. They happen before any deletion can name the
+  call.
+- The rows above the package are tested as they stand (231.9). No storage of
+  WP-08 to WP-10 was rewritten.
+
+Searches, run in parallel:
+- Issue 63 reuses the research above ("Observation output after erasure,
+  issue 63", Synapse v1.98.0). Its requirement is a package check across
+  readers, with observation, raw and delivered outcomes kept apart, and the
+  stored bytes inspected under and after a hold. The test does each of
+  these.
+- Failure point, catalogue. Terms: "github derived index tombstone source
+  deleted filter at read before compaction deleted lookup tests".
+  - Read apache/lucene, tag releases/lucene/9.0.0: `KnnVectorQuery.searchLeaf`
+    with `TestKnnVectorQuery.testDeletes` and `testAllDeletes`. This is the
+    fix for LUCENE-10040, where nearest-neighbour search had returned
+    deleted documents.
+  - The technique: the derived structure is searched with the segment's
+    live-documents set passed in. A deleted document is never a candidate,
+    so the step gives the correct result directly. The tests delete at
+    random and with every document deleted, and assert that no deleted
+    document comes back.
+  - Taken: resolution consults the deletion mark recorded on the object head
+    while it builds the answer, rather than waiting for the derivation pass.
+  - Its limits: the live set belongs to an immutable segment opened by the
+    reader. Here the mark is read in the same transaction as the witness.
+  - Also reviewed: sochdb-vector 2.0.5, `src/tombstones.rs`
+    (`TombstoneManager.filter_deleted`, `compact`). It keeps an in-memory
+    deleted set, filters results after the search and over-fetches to make
+    up the count. Not taken: the in-memory set is lost on restart unless
+    its file is replayed, and the post-filter can return fewer results.
+- Containment point. Terms: "github lucene liveDocs deleted documents
+  filtered at search before merge source code test".
+  - The same Lucene release. The technique: deleted documents are kept as
+    bytes until a merge, and every read skips them through `getLiveDocs()`.
+  - Taken: the bytes stay in the immutable records (231.5) while every
+    witness read withholds the deleted object.
+  - Its limits: Lucene reclaims the bytes at the merge, and WP-14 removes
+    none from immutable records.

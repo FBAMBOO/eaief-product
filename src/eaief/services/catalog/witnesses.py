@@ -37,6 +37,9 @@ class Observation:
     evidence: Evidence
     readable: bool
     withheld: bool
+    # The source object was deleted after the witness was derived (229.36): every read withholds
+    # it at once, before the derivation pass closes the witness.
+    deleted: bool = False
 
 
 def authorized(evidence: Evidence) -> bool:
@@ -61,7 +64,7 @@ async def observation(unit: SecurityUnit, view: Audience, hit: EvidenceHit) -> O
     allowed = readable(view, obj)
     if allowed and head.object_ref != e.object_ref:
         allowed = readable(view, await objects.get(head.object_ref))
-    return Observation(ref, e, allowed, hit.withheld or head.withheld)
+    return Observation(ref, e, allowed, hit.withheld or head.withheld or head.deleted, head.deleted)
 
 
 @dataclass(frozen=True)
@@ -86,6 +89,9 @@ async def bound_witness(
     data = await catalogue_data(unit)
     seen = await observation(unit, view, await data.witness_hit(ref.id))
     evidence = seen.evidence
+    if seen.ref == ref and seen.readable and seen.deleted:
+        # The refusal knowledge gives for a deleted object, now given before the derivation pass.
+        raise MissingRecord("Evidence is no longer available.")
     if (
         seen.ref != ref
         or not seen.readable

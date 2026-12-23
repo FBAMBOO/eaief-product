@@ -88,6 +88,9 @@ class Answer:
             if ref not in self.cache:
                 self.cache[ref] = await observation(self.unit, self.view, hit)
             row = self.cache[ref]
+            if row.deleted:
+                # As the derivation pass will leave it: no record, rather than a withheld one.
+                continue
             if row.evidence.predicate != attribute or (
                 not expanded and row.evidence.subjects != names
             ):

@@ -5,7 +5,8 @@ from typing import Protocol
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import MissingRecord, ObservationUnconfirmed, PolicyDenied
 from eaief.kernel.refs import Ref
-from eaief.model import JsonObject, ModelObservation, PolicyDecision
+from eaief.model import JsonObject, ModelInputRecord, ModelObservation, PolicyDecision
+from eaief.ports.context_storage import context_data
 from eaief.ports.storage import ModelReservationWrite, Store, transaction
 
 from .observations import CompletionReservation
@@ -101,12 +102,13 @@ class JournalAccess:
         return ref
 
     async def read_observation(self, ctx: RequestContext, identifier: str) -> ModelObservation:
-        """Return the latest locally stored revision after the ordinary classification-aware read check."""
-        async with transaction(self.store, ctx, write=False) as unit:
-            rows = await (await unit.repository(ModelObservation)).history(identifier)
-        if not rows:
-            raise MissingRecord("Model call unavailable.")
-        result = rows[-1]
+        """Return the latest locally stored revision after the ordinary classification-aware read check.
+
+        The whole output of a context-backed call is refused once an item of its package is erased,
+        as input reproduction is (#63). The lineage is checked again after the policy decision, so
+        an erasure that commits during the read is not missed; a direct prompt has no package.
+        """
+        result = await self._current(ctx, identifier, None)
         if result.call is None:
             raise MissingRecord("Model call unavailable.")
         ref = Ref("model_observation", result.id, result.revision, ctx.tenant)
@@ -127,4 +129,20 @@ class JournalAccess:
             or decision.tenant != ctx.tenant
         ):
             raise PolicyDenied()
+        return await self._current(ctx, identifier, result)
+
+    async def _current(
+        self, ctx: RequestContext, identifier: str, expected: ModelObservation | None
+    ) -> ModelObservation:
+        async with transaction(self.store, ctx, write=False) as unit:
+            rows = await (await unit.repository(ModelObservation)).history(identifier)
+            if not rows or (expected is not None and rows[-1] != expected):
+                raise MissingRecord("Model call unavailable.")
+            result = rows[-1]
+            # A missing input record is missing lineage: refuse rather than guess (#63).
+            record = await (await unit.repository(ModelInputRecord)).get(result.input_record)
+            if record.context is not None and await (await context_data(unit)).erased(
+                record.context
+            ):
+                raise MissingRecord("Model call unavailable.")
         return result
