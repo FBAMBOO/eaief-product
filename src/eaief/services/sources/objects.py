@@ -1,5 +1,7 @@
 """Transactional revisions, withdrawals and quarantine observations for a source locator."""
 
+from collections.abc import Sequence
+
 from pydantic import Field
 
 from eaief.kernel.canonical import canonical_json, digest
@@ -33,6 +35,10 @@ class Head(Value):
     withheld: bool = False
 
     quarantine_snapshot: Ref | None = None
+    # The revisions that withdrew the object by deletion, by tombstone or by request (239.3). A
+    # head written before this field existed carries None, and every withdrawal it has is read as
+    # a deletion, failing closed.
+    erased: tuple[int, ...] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class QuarantineItem(Value):
@@ -60,6 +66,43 @@ async def object_head(data: SourceData, source: Ref, locator: str) -> Head | Non
     return head
 
 
+def withdrawn(
+    history: Sequence[InformationObject], revision: int, erased: tuple[int, ...] | None
+) -> bool:
+    """Whether this revision of the object is withdrawn from every ordinary read (ruling 239.3).
+
+    This is the one rule for every read of captured content. A withdrawal revision itself carries
+    no readable content. A revision that a deletion follows, by tombstone or by request, is
+    unreachable for good, whatever is admitted later at the same locator. A quarantine is not a
+    deletion: releasing it makes the earlier revisions readable again. `erased` lists the deletion
+    revisions recorded on the head; None, for a head written before they were recorded, reads
+    every withdrawal as a deletion.
+    """
+    revoked = [o.revision for o in history if o.lifecycle_status == LifecycleStatus.REVOKED]
+    marks = revoked if erased is None else erased
+    return revision in revoked or any(mark >= revision for mark in marks)
+
+
+def erasures(head: Head | None, history: Sequence[InformationObject]) -> tuple[int, ...]:
+    """The deletion revisions a rewritten head carries forward; a head without the record converts
+    every earlier withdrawal into a deletion, failing closed."""
+    if head is None:
+        return ()
+    if head.erased is not None:
+        return head.erased
+    return tuple(o.revision for o in history if o.lifecycle_status == LifecycleStatus.REVOKED)
+
+
+async def admitted(unit: SecurityUnit, ref: Ref) -> bool:
+    """Whether one stored revision of an information object may reach an ordinary reader."""
+    history = await (await unit.repository(InformationObject)).history(ref.id)
+    if not any(o.revision == ref.revision for o in history):
+        return False
+    latest = history[-1].provenance
+    head = await object_head(await source_data(unit), latest.source, latest.locator)
+    return not withdrawn(history, ref.revision, head.erased if head else None)
+
+
 async def reachable(
     unit: SecurityUnit,
     source: Ref,
@@ -70,10 +113,10 @@ async def reachable(
 ) -> bool:
     """Whether content captured for a locator may still reach an ordinary reader (ruling 239.3).
 
-    The decision is by object and revision. A raw revision that a withdrawal (deletion by
-    tombstone or by request, or quarantine) follows is unreachable for good. Only revisions
-    admitted after the last withdrawal are readable, through the snapshot that captured them and
-    its descendants, or through a registration no older than the admitting source revision.
+    The decision is by object and revision, by `withdrawn`. A raw revision that a deletion
+    follows is unreachable for good; a locator withheld now is unreachable until it is released.
+    A readable revision is read through the snapshot that captured it and its descendants, or
+    through a registration no older than the source revision that admitted it.
     """
     data = await source_data(unit)
     head = await object_head(data, source, locator)
@@ -85,8 +128,7 @@ async def reachable(
         return True
     if head.deleted or head.withheld:
         return False
-    last = max(withdrawals)
-    live = [o for o in history if o.revision > last]
+    live = [o for o in history if not withdrawn(history, o.revision, head.erased)]
     if not live:
         return False
     if registration is not None:
@@ -105,7 +147,7 @@ async def reachable(
     while step is not None and step not in seen:
         seen.add(step)
         if step in captured:
-            return captured[step] > last
+            return not withdrawn(history, captured[step], head.erased)
         header = await data.get("source_views", source.id, step)
         previous = header.unpack().get("previous") if header else None
         step = previous if isinstance(previous, str) else None
@@ -200,6 +242,7 @@ class ObjectWriter:
                 ),
             )
             if head is not None and not head.deleted and head.quarantine_snapshot is None:
+                erased = await self._erasures(unit, head)
                 ref = await self._withdraw(unit, head, f"Source quarantine: {observation.reason}.")
                 await save_head(
                     data,
@@ -210,6 +253,7 @@ class ObjectWriter:
                         address=head.address,
                         withheld=True,
                         quarantine_snapshot=record.snapshot,
+                        erased=erased,
                     ),
                 )
             return
@@ -243,12 +287,22 @@ class ObjectWriter:
             epistemic_status=EpistemicStatus.OBSERVED,
             lifecycle_status=LifecycleStatus.RAW,
         )
+        erased = await self._erasures(unit, head)
         ref = await self.append(unit, obj, "Source record ingested.")
         await save_head(
             data,
             self.source,
-            Head(locator=record.locator, object_ref=ref, address=observation.address),
+            Head(
+                locator=record.locator, object_ref=ref, address=observation.address, erased=erased
+            ),
         )
+
+    @staticmethod
+    async def _erasures(unit: SecurityUnit, head: Head | None) -> tuple[int, ...]:
+        if head is None or head.erased is not None:
+            return erasures(head, ())
+        history = await (await unit.repository(InformationObject)).history(head.object_ref.id)
+        return erasures(head, history)
 
     async def _withdraw(self, unit: SecurityUnit, head: Head, reason: str) -> Ref:
         previous = await (await unit.repository(InformationObject)).get(head.object_ref)
@@ -278,11 +332,18 @@ class ObjectWriter:
         if head is None or head.deleted:
             return
         await (await unit.repository(Tombstone)).append(tombstone, 0)
+        erased = await self._erasures(unit, head)
         ref = await self._withdraw(unit, head, "Source locator withdrawn.")
         await save_head(
             data,
             self.source,
-            Head(locator=head.locator, object_ref=ref, address=head.address, deleted=True),
+            Head(
+                locator=head.locator,
+                object_ref=ref,
+                address=head.address,
+                deleted=True,
+                erased=(*erased, ref.revision),
+            ),
         )
         affected = await invalidate(unit, self.ctx, head.object_ref, "erased", self.ids, self.now)
         await issue(

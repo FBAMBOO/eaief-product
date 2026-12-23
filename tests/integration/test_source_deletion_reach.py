@@ -13,6 +13,7 @@ from eaief import model as m
 from eaief.adapters.policy.builtin import BuiltinEngine
 from eaief.adapters.sources.local import MemoryConnector, MemoryOptions
 from eaief.adapters.sources.plugins import Factory
+from eaief.kernel.canonical import digest
 from eaief.kernel.errors import EAIEFError, MissingRecord
 from eaief.kernel.plugins import Plugin, discover_plugins
 from eaief.kernel.refs import Ref
@@ -257,7 +258,10 @@ async def test_held_object_is_read_through_hold_inspection_only(world):
 
 
 async def test_withheld_revision_is_unreachable_through_earlier_snapshot(world):
-    """239.5, named separately: quarantine withholds on the next read, release readmits."""
+    """239.5, named separately: quarantine withholds on the next read, release readmits.
+
+    A quarantine is not a deletion (239.3.1, 245.4.1): after the release the earlier snapshot
+    returns its own revision again, by the rule every read applies."""
     w = world
     await w.install(permit("*"))
     service = Sources(w.service, {})
@@ -281,7 +285,44 @@ async def test_withheld_revision_is_unreachable_through_earlier_snapshot(world):
     )
     assert await ingest.release(w.request(), relaxed, s2, NOTICE)
     assert await fetched(w, service, relaxed, s2) == oversized
-    assert await fetched(w, service, relaxed, s1) is MissingRecord
+    assert await fetched(w, service, relaxed, s1) == RECORDS[NOTICE]
+
+
+async def legacy(w, source, locator=NOTICE):
+    """Store the head as a head written before deletion revisions were recorded on it."""
+    async with transaction(w.database.store, w.ctx, True) as unit:
+        data = await source_data(unit)
+        row = await data.get("object_heads", source.id, digest(locator))
+        document = dict(row.unpack())
+        assert document.pop("erased") is not None
+        await data.put("object_heads", source.id, digest(locator), JsonObject(document))
+
+
+async def test_a_head_without_recorded_deletions_reads_every_withdrawal_as_one(world):
+    """245.4.1: a head stored before deletions were recorded fails closed, and so does its next
+    rewrite: a released quarantine then keeps the earlier revision unreachable."""
+    w = world
+    s = await ingested(w)
+    oversized = "The kiln inspection notice now carries an attachment too large to admit here."
+    rules = {"ingestion": {"raw_bytes": 64}}
+    later = await s.service.configure(
+        w.request(), s.first, JsonObject({"records": RECORDS | {NOTICE: oversized}} | rules), {}
+    )
+    s2 = (await s.ingest.run(w.request(), later)).snapshot
+    assert (await head(w, later)).erased == ()
+    await legacy(w, later)
+    assert (await head(w, later)).erased is None
+    relaxed = await s.service.configure(
+        w.request(), later, JsonObject({"records": RECORDS | {NOTICE: oversized}}), {}
+    )
+    assert await s.ingest.release(w.request(), relaxed, s2, NOTICE)
+    # Raw: the release rewrote the head and converted the quarantine into a recorded deletion.
+    revoked = [o.revision for o in await history(w, relaxed) if o.lifecycle_status == "revoked"]
+    assert (await head(w, relaxed)).erased == tuple(revoked) == (2,)
+    # Delivered: the released revision is readable, the earlier one is not.
+    assert await fetched(w, s.service, relaxed, s2) == oversized
+    assert await fetched(w, s.service, relaxed, s.s1) is MissingRecord
+    assert await fetched(w, s.service, relaxed, s.s1, SIBLING) == LIVE
 
 
 @pytest.mark.parametrize("later", ["unchanged", "changed", "returned"])

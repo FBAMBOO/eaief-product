@@ -39,7 +39,7 @@ from eaief.services.verification import DeliveryGate, Verification
 from tests.acceptance.test_context_projection import command as project
 from tests.acceptance.test_retrieval_findings import plan_for
 from tests.acceptance.test_verification_delivery import part, publish, raw, release, scene
-from tests.catalog.examples import finding
+from tests.catalog.examples import Workshop, finding
 from tests.contract.test_model_observation_recovery import EXCHANGE, provider
 from tests.contract.test_model_observation_recovery import request as prompt_request
 from tests.integration.test_knowledge_ordering import RULES, command
@@ -437,3 +437,166 @@ async def test_a_deleted_source_object_leaves_no_model_output_readable(world, de
     # A hold kept the bytes for the hold path; the output stays refused once it ends.
     assert await outcome(journal.read_observation(w.request(), repeated.id)) == "MissingRecord"
     gone.record(request, seen)
+
+
+REOPENED = "Brass valve 4471 reopened"
+
+
+async def readmit(w, t, gone, value):
+    """The source carries the locator again with new bytes; the catalogue derives it again."""
+    current = await t.catalogue.sources.current(w.request(), gone.src)
+    record = finding(t.s.subjects, value) | {"predicate": "inspection"}
+    current = await t.catalogue.sources.configure(
+        w.request(), current, Workshop.configuration({"inspection": record}), {}
+    )
+    await t.catalogue.ingest(current)
+    # One notice per object per batch: the withdrawal, then the re-admission.
+    while await t.catalogue.derive(current):
+        pass
+    t.catalogue.later()
+    return current
+
+
+async def history_reads(w, t, index, text, *sources):
+    """Delivered: the governed index with history and retrieval with history, both over the
+    projection as it stands, then the index again after a rebuild from the store; each as the
+    revisions (and standings) of the scene's object."""
+    q = m.SearchQuery(text=text, limit=50, as_of=w.database.clock.now(), history=True)
+    retrieval = Retrieval(index, sources=t.catalogue.sources)
+    plan = plan_for(w, sources, text, ("lexical",), history=True, limit=10)
+    out = [sorted((h.revision_ref.revision, h.standing) for h in await index.query(w.ctx, q))]
+    found = await retrieval.execute(w.ctx, plan)
+    out.append(sorted(r.object_ref.revision for r in found if r.object_ref is not None))
+    await index.rebuild_from_store(w.request())
+    out.append(sorted((h.revision_ref.revision, h.standing) for h in await index.query(w.ctx, q)))
+    return out
+
+
+async def projected(w, index, identifier):
+    """Raw: the revisions of one object that the index projection holds, read past the guard."""
+    from eaief.ports.index_storage import index_data
+    from eaief.services.catalog.witnesses import audience
+
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        view = await audience(unit, w.ctx)
+        q = m.SearchQuery(text="4471", limit=50, as_of=w.database.clock.now(), history=True)
+        hits = await index.method_hits(w.ctx, await index_data(unit), view, q)
+    return sorted({h.revision_ref.revision for h in hits if h.revision_ref.id == identifier})
+
+
+async def cited(w, reference, *sources):
+    """Delivered: the citation check every stored retrieval result and witness read passes."""
+    from eaief.services.catalog.witnesses import audience
+    from eaief.services.retrieval.citations import current_object
+
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        view = await audience(unit, w.ctx)
+        call = current_object(unit, view, reference, sources, True, w.database.clock.now())
+        got = await outcome(call)
+    return got if isinstance(got, str) else (got[0].revision, got[1])
+
+
+async def segment(w, item):
+    """Delivered: the stored segment read that context replay and embedding search redeem."""
+    from eaief.services.retrieval.embedding import read_embedding_segments
+
+    part = m.EmbeddingSegment.model_validate_json(item.citation)
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        got = await read_embedding_segments(unit, w.ctx, (part,))
+    return [g.text if g else None for g in got]
+
+
+async def redeemed(w, evidence):
+    """Delivered: the witness read every catalogue consumer uses, and the context selection read
+    of the same witness, as the bound object's revision and the redeemed texts."""
+    from eaief.services.catalog.witnesses import audience, bound_witness
+    from eaief.services.retrieval.citations import evidence_segments
+
+    now = w.database.clock.now()
+    out = []
+    for read in ("bound", "segments"):
+        try:
+            async with transaction(w.database.store, w.ctx, False) as unit:
+                if read == "bound":
+                    view = await audience(unit, w.ctx)
+                    out.append((await bound_witness(unit, view, evidence, now)).obj.revision)
+                else:
+                    got = await evidence_segments(unit, w.ctx, evidence, now, now)
+                    out.append([i.text for i in got.items])
+        except EAIEFError as error:
+            out.append(type(error).__name__)
+    return out
+
+
+@pytest.mark.case("source-deletion-reaches-every-derived-place")
+@pytest.mark.parametrize("deletion", ["tombstone", "request"])
+async def test_a_readmitted_locator_brings_back_nothing_of_the_deleted_revision(
+    world, deletion, request
+):
+    """245.4.1, finding A: after a deletion and a re-admission at the same locator, the index with
+    history, the context selection read and a package built afterwards follow the rule fetch
+    applies (239.3): nothing of the deleted revision, or of its withdrawal copy, comes back."""
+    w = world
+    t = await scene(w, value=VALUE)
+    [old] = t.package.items
+    index = GovernedIndex(w.service)
+    await index.consume(w.request())
+    gone = Deletion(w, t, deletion)
+    await gone.prepare()
+    await gone()
+    src = await readmit(w, t, gone, REOPENED)
+    while await index.consume(w.request()):
+        pass
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        stored = await (await unit.repository(m.InformationObject)).history(gone.obj.id)
+    # Raw: the deleted revision and its withdrawal copy keep the deleted bytes (231.5).
+    kept = [o.revision for o in stored if VALUE in json.dumps(o.payload.content.unpack())]
+    assert [o.lifecycle_status for o in stored] == ["raw", "revoked", "raw"] and kept == [1, 2]
+    # Raw: the projection keeps rows of the re-admitted revision only, no withdrawal copy.
+    assert await projected(w, index, gone.obj.id) == [3]
+    # Delivered: only the re-admitted revision is found, by its old or its new words.
+    assert await history_reads(w, t, index, "4471", gone.first, src) == [[(3, ())], [3], [(3, ())]]
+    assert await history_reads(w, t, index, "sealed", gone.first, src) == [[], [], []]
+    assert await redeemed(w, old.evidence) == ["MissingRecord", "MissingRecord"]
+    assert await segment(w, old) == [None]
+    first = (gone.first, src)
+    assert await cited(w, old.object_ref, *first) == "MissingRecord"
+    withdrawal = Ref("information", gone.obj.id, 2, w.ctx.tenant)
+    assert await cited(w, withdrawal, *first) == "MissingRecord"
+    # A projection row written before this rule (or by any other writer) is not served either.
+    stale = m.IndexEntry(
+        revision_ref=old.object_ref, text=VALUE, acl=(), locator="json:/conclusion"
+    )
+    await index.upsert(w.request(), (stale,))
+    assert await history_reads(w, t, index, "sealed", gone.first, src) == [[], [], []]
+    # Delivered end to end: a package built after the re-admission carries the new text only.
+    gates = t.ctx.requirements
+    g = gate(w, t.task)
+    assert (await gates.evaluate(w.request(), g)).decision == "ready"
+    package = await t.ctx.project(w.request(), project(w, t.task, g.stage, t.adapter))
+    assert [(i.text, i.object_ref.revision) for i in package.items] == [(REOPENED, 3)]
+    assert VALUE not in package.model_dump_json()
+    [new] = package.items
+    assert await redeemed(w, new.evidence) == [3, [REOPENED]]
+    assert await cited(w, new.object_ref, *first) == (3, ())
+    request.node.user_properties.append(("raw", json.dumps({"kept": kept})))
+
+
+@pytest.mark.case("source-deletion-reaches-every-derived-place")
+async def test_an_earlier_revision_of_a_never_deleted_object_stays_readable_in_history(world):
+    """245.4.1 control: a change without a deletion keeps the earlier revision in history."""
+    w = world
+    t = await scene(w, value=VALUE)
+    [old] = t.package.items
+    index = GovernedIndex(w.service)
+    await index.consume(w.request())
+    gone = Deletion(w, t, "tombstone")
+    await gone.prepare()
+    src = await readmit(w, t, gone, REOPENED)
+    while await index.consume(w.request()):
+        pass
+    hits = await history_reads(w, t, index, "sealed", gone.first, src)
+    assert hits[0] == hits[2] == [(1, ("superseded",))]
+    assert await redeemed(w, old.evidence) == [1, [VALUE]]
+    assert await cited(w, old.object_ref, gone.first, src) == (1, ("superseded",))
+    assert await segment(w, old) == [VALUE]

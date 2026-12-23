@@ -14,7 +14,7 @@ from eaief.ports import SecurityUnit
 from eaief.ports.catalogue_storage import EvidenceHit
 from eaief.ports.source_storage import source_data
 from eaief.services.policy.enforcement import authority
-from eaief.services.sources.objects import object_head
+from eaief.services.sources.objects import admitted, object_head
 
 
 async def audience(unit: SecurityUnit, ctx: RequestContext, epoch: str | None = None) -> Audience:
@@ -64,7 +64,12 @@ async def observation(unit: SecurityUnit, view: Audience, hit: EvidenceHit) -> O
     allowed = readable(view, obj)
     if allowed and head.object_ref != e.object_ref:
         allowed = readable(view, await objects.get(head.object_ref))
-    return Observation(ref, e, allowed, hit.withheld or head.withheld or head.deleted, head.deleted)
+    # A witness on a revision that a withdrawal followed stays withheld after a re-admission at
+    # the same locator: the rule fetch applies (239.3, finding A).
+    gone = head.object_ref != e.object_ref and not await admitted(unit, e.object_ref)
+    return Observation(
+        ref, e, allowed, hit.withheld or head.withheld or head.deleted or gone, head.deleted
+    )
 
 
 @dataclass(frozen=True)
