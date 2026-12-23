@@ -222,7 +222,8 @@ class Administration(Derivation):
 
         async def apply(unit: SecurityUnit) -> JsonObject:
             head = await object_head(await source_data(unit), source, locator)
-            if head is None or head.withheld:
+            # A deleted model is not imported from its withdrawal copy (245.4.2, finding B).
+            if head is None or head.withheld or head.deleted:
                 raise InvalidValue("The registered local model is unavailable.")
             obj = await (await unit.repository(InformationObject)).get(head.object_ref)
             raw = await self._raw(ctx, unit, obj)
