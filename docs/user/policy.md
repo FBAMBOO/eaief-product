@@ -44,6 +44,8 @@ Every otherwise applicable rule has its operands checked, including terms follow
 
 The safe loader limits input and expanded scalar content to 65,536 UTF-8 bytes, nesting to 24 and nodes to 4,096. These bounds also apply during alias expansion. Each bundle has at most 128 rules, each with at most 16 comparisons and 16 obligations. The finite order supports up to 64 levels, and the bundle can name up to 128 destinations. Parse or validation failure leaves the active policy intact.
 
+Each use of a knowledge item needs a permit for `knowledge.use` for the principal of the task that uses it. The packaged bundle does not grant it. An installation upgraded with its old policy therefore uses no knowledge, unless one of its rules already permits the action (for example `*` or `knowledge.*`), until a rule such as `{id: use-knowledge, effect: permit, action: knowledge.use}` is added.
+
 ## Classification and risk
 
 For each level, list the levels immediately below it. The graph must be acyclic and every edge must resolve. The `default` applies when the resource omits its classification. An explicit unknown level denies. To configure egress, put the destination's `dst_` UUIDv7 identifier in `destinations` as a key and its classification ceiling as the value. Pass its `other_registered` reference to `egress` or `egress.*`. The resource classification must be equal to or below that ceiling. A missing destination, wrong reference kind or incomparable pair denies, including when a permit rule matches.
