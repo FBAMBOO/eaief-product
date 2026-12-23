@@ -13,7 +13,9 @@ might contain. Nothing here is bounded by depth, so a lowered bound truncates no
 
 Lost footing (229.34). The source and catalogue invalidation records a stop for each cause that
 knowledge rests on. The pass quarantines every live item resting on it, which in turn notifies
-what rests on those items.
+what rests on those items. A cause that fails is recorded and retried on later ticks; the pass
+goes on with the stops after it (245.4.5). Each stop is marked done with its effects, and the
+cursor advances only over stops that are all done, so a failed one is read again.
 
 Tasks (229.31). A task's effect is closed by the task itself when RUN-05 re-evaluates it; this pass
 then records that progress on the notice, and closes the effect of a task that is final, which is
@@ -97,33 +99,48 @@ class Propagation:
 
     async def _footing(self, ctx: RequestContext, applied: Applied) -> None:
         tenant = Ref("other_registered", ctx.tenant, 1, ctx.tenant)
+        after: int | None = None
         while True:
             async with Writes(self.policy).authorised(
                 self._request(ctx), ACTION, tenant, write=False
             ) as (unit, _):
-                cursor = await self._cursor(unit)
-                batch = await (await knowledge_data(unit)).stops(cursor, self.page)
+                if after is None:
+                    after = await self._cursor(unit)
+                batch = await (await knowledge_data(unit)).stops(after, self.page)
             if not batch:
                 return
             for sequence, cause in batch:
+                after = sequence
                 try:
                     applied.quarantined[ctx.tenant] += await self._stranded(ctx, sequence, cause)
                 except EAIEFError as exc:
                     applied.failed.setdefault(ctx.tenant, []).append(exc.code)
-                    return
+                    await self._failed(ctx, sequence, cause, exc.code)
 
     @staticmethod
     async def _cursor(unit: SecurityUnit) -> int:
         row = await (await unit.security()).get("knowledge-footing-cursor", "position")
         return int(str(row.unpack()["sequence"])) if row else 0
 
+    async def _failed(self, ctx: RequestContext, sequence: int, cause: Ref, code: str) -> None:
+        """Record the failure with an audit entry; the stop stays open and is retried."""
+        async with Writes(self.policy).authorised(
+            self._request(ctx), ACTION, cause, write=True
+        ) as (unit, decision):
+            w = Writer(self.policy, ctx, unit, decision, self.policy.clock.now())
+            await (await unit.security()).put(
+                "knowledge-footing-failed", str(sequence), JsonObject({"code": code})
+            )
+            await w.audit(JsonObject({"footing": asdict(cause), "failed": code}))
+
     async def _stranded(self, ctx: RequestContext, sequence: int, cause: Ref) -> int:
-        """Quarantine every live item resting on the cause, and advance the cursor with it."""
+        """Quarantine every live item resting on the cause, and mark the stop done with it."""
         async with Writes(self.policy).authorised(
             self._request(ctx), ACTION, cause, write=True
         ) as (unit, decision):
             state = await unit.security()
-            if await self._cursor(unit) >= sequence:
+            cursor = await self._cursor(unit)
+            if cursor >= sequence or await state.get("knowledge-footing-done", str(sequence)):
                 return 0
             w = Writer(self.policy, ctx, unit, decision, self.policy.clock.now())
             stored = await state.get("knowledge-footing", digest(asdict(cause)))
@@ -140,8 +157,11 @@ class Propagation:
                         f"The {cause.kind} it rests on was {reason}.",
                     )
                     count += 1
+            await state.put("knowledge-footing-done", str(sequence), JsonObject({"done": True}))
+            while await state.get("knowledge-footing-done", str(cursor + 1)):
+                cursor += 1
             await state.put(
-                "knowledge-footing-cursor", "position", JsonObject({"sequence": sequence})
+                "knowledge-footing-cursor", "position", JsonObject({"sequence": cursor})
             )
             await w.audit(JsonObject({"footing": asdict(cause), "quarantined": count}))
             return count
