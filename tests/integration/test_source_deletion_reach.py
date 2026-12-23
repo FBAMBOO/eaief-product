@@ -14,7 +14,7 @@ from eaief.adapters.policy.builtin import BuiltinEngine
 from eaief.adapters.sources.local import MemoryConnector, MemoryOptions
 from eaief.adapters.sources.plugins import Factory
 from eaief.kernel.canonical import digest
-from eaief.kernel.errors import EAIEFError, MissingRecord
+from eaief.kernel.errors import EAIEFError, InvalidValue, MissingRecord
 from eaief.kernel.plugins import Plugin, discover_plugins
 from eaief.kernel.refs import Ref
 from eaief.model import InformationObject, JsonObject
@@ -24,6 +24,7 @@ from eaief.services.knowledge import Holds
 from eaief.services.policy import Enforcement
 from eaief.services.sources import Ingestion, Sources
 from eaief.services.sources.objects import object_head
+from tests.catalog.examples import Workshop, local_source
 from tests.integration.test_knowledge_ordering import command
 from tests.integration.test_source_manifest import activate
 from tests.policy.examples import permit
@@ -34,6 +35,7 @@ NOTICE, SIBLING, TWIN = "notice.txt", "sibling.txt", "twin.txt"
 FIRST = "The kiln inspection notice is open."
 CHANGED = "The kiln inspection notice reopened with new hours."
 LIVE = "The sibling notice stays current."
+SECOND = "The kiln inspection notice second edition."
 # The twin is another object with the same bytes, hence the same digest, as the notice.
 RECORDS = {NOTICE: FIRST, SIBLING: LIVE, TWIN: FIRST}
 
@@ -171,6 +173,34 @@ async def test_readmission_is_readable_only_through_its_own_snapshots(world, rea
     # A later unchanged capture of the readmitted revision stays readable.
     await reconfigure(w, s, RECORDS | {NOTICE: readmitted, "later.txt": "A later notice."})
     assert await fetched(w, s.service, s.current, s.snapshot) == readmitted
+
+
+async def test_a_revision_between_two_deletions_stays_unreachable(world):
+    """245.4.3, finding C: delete, re-admit, delete, re-admit changed. The revision admitted
+    between the deletions stays unreachable through fetch, discovery and registration; the latest
+    re-admission is readable through its own snapshot."""
+    w = world
+    s = await ingested(w)
+    await tombstone(w, s)
+    await reconfigure(w, s, RECORDS | {NOTICE: SECOND})
+    s2, middle = s.snapshot, s.current
+    assert await fetched(w, s.service, middle, s2) == SECOND
+    assert await page(w, s.service, middle, s2) == RECORDS | {NOTICE: SECOND}
+    await by_request(w, s)
+    await reconfigure(w, s, RECORDS | {NOTICE: CHANGED})
+    # Raw: two deletions recorded on the head; the bytes stay in the archive.
+    objects = sorted(await history(w, s.current), key=lambda o: o.revision)
+    assert [o.lifecycle_status for o in objects] == ["raw", "revoked", "raw", "revoked", "raw"]
+    assert (await head(w, s.current)).erased == (2, 4)
+    assert await raw(w, s, s2) == SECOND
+    # Delivered.
+    assert await fetched(w, s.service, s.current, s.snapshot) == CHANGED
+    for source in (middle, s.current):
+        assert await fetched(w, s.service, source, s2) is MissingRecord
+        assert await fetched(w, s.service, source, s.s1) is MissingRecord
+    assert NOTICE not in await page(w, s.service, s.current, s2)
+    assert NOTICE not in await registered(w, s.service, middle)
+    assert await page(w, s.service, s.current, s.snapshot) == RECORDS | {NOTICE: CHANGED}
 
 
 async def test_never_deleted_record_stays_readable_through_earlier_snapshot(world):
@@ -359,3 +389,46 @@ async def test_local_deletion_while_the_file_stays_at_its_source(world, later):
     assert NOTICE not in await page(w, s.service, s.current, s.s1)
     assert NOTICE not in await registered(w, s.service, s.first)
     assert await raw(w, s) == FIRST
+
+
+async def model_file(w, folder, name="context.json"):
+    row = {
+        "subjects": ["sample-count"],
+        "predicate": "definition",
+        "status": "final",
+        "conclusion": {"terms": ["sample count"]},
+        "valid_from": w.world.database.clock.now().isoformat(),
+    }
+    document = {"version": 1, "definitions": [row], "relations": []}
+    (folder / name).write_text(json.dumps(document), encoding="utf-8")
+
+
+@pytest.mark.parametrize("deletion", ["request", "removed", "none"])
+async def test_a_deleted_semantic_model_is_not_imported(world, tmp_path, deletion):
+    """245.4.2, finding B: importing a semantic model whose object is deleted is refused, also
+    while the file stays unchanged at its source. Control: an undeleted unchanged file imports."""
+    w = await Workshop(world).install()
+    folder = tmp_path / "local-context"
+    folder.mkdir()
+    await model_file(w, folder)
+    source = await local_source(w, folder, ["sample-count"], ["definition"])
+    imported = await w.catalogue.import_semantic_model(world.request(), source, "context.json")
+    assert imported.unpack() == {"accepted": True, "definitions": 1, "relations": 0}
+    if deletion == "request":
+        target = (await head(world, source, "context.json")).object_ref
+        delete = command(world, world.ctx, m.DeleteSourceObject, target=target, reason="Withdraw.")
+        assert await Holds(world.service).delete_source(world.request(), delete) is not None
+    elif deletion == "removed":
+        (folder / "context.json").unlink()
+    w.later()
+    again = await outcome(
+        w.catalogue.import_semantic_model(world.request(), source, "context.json")
+    )
+    stored = await head(world, source, "context.json")
+    if deletion == "none":
+        assert not stored.deleted and stored.object_ref.revision == 1
+        assert again.unpack() == imported.unpack()
+        return
+    # Raw: the head is the withdrawal; delivered: the import is refused.
+    assert stored.deleted and stored.object_ref.revision == 2
+    assert again is InvalidValue
