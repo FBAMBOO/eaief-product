@@ -221,13 +221,21 @@ async def test_exporter_failure_preserves_refusal_and_deadline(world, monkeypatc
     service = Enforcement(
         world.database.store, clock, lambda: BuiltinEngine(clock), telemetry=telemetry, timeout=0.1
     )
+    loop = asyncio.get_running_loop()
+    real_time = loop.time
 
     async def fail(*args, **kwargs):
+        # Let the exporter deadline and the outer guard run from the injected failure.
+        start = real_time()
+        timing.setattr(loop, "time", lambda: real_time() - start)
         raise OSError(PRIVATE)
 
     monkeypatch.setattr(service.store, "begin", fail)
-    with anyio.fail_after(2), pytest.raises(PolicyDenied) as refused:
-        await service.enforce(world.ctx, "admin.inspect", world.tenant)
+    with monkeypatch.context() as timing:
+        # A pause at the initial checkpoint must not replace the reader's OSError.
+        timing.setattr(loop, "time", lambda: 0.0)
+        with anyio.fail_after(2), pytest.raises(PolicyDenied) as refused:
+            await service.enforce(world.ctx, "admin.inspect", world.tenant)
     assert_public_refusal(refused.value)
     telemetry.log.assert_awaited_once()
     (record,) = [record for record in caplog.records if SIGNAL in record.getMessage()]
