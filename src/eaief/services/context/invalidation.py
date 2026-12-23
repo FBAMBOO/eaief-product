@@ -65,11 +65,15 @@ async def strand(unit: SecurityUnit, cause: Ref, reason: Reason) -> None:
     Knowledge records its evidence, source object and source as parents. From this commit a use
     of any item resting on the cause is refused; the governed notice pass then quarantines each
     one with its own transition and notice (229.34).
+
+    An unreadable report is recorded even when nothing rests on the cause yet: the evidence's own
+    checks still pass, so the record is the only thing that refuses a later proposal, promotion or
+    use citing it (245.4.5). Other losses are visible to those checks themselves.
     """
     if cause.kind not in FOOTING:
         return
     data = await knowledge_data(unit)
-    if not await data.resting(cause.kind, cause.id):
+    if reason != "unreadable" and not await data.resting(cause.kind, cause.id):
         return
     if await data.stop(cause) is not None:
         await (await unit.security()).put(

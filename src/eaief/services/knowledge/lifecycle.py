@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import InvalidValue, PolicyDenied, StorageConflict
+from eaief.kernel.errors import InvalidValue, MissingRecord, PolicyDenied, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import (
     AcceptKnowledge,
@@ -103,6 +103,12 @@ async def derivation(w: Writer, dependencies: tuple[Ref, ...], bound: int) -> in
     if depth > bound:
         raise InvalidValue("Knowledge derivation is deeper than the configured bound.")
     return depth
+
+
+async def footed(w: Writer, item: Ref) -> None:
+    """Refuse, before commit, a revision citing support recorded as lost (unreadable included)."""
+    if await (await knowledge_data(w.unit)).stranded(item):
+        raise MissingRecord("Support this knowledge rests on is no longer available.")
 
 
 async def operations(
@@ -295,6 +301,7 @@ class Knowledge:
         await w.append(item)
         result = await move(w, item, State.CANDIDATE, "Proposed for review.")
         await (await knowledge_data(w.unit)).link(parents, result)
+        await footed(w, result)
         return result
 
     async def _promote(self, w: Writer, rows: tuple[KnowledgeItem, ...], command: Promotion) -> Ref:
@@ -325,6 +332,7 @@ class Knowledge:
         result = await move(w, item, destination, reason, votes)
         _, parents = await commitment(w, item, w.ctx)
         await data.link(parents, result)
+        await footed(w, result)
         if isinstance(command, PublishKnowledge) and item.scope and item.series:
             await data.swap(item.scope, item.series, command.replaces, result)
         return result
