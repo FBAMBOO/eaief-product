@@ -47,6 +47,24 @@ KNOWLEDGE_STORE = (
     "tests/integration/test_knowledge_storage.py",
     "tests/integration/test_knowledge_ordering.py",
 )
+KNOWLEDGE_USE = tuple(
+    f"tests/integration/test_knowledge_{name}.py"
+    for name in (
+        "context",
+        "deletion",
+        "derived",
+        "feedback",
+        "flags",
+        "learning",
+        "notices",
+        "preservation",
+        "restart",
+        "reviews",
+        "tasks",
+        "use",
+        "verification",
+    )
+)
 WORKFLOW_PARTS = {
     "workflow-kit": (
         "tests/contract/test_workflow_engine.py",
@@ -167,7 +185,12 @@ def test_all_workflow_modules_are_explicitly_assigned(family):
         p["name"]: tuple(shlex.split(p["selection"]))
         for p in parts
         if p["name"].startswith("knowledge-")
-    } == {"knowledge-store": KNOWLEDGE_STORE}
+    } == {"knowledge-store": KNOWLEDGE_STORE, "knowledge-use": KNOWLEDGE_USE}
+    knowledge = {
+        p.relative_to(ROOT).as_posix()
+        for p in (ROOT / "tests/integration").glob("test_knowledge_*.py")
+    }
+    assert knowledge == {*KNOWLEDGE_STORE, *KNOWLEDGE_USE}
     modules = {p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("test_workflow_*.py")}
     assert modules == {WORKFLOW_CONTRACT, *WORKFLOW_INTEGRATION}
     for part in parts:
@@ -175,7 +198,9 @@ def test_all_workflow_modules_are_explicitly_assigned(family):
         if "tests/contract" in args:
             assert "--ignore=" + WORKFLOW_CONTRACT in args
         if part["name"] == "other-tests":
-            assert set(ignores(*WORKFLOW_INTEGRATION, *KNOWLEDGE_STORE)) <= set(args)
+            assert set(ignores(*WORKFLOW_INTEGRATION, *KNOWLEDGE_STORE, *KNOWLEDGE_USE)) <= set(
+                args
+            )
     consumer = jobs["tests" if family == "core-parts" else "postgres-evidence"]
     prefix = "core" if family == "core-parts" else "postgres"
     commands = [shlex.split(s["run"]) for s in consumer["steps"] if "run" in s]
@@ -239,7 +264,7 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 20
+    assert len(parts) == 21
     governed = next(part for part in parts if part["name"] == "governed-integration")
     assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
     selections = [shlex.split(part["selection"]) for part in parts]
@@ -272,11 +297,13 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         *GOVERNED_INTEGRATION,
         *WORKFLOW_INTEGRATION,
         *KNOWLEDGE_STORE,
+        *KNOWLEDGE_USE,
     )
     expected_selections = [
         ["tests/contract", *contract_modules, *ignores(WORKFLOW_CONTRACT)],
         *WORKFLOW_SELECTIONS.values(),
         KNOWLEDGE_STORE,
+        KNOWLEDGE_USE,
         list(verification_modules),
         ["tests/acceptance", *ignores(*excluded)],
         suites,
@@ -293,7 +320,7 @@ def default_collection():
     return collected()
 
 
-@pytest.mark.parametrize("index", range(20))
+@pytest.mark.parametrize("index", range(21))
 def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
     """Run each real part separately to keep the item deadline independent of part count."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
@@ -329,7 +356,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
                 assert "if" not in block, block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 18
+    assert len(parts) == len({part["name"] for part in parts}) == 19
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
@@ -348,9 +375,16 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
         [contract, resilience, *ignores(WORKFLOW_CONTRACT)],
         *WORKFLOW_SELECTIONS.values(),
         KNOWLEDGE_STORE,
+        KNOWLEDGE_USE,
         list(CORE_PINNED_ACCEPTANCE),
         [acceptance, *ignores(*CORE_PINNED_ACCEPTANCE, *PINNED_ACCEPTANCE)],
-        ignores(*directories, *PINNED_INTEGRATION, *WORKFLOW_INTEGRATION, *KNOWLEDGE_STORE),
+        ignores(
+            *directories,
+            *PINNED_INTEGRATION,
+            *WORKFLOW_INTEGRATION,
+            *KNOWLEDGE_STORE,
+            *KNOWLEDGE_USE,
+        ),
         [*PINNED_INTEGRATION, *PINNED_ACCEPTANCE],
     ]
     selections = [shlex.split(part["selection"]) for part in parts]

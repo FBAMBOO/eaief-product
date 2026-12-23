@@ -80,7 +80,7 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     postgres = jobs["postgres"]
     parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
-    assert len(parts) == len(set(parts)) == 20
+    assert len(parts) == len(set(parts)) == 21
     assert "governed-integration" in parts
 
     steps = postgres["steps"]
@@ -141,6 +141,25 @@ def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
     assert parts["knowledge-store"] == [
         "tests/integration/test_knowledge_storage.py",
         "tests/integration/test_knowledge_ordering.py",
+    ]
+    # Knowledge use stays under the default item deadline (ruling 231.12).
+    assert parts["knowledge-use"] == [
+        f"tests/integration/test_knowledge_{name}.py"
+        for name in (
+            "context",
+            "deletion",
+            "derived",
+            "feedback",
+            "flags",
+            "learning",
+            "notices",
+            "preservation",
+            "restart",
+            "reviews",
+            "tasks",
+            "use",
+            "verification",
+        )
     ]
     dedicated = ("workflow-kit", *scenarios, "workflow-reversals")
     assert parts["workflow-reversals"] == [
