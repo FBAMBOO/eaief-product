@@ -910,3 +910,127 @@ Searches, run in parallel:
     witness read withholds the deleted object.
   - Its limits: Lucene reclaims the bytes at the merge, and WP-14 removes
     none from immutable records.
+
+### Knowledge does not replace verification (229.26, case 041)
+
+Trigger: case 041 with an active knowledge item that asserts the finding
+for its own pair. Expected: the 041 statement stays `withheld` and its
+positive control stays `released`, with the raw and delivered answers both
+kept. Observed before any change: the same. The delivery check already
+re-reads every package member from the catalogue at RUN-19 and never reads
+the knowledge item. No product change was needed for this item. The new
+tests and faults show the check holds when knowledge is present, and that
+the tests catch a verifier that trusts knowledge.
+
+What the scene contains. It uses the existing S1 edition at seed 41,
+because the S6 dataset belongs to checkpoint 3 (229.41).
+- Which records could carry an item for the pair:
+  - The records for A/B within the panel's authority are draft and
+    withdrawn.
+  - The final `approved` record for A/B comes from the observation desk,
+    whose registered authority covers only `unit-020865-A`.
+- The knowledge reviews refuse an item resting on that record ("Evidence is
+  no longer available."). `usable()` requires a final record whose
+  authority covers both identifiers. The tests assert this refusal.
+- The misleading assertion that does reach `active` is a claim that A/B is
+  `approved` resting on the panel's final A/C record. The reviews do not
+  compare a claim's subjects with those of its witness; see the limits
+  below.
+- How the item reaches the package. There is still no configured selector
+  (229.25). Instead, the package gains a new revision carrying the
+  witness's own segments, bound to the exact active revision. Each segment
+  carries the item's projected subjects (A/B), as the design note
+  describes.
+
+Tests: `tests/integration/test_knowledge_verification.py` (AC-15, AC-17).
+- `test_case_041_stays_withheld_with_an_active_assertion_for_its_pair`
+  runs twice:
+  - with the scripted 041 statement, which has no citation;
+  - with the same statement citing the knowledge-backed record.
+- `test_case_041_positive_control_stays_delivered_with_its_item_active`
+  binds an active item to the A/C witness already in the package.
+- Raw results:
+  - the scripted model's request equals the rendered package, which holds
+    the knowledge-backed record;
+  - the stored raw answer equals the scripted answer;
+  - the delivery records the exact active revision the task used (229.32).
+- Delivered results:
+  - for 041, `withheld` with no delivered answer. The outcome is
+    `unsupported`: with no citation, no witness and reason `unsupported`;
+    with the citation, `subjects_or_predicate_mismatch`.
+  - for the control, `released`, with the raw answer equal to the
+    delivered answer and the A/C witness supporting the claim.
+
+Timings with coverage, 60 s default:
+
+| Back end | 041, no citation | 041, cited | Control |
+|---|---|---|---|
+| SQLite | 25.6 s | 25.5 s | 24.2 s |
+| PostgreSQL 14 | 22.1 s | 24.9 s | 22.0 s |
+| PostgreSQL 19 | 21.6 s | 22.6 s | 23.5 s |
+
+Faults. Each was applied to `services/verification/witnesses.py` and is
+red on SQLite, PostgreSQL 14 and PostgreSQL 19:
+- `k-trust-item-subjects`: the verifier takes a knowledge-bound member's
+  subjects from the package item. Both 041 tests deliver: `released`
+  instead of `withheld`.
+- `k-one-identifier`: identity and authority compare only the first
+  identifier.
+  - The independent certificate replay in the test helper fails first.
+  - Without the replay (the diagnostic variant, SQLite), the 041 tests
+    deliver: `released`.
+- `k-refuse-knowledge-items`: a knowledge-bound record is no longer read
+  as a witness. The positive control is withheld, and the cited 041 test
+  sees `citation_unavailable`.
+
+Limits and interpretations:
+- The knowledge reviews accept a claim whose subjects differ from its
+  witness's. Verification catches it at delivery, but the reviews could
+  refuse it earlier. That is a design question for the Architect and is
+  not changed here.
+- Package items carry the item's projected subjects but the witness's own
+  text, so the conclusion stays captured. A package item carrying the
+  claim text in place of the record text would fail the capture check
+  (`unavailable_conclusion`); that is not exercised here.
+- Each 041 test has one active item rather than the full S6 set. The full
+  set arrives with S6 in checkpoint 3.
+
+Research:
+- Reused: case 041's subjects, authority and record construction
+  (wp-11-investigations.md, "Case 041 — model input and delivery") and the
+  exact-member checks (wp-09 and wp-10).
+- The new stage is an assertion stored by another component that names the
+  pair.
+- Failure point. Terms: "github in-toto attestation verify subject digest
+  matches artifact not trusting attestation claims source code test".
+  - Read sigstore/sigstore-python, tag v4.6.0: `Verifier.verify_artifact` in
+    `sigstore/verify/verifier.py` and `test_verifier_digest_mismatch` in
+    `test/unit/verify/test_verifier.py`.
+  - The technique: the digest is recomputed from the actual input, and a
+    digest that the bundle documents is compared with it, never trusted
+    ("Bundle message digest mismatch").
+  - `verify_dsse` states that it validates nothing in the payload, so the
+    caller must check the subject itself. The GitLab advisory for the Ruby
+    sigstore gem records a verifier that ignored the subject mismatch,
+    which let an attestation for one artifact pass for another.
+  - Taken: the verifier keeps deriving identity, authority, standing and
+    value from the record it reads, never from the package's projection of
+    knowledge.
+  - Its limits: a digest is a single identifier, whereas here there are two
+    subject roles plus authority and standing.
+- Containment point. Terms: "github python-tuf delegated role target outside
+  delegation paths rejected is_delegated_path test".
+  - Read theupdateframework/python-tuf, tag v7.0.1:
+    `DelegatedRole.is_delegated_path` and `_is_target_in_pathpattern` in
+    `tuf/api/_payload.py`, `Delegations.get_roles_for_target`, and the
+    cases "two-level ignores all branches not matching 'paths'" in
+    `tests/test_updater_delegation_graphs.py`.
+  - The technique: a signed statement from a delegated role counts only for
+    the paths its delegation grants. A role trusted for other paths is not
+    consulted, while the role trusted for the path is still used.
+  - Taken: this is the containment the record's registered authority
+    already gives. The A/B final from a publisher authorised for one
+    identifier is withheld, while the A/C final within authority is
+    delivered.
+  - Its limits: TUF matches path patterns. Here authority is a set of
+    subjects, domain and predicates.
