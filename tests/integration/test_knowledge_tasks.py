@@ -10,6 +10,7 @@ from eaief import Engine
 from eaief import model as m
 from eaief.kernel.canonical import digest
 from eaief.kernel.errors import MissingRecord, StorageConflict, StorageWorkerUnavailable
+from eaief.kernel.refs import Ref
 from eaief.model.context_address import context_ref
 from eaief.ports import transaction
 from eaief.ports.delivery_storage import delivery_data
@@ -29,6 +30,7 @@ from tests.integration.test_knowledge_ordering import RULES, command, prepare
 from tests.integration.test_knowledge_use import publish as promoted
 from tests.oracles.workflow_history import ANALYSIS
 from tests.requirements.examples import meta, source
+from tests.workflow.action_checks import approve, resume
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import OPTIONS, rows
 
@@ -375,3 +377,86 @@ async def test_a_source_quarantine_of_an_accepted_object_is_a_withdrawal(
     assert (await history(w, fresh))[-1].state == "active"
     assert await served(w, w.target("task", "tsk"), fresh) == "served"
     assert await served(w, w.target("task", "tsk"), kept) == "served"
+
+
+async def current(w, consumer, series="inspection"):
+    """Promote one item on a usable final witness at its latest revision and record its use."""
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        found = [e for e in await (await unit.repository(m.Evidence)).list() if e.is_final]
+    latest = {}
+    for e in found:
+        if e.revision >= latest.get(e.id, e).revision:
+            latest[e.id] = e
+    # Some scenes hold witnesses that a later correction or retraction made unusable.
+    for evidence in latest.values():
+        key = Ref("evidence", evidence.id, evidence.revision, evidence.tenant)
+        case = await prepare(w, evidence, key)
+        try:
+            active = await case.promote(await case.ready(series), 2)
+        except MissingRecord:
+            continue
+        break
+    else:
+        raise AssertionError("No usable witness in this scene.")
+    admitted = await KnowledgeUse(w.service, RULES).use(w.request(), consumer, active.scope, series)
+    assert admitted is not None and admitted.item == active
+    return case, active
+
+
+@pytest.mark.case("knowledge-stop-at-submission")
+@pytest.mark.parametrize("stopped", ["used", "sibling"])
+async def test_a_stop_at_submission_refuses_the_queue_and_returns_the_task_to_reassessment(
+    world, tmp_path, stopped
+):
+    """A stop on the item the task used lands inside RUN-16, after its routing check: the queue's
+    own check refuses the submission (task_actions, 229.31) and RUN-17 returns the executing task
+    to RUN-05 rather than blocking it. Control: a stop on an item only another consumer used lets
+    the submission through."""
+    seen = []
+
+    async def exercise(w, ctx, tasks, op, command, s, sent):
+        case, active = await current(w, op.task)
+        other_case, other = await current(w, w.target("task", "tsk"), "survey")
+        await tasks.run(ctx, command)
+        await approve(w, s)
+        queue = s.broker.queue
+        calls = []
+
+        async def intercept(caller, request, *, check):
+            if not calls:
+                if stopped == "used":
+                    await revoke(w, case, active)
+                else:
+                    await revoke(w, other_case, other)
+                calls.append(await pending(w, op.task))
+            row = await queue(caller, request, check=check)
+            calls.append(row.state)
+            return row
+
+        s.broker.queue = intercept
+        await tasks.resume(ctx, resume(w, op))
+        trail = [(x.stage, x.next_stage) for x in await route(w, op.run)]
+        settle = trail.index(("RUN-16", "RUN-17")) + 1
+        executions = await rows(w, m.Execution)
+        state = (await tasks.read(ctx, op.task)).task.state
+        if stopped == "used":
+            # Raw: the mark was pending when the queue's check ran; nothing was queued.
+            assert calls == [True] and not executions
+            # Delivered: RUN-17 sent the executing task back to RUN-05, which settled the mark;
+            # the next model call came after that reassessment and the task waits for a ballot.
+            assert trail[settle] == ("RUN-17", "RUN-05")
+            assert [x for x, _ in trail[settle + 1 :]] == [
+                *ANALYSIS[4:8],
+                "RUN-13",
+                "RUN-14",
+                "RUN-15",
+            ]
+            assert not await pending(w, op.task)
+            assert state == "awaiting_approval" and len(sent) == 2
+        else:
+            assert calls == [False, "queued"] and len(executions) == 1
+            assert trail[settle] == ("RUN-17", "RUN-18") and state == "completed"
+        seen.append(stopped)
+
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=exercise)
+    assert seen
