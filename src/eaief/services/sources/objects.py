@@ -256,6 +256,7 @@ class ObjectWriter:
                         erased=erased,
                     ),
                 )
+                await self._withdrawn(unit, head.object_ref)
             return
         assert observation.payload is not None and observation.address is not None
         if (
@@ -322,6 +323,30 @@ class ObjectWriter:
         )
         removed = InformationObject.model_validate_json(canonical_json(fields), context=registry)
         return await self.append(unit, removed, reason)
+
+    async def _withdrawn(self, unit: SecurityUnit, obj: Ref) -> None:
+        """A source quarantine of an accepted object is a withdrawal (229.34, 245.4.6).
+
+        Packages holding the object are invalidated, the loss of footing is recorded and a notice
+        is issued, all in this transaction; the governed pass quarantines the knowledge resting
+        on the object and tells its tasks and deliveries. Releasing the quarantine admits a new
+        revision of the object and restores no knowledge item.
+        """
+        from eaief.services.context.invalidation import invalidate
+        from eaief.services.knowledge.notices import issue
+
+        affected = await invalidate(unit, self.ctx, obj, "withdrawn", self.ids, self.now)
+        await issue(
+            unit,
+            self.ctx,
+            self.ids,
+            self.now,
+            self.decision,
+            obj,
+            "withdrawn",
+            affected,
+            applied=True,
+        )
 
     async def delete(self, unit: SecurityUnit, tombstone: Tombstone) -> None:
         from eaief.services.context.invalidation import invalidate

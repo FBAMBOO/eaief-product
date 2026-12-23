@@ -34,7 +34,7 @@ from eaief.kernel.refs import Ref
 from eaief.model import InvalidationNotice, JsonObject, KnowledgeItem, Task
 from eaief.model import KnowledgeState as State
 from eaief.ports import SecurityUnit
-from eaief.ports.knowledge_storage import knowledge_data
+from eaief.ports.knowledge_storage import KnowledgeData, knowledge_data
 from eaief.services.policy import Enforcement
 from eaief.services.requirements.store import Writes
 from eaief.services.task_knowledge import FINAL
@@ -65,6 +65,13 @@ def grouped(targets: Iterable[Ref]) -> dict[str, tuple[Ref, ...]]:
     for target in targets:
         found.setdefault(target.id, []).append(target)
     return {key: tuple(rows) for key, rows in found.items()}
+
+
+async def stranded(data: KnowledgeData, revisions: tuple[Ref, ...]) -> bool:
+    for revision in revisions:
+        if await data.stranded(revision):
+            return True
+    return False
 
 
 class Propagation:
@@ -147,9 +154,10 @@ class Propagation:
             reason = str(stored.unpack()["reason"]) if stored else "unavailable"
             data = await knowledge_data(unit)
             count = 0
-            for key in grouped(await data.resting(cause.kind, cause.id)):
+            for key, revisions in grouped(await data.resting(cause.kind, cause.id)).items():
                 item = (await (await unit.repository(KnowledgeItem)).history(key))[-1]
-                if item.state in LIVE:
+                # An item resting only on revisions admitted after the stop keeps its footing.
+                if item.state in LIVE and await stranded(data, revisions):
                     await move(
                         w,
                         item,

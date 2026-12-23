@@ -520,7 +520,11 @@ class SQLKnowledgeData:
             return tuple(Ref("knowledge", r.child_id, r.child_revision, self.tenant) for r in rows)
 
     async def stranded(self, child: Ref) -> bool:
-        """Whether support the exact revision rests on has been recorded as lost."""
+        """Whether support the exact revision rests on has been recorded as lost.
+
+        A stop covers the parent's revisions up to the one it names: a revision admitted later at
+        the same object, after a released quarantine, is not lost (245.4.6).
+        """
         self._local(child)
         with self.scope.operation():
             found = await self.scope.db.scalar(
@@ -529,7 +533,8 @@ class SQLKnowledgeData:
                     edges,
                     (edges.c.tenant == stops.c.tenant)
                     & (edges.c.parent_kind == stops.c.kind)
-                    & (edges.c.parent_id == stops.c.identifier),
+                    & (edges.c.parent_id == stops.c.identifier)
+                    & (edges.c.parent_revision <= stops.c.revision),
                 )
                 .where(
                     stops.c.tenant == self.tenant,

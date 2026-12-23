@@ -1,25 +1,34 @@
 """An open task that used a stopped item is re-evaluated before its next effect (229.31)."""
 
+import json
+from dataclasses import asdict
 from datetime import timedelta
 
 import pytest
 
 from eaief import Engine
 from eaief import model as m
-from eaief.kernel.errors import StorageConflict, StorageWorkerUnavailable
+from eaief.kernel.canonical import digest
+from eaief.kernel.errors import MissingRecord, StorageConflict, StorageWorkerUnavailable
+from eaief.model.context_address import context_ref
 from eaief.ports import transaction
 from eaief.ports.delivery_storage import delivery_data
 from eaief.ports.knowledge_storage import knowledge_data
+from eaief.ports.source_storage import source_data
 from eaief.services.knowledge import KnowledgeUse, Propagation
 from eaief.services.knowledge.records import ref
+from eaief.services.sources import Ingestion, ingestion
+from eaief.services.sources.objects import object_head
 from eaief.services.task_knowledge import OUTSTANDING, UNSUPPORTED
 from tests.acceptance.test_verification_delivery import part, publish, raw, release, scene
 from tests.acceptance.test_verification_witnesses import observe
-from tests.catalog.examples import witnesses
+from tests.catalog.examples import finding, witnesses
+from tests.integration.test_knowledge_derived import support
+from tests.integration.test_knowledge_notices import history
 from tests.integration.test_knowledge_ordering import RULES, command, prepare
 from tests.integration.test_knowledge_use import publish as promoted
 from tests.oracles.workflow_history import ANALYSIS
-from tests.requirements.examples import meta
+from tests.requirements.examples import meta, source
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import OPTIONS, rows
 
@@ -247,3 +256,122 @@ async def test_a_final_task_is_not_reopened(world, tmp_path):
 
     await embedded_analysis(world, "cancelled", tmp_path, interruption=exercise)
     assert seen
+
+
+LOCATOR = "inspection.json"
+
+
+async def witness(w, obj):
+    """The latest witness captured from the object, at its latest revision."""
+    found = [(e, k) for e, k in await witnesses(w) if e.is_final and e.object_ref.id == obj.id]
+    return max(found, key=lambda pair: pair[0].object_ref.revision)
+
+
+async def served(w, consumer, active):
+    try:
+        got = await KnowledgeUse(w.service, RULES).use(
+            w.request(), consumer, active.scope, active.series
+        )
+    except MissingRecord as refusal:
+        return str(refusal)
+    return "none" if got is None else "served"
+
+
+@pytest.mark.case("knowledge-source-quarantine-withdrawal")
+@pytest.mark.parametrize("passed", ["before_release", "after_release"])
+async def test_a_source_quarantine_of_an_accepted_object_is_a_withdrawal(
+    world, monkeypatch, passed
+):
+    """An accepted locator is quarantined at the source (245.4.6). Packages holding it are
+    invalidated, the loss is recorded and a notice issued in that commit; the task that relied
+    on knowledge citing it is held, and the pass quarantines that knowledge and tells the task.
+    Releasing the quarantine makes the object readable again and restores no knowledge item; a
+    new item is proposed and reviewed. Knowledge on a sibling object stays served throughout.
+    A pass that runs only after the release quarantines the old item and leaves the new one."""
+    w = world
+    t = await scene(w)
+    src = t.sources["inspection"]
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        obj = (await object_head(await source_data(unit), src, LOCATOR)).object_ref
+    other = await source(t.catalogue, {"sibling": finding(("crane",))}, ("crane",))
+    t.catalogue.later()
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        sibling_obj = (await object_head(await source_data(unit), other, "sibling.json")).object_ref
+    case = await prepare(w, *await witness(w, obj))
+    active = await case.promote(await case.ready(), 2)
+    sibling = await support(case, *await witness(w, sibling_obj))
+    kept = await sibling.promote(await sibling.ready("survey"), 2)
+    assert await served(w, t.task, active) == "served"
+    assert await served(w, w.target("task", "tsk"), kept) == "served"
+    text = raw(part(t))
+    observed = await observe(w, t.ctx, t.adapter, t.package, text)
+
+    # The policy no longer admits the source's classification: the next capture of the accepted
+    # locator is quarantined. Restoring it lets the administrator release the quarantine.
+    levels = ingestion._levels
+
+    async def refused(unit, decision, record):
+        return frozenset()
+
+    monkeypatch.setattr(ingestion, "_levels", refused)
+    records = (await t.catalogue.sources.read(w.request(), src)).configuration.unpack()["records"]
+    revised = json.loads(records[LOCATOR]) | {"conclusion": "Y"}
+    src = await t.catalogue.sources.configure(
+        w.request(), src, m.JsonObject({"records": {LOCATOR: json.dumps(revised)}}), {}
+    )
+    intake = Ingestion(t.catalogue.sources)
+    snapshot = (await intake.run(w.request(), src)).snapshot
+    assert (await intake.quarantine(w.request(), src, snapshot, LOCATOR)).reason == "classification"
+    # Raw: in the quarantine's commit the package is invalidated, the loss recorded and a notice
+    # issued; the knowledge item is still active and no notice names the task yet.
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        data = await knowledge_data(unit)
+        assert [c for _, c in await data.stops(0, 10)] == [obj]
+        invalid = await (await unit.security()).get(
+            "context-invalidated", digest(asdict(context_ref(t.package)))
+        )
+        notices = await (await unit.repository(m.InvalidationNotice)).list()
+    assert invalid is not None and invalid.unpack()["reason"] == "withdrawn"
+    assert [(n.cause, n.reason) for n in notices] == [(obj, "withdrawn")]
+    assert (await history(w, active))[-1].state == "active" and not await pending(w, t.task)
+    # Delivered: the item is refused (its witness check refuses first, as before this change),
+    # the task held at the call and at the delivery, and the sibling served.
+    assert await served(w, w.target("task", "tsk"), active) == "Witness unavailable."
+    with pytest.raises(MissingRecord, match=r"^Context unavailable\.$"):
+        await observe(w, t.ctx, t.adapter, t.package, text)
+    with pytest.raises(StorageConflict, match=f"^{UNSUPPORTED}$"):
+        await t.gate.release(w.request(), release(t, observed))
+    assert await served(w, w.target("task", "tsk"), kept) == "served"
+
+    async def tick():
+        applied = await Propagation(w.service, RULES, (w.ctx,)).tick()
+        assert applied.quarantined == {w.ctx.tenant: 1} and not applied.failed
+        assert (await history(w, active))[-1].state == "quarantined"
+        assert await pending(w, t.task)
+        assert await served(w, w.target("task", "tsk"), kept) == "served"
+
+    if passed == "before_release":
+        await tick()
+
+    # Released: the object is readable again at a new revision; the item stays quarantined.
+    monkeypatch.setattr(ingestion, "_levels", levels)
+    assert await intake.release(w.request(), src, snapshot, LOCATOR)
+    back = await intake.read(w.request(), src, LOCATOR)
+    assert back.id == obj.id and back.revision > obj.revision + 1
+    if passed == "before_release":
+        assert (await history(w, active))[-1].state == "quarantined"
+        assert await served(w, w.target("task", "tsk"), active) == "none"
+    # A new item on the readmitted object is proposed, reviewed and served.
+    while await t.catalogue.derive(src):
+        pass
+    t.catalogue.later()
+    renewed = await support(case, *await witness(w, obj))
+    # Before the pass the old item still holds its slot, so the new one takes another series.
+    series = "inspection" if passed == "before_release" else "reinspection"
+    fresh = await renewed.promote(await renewed.ready(series), 2)
+    assert fresh.id != active.id
+    if passed == "after_release":
+        await tick()
+    assert (await history(w, fresh))[-1].state == "active"
+    assert await served(w, w.target("task", "tsk"), fresh) == "served"
+    assert await served(w, w.target("task", "tsk"), kept) == "served"
