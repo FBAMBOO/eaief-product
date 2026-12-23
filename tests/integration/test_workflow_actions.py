@@ -146,3 +146,39 @@ async def test_action_plan_boundaries(world, tmp_path):
     from tests.workflow.planning_checks import planning
 
     await embedded_analysis(world, "action-approved", tmp_path, exercise=planning)
+
+
+@pytest.mark.ac("WP13-A2", "AC-16")
+@pytest.mark.case("erased-plan-basis")
+@pytest.mark.parametrize(
+    ("when", "plans"),
+    [
+        pytest.param("read", 0, id="after the observation read"),
+        pytest.param("write", 0, id="before the plan write"),
+        pytest.param("request", 1, id="before the request write"),
+    ],
+)
+async def test_no_proposal_is_stored_from_a_package_with_an_erased_item(
+    world, tmp_path, when, plans
+):
+    """245.4.4 (#63): the check sits inside each write that stores part of the proposal.
+
+    The planning package's source object is deleted at a fixed point between the RUN-14 call and
+    a write. Raw: what is stored; delivered: the task state.
+    """
+    from tests.workflow.planning_checks import erased_plan
+
+    trail = []
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=erased_plan(when, trail))
+    assert trail == [("erased", when), ("RUN-14", "blocked"), ("stored", plans, 0)]
+
+
+@pytest.mark.ac("WP13-A2", "AC-16")
+@pytest.mark.case("erased-plan-basis")
+async def test_a_proposal_from_an_intact_package_is_stored(world, tmp_path):
+    """Control for 245.4.4: the same interleaving points without a deletion store the action."""
+    from tests.workflow.planning_checks import erased_plan
+
+    trail = []
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=erased_plan(None, trail))
+    assert trail == [("RUN-14", "awaiting_approval"), ("stored", 1, 1)]

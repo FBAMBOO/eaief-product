@@ -596,7 +596,7 @@ class Tasks:
                     recorded = await (await unit.repository(ModelObservation)).get(observation)
                 if recorded.output is None or recorded.output != reply[-1].text:
                     raise InvalidValue("Missing recorded plan.")
-                proposed = await self.actions.propose(item, recorded.output, command_id)
+                proposed = await self.actions.propose(item, recorded.output, command_id, previous)
                 return replace(
                     proposed, outputs=((observation, recorded.digest), *proposed.outputs)
                 )

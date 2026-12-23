@@ -41,6 +41,7 @@ from eaief.model.base import Digest, Value
 from eaief.model.policy import reference as permit_ref
 from eaief.model.state_machines import ApprovalState, ExecutionState
 from eaief.ports.action_storage import action_data
+from eaief.ports.context_storage import context_data
 from eaief.ports.storage import SecurityUnit, require_lease
 from eaief.ports.workflow import Advance, Invocation
 from eaief.ports.workflow_storage import dispatch_status, workflow_data
@@ -142,6 +143,15 @@ def check_binding(assessment: Assessment, request: ApprovalRequest) -> None:
         raise StorageConflict("The ballot belongs to another action.")
 
 
+class ErasedBasis(MissingRecord):
+    """The package of the planning call has an erased item, so its text is not stored (#63)."""
+
+
+async def unerased(unit: SecurityUnit, package: Ref | None) -> None:
+    if package is not None and await (await context_data(unit)).erased(package):
+        raise ErasedBasis("The package contains erased evidence.")
+
+
 class ActionSteps:
     def __init__(self, access: WorkflowAccess, settings: ActionSettings) -> None:
         self.access = access
@@ -150,8 +160,24 @@ class ActionSteps:
         if access.store is not self.broker.policy.store:
             raise ConfigurationError("The broker must use the task store.")
 
-    async def propose(self, item: Invocation, model_text: str, command_id: str) -> Advance:
-        """Only service validation can turn a proposed step into a plan head."""
+    async def propose(
+        self, item: Invocation, model_text: str, command_id: str, package: Ref | None = None
+    ) -> Advance:
+        """Only service validation can turn a proposed step into a plan head.
+
+        ``package`` is the package of the model call that wrote ``model_text``. The plan write and
+        the request write each check, inside their transaction, that no item of it is erased, so
+        an erasure committed before either write is seen and the stage blocks (245.4.4, #63). The
+        first transaction keeps only the digest of the text.
+        """
+        try:
+            return await self._propose(item, model_text, command_id, package)
+        except ErasedBasis:
+            return Advance(TaskState.BLOCKED)
+
+    async def _propose(
+        self, item: Invocation, model_text: str, command_id: str, package: Ref | None
+    ) -> Advance:
         ctx, run = item.context, item.lease.resource
         task = Ref("task", item.task.id, 1, ctx.tenant)
         draft = Proposal.model_validate_json(model_text)
@@ -201,6 +227,7 @@ class ActionSteps:
             ProposePlan(
                 **common, id=command_id, revision=1, plan=plan, idempotency_key=ctx.request_id
             ),
+            guard=lambda unit: unerased(unit, package),
         )
         validation_id = digest([ctx.request_id, "validation"])
         validation = await service.validate(
@@ -235,6 +262,7 @@ class ActionSteps:
         )
         async with self.access.open(ctx, "stage", run, write=True) as (unit, permit):
             await require_lease(unit, item.lease)
+            await unerased(unit, package)
             result = await (await unit.repository(Validation)).get(validation)
             if result.target != plan_ref or result.outcome != "passed":
                 raise InvalidValue("The proposed action plan was not validated.")
