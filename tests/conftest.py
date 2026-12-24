@@ -14,6 +14,7 @@ pytest_plugins = [
     "pytester",
     "tests.network_guard",
     "tests.oracles.s1_report",
+    "tests.runner_pressure",
     "tests.stall_diagnostics",
     "tests.storage.fixtures",
     "tests.policy.examples",
