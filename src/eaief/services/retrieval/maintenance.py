@@ -25,8 +25,12 @@ async def object_entries(
         if (
             (through is not None and obj.revision > through)
             or obj.payload.type_id != SOURCE_DOCUMENT
-            # A withdrawal revision and every revision a deletion follows leave the index (239.3).
-            or withdrawn(history, obj.revision, head.erased)
+            # A withdrawal revision and every revision a deletion follows leave the index (239.3);
+            # the head's own revision is decided by the head's flags, checked above.
+            or (
+                obj.revision != head.object_ref.revision
+                and withdrawn(history, obj.revision, head.erased)
+            )
         ):
             continue
         items = obj.payload.content.unpack().get("segments")

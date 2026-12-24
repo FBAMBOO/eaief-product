@@ -69,9 +69,10 @@ async def object_head(data: SourceData, source: Ref, locator: str) -> Head | Non
 def withdrawn(
     history: Sequence[InformationObject], revision: int, erased: tuple[int, ...] | None
 ) -> bool:
-    """Whether this revision of the object is withdrawn from every ordinary read (ruling 239.3).
+    """Whether this earlier revision of the object is withdrawn from every ordinary read (239.3).
 
-    This is the one rule for every read of captured content. A withdrawal revision itself carries
+    This is the one rule for every read of captured content; the revision the head names is
+    decided by the head's deleted and withheld flags instead. A withdrawal revision itself carries
     no readable content. A revision that a deletion follows, by tombstone or by request, is
     unreachable for good, whatever is admitted later at the same locator. A quarantine is not a
     deletion: releasing it makes the earlier revisions readable again. `erased` lists the deletion
@@ -100,6 +101,9 @@ async def admitted(unit: SecurityUnit, ref: Ref) -> bool:
         return False
     latest = history[-1].provenance
     head = await object_head(await source_data(unit), latest.source, latest.locator)
+    if head is not None and head.object_ref == ref:
+        # The head's own revision is decided by the head, as every other reader decides it.
+        return not (head.deleted or head.withheld)
     return not withdrawn(history, ref.revision, head.erased if head else None)
 
 
