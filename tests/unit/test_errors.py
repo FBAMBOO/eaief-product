@@ -46,6 +46,7 @@ from eaief.ports.tool_dispatch import (
 )
 from eaief.services.knowledge.records import ReviewRefusal
 from eaief.services.planning.intents import ExecutionAppeared
+from eaief.services.task_actions import ErasedBasis
 
 pytestmark = pytest.mark.unit
 
@@ -62,6 +63,7 @@ CASES = [
     (StorageConflict, "storage-conflict", "Storage conflict", 409),
     (TargetClaimBusy, "storage-conflict", "Storage conflict", 409),
     (ExecutionAppeared, "record-not-found", "Record unavailable", 404),
+    (ErasedBasis, "record-not-found", "Record unavailable", 404),
     (SnapshotConflict, "storage-conflict", "Storage conflict", 409),
     (StorageIntegrity, "storage-integrity", "Stored data failed verification", 500),
     (IllegalTransition, "illegal-transition", "Illegal state transition", 409),
