@@ -78,8 +78,9 @@ async def dispatch(policy, access, lease, data, stop):
     assert admission.stage == admission.next_stage == "RUN-15"
     settings = action_settings(policy, ctx, data, lambda point: stop(point.value, run))
     stage = ActionSteps(access, settings)
+    package = Ref(**data["package"]) if data["package"] else None
     await stage.execute(
-        Invocation(ctx, task, position, lease, data["iteration"]), request, admission
+        Invocation(ctx, task, position, lease, data["iteration"]), request, admission, package
     )
     raise AssertionError("Submission did not reach the kill point.")
 
@@ -94,13 +95,14 @@ async def interrupted_submission(w, ctx, tasks, op, command, s, sent):
     point = Point.SUBMIT_OBSERVED.value
     entered = []
 
-    async def child(item, request, admission):
+    async def child(item, request, admission, package=None):
         data = await fixture_document(w, s)
         data.update(
             planner=asdict(s.options.planner),
             profile=asdict(s.options.profile),
             request=asdict(reference(request)),
             admission=asdict(reference(admission)),
+            package=asdict(package) if package else None,
             key=item.context.request_id,
             iteration=item.iteration,
         )

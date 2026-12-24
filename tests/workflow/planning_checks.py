@@ -257,3 +257,69 @@ def erased_plan(when, trail):
         return package
 
     return exercise
+
+
+def erased_admission(when, trail):
+    """Delete the planning package's source after RUN-14 stored the action (249.4, #63).
+
+    ``admission``: after the RUN-14 writes, before RUN-15 first assesses the action.
+    ``approval``: after the request write and the approval, before RUN-15 admits the approval.
+    ``dispatch``: after RUN-15 admitted the approval, before RUN-16 queues the execution.
+    ``queued``: after the RUN-16 queue write commits, before the broker submits.
+    ``None``: no deletion, the control.
+    Each stage runs alone; the trail keeps its delivered state and the stored executions.
+    """
+    from eaief.model import Execution
+
+    stored = erased_plan(None, [])
+
+    async def exercise(w, ctx, tasks, op, command, s, sent):
+        async def erase(point):
+            if when == point:
+                _, target = await planning_source(w)
+                await delete_source(w, target)
+                trail.append(("erased", point))
+
+        prepare = tasks.actions.prepare
+
+        async def preparing(*args, **kwargs):
+            await erase("admission")
+            return await prepare(*args, **kwargs)
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(tasks.actions, "prepare", preparing)
+            await stored(w, ctx, tasks, op, command, s, sent)
+        if when == "admission":
+            view = await tasks.read(ctx, op.task)
+            trail.append(("RUN-15", view.task.state, len(await rows(w, Execution))))
+            failed = [v.detail for v in await rows(w, Validation) if v.outcome == "failed"]
+            trail.append(("verdicts", failed))
+            return
+
+        await approve(w, s)
+        view = await tasks.read(ctx, op.task)
+        assert await tasks.actions.wake(ctx, op.run, view.waiting)
+        await erase("approval")
+        broker = tasks.actions.broker
+        queue = broker.queue
+
+        async def queued(*args, **kwargs):
+            row = await queue(*args, **kwargs)
+            await erase("queued")
+            return row
+
+        for stage in ("RUN-15", "RUN-16", "RUN-17"):
+            if stage == "RUN-16":
+                await erase("dispatch")
+            lease = await tasks.workflow.acquire(op.run, w.service.ids.new("req"))
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(broker, "queue", queued)
+                await tasks.workflow.advance(ctx, op.run, lease)
+            state = (await tasks.read(ctx, op.task)).task.state
+            trail.append((stage, state, len(await rows(w, Execution))))
+            if state == "blocked" or (when is None and stage == "RUN-16"):
+                break
+        failed = [v.detail for v in await rows(w, Validation) if v.outcome == "failed"]
+        trail.append(("verdicts", failed))
+
+    return exercise

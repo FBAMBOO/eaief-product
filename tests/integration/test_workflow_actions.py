@@ -188,6 +188,75 @@ async def test_a_proposal_from_an_intact_package_is_stored(world, tmp_path):
     assert trail == [("RUN-14", "awaiting_approval"), ("stored", 1, 1)]
 
 
+ERASED = "record-not-found The package contains erased evidence."
+
+
+@pytest.mark.ac("WP13-A2", "AC-16")
+@pytest.mark.case("erased-plan-basis")
+@pytest.mark.parametrize(
+    ("when", "expected"),
+    [
+        pytest.param(
+            "admission",
+            [("erased", "admission"), ("RUN-15", "blocked", 0)],
+            id="before the action is first admitted",
+        ),
+        pytest.param(
+            "approval",
+            [("erased", "approval"), ("RUN-15", "blocked", 0)],
+            id="before the approval is admitted",
+        ),
+        pytest.param(
+            "dispatch",
+            [
+                ("RUN-15", "executing", 0),
+                ("erased", "dispatch"),
+                ("RUN-16", "validating", 0),
+                ("RUN-17", "blocked", 0),
+            ],
+            id="before the dispatch",
+        ),
+        pytest.param(
+            "queued",
+            [
+                ("RUN-15", "executing", 0),
+                ("erased", "queued"),
+                ("RUN-16", "reconciling", 1),
+                ("RUN-17", "blocked", 1),
+            ],
+            id="before the submission",
+        ),
+    ],
+)
+async def test_no_execution_is_admitted_from_a_package_with_an_erased_item(
+    world, tmp_path, when, expected
+):
+    """249.4 (#63): RUN-15 and RUN-16 check the RUN-14 package again.
+
+    The planning package's source object is deleted after the request write. Raw: the stored
+    executions and verdicts; delivered: the task state after each stage. An erasure after the
+    queue write leaves the withdrawn execution (cancelled before submission).
+    """
+    from tests.workflow.planning_checks import erased_admission
+
+    trail = []
+    exercise = erased_admission(when, trail)
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=exercise)
+    assert trail == [*expected, ("verdicts", [ERASED])]
+
+
+@pytest.mark.ac("WP13-A2", "AC-16")
+@pytest.mark.case("erased-plan-basis")
+async def test_an_approval_from_an_intact_package_is_dispatched(world, tmp_path):
+    """Control for 249.4: the same stage-by-stage run without a deletion stores one execution."""
+    from tests.workflow.planning_checks import erased_admission
+
+    trail = []
+    exercise = erased_admission(None, trail)
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=exercise)
+    assert trail == [("RUN-15", "executing", 0), ("RUN-16", "validating", 1), ("verdicts", [])]
+
+
 @pytest.mark.ac("AC-15")
 @pytest.mark.case("knowledge-stop-at-submission")
 @pytest.mark.parametrize("stopped", ["used", "sibling"])

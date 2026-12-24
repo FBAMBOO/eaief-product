@@ -604,6 +604,11 @@ class Tasks:
                 async with self.access.open(ctx, "query", run, write=False) as (unit, _):
                     plan_stage = await _result(unit, row, "RUN-14", iteration)
                     action = await proposed_action(unit, plan_stage, task)
+                    # RUN-14 checked the package of its model call; the admission and the
+                    # dispatch check the same package again (249.4).
+                    basis = None
+                    if plan_stage.outputs[1][0].kind == "model_observation":
+                        basis = (await _result(unit, row, "RUN-13", iteration)).outputs[-1][0]
                     if name != "RUN-15":
                         admission = await _result(unit, row, "RUN-15", 2 * iteration)
                     if name == "RUN-17":
@@ -612,12 +617,12 @@ class Tasks:
                 if name == "RUN-15":
                     assert command_id
                     if row.waiting:
-                        return await self.actions.after_ballot(item, action)
+                        return await self.actions.after_ballot(item, action, basis)
                     return await self.actions.prepare(
-                        item, action, installed, source.control_mode, command_id
+                        item, action, installed, source.control_mode, command_id, basis
                     )
                 if name == "RUN-16":
-                    return await self.actions.execute(item, action, admission)
+                    return await self.actions.execute(item, action, admission, basis)
                 return await self.actions.disposition(item, action, dispatch, reevaluate)
             if name == "RUN-18":
                 package = await self.context.project(
