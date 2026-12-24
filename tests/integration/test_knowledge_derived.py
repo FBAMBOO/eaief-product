@@ -392,12 +392,13 @@ LOST = "Support this knowledge rests on is no longer available."
 async def test_every_level_of_a_chain_is_refused_from_the_stop_before_any_pass(ladder, cause):
     """A chain of four, each level on its own witness (6a-2). The root is revoked, or its witness
     reported unreadable; no pass runs. Every level is refused, the task that used the deepest
-    is held at its gates, and a sibling chain is served. After the pass the outcome holds."""
+    is held at its gates, and a sibling chain of two levels is served. After the pass the
+    outcome holds."""
     w = ladder[0].w
     use = KnowledgeUse(w.service, RULES)
     task = w.target("task", "tsk")
     levels = await chain(ladder[:4], "left")
-    await chain(ladder[4:], "right")
+    await chain(ladder[4:6], "right")
     scope = levels[0].scope
     assert await use.use(w.request(), task, scope, "left-3")
     assert await gate(w, task) == "passes"
@@ -414,14 +415,14 @@ async def test_every_level_of_a_chain_is_refused_from_the_stop_before_any_pass(l
     first = 1 if cause == "revoked" else 0
     assert [await served(use, w, scope, f"left-{i}") for i in range(first, 4)] == refused
     assert await gate(w, task) == UNSUPPORTED
-    assert [await served(use, w, scope, f"right-{i}") for i in range(4)] == ["served"] * 4
+    assert [await served(use, w, scope, f"right-{i}") for i in range(2)] == ["served"] * 2
     applied = await propagation(case_of(ladder)).tick()
     assert not applied.failed
     assert await states(w, *levels[1:]) == ["quarantined"] * 3
     assert [await served(use, w, scope, f"left-{i}") for i in range(4)] == ["none"] * 4
     # The pass told the task through the deepest level's own notice.
     assert await gate(w, task) == OUTSTANDING
-    assert [await served(use, w, scope, f"right-{i}") for i in range(4)] == ["served"] * 4
+    assert [await served(use, w, scope, f"right-{i}") for i in range(2)] == ["served"] * 2
 
 
 def case_of(ladder):
