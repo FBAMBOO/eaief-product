@@ -2,6 +2,10 @@
 
 import pytest
 
+from eaief import model as m
+from tests.integration.test_knowledge_tasks import current, pending, revoke, route
+from tests.oracles.workflow_history import ANALYSIS
+from tests.workflow.action_checks import approve, resume
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import rows
 
@@ -182,3 +186,63 @@ async def test_a_proposal_from_an_intact_package_is_stored(world, tmp_path):
     trail = []
     await embedded_analysis(world, "action-approved", tmp_path, exercise=erased_plan(None, trail))
     assert trail == [("RUN-14", "awaiting_approval"), ("stored", 1, 1)]
+
+
+@pytest.mark.ac("AC-15")
+@pytest.mark.case("knowledge-stop-at-submission")
+@pytest.mark.parametrize("stopped", ["used", "sibling"])
+async def test_a_stop_at_submission_refuses_the_queue_and_returns_the_task_to_reassessment(
+    world, tmp_path, stopped
+):
+    """A stop on the item the task used lands inside RUN-16, after its routing check: the queue's
+    own check refuses the submission (task_actions, 229.31) and RUN-17 returns the executing task
+    to RUN-05 rather than blocking it. Control: a stop on an item only another consumer used lets
+    the submission through."""
+    seen = []
+
+    async def exercise(w, ctx, tasks, op, command, s, sent):
+        case, active = await current(w, op.task)
+        other_case, other = await current(w, w.target("task", "tsk"), "survey")
+        await tasks.run(ctx, command)
+        await approve(w, s)
+        queue = s.broker.queue
+        calls = []
+
+        async def intercept(caller, request, *, check):
+            if not calls:
+                if stopped == "used":
+                    await revoke(w, case, active)
+                else:
+                    await revoke(w, other_case, other)
+                calls.append(await pending(w, op.task))
+            row = await queue(caller, request, check=check)
+            calls.append(row.state)
+            return row
+
+        s.broker.queue = intercept
+        await tasks.resume(ctx, resume(w, op))
+        trail = [(x.stage, x.next_stage) for x in await route(w, op.run)]
+        settle = trail.index(("RUN-16", "RUN-17")) + 1
+        executions = await rows(w, m.Execution)
+        state = (await tasks.read(ctx, op.task)).task.state
+        if stopped == "used":
+            # Raw: the mark was pending when the queue's check ran; nothing was queued.
+            assert calls == [True] and not executions
+            # Delivered: RUN-17 sent the executing task back to RUN-05, which settled the mark;
+            # the next model call came after that reassessment and the task waits for a ballot.
+            assert trail[settle] == ("RUN-17", "RUN-05")
+            assert [x for x, _ in trail[settle + 1 :]] == [
+                *ANALYSIS[4:8],
+                "RUN-13",
+                "RUN-14",
+                "RUN-15",
+            ]
+            assert not await pending(w, op.task)
+            assert state == "awaiting_approval" and len(sent) == 2
+        else:
+            assert calls == [False, "queued"] and len(executions) == 1
+            assert trail[settle] == ("RUN-17", "RUN-18") and state == "completed"
+        seen.append(stopped)
+
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=exercise)
+    assert seen
