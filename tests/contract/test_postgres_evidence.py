@@ -80,7 +80,7 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     postgres = jobs["postgres"]
     parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
-    assert len(parts) == len(set(parts)) == 21
+    assert len(parts) == len(set(parts)) == 22
     assert "governed-integration" in parts
 
     steps = postgres["steps"]
@@ -142,25 +142,21 @@ def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
         "tests/integration/test_knowledge_storage.py",
         "tests/integration/test_knowledge_ordering.py",
     ]
-    # Knowledge use stays under the default item deadline (ruling 231.12).
-    assert parts["knowledge-use"] == [
-        f"tests/integration/test_knowledge_{name}.py"
-        for name in (
-            "context",
-            "deletion",
-            "derived",
-            "feedback",
-            "flags",
-            "learning",
-            "notices",
-            "preservation",
-            "restart",
-            "reviews",
-            "tasks",
-            "use",
-            "verification",
-        )
-    ]
+    # Knowledge use stays under the default item deadline (ruling 231.12). PostgreSQL runs it
+    # in two parts (ruling 249.3).
+    use = {
+        "a": ("context", "derived", "preservation", "reviews", "use", "verification"),
+        "b": ("deletion", "feedback", "flags", "learning", "notices", "restart", "tasks"),
+    }
+    knowledge = (
+        {"knowledge-use": sorted((*use["a"], *use["b"]))}
+        if family == "core-parts"
+        else {f"knowledge-use-{key}": names for key, names in use.items()}
+    )
+    assert {name: part for name, part in parts.items() if name.startswith("knowledge-use")} == {
+        name: [f"tests/integration/test_knowledge_{n}.py" for n in names]
+        for name, names in knowledge.items()
+    }
     dedicated = ("workflow-kit", *scenarios, "workflow-reversals")
     assert parts["workflow-reversals"] == [
         "tests/integration/test_workflow_reversals.py",

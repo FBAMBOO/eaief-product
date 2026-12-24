@@ -47,24 +47,24 @@ KNOWLEDGE_STORE = (
     "tests/integration/test_knowledge_storage.py",
     "tests/integration/test_knowledge_ordering.py",
 )
-KNOWLEDGE_USE = tuple(
+KNOWLEDGE_USE_A = tuple(
     f"tests/integration/test_knowledge_{name}.py"
-    for name in (
-        "context",
-        "deletion",
-        "derived",
-        "feedback",
-        "flags",
-        "learning",
-        "notices",
-        "preservation",
-        "restart",
-        "reviews",
-        "tasks",
-        "use",
-        "verification",
-    )
+    for name in ("context", "derived", "preservation", "reviews", "use", "verification")
 )
+KNOWLEDGE_USE_B = tuple(
+    f"tests/integration/test_knowledge_{name}.py"
+    for name in ("deletion", "feedback", "flags", "learning", "notices", "restart", "tasks")
+)
+KNOWLEDGE_USE = tuple(sorted((*KNOWLEDGE_USE_A, *KNOWLEDGE_USE_B)))
+# Linux Core runs knowledge use as one part; PostgreSQL runs it in two (ruling 249.3).
+KNOWLEDGE_PARTS = {
+    "core-parts": {"knowledge-store": KNOWLEDGE_STORE, "knowledge-use": KNOWLEDGE_USE},
+    "postgres": {
+        "knowledge-store": KNOWLEDGE_STORE,
+        "knowledge-use-a": KNOWLEDGE_USE_A,
+        "knowledge-use-b": KNOWLEDGE_USE_B,
+    },
+}
 WORKFLOW_PARTS = {
     "workflow-kit": (
         "tests/contract/test_workflow_engine.py",
@@ -185,7 +185,7 @@ def test_all_workflow_modules_are_explicitly_assigned(family):
         p["name"]: tuple(shlex.split(p["selection"]))
         for p in parts
         if p["name"].startswith("knowledge-")
-    } == {"knowledge-store": KNOWLEDGE_STORE, "knowledge-use": KNOWLEDGE_USE}
+    } == KNOWLEDGE_PARTS[family]
     knowledge = {
         p.relative_to(ROOT).as_posix()
         for p in (ROOT / "tests/integration").glob("test_knowledge_*.py")
@@ -264,7 +264,7 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 21
+    assert len(parts) == 22
     governed = next(part for part in parts if part["name"] == "governed-integration")
     assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
     selections = [shlex.split(part["selection"]) for part in parts]
@@ -303,7 +303,8 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         ["tests/contract", *contract_modules, *ignores(WORKFLOW_CONTRACT)],
         *WORKFLOW_SELECTIONS.values(),
         KNOWLEDGE_STORE,
-        KNOWLEDGE_USE,
+        KNOWLEDGE_USE_A,
+        KNOWLEDGE_USE_B,
         list(verification_modules),
         ["tests/acceptance", *ignores(*excluded)],
         suites,
@@ -320,7 +321,7 @@ def default_collection():
     return collected()
 
 
-@pytest.mark.parametrize("index", range(21))
+@pytest.mark.parametrize("index", range(22))
 def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
     """Run each real part separately to keep the item deadline independent of part count."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
