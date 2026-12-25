@@ -13,8 +13,8 @@ from eaief.model import JsonObject
 from eaief.ports import transaction
 from eaief.services.admin import generate_key
 from eaief.services.policy import Enforcement
+from tests.loop_clock import ScriptedLoopClock
 from tests.policy.examples import permit
-from tests.resilience.test_admin_deadline_diagnostics import ScriptedLoopClock
 
 pytestmark = [
     pytest.mark.anyio,

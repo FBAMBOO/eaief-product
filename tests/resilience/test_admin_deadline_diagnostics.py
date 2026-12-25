@@ -16,6 +16,7 @@ from eaief.model.policy import epoch, policy_decision
 from eaief.ports import SecurityStore, SecurityUnit, Telemetry, transaction
 from eaief.ports.security import SecurityState
 from eaief.services.policy import Enforcement, default_bundle, enforcement
+from tests.loop_clock import ScriptedLoopClock
 from tests.policy.examples import permit
 from tests.storage.examples import context
 
@@ -39,14 +40,6 @@ PHASES = (
     "commit",
 )
 TICK = 0.125
-
-
-class ScriptedLoopClock:
-    """Use a zero origin so each scripted tick and deadline is exactly representable."""
-
-    def __init__(self, patch: pytest.MonkeyPatch) -> None:
-        self.now = 0.0
-        patch.setattr(asyncio.get_running_loop(), "time", lambda: self.now)
 
 
 async def expire_at(monkeypatch, target, telemetry, *, finish_late=False):

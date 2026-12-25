@@ -11,8 +11,8 @@ from eaief.adapters.storage.security import SQLSecurity
 from eaief.kernel.errors import OperationTimeout, PolicyDenied
 from eaief.model import JsonObject
 from eaief.ports import transaction
+from tests.loop_clock import ScriptedLoopClock
 from tests.policy.examples import permit
-from tests.resilience.test_admin_deadline_diagnostics import ScriptedLoopClock
 from tests.resilience.test_policy_failure_telemetry import assert_public_refusal
 
 pytestmark = [
