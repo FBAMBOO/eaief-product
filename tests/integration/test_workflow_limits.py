@@ -280,8 +280,9 @@ async def test_s4_unresolved_disposition(world, tmp_path, script, monkeypatch):
     from tests.workflow.examples import OPTIONS
     from tests.workflow.outcomes import outcome
 
-    if script == "completed correction":
-        # RUN-16 submits and compensates in one stage. Allow 1.5 times the loaded
-        # PostgreSQL 14 maximum (26.51 s), still inside the 60 s lease less 15 s renewal.
+    if script in ("completed correction", "uncertain correction"):
+        # Both scripts submit and compensate in RUN-16. Allow 1.5 times the loaded
+        # PostgreSQL 14 maximum for completed correction (26.51 s), within the
+        # 60 s lease less 15 s renewal.
         monkeypatch.setitem(OPTIONS, "stage_seconds", 40)
     await embedded_analysis(world, "action-" + script, tmp_path, exercise=outcome)
