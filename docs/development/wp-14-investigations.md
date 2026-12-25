@@ -288,6 +288,71 @@ never-deleted control, which passes either way by design.
 `test_incremental_objects_resolve_to_original_bytes_and_permit` asserted the old
 behaviour for deleted files and now expects the refusal for them only.
 
+### A quarantined capture after a later clean one (ruling 251.2, finding Q1)
+
+Trigger: a locator is accepted at snapshot s1, its capture at s2 is quarantined
+and not released, and a clean capture is accepted at s3. Expected: the bytes
+captured at s2 stay withheld from every ordinary read until s2 is released.
+Observed at `da8fca0` on SQLite, PostgreSQL 14 and PostgreSQL 19: the
+quarantine record says `released=False`, while the fetch at s2, the page of s2
+and the registration of that source revision return the bytes.
+
+Cause, at the point of failure: since a quarantine stopped counting as a
+deletion (245.4.1), `reachable` decided by the head's flags and the recorded
+deletions. The clean capture clears the flags. The walk from s2 then finds no
+accepted revision at s2, steps to s1 and answers for the content of s1, while
+the read returns the archive entry of s2. Nothing asked for the quarantine
+record of a snapshot on the way.
+
+Reused research: the ruling 239 entry above. It covers the walk to the capture
+that decides a snapshot, and suppression at the read with the history intact.
+It does not cover a capture met on the walk that was refused at intake and never
+became a revision. Two further searches covered that stage:
+
+- Failure search `github source test read older snapshot version quarantined
+  object still blocked after newer clean version uploaded versioned object
+  storage scan status tag`. No project with this case was found; the results
+  were product documentation and scanning guides.
+- Containment search `registry pull by digest of previous manifest quarantined
+  tag newer clean push per artifact release test source code`. Read
+  ismoilovdevml/hangar pull request 24, merged as `bcdd62d` (Apache-2.0):
+  `buildQuarantineView` in `internal/formats/docker/quarantine.go` and
+  `TestQuarantineByDigestAndBlobs` in `quarantine_test.go`. Content addressed by
+  digest is blocked while a quarantined tag reaches it and no clean tag does,
+  whatever newer tag exists, and the release of that tag serves it again.
+  Taken: the decision is made from the quarantine record of the capture asked
+  for, never from the state of the newest one, and it is made in one place for
+  every way to address the content. Not taken: a clean tag on the same digest
+  lifts the block there. Here an acceptance of the same bytes at another
+  snapshot does not release the earlier capture, because the release is an
+  administrative act on one record. Its cached view was not taken either.
+
+Adopted: the walk in `services/sources/objects.py` reads the quarantine record
+at every snapshot before it accepts that snapshot's revision, and refuses at an
+unreleased one. It also refuses a record that does not name the locator. A later
+snapshot with the bytes unchanged has no record of its own and is refused
+through the one it passes. A registration has no snapshot, and a state change
+registers the same inputs again without a capture, so it is decided by the
+nearest captures on both sides that hold its own value. Discarded: the first
+capture after a registration alone (it misses a state change after the
+quarantined capture), the last one before it alone (it misses a registration
+made before the capture), and a comparison of bytes over the whole history (it
+withholds a registration whose equal bytes were accepted later).
+
+`test_source_deletion_reach.py` keeps raw and delivered apart: the unreleased
+record and stored bytes against the three reads. The positive control releases
+s2 and reads its bytes, and s1 and s3 are served throughout. One fault per read,
+and one per part of the rule, fails the tests on the three stores. The module
+also holds the missing guards of deleted content: a head without recorded
+deletions (A3), a quarantine with its release (A6) and a type migration (A8).
+
+Limits. A locator whose first capture is quarantined has no withdrawal in its
+history, is decided before the walk and stays with issue 107. A snapshot
+captured through `Sources.snapshot` and never ingested has no quarantine record:
+if the same bytes are quarantined at a later snapshot and a clean capture
+follows, the earlier snapshot still returns them. So does a registration of the
+same bytes that was never captured.
+
 ### Refused deletion replay and local deletion at a live source (236.7 items 2 and 3)
 
 Both behaviours were accepted as built; no defect was investigated and no

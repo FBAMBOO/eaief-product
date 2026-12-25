@@ -18,16 +18,21 @@ from eaief.kernel.errors import EAIEFError, InvalidValue, MissingRecord
 from eaief.kernel.plugins import Plugin, discover_plugins
 from eaief.kernel.refs import Ref
 from eaief.model import InformationObject, JsonObject
+from eaief.model.payloads import SOURCE_DOCUMENT
+from eaief.model.state_machines import SourceState
 from eaief.ports import transaction
 from eaief.ports.source_storage import source_data
 from eaief.services.knowledge import Holds
 from eaief.services.policy import Enforcement
+from eaief.services.registry import TypeRegistry
 from eaief.services.sources import Ingestion, Sources
 from eaief.services.sources.objects import object_head
 from tests.catalog.examples import Workshop, local_source
 from tests.integration.test_knowledge_ordering import command
 from tests.integration.test_source_manifest import activate
+from tests.integration.test_type_registry import key
 from tests.policy.examples import permit
+from tests.unit.test_type_registry import mapping, schema
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
@@ -36,6 +41,8 @@ FIRST = "The kiln inspection notice is open."
 CHANGED = "The kiln inspection notice reopened with new hours."
 LIVE = "The sibling notice stays current."
 SECOND = "The kiln inspection notice second edition."
+OVERSIZED = "The kiln inspection notice now carries an attachment too large to admit here."
+RULES = {"ingestion": {"raw_bytes": 64}}
 # The twin is another object with the same bytes, hence the same digest, as the notice.
 RECORDS = {NOTICE: FIRST, SIBLING: LIVE, TWIN: FIRST}
 
@@ -353,6 +360,159 @@ async def test_a_head_without_recorded_deletions_reads_every_withdrawal_as_one(w
     assert await fetched(w, s.service, relaxed, s2) == oversized
     assert await fetched(w, s.service, relaxed, s.s1) is MissingRecord
     assert await fetched(w, s.service, relaxed, s.s1, SIBLING) == LIVE
+
+
+async def capture(w, s, notice, sibling=LIVE, rules=RULES):
+    """Register the notice and its sibling under the given intake rules and ingest them."""
+    records = {NOTICE: notice, SIBLING: sibling}
+    s.current = await s.service.configure(
+        w.request(), s.current, JsonObject({"records": records} | rules), {}
+    )
+    result = await s.ingest.run(w.request(), s.current)
+    s.snapshot = result.snapshot
+    return s.current, s.snapshot
+
+
+async def delivered(w, s, source, snapshot):
+    """What the three reads deliver for the notice: fetch, page of records, registration."""
+    found = await fetched(w, s.service, s.current, snapshot)
+    listed = (await page(w, s.service, s.current, snapshot)).get(NOTICE)
+    return (
+        None if found is MissingRecord else found,
+        listed,
+        (await registered(w, s.service, source)).get(NOTICE),
+    )
+
+
+async def test_a_quarantined_capture_stays_withheld_after_a_later_clean_capture(world):
+    """251.2, finding Q1: s1 accepted, s2 quarantined and not released, s3 clean. The bytes
+    captured at s2 are withheld from every read until s2 is released, also through a later
+    snapshot that holds them unchanged; s1 and s3 are served throughout."""
+    w = world
+    s = await ingested(w)
+    r2, s2 = await capture(w, s, OVERSIZED)
+    # The notice is unchanged here, so this snapshot has no quarantine record of its own.
+    r2b, s2b = await capture(w, s, OVERSIZED, sibling="The sibling notice changed.")
+    r3, s3 = await capture(w, s, CHANGED)
+    # Raw: the record is unreleased, the bytes are stored, no deletion is recorded.
+    assert not (await s.ingest.quarantine(w.request(), s.current, s2, NOTICE)).released
+    assert await outcome(s.ingest.quarantine(w.request(), s.current, s2b, NOTICE)) is MissingRecord
+    assert [await raw(w, s, x) for x in (s2, s2b)] == [OVERSIZED] * 2
+    objects = sorted(await history(w, s.current), key=lambda o: o.revision)
+    assert [o.lifecycle_status for o in objects] == ["raw", "revoked", "raw"]
+    assert (await head(w, s.current)).erased == ()
+    # Delivered: nothing of the quarantined bytes; the accepted captures are served.
+    assert await delivered(w, s, r2, s2) == (None,) * 3
+    assert await delivered(w, s, r2b, s2b) == (None,) * 3
+    assert await delivered(w, s, s.first, s.s1) == (FIRST,) * 3
+    assert await delivered(w, s, r3, s3) == (CHANGED,) * 3
+    assert await fetched(w, s.service, s.current, s2, SIBLING) == LIVE
+    # The same bytes accepted later under relaxed rules do not release the earlier capture.
+    r4, s4 = await capture(w, s, OVERSIZED, rules={})
+    assert await delivered(w, s, r4, s4) == (OVERSIZED,) * 3
+    assert await delivered(w, s, r2, s2) == (None,) * 3
+    # Control: the release delivers s2, and s2b with it; the others are unchanged.
+    assert await s.ingest.release(w.request(), s.current, s2, NOTICE)
+    assert (await s.ingest.quarantine(w.request(), s.current, s2, NOTICE)).released
+    assert await delivered(w, s, r2, s2) == (OVERSIZED,) * 3
+    assert await delivered(w, s, r2b, s2b) == (OVERSIZED,) * 3
+    assert await delivered(w, s, s.first, s.s1) == (FIRST,) * 3
+    assert await delivered(w, s, r3, s3) == (CHANGED,) * 3
+
+
+async def test_registrations_around_a_quarantined_capture_are_withheld_with_it(world):
+    """251.2: a state change registers the same inputs again without a capture of its own. Such a
+    registration follows the capture of its own value, before or after it."""
+    w = world
+    s = await ingested(w)
+
+    async def move(state):
+        s.current = await s.service.transition(w.request(), s.current, state)
+        return s.current
+
+    async def value(source):
+        return (await registered(w, s.service, source)).get(NOTICE)
+
+    held = [
+        await s.service.configure(
+            w.request(),
+            s.current,
+            JsonObject({"records": {NOTICE: OVERSIZED, SIBLING: LIVE}} | RULES),
+            {},
+        )
+    ]
+    s.current = held[0]
+    accepted = [s.first]
+    held += [await move(SourceState.DEGRADED), await move(SourceState.ACTIVE)]
+    s2 = (await s.ingest.run(w.request(), s.current)).snapshot
+    held += [await move(SourceState.DEGRADED), await move(SourceState.ACTIVE)]
+    # Registered between the two captures and never captured: no record holds this text.
+    between = {"records": {NOTICE: SECOND, SIBLING: LIVE}}
+    s.current = await s.service.configure(w.request(), s.current, JsonObject(between), {})
+    accepted.append(s.current)
+    accepted.append((await capture(w, s, CHANGED))[0])
+    accepted += [await move(SourceState.DEGRADED), await move(SourceState.ACTIVE)]
+    assert not (await s.ingest.quarantine(w.request(), s.current, s2, NOTICE)).released
+    assert [await value(r) for r in held] == [None] * 5
+    assert [await value(r) for r in accepted] == [FIRST, SECOND, CHANGED, CHANGED, CHANGED]
+    assert (await registered(w, s.service, held[0]))[SIBLING] == LIVE
+
+
+async def test_a_readmitted_head_without_recorded_deletions_keeps_the_deleted_revision(world):
+    """251.2, gap A3: a live head stored before deletions were recorded is not read as one
+    without deletions, before any rewrite of it."""
+    w = world
+    s = await ingested(w)
+    await tombstone(w, s)
+    await reconfigure(w, s, RECORDS | {NOTICE: SECOND})
+    assert await delivered(w, s, s.current, s.snapshot) == (SECOND,) * 3
+    await legacy(w, s.current)
+    stored = await head(w, s.current)
+    assert stored.erased is None and not stored.deleted and await raw(w, s) == FIRST
+    assert await delivered(w, s, s.first, s.s1) == (None,) * 3
+    assert await delivered(w, s, s.current, s.snapshot) == (SECOND,) * 3
+
+
+async def test_a_quarantine_and_its_release_keep_the_recorded_deletions(world):
+    """251.2, gap A6: a deleted revision stays unreachable after a later quarantine of the
+    re-admitted object and its release."""
+    w = world
+    s = await ingested(w)
+    await tombstone(w, s)
+    middle, s2 = await capture(w, s, SECOND)
+    later, s3 = await capture(w, s, OVERSIZED)
+    withheld = await head(w, s.current)
+    assert withheld.withheld and withheld.erased == (2,)
+    relaxed = JsonObject({"records": {NOTICE: OVERSIZED, SIBLING: LIVE}})
+    s.current = await s.service.configure(w.request(), s.current, relaxed, {})
+    assert await s.ingest.release(w.request(), s.current, s3, NOTICE)
+    assert (await head(w, s.current)).erased == (2,) and await raw(w, s) == FIRST
+    assert await delivered(w, s, s.first, s.s1) == (None,) * 3
+    assert await delivered(w, s, middle, s2) == (SECOND,) * 3
+    assert await delivered(w, s, later, s3) == (OVERSIZED,) * 3
+
+
+async def test_a_type_migration_keeps_the_recorded_deletions(world):
+    """251.2, gap A8: migrating the re-admitted object to another payload type writes its head
+    again; the deleted revision stays unreachable."""
+    w = world
+    s = await ingested(w)
+    await tombstone(w, s)
+    await reconfigure(w, s, RECORDS | {NOTICE: SECOND})
+    before = await head(w, s.current)
+    types, target = TypeRegistry(w.service), key(w, "indexed-document")
+    await types.register(w.request(), target, schema({"format": "string"}, ["format"]))
+    plan = mapping(
+        {"op": "drop", "field": "segments"},
+        {"op": "rename", "from": "media_type", "to": "format"},
+    )
+    migration = await types.register_migration(w.request(), key(w, SOURCE_DOCUMENT), target, plan)
+    (moved,) = await types.apply(w.request(), migration, (before.object_ref,))
+    after = await head(w, s.current)
+    assert after.object_ref.revision == moved.revision == before.object_ref.revision + 1
+    assert after.erased == before.erased == (2,) and await raw(w, s) == FIRST
+    assert await delivered(w, s, s.first, s.s1) == (None,) * 3
+    assert await delivered(w, s, s.current, s.snapshot) == (SECOND,) * 3
 
 
 @pytest.mark.parametrize("later", ["unchanged", "changed", "returned"])

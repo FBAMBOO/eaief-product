@@ -15,6 +15,7 @@ from eaief.model import (
     JsonObject,
     Provenance,
     RevisionNotice,
+    Snapshot,
     Tombstone,
     TypeDefinition,
     Validity,
@@ -25,6 +26,7 @@ from eaief.ports import SecurityUnit
 from eaief.ports.source_storage import SourceData, payload_registry, source_data
 
 from .documents import Observation
+from .settings import registered_value
 
 
 class Head(Value):
@@ -107,6 +109,81 @@ async def admitted(unit: SecurityUnit, ref: Ref) -> bool:
     return not withdrawn(history, ref.revision, head.erased if head else None)
 
 
+async def _quarantined(data: SourceData, source: Ref, snapshot: str, locator: str) -> bool:
+    """Whether this capture of the locator is quarantined and not released (ruling 251.2).
+
+    Only a record that names the locator and says it is released lets the capture through."""
+    row = await data.get("source_quarantine", source.id + "/" + snapshot, digest(locator))
+    if row is None:
+        return False
+    item = row.unpack()
+    return item.get("locator") != locator or item.get("released") is not True
+
+
+async def _served(
+    data: SourceData,
+    source: Ref,
+    locator: str,
+    snapshot: str,
+    history: Sequence[InformationObject],
+    erased: tuple[int, ...] | None,
+) -> bool:
+    """Whether the content a snapshot holds for the locator may reach an ordinary reader.
+
+    That content is the latest raw revision captured at or before the snapshot, found by walking
+    the source's linear header chain back to the nearest snapshot that admitted one. A capture
+    met first that is quarantined and not released holds other content, which stays withheld.
+    """
+    captured: dict[str, int] = {}
+    for o in history:
+        if o.lifecycle_status != LifecycleStatus.REVOKED:
+            at = o.provenance.snapshot.id
+            captured[at] = max(captured.get(at, 0), o.revision)
+    step: str | None = snapshot
+    seen: set[str] = set()
+    while step is not None and step not in seen:
+        seen.add(step)
+        if await _quarantined(data, source, step, locator):
+            return False
+        if step in captured:
+            return not withdrawn(history, captured[step], erased)
+        header = await data.get("source_views", source.id, step)
+        previous = header.unpack().get("previous") if header else None
+        step = previous if isinstance(previous, str) else None
+    return False
+
+
+async def _captures(data: SourceData, source: Ref, locator: str, registration: int) -> list[str]:
+    """The snapshots nearest to a registration, on either side, that captured its own value.
+
+    A state change registers the same inputs again without a capture, so the capture that decides
+    a registration may belong to an earlier or a later source revision."""
+    latest = await data.get("source_views", source.id, "latest")
+    step = latest.unpack().get("snapshot") if latest else None
+    before: tuple[str, int] | None = None
+    after: tuple[str, int] | None = None
+    seen: set[str] = set()
+    while isinstance(step, str) and step not in seen:
+        seen.add(step)
+        header = await data.get("source_views", source.id, step)
+        if header is None:
+            raise StorageIntegrity("The snapshot chain of this source is incomplete.")
+        fields = header.unpack()
+        revision = Snapshot.model_validate_json(canonical_json(fields["snapshot"])).source.revision
+        if revision >= registration:
+            after = (step, revision)
+        if revision <= registration:
+            before = (step, revision)
+            break
+        step = fields.get("previous")
+    value = await registered_value(data, source.id, registration, locator)
+    return [
+        snapshot
+        for snapshot, revision in dict.fromkeys(c for c in (before, after) if c is not None)
+        if await registered_value(data, source.id, revision, locator) == value
+    ]
+
+
 async def reachable(
     unit: SecurityUnit,
     source: Ref,
@@ -120,7 +197,10 @@ async def reachable(
     The decision is by object and revision, by `withdrawn`. A raw revision that a deletion
     follows is unreachable for good; a locator withheld now is unreachable until it is released.
     A readable revision is read through the snapshot that captured it and its descendants, or
-    through a registration no older than the source revision that admitted it.
+    through a registration no older than the source revision that admitted it. Content captured
+    in quarantine stays withheld until that capture is released, whatever is admitted later at
+    the same locator (251.2): the three reads apply this through `_served`, a registration for
+    the captures nearest to it that hold its own value.
     """
     data = await source_data(unit)
     head = await object_head(data, source, locator)
@@ -136,26 +216,15 @@ async def reachable(
     if not live:
         return False
     if registration is not None:
-        return registration >= min(live, key=lambda o: o.revision).provenance.source.revision
+        if registration < min(live, key=lambda o: o.revision).provenance.source.revision:
+            return False
+        for capture in await _captures(data, source, locator, registration):
+            if not await _served(data, source, locator, capture, history, head.erased):
+                return False
+        return True
     if snapshot is None:
         return True
-    captured: dict[str, int] = {}
-    for o in history:
-        if o.lifecycle_status != LifecycleStatus.REVOKED:
-            at = o.provenance.snapshot.id
-            captured[at] = max(captured.get(at, 0), o.revision)
-    # The content a snapshot holds is the latest raw revision captured at or before it, found by
-    # walking the source's linear header chain back to the nearest snapshot that admitted one.
-    step: str | None = snapshot.id
-    seen: set[str] = set()
-    while step is not None and step not in seen:
-        seen.add(step)
-        if step in captured:
-            return not withdrawn(history, captured[step], head.erased)
-        header = await data.get("source_views", source.id, step)
-        previous = header.unpack().get("previous") if header else None
-        step = previous if isinstance(previous, str) else None
-    return False
+    return await _served(data, source, locator, snapshot.id, history, head.erased)
 
 
 async def save_head(data: SourceData, source: Ref, head: Head) -> None:
