@@ -151,7 +151,7 @@ async def test_deadline_during_writer_setup_drains_native_operation(
     """Expire a writer inside a real driver call, before the reservation."""
     from threading import Event
 
-    from tests.resilience.test_admin_deadline_diagnostics import ScriptedLoopClock
+    from tests.loop_clock import ScriptedLoopClock
 
     loop = asyncio.get_running_loop()
     release = Event()

@@ -16,8 +16,8 @@ from eaief.kernel.refs import Ref
 from eaief.model.policy import INACTIVE, epoch
 from eaief.ports import storage_timing, transaction
 from eaief.services.policy import default_bundle, enforcement
+from tests.loop_clock import ScriptedLoopClock
 from tests.policy.examples import permit
-from tests.resilience.test_admin_deadline_diagnostics import ScriptedLoopClock
 from tests.resilience.test_enforcement_phase_times import FAILURE, TIMEOUT, signals
 from tests.storage.examples import bind_admin, together
 
