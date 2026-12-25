@@ -262,11 +262,15 @@ async def test_engine_load_decide_and_explain_have_no_open_database_unit(world, 
 async def test_engine_timeout_leaves_time_to_commit_a_slow_audit_denial(world, monkeypatch):
     from eaief.adapters.storage.audit import AuditChain
 
-    raw, staged = [], []
+    raw, staged, shares = [], [], []
 
     class Unavailable(BuiltinEngine):
         async def decide(self, ctx, req):
             raw.append((await super().decide(ctx, req)).effect)
+            # Let AnyIO cancel the stalled engine at the actual evaluation deadline.
+            deadline = anyio.current_effective_deadline()
+            shares.append(deadline - clock.now)
+            clock.now = deadline
             await anyio.sleep_forever()
 
     append = AuditChain.append
@@ -276,7 +280,8 @@ async def test_engine_timeout_leaves_time_to_commit_a_slow_audit_denial(world, m
         staged.append(audit.outcome)
         if audit.outcome == "deny":
             # Model a reachable audit store whose write consumes 56% of the SLA.
-            await anyio.sleep(budget * 0.56)
+            clock.now += budget * 0.56
+            await anyio.lowlevel.checkpoint()
         await append(chain, audit)
 
     service = Enforcement(
@@ -287,8 +292,14 @@ async def test_engine_timeout_leaves_time_to_commit_a_slow_audit_denial(world, m
     )
     before = await world.chain()
     monkeypatch.setattr(AuditChain, "append", slow_denial)
-    with pytest.raises(PolicyDenied) as error:
-        await service.enforce(world.ctx, "admin.inspect", world.tenant)
+    # Keep the loop's time origin so restoring it does not expire asyncpg cleanup.
+    start = anyio.current_time()
+    with monkeypatch.context() as timing:
+        clock = ScriptedLoopClock(timing)
+        clock.now = start
+        with pytest.raises(PolicyDenied) as error:
+            await service.enforce(world.ctx, "admin.inspect", world.tenant)
+    assert shares == pytest.approx([budget / 3])
     assert raw == ["permit"] and staged == ["deny"]
     assert await world.chain() == before + 1
     stored, audit, _ = await world.evidence(error.value.decision)

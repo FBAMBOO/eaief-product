@@ -51,10 +51,28 @@ def _deltas(start, end):
     return " ".join(fields)
 
 
+class _FailureSections:
+    """Join the final worker sample to the report printed by the controller."""
+
+    def __init__(self):
+        self.failures = {}
+
+    def pytest_runtest_logreport(self, report):
+        if report.failed:
+            self.failures.setdefault(report.nodeid, report)
+        if report.when == "teardown":
+            failure = self.failures.pop(report.nodeid, None)
+            if failure is not None:
+                for name, value in report.user_properties:
+                    if name == "runner_pressure_delta":
+                        failure.sections.append(("Runner pressure", value))
+
+
 def pytest_sessionstart(session):
     # Overlapping worker windows measure the same host. Never sum them.
     if not hasattr(session.config, "workerinput"):
         session.config.stash[_session_start] = _sample()
+        session.config.pluginmanager.register(_FailureSections())
 
 
 def pytest_terminal_summary(terminalreporter, config):
