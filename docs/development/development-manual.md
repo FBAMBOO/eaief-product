@@ -99,6 +99,17 @@ Binding for every work package. Read together with `docs/architecture/architectu
   and what else was running in the execution report. The lower time is the figure of
   record. If it exceeds the ceiling, correct the item or obtain an Architect ruling
   before publication (ruling 250.5).
+- Read and keep the process list before starting artificial load (busy processes or
+  other deliberate host-wide load), start only when no other executor has tests running
+  on the host, and end the current scenario and stop the load if another executor
+  starts testing (ruling 252.4).
+  If an item fails or hits a watchdog during another executor's artificial load, treat
+  that gate reading as void, keep and report the raw result and evidence of overlap,
+  and run the part again after the load ends.
+  Another executor's ordinary tests do not count as artificial load, so use the lower
+  time for passing overruns and block publication on any failure or watchdog exit
+  (ruling 250.5, item 1).
+  Pauses injected inside a single test process need no host check.
 - A change to `tests/conftest.py`, a plugin it registers or the pytest configuration
   affects every item. For such changes, time the touched modules, the partition guards
   and every part with an item at 48 seconds or more in the nearest completed hosted run
