@@ -91,10 +91,20 @@ Binding for every work package. Read together with `docs/architecture/architectu
   the push changes its module, any helper, fixture, `conftest` or configuration it uses,
   or any product module on its execution path. When in doubt, count it as affected.
   If an unaffected item passes over its ceiling, list its local time and its hosted
-  maximum in the nearest completed run on `main`. That overrun does not block publication.
+  maximum from the nearest completed run on `main` in the execution report. That overrun
+  does not block publication.
   Any local failure or watchdog exit blocks publication.
-- In every part of the hosted gate, list each item that takes 48 seconds or more in
-  any job. Give its time in that job alongside its time in the same job in the nearest
+- If an affected item passes over its ceiling, run its part once more with the CI
+  command while the same executor has no other test run on the host. Record both times
+  and what else was running in the execution report. The lower time is the figure of
+  record. If it exceeds the ceiling, correct the item or obtain an Architect ruling
+  before publication (ruling 250.5).
+- A change to `tests/conftest.py`, a plugin it registers or the pytest configuration
+  affects every item. For such changes, time the touched modules, the partition guards
+  and every part with an item at 48 seconds or more in the nearest completed hosted run
+  on `main`. State in the execution report that this rule was used (ruling 250.5).
+- In the execution report, list each item that takes 48 seconds or more in any job
+  of any hosted part. Give its time alongside its time in the same job in the nearest
   completed run on `main`. Show medians against that run for context only. At 60 seconds
   or more, split the item or obtain an Architect ruling before merge, regardless of the
   part's watchdog (ruling 246.4). The only standing exception is

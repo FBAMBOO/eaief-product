@@ -2,7 +2,8 @@
 
 The observed side is a test-only instrument at the outbox append, the stage driver's
 step (``LocalWorkflow._resume`` and the stage wrapper), the adapter calls that run a
-stage (``advance``, ``resume`` and ``tick``) and intake ``begin`` and ``finish``. The expected side comes from ``STAGES``, the pipeline and the scenario.
+stage (``advance``, ``resume`` and ``tick``) and intake ``begin`` and ``finish``.
+The expected side comes from ``STAGES``, the pipeline and the scenario.
 Whether a branch key holds, and which edges a stage took, is decided from stored
 records other than the outbox: new or revised aggregates between the two ends of one
 stage execution. Nothing here reads the outbox or an earlier run.
