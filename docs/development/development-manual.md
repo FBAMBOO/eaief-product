@@ -75,9 +75,7 @@ Binding for every work package. Read together with `docs/architecture/architectu
   120 seconds). The two
   `workflow-reversals` entries use `-o faulthandler_timeout=300` with diagnostics at
   240 seconds (rulings 198.5 and 204.5). Use `-o faulthandler_timeout=240` for the local
-  full default suite. In a publication gate the slowest local item of a part stays within
-  its ceiling: 30 seconds in `workflow-kit`, 75 seconds in the ten parts above and
-  150 seconds in `workflow-reversals`.
+  full default suite.
   Full-pipeline process tests run in
   `workflow-interruptions`. The kit process tests keep the 60-second default.
   PostgreSQL jobs pull the selected image before pytest. Locally, pull the image first
@@ -87,9 +85,25 @@ Binding for every work package. Read together with `docs/architecture/architectu
   incomplete. Keep pytest's built-in fault-handler plugin enabled. Disabling it with
   `-p no:faulthandler` removes the two registered fault-handler options, so `--strict-config`
   rejects the configuration at startup. [Issue 18 measurements and controls](issue-18-policy-schedule-stall.md).
+- Before publication, apply the local ceilings to every item the push adds or affects
+  (ruling 246.4). Allow 30 seconds in `workflow-kit`, 75 seconds in the ten parts with
+  a 150-second watchdog and 150 seconds in `workflow-reversals`. An item is affected if
+  the push changes its module, any helper, fixture, `conftest` or configuration it uses,
+  or any product module on its execution path. When in doubt, count it as affected.
+  If an unaffected item passes over its ceiling, list its local time and its hosted
+  maximum in the nearest completed run on `main`. That overrun does not block publication.
+  Any local failure or watchdog exit blocks publication.
+- In every part of the hosted gate, list each item that takes 48 seconds or more in
+  any job. Give its time in that job alongside its time in the same job in the nearest
+  completed run on `main`. Show medians against that run for context only. At 60 seconds
+  or more, split the item or obtain an Architect ruling before merge, regardless of the
+  part's watchdog (ruling 246.4). The only standing exception is
+  `test_reversal_requires_a_new_ballot[asyncio-sqlite]`. Keep it as one item up to
+  80 seconds on a hosted runner and refer any higher time to the Architect (ruling 246.3).
+  Its 150-second local ceiling and 300-second watchdog still apply.
 - For every work package, the slowest hosted core job must finish within 15 of its 20 minutes,
   and the slowest complete PostgreSQL job within 19 of its 25 minutes. Record the duration of
-  every hosted job on the submitted commit. Split items approaching 60 seconds.
+  every hosted job on the submitted commit.
 - The default suite runs a fixed sample of catalogue histories and enforces the 85% coverage floor.
   Dedicated Python 3.15 jobs run the complete `proof` selection on SQLite (Linux) and
   PostgreSQL (Linux) on every pull request and push to `main`. Each proof job must finish within

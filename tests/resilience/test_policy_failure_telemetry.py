@@ -233,6 +233,7 @@ async def test_exporter_failure_preserves_refusal_and_deadline(world, monkeypatc
     monkeypatch.setattr(service.store, "begin", fail)
     with monkeypatch.context() as timing:
         # A pause at the initial checkpoint must not replace the reader's OSError.
+        # All timers and the 2 s guard start at begin. A stall before it hits the 60 s watchdog.
         timing.setattr(loop, "time", lambda: 0.0)
         with anyio.fail_after(2), pytest.raises(PolicyDenied) as refused:
             await service.enforce(world.ctx, "admin.inspect", world.tenant)
