@@ -1,6 +1,7 @@
 """A fresh governed correction is possible only after definitive evidence of no effect."""
 
 import asyncio
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -22,7 +23,11 @@ from eaief.ports import transaction
 from eaief.ports.action_storage import action_data
 from eaief.ports.tool_dispatch import ToolTargetRefused
 from eaief.services.approvals import ApprovalRequests
+from eaief.services.capabilities import registry
+from eaief.services.capabilities.requests import permission
+from eaief.services.execution import broker as execution_broker
 from eaief.services.execution.journal import execution_ref
+from eaief.services.planning import intents
 from tests.integration.test_execution_recovery import reconcile, restart
 from tests.oracles.actions import external
 from tests.simulators.actions.scenario import action_address, scenario
@@ -129,11 +134,53 @@ def assert_one_correction(s, original, first, second):
     assert s.instrument.calls(second.id) == [("compensate",), ("readback",)]
 
 
+def reuse_related_permits(world, monkeypatch):
+    """Reuse the requester's related-record permits on each side of the final restart.
+
+    Reuse skips repeated lookups of the same permit within a phase, so
+    test_one_fresh_correction_wins covers lookups inside a writer transaction
+    and denials on repetition.
+    """
+    # The policy and principals are fixed after scenario setup. Do not share between cases.
+    permits = {}
+    lookups = {
+        "execution.read",
+        "intent.read",
+        "capability.use",
+        "observations.record",
+        "plan.read",
+        "task.read",
+        "plan.profile.read",
+    }
+
+    async def lookup(policy, ctx, action, target, attributes=None):
+        if (
+            policy is not world.service
+            or attributes is not None
+            or action not in lookups
+            or ctx != replace(world.ctx, request_id=ctx.request_id)
+        ):
+            return await permission(policy, ctx, action, target, attributes)
+        key = action, target
+        if key not in permits:
+            decision = await permission(policy, ctx, action, target)
+            if decision is None or decision.effect != "permit":
+                return decision
+            permits[key] = decision
+        return permits[key]
+
+    # The callers still check each identity binding and policy revision with require_current.
+    for module in (execution_broker, intents, registry):
+        monkeypatch.setattr(module, "permission", lookup)
+    return permits
+
+
 @pytest.mark.case("fresh-compensation-after-no-effect")
 @pytest.mark.parametrize("reason", ["target_refused", "no_effect_observed"])
 @pytest.mark.parametrize("mutable", [False, True], ids=["verified", "mutable"])
-async def test_new_correction_after_no_effect(world, tmp_path, reason, mutable):
+async def test_new_correction_after_no_effect(world, tmp_path, reason, mutable, monkeypatch):
     s = await scenario(world, tmp_path / "instrument", approval=not mutable)
+    permits = reuse_related_permits(world, monkeypatch)
     for person in s.people[:2]:
         await s.cast_vote(person)
     s.instrument.mode = "different" if mutable else "normal"
@@ -174,6 +221,7 @@ async def test_new_correction_after_no_effect(world, tmp_path, reason, mutable):
         assert {vote.id for vote in first.approvals}.isdisjoint(
             vote.id for vote in second.approvals
         )
+    permits.clear()
     broker = restart(s)
     final = await broker.read(world.request(), ref)
     if mutable:
