@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from importlib.metadata import distribution
 from typing import Any, Protocol, cast, runtime_checkable
 
@@ -62,6 +62,7 @@ from eaief.ports.workflow import Invocation, Publish, Stage, Step
 from eaief.ports.workflow_storage import dispatch_status, proposed_action, workflow_data
 from eaief.services.budget import BudgetedCalls, CallBudget
 from eaief.services.knowledge.learning import scheduling
+from eaief.services.knowledge.propagation import NoticeSettings, Propagation
 from eaief.services.policy import Enforcement as Enforcement
 from eaief.services.requirements import Enrichment
 from eaief.services.requirements.profiles import select_profile
@@ -106,7 +107,12 @@ class _Local(WorkflowEngine, Protocol):
 
 @dataclass(frozen=True)
 class Runtime:
-    """Host configuration for one installed analysis pipeline. No implicit model."""
+    """Host configuration for one installed analysis pipeline. No implicit model.
+
+    `Tasks.serve` runs the knowledge notice pass with the `notices` settings, under one of
+    `notice_contexts` per served tenant or, when none are given, under the workflow coordinators.
+    That principal needs a permit for `knowledge.notice.apply`.
+    """
 
     settings: Settings
     location: str
@@ -130,6 +136,8 @@ class Runtime:
     actions: ActionSettings | None = None
     telemetry: str = "logging"
     telemetry_seconds: float = 1.0
+    notices: NoticeSettings = field(default_factory=NoticeSettings)
+    notice_contexts: tuple[RequestContext, ...] = ()
 
 
 def terminal(name: str, publish: Publish) -> Publish:
@@ -286,6 +294,10 @@ class Tasks:
             self.access, self.requirements, lifetime=c.clarification_seconds
         )
         self.reviews = Reviews(self.access, self.gate.reader)
+        keepers = c.notice_contexts or self.access.coordinators
+        if {k.tenant for k in keepers} != {k.tenant for k in self.access.coordinators}:
+            raise ConfigurationError("Configure one notice context per served tenant.")
+        self.notices = Propagation(self.gate.policy, keepers, c.notices)
         self._active: dict[anyio.CancelScope, anyio.Event] = {}
         self._closed = False
         self._interval = options.tick_seconds
@@ -358,17 +370,34 @@ class Tasks:
             return await self.workflow.tick(self.access.ids.new("req"), sweep=self._sweep)
 
     async def serve(self) -> None:
-        """Recover on startup and on each configured tick until the host closes."""
+        """Recover on startup and on each configured tick until the host closes.
+
+        The knowledge notice pass runs beside the recovery sweeps on its own interval, so a long
+        stage does not hold it back. This is its caller in production (251.4): a deployment that
+        only calls `recover` also calls `notices.tick`.
+        """
         try:
             async with self._work():
-                holder = self.access.ids.new("req")
-                while not self._closed:
-                    await self.workflow.tick(holder, sweep=self._sweep)
-                    await self.spans.flush()
-                    await anyio.sleep(self._interval)
+                try:
+                    async with anyio.create_task_group() as group:
+                        scope = group.cancel_scope
+                        group.start_soon(self._serve_notices)
+                        holder = self.access.ids.new("req")
+                        while not self._closed:
+                            await self.workflow.tick(holder, sweep=self._sweep)
+                            await self.spans.flush()
+                            await anyio.sleep(self._interval)
+                        scope.cancel()
+                except BaseExceptionGroup as failures:
+                    raise failures.exceptions[0] from None
         except OperationTimeout:
             if not self._closed:
                 raise
+
+    async def _serve_notices(self) -> None:
+        while not self._closed:
+            await self.notices.tick()
+            await anyio.sleep(self.config.notices.interval_seconds)
 
     def _prepare(self, name: str) -> Callable[[Invocation], Awaitable[Publish]]:
         async def prepare(item: Invocation) -> Publish:
@@ -602,16 +631,16 @@ class Tasks:
                 return replace(
                     proposed, outputs=((observation, recorded.digest), *proposed.outputs)
                 )
-            if name in ("RUN-15", "RUN-16", "RUN-17"):
+            if name in ("RUN-15", "RUN-16", "RUN-17", "RUN-18"):
                 async with self.access.open(ctx, "query", run, write=False) as (unit, _):
                     plan_stage = await _result(unit, row, "RUN-14", iteration)
                     action = await proposed_action(unit, plan_stage, task)
-                    # RUN-14 checked the package of its model call; the admission and the
-                    # dispatch check the same package again (249.4).
+                    # RUN-14 checked the package of its model call; the admission, the dispatch
+                    # and the final answer check the same package again (249.4, 261.4 a).
                     basis = None
                     if plan_stage.outputs[1][0].kind == "model_observation":
                         basis = (await _result(unit, row, "RUN-13", iteration)).outputs[-1][0]
-                    if name != "RUN-15":
+                    if name in ("RUN-16", "RUN-17"):
                         admission = await _result(unit, row, "RUN-15", 2 * iteration)
                     if name == "RUN-17":
                         dispatch = await _result(unit, row, DISPATCH_STAGE, iteration)
@@ -625,8 +654,12 @@ class Tasks:
                     )
                 if name == "RUN-16":
                     return await self.actions.execute(item, action, admission, basis)
-                return await self.actions.disposition(item, action, dispatch, reevaluate)
-            if name == "RUN-18":
+                if name == "RUN-17":
+                    return await self.actions.disposition(item, action, dispatch, reevaluate)
+                # The action ran and stays verified. No result is composed on an erased basis,
+                # even when what is left would still pass the gate.
+                if refused := await self.actions.admissible(item, action, basis):
+                    return refused
                 built = await self.context.projection(
                     ctx, ProjectContext(**fields(), stage=c.label, adapter=c.adapter)
                 )

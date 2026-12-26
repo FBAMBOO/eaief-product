@@ -1,22 +1,28 @@
 """An open task that used a stopped item is re-evaluated before its next effect (229.31)."""
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import timedelta
 
+import anyio
 import pytest
 
 from eaief import Engine
 from eaief import model as m
 from eaief.kernel.canonical import digest
-from eaief.kernel.errors import MissingRecord, StorageConflict, StorageWorkerUnavailable
+from eaief.kernel.errors import (
+    ConfigurationError,
+    MissingRecord,
+    StorageConflict,
+    StorageWorkerUnavailable,
+)
 from eaief.kernel.refs import Ref
 from eaief.model.context_address import context_ref
 from eaief.ports import transaction
 from eaief.ports.delivery_storage import delivery_data
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.source_storage import source_data
-from eaief.services.knowledge import KnowledgeUse, Propagation
+from eaief.services.knowledge import KnowledgeUse, NoticeSettings, Propagation
 from eaief.services.knowledge.records import ref
 from eaief.services.sources import Ingestion, ingestion
 from eaief.services.sources.objects import object_head
@@ -29,7 +35,7 @@ from tests.integration.test_knowledge_notices import history
 from tests.integration.test_knowledge_ordering import RULES, command, prepare
 from tests.integration.test_knowledge_use import publish as promoted
 from tests.oracles.workflow_history import ANALYSIS
-from tests.requirements.examples import meta, source
+from tests.requirements.examples import meta, slots, source
 from tests.workflow.active_knowledge import in_use, parents
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import OPTIONS, rows
@@ -102,7 +108,7 @@ async def revoke(w, case, active, kind=m.RevokeKnowledge):
 
 async def closed(w, task):
     """The notice pass records the task's re-evaluation, or its final state, on the notice."""
-    await Propagation(w.service, RULES, (w.ctx,)).tick()
+    await Propagation(w.service, (w.ctx,)).tick()
     return await effects(w, task)
 
 
@@ -222,7 +228,7 @@ async def test_a_stop_under_a_relied_item_holds_the_call_and_the_delivery_before
         await t.gate.release(w.request(), release(t, observed))
     async with transaction(w.database.store, w.ctx, write=False) as unit:
         assert await (await delivery_data(unit)).head(t.task) is None
-    await Propagation(w.service, RULES, (w.ctx,)).tick()
+    await Propagation(w.service, (w.ctx,)).tick()
     with pytest.raises(StorageConflict, match=HELD):
         await observe(w, t.ctx, t.adapter, t.package, text)
     async with transaction(w.database.store, w.ctx) as unit:
@@ -260,6 +266,67 @@ async def test_a_final_task_is_not_reopened(world, tmp_path):
     assert seen
 
 
+@pytest.mark.case("knowledge-pass-served")
+async def test_a_serving_engine_runs_the_notice_pass_on_its_own_interval(world, tmp_path):
+    """The production caller of the pass (251.4). Nobody calls `tick`: a serving engine applies a
+    loss that was waiting, and one that lands later, under its coordinator, while its recovery
+    sweep hangs. Closing ends it quietly; a failure of the pass is raised as it is. Control:
+    before the engine serves, the item is where the loss left it."""
+    seen = []
+
+    async def exercise(w, ctx, engine, t, action, create, prompt, envelope, sent):
+        config = replace(engine.config, notices=NoticeSettings(interval_seconds=0.1))
+        stranger = replace(ctx, tenant=w.service.ids.new("ten"))
+        for contexts in ((stranger,), (*engine.tasks.access.coordinators, stranger)):
+            with pytest.raises(ConfigurationError, match="one notice context per served tenant"):
+                Engine(replace(config, notice_contexts=contexts))
+        pairs = []
+        for name in ("first", "second"):
+            case, base = await in_use(w, w.target("task", "tsk"), name + " base")
+            _, item = await in_use(w, w.target("task", "tsk"), name, dependencies=(ref(base),))
+            pairs.append((case, base, item))
+        [(case, base, first), (_, second_base, second)] = pairs
+        serving = Engine(config)
+        sweeping = anyio.Event()
+
+        async def hang(holder, *, sweep):
+            sweeping.set()
+            await anyio.sleep_forever()
+
+        serving.tasks.workflow.tick = hang
+
+        async def quarantined(active):
+            while (await history(w, active))[-1].state != "quarantined":
+                await anyio.sleep(0.1)
+
+        await revoke(w, case, base)
+        assert (await history(w, first))[-1].state == "active"
+        with anyio.fail_after(30):
+            async with anyio.create_task_group() as group:
+                group.start_soon(serving.tasks.serve)
+                await sweeping.wait()
+                await quarantined(first)
+                assert (await history(w, second))[-1].state == "active"
+                await revoke(w, case, second_base)
+                await quarantined(second)
+                await serving.close()
+        moved = (await history(w, first))[-1]
+        assert moved.created_by == serving.tasks.notices.contexts[0].principal
+        failing = Engine(config)
+
+        async def broken():
+            raise RuntimeError("Injected.")
+
+        failing.tasks.workflow.tick = hang
+        failing.tasks.notices.tick = broken
+        with pytest.raises(RuntimeError, match="Injected"):
+            await failing.tasks.serve()
+        seen.append(moved)
+
+    await embedded_analysis(world, "cancelled", tmp_path, interruption=exercise)
+    assert seen
+
+
 LOCATOR = "inspection.json"
 
 
@@ -286,7 +353,8 @@ async def test_a_source_quarantine_of_an_accepted_object_is_a_withdrawal(
 ):
     """An accepted locator is quarantined at the source (245.4.6). Packages holding it are
     invalidated, the loss is recorded and a notice issued in that commit; the task that relied
-    on knowledge citing it is held, and the pass quarantines that knowledge and tells the task.
+    on knowledge citing it is named and held from that commit (249.5), and the pass quarantines
+    that knowledge without telling the task again.
     Releasing the quarantine makes the object readable again and restores no knowledge item; a
     new item is proposed and reviewed. Knowledge on a sibling object stays served throughout.
     A pass that runs only after the release quarantines the old item and leaves the new one."""
@@ -325,7 +393,7 @@ async def test_a_source_quarantine_of_an_accepted_object_is_a_withdrawal(
     snapshot = (await intake.run(w.request(), src)).snapshot
     assert (await intake.quarantine(w.request(), src, snapshot, LOCATOR)).reason == "classification"
     # Raw: in the quarantine's commit the package is invalidated, the loss recorded and a notice
-    # issued; the knowledge item is still active and no notice names the task yet.
+    # issued that names the task; the knowledge item itself is still active.
     async with transaction(w.database.store, w.ctx, write=False) as unit:
         data = await knowledge_data(unit)
         assert [c for _, c in await data.stops(0, 10)] == [obj]
@@ -335,21 +403,24 @@ async def test_a_source_quarantine_of_an_accepted_object_is_a_withdrawal(
         notices = await (await unit.repository(m.InvalidationNotice)).list()
     assert invalid is not None and invalid.unpack()["reason"] == "withdrawn"
     assert [(n.cause, n.reason) for n in notices] == [(obj, "withdrawn")]
-    assert (await history(w, active))[-1].state == "active" and not await pending(w, t.task)
+    assert (await history(w, active))[-1].state == "active"
+    assert await pending(w, t.task) and await effects(w, t.task) == ["pending"]
     # Delivered: the item is refused (its witness check refuses first, as before this change),
     # the task held at the call and at the delivery, and the sibling served.
     assert await served(w, w.target("task", "tsk"), active) == "Witness unavailable."
     with pytest.raises(MissingRecord, match=r"^Context unavailable\.$"):
         await observe(w, t.ctx, t.adapter, t.package, text)
-    with pytest.raises(StorageConflict, match=f"^{UNSUPPORTED}$"):
+    with pytest.raises(StorageConflict, match=HELD):
         await t.gate.release(w.request(), release(t, observed))
     assert await served(w, w.target("task", "tsk"), kept) == "served"
 
     async def tick():
-        applied = await Propagation(w.service, RULES, (w.ctx,)).tick()
+        applied = await Propagation(w.service, (w.ctx,)).tick()
         assert applied.quarantined == {w.ctx.tenant: 1} and not applied.failed
         assert (await history(w, active))[-1].state == "quarantined"
         assert await pending(w, t.task)
+        # Told once: the item's own notice names the task for its lineage, already done.
+        assert sorted(await effects(w, t.task)) == ["done", "pending"]
         assert await served(w, w.target("task", "tsk"), kept) == "served"
 
     if passed == "before_release":
@@ -436,3 +507,36 @@ async def test_a_directly_activated_item_stands_like_a_promoted_one(world):
         )
     assert facts["direct"] == facts["promoted"]
     assert facts["direct"][2:] == ("revoked", True, False, "none")
+
+
+@pytest.mark.case("knowledge-selector-whole-task")
+async def test_a_selected_item_reaches_both_packages_of_a_task_with_an_action(world, tmp_path):
+    """245.5 through a whole task: the profile's slot is read for the planning package (RUN-12)
+    and again for the answer (RUN-18). Each stage records the selection before its package."""
+    seen = []
+
+    async def exercise(w, ctx, tasks, op, command, s, sent):
+        _, active = await in_use(w, op.task)
+        await tasks.run(ctx, command)
+        assert (await tasks.read(ctx, op.task)).task.state == "completed"
+        for step in await route(w, op.run):
+            if step.stage not in ("RUN-12", "RUN-18"):
+                continue
+            kinds = [r.kind for r, _ in step.outputs]
+            chosen, package = (
+                step.outputs[kinds.index(k)][0] for k in ("other_registered", "context")
+            )
+            assert kinds.index("other_registered") < kinds.index("context")
+            (record,) = [x for x in await rows(w, m.KnowledgeSelection) if x.id == chosen.id]
+            assert [(r.outcome, r.item) for r in record.rows] == [("used", ref(active))]
+            assert record.context == package
+            view = await tasks.context.inspector.reopen(ctx, op.task, package)
+            assert ref(active) in [i.item.knowledge for i in view.items]
+            seen.append(step.stage)
+        assert len(sent) == 2
+
+    slot = slots("inspection")
+    await embedded_analysis(
+        world, "action-unconditional", tmp_path, exercise=exercise, knowledge=slot
+    )
+    assert seen == ["RUN-12", "RUN-18"]

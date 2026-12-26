@@ -109,7 +109,9 @@ async def metric_scene(world, tmp_path, case):
     )
 
 
-async def inspection_scene(world, tmp_path, definition, *, retrieve=False):
+async def inspection_scene(
+    world, tmp_path, definition, *, retrieve=False, second=False, knowledge=()
+):
     template = None
     if definition:
         w, questions = await source_case(world, tmp_path)
@@ -135,6 +137,9 @@ async def inspection_scene(world, tmp_path, definition, *, retrieve=False):
         s = spec(world)
         members = (requirement(world),)
         src = await source(w, {"inspection": finding(s.subjects, "X")}, s.subjects)
+        if second:
+            # The same finding from an independent source, readable when the first is erased.
+            await source(w, {"repeat": finding(s.subjects, "X")}, s.subjects)
         if retrieve:
             from tests.acceptance.test_retrieval_findings import plan_for
             from tests.requirements.examples import revise
@@ -152,7 +157,12 @@ async def inspection_scene(world, tmp_path, definition, *, retrieve=False):
     resolved = await w.resolve(pair, predicate, now, now) if definition else None
     context, adapter = await service(world, gates)
     context.destinations[adapter] = replace(context.destinations[adapter], model=MODEL)
-    policy = profile(world, s, members)
+    if knowledge:
+        from eaief.services.knowledge import KnowledgeUse
+        from tests.integration.test_knowledge_ordering import RULES
+
+        context.knowledge = KnowledgeUse(world.service, RULES)
+    policy = profile(world, s, members, knowledge=knowledge)
     await gates.profiles.install(world.request(), policy, members)
     verification = await record_verification(context, w, world)
     verification.policies[reference(policy), s.task_type] = ProfilePolicy(

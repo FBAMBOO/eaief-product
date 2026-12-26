@@ -53,7 +53,8 @@ def runtime_for(w, ctx, t, action, manifest, service, reviewer, sent, case, answ
                         "predecessor",
                     },
                 )
-                assert all("knowledge" not in item for item in original["items"])
+                if t.ctx.knowledge is None:
+                    assert all("knowledge" not in item for item in original["items"])
                 assert digest(original) == t.package.content_digest
             if action and adapter == action.options.planner:
                 text = action.proposal
@@ -118,6 +119,8 @@ async def embedded_analysis(
     exercise=None,
     interruption=None,
     retrieve=False,
+    second=False,
+    knowledge=(),
     hybrid=False,
     created=None,
     after=None,
@@ -163,7 +166,12 @@ async def embedded_analysis(
         )
     else:
         t = await inspection_scene(
-            w, tmp_path, SCRIPTS["scenes"][answer["scene"]] if answer else None, retrieve=retrieve
+            w,
+            tmp_path,
+            SCRIPTS["scenes"][answer["scene"]] if answer else None,
+            retrieve=retrieve,
+            second=second,
+            knowledge=knowledge,
         )
         if answer:
             await configure_format(t)
