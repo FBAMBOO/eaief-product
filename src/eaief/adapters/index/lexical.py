@@ -164,6 +164,19 @@ def lexical_statement(
             narrow.append("""EXISTS (SELECT 1 FROM json_each(:verified) v WHERE
                 json_extract(v.value, '$[0]') = s.object_id AND json_extract(v.value, '$[1]') = s.revision)""")
     allowed_filter = "".join(" AND " + cond for cond in narrow)
+    # An earlier revision that a withdrawal followed is no candidate, by the rule every read
+    # applies (services/sources/objects.py, `withdrawn`). It is decided here, before any limit:
+    # rows an older projection still holds would otherwise use up the places of readable ones.
+    erased = field(head, "erased", array=True)
+    marks = (
+        f"SELECT CAST(value AS INTEGER) AS mark FROM jsonb_array_elements_text({erased})"
+        if postgres
+        else f"SELECT value AS mark FROM json_each({erased})"
+    )
+    withdrawn = f"""(r.state = 'revoked' OR EXISTS (SELECT 1 FROM ({marks}) AS m WHERE m.mark >= s.revision)
+               OR ({erased} IS NULL AND EXISTS (SELECT 1 FROM revisions AS w WHERE w.tenant = s.tenant
+                   AND w.model = 'InformationObject' AND w.identifier = s.object_id
+                   AND w.revision > s.revision AND w.state = 'revoked')))"""
     sql = f"""
         SELECT s.object_id, s.revision, s.locator, s.body, r.state, s.embedding, s.source_id, {source_revision} AS source_revision,
                {field(obj, "provenance", "locator")} AS source_locator,
@@ -177,6 +190,7 @@ def lexical_statement(
            AND CAST({field(head, "deleted")} AS BOOLEAN) IS FALSE
            AND CAST({field(head, "withheld")} AS BOOLEAN) IS FALSE
            AND ({access(obj)}) AND ({access(current)})
+           AND (s.revision = c.revision OR NOT {withdrawn})
            AND {start} <= :at AND (:history OR (
                s.revision = c.revision AND r.state NOT IN ('superseded', 'revoked')
                AND ({until} IS NULL OR {until} > :at)))
