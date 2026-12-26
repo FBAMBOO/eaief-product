@@ -217,10 +217,10 @@ class ActionSteps:
             await self.access.record(unit, ctx, permit, (run, target))
         return target, row.digest
 
-    async def _admissible(
+    async def admissible(
         self, item: Invocation, command: RequestExecution, package: Ref | None
     ) -> Advance | None:
-        """RUN-15 admits nothing into execution from a package with an erased item (249.4)."""
+        """None, or the block that RUN-15 and RUN-18 store for an erased item (249.4, 261.4 a)."""
         if package is None:
             return None
         run = item.lease.resource
@@ -377,7 +377,7 @@ class ActionSteps:
             or task.mode_decision is None
         ):
             raise InvalidValue("Expected a planned action belonging to the requester.")
-        refused = await self._admissible(item, command, package)
+        refused = await self.admissible(item, command, package)
         if refused is not None:
             return refused
         assessed = await self.broker.assess(ctx, command)
@@ -552,7 +552,7 @@ class ActionSteps:
             raise StorageConflict("The ballot is still open.")
         outputs: tuple[tuple[Ref, str], ...] = ((request_ref(result), result.digest),)
         if result.state == ApprovalState.APPROVED:
-            refused = await self._admissible(item, command, package)
+            refused = await self.admissible(item, command, package)
             if refused is not None:
                 return refused
             earlier = await self._earlier(item, command)

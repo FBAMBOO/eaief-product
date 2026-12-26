@@ -274,9 +274,14 @@ class ContextInspector:
             return await self._finish(unit, ctx, check)
 
     async def prepare_assessment(
-        self, ctx: RequestContext, task: Ref, observation: Ref
+        self, ctx: RequestContext, task: Ref, observation: Ref, *, withholds: bool = False
     ) -> Callable[[SecurityUnit], Awaitable[AssessmentInput]]:
-        """Bind access decisions once and recheck stored inputs in each consuming transaction."""
+        """Bind access decisions once and recheck stored inputs in each consuming transaction.
+
+        The output of a call whose package holds an erased item is refused, as every other read of
+        it is (229.36). Only the delivery gate passes `withholds`: it returns no text, and records
+        such a result as not verifiable.
+        """
         if observation.kind != "model_observation" or observation.tenant != ctx.tenant:
             raise MissingRecord("Assessment input unavailable.")
         async with self._read(ctx, task, observation) as (unit, _):
@@ -317,6 +322,9 @@ class ContextInspector:
             obs = await (await unit.repository(ModelObservation)).get(observation)
             inp = await (await unit.repository(ModelInputRecord)).get(obs.input_record)
             view = await self._finish(unit, ctx, check)
+            # The view alone does not say it: a masked package reads as withheld, erased or not.
+            if not withholds and await (await context_data(unit)).erased(view.reference):
+                raise MissingRecord("Assessment input unavailable.")
             if (
                 obs != observed
                 or inp != record

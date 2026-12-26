@@ -599,14 +599,16 @@ async def test_action_stage_driver_requires_a_final_recorded_model_answer(world,
         )
         with pytest.raises(InvalidValue, match="Missing recorded plan"):
             await driver.drive("RUN-14", faulty)
+        # Positive control: the unaltered provider passes the stage, and the run reaches RUN-18.
+        await driver.drive("RUN-14")
+        await driver.until("RUN-18")
         # 563.x: the final answer after planning is equally required to be final and observed.
         for change in unfinished:
             model.change = lambda chunk, change=change: revise(chunk, **change)
             with pytest.raises(InvalidValue, match="Missing final answer"):
                 await driver.drive("RUN-18", faulty)
-        # Positive controls: the unaltered provider passes both stages.
+        # Positive control: the unaltered provider passes the stage.
         await driver.drive("RUN-18")
-        await driver.drive("RUN-14")
 
     await embedded_analysis(world, "action-unconditional", tmp_path, interruption=check)
 

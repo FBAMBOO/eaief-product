@@ -1,16 +1,21 @@
 """Action assessment, approval, expiry and risk at the task boundary."""
 
+from dataclasses import asdict
+
 import pytest
 
 from eaief import model as m
 from eaief.services.execution.journal import execution_ref
+from tests.acceptance.test_retrieval_findings import plan_for
 from tests.integration.test_knowledge_tasks import pending, revoke, route
 from tests.oracles.workflow_history import ANALYSIS
+from tests.requirements.examples import revise
 from tests.workflow.action_checks import approve, resume
 from tests.workflow.active_knowledge import in_use
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import rows
 from tests.workflow.outcomes import reversal_of
+from tests.workflow.planning_checks import erased_routes
 from tests.workflow.repeats import Repeats
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
@@ -480,3 +485,92 @@ async def test_the_queue_write_checks_the_earlier_actions_again(world, tmp_path,
         assert await r.refusals() == [r.unsettled() if approved else r.ran()]
 
     await embedded_analysis(world, case, tmp_path, exercise=exercise)
+
+
+@pytest.mark.ac("WP13-A8", "AC-16")
+@pytest.mark.case("erased-answer-basis")
+@pytest.mark.parametrize("case", ["action-approved", "action-unconditional"])
+async def test_an_erasure_after_an_action_blocks_the_answer_and_names_its_cause(
+    world, tmp_path, case
+):
+    """261.4 (a): the package an action rested on loses an item to an erasure before RUN-18.
+
+    Raw: the action stays verified and the instrument is not called again. Delivered: the task
+    blocks without an answer and the stored verdict names the erasure without content. An explicit
+    resume then follows the rule of #114. `action-approved`: the only source is erased and every
+    service read is walked. `action-unconditional`: an independent source of the same finding
+    stays readable throughout. Control: the last test of the erased-plan-basis case.
+    """
+    approved = case == "action-approved"
+
+    async def exercise(*args):
+        r = Repeats(*args)
+        await r.first("erasure")
+        counts = r.counts()
+        assert r.earlier.state == "verified" and len(r.sent) == 1
+        assert list(r.blocks.values()) == [ERASED] and not await rows(r.w, m.Delivery)
+        if approved:
+            (made,) = [x for x in await route(r.w, r.op.run) if x.stage == "RUN-12"]
+            package = made.outputs[-1][0]
+            shown = await erased_routes(r.w, r.ctx, r.tasks, r.op, r.s, package)
+            assert shown == dict.fromkeys(shown, False)
+            assert await r.again() == ("awaiting_approval", "RUN-15")
+            assert not await r.refusals()
+        else:
+            r.undo = None
+            assert await r.again() == ("blocked", "RUN-15")
+            assert await r.refusals() == [r.ran()]
+        assert r.counts() == counts and await r.executions() == [r.earlier]
+
+    await embedded_analysis(world, case, tmp_path, exercise=exercise, second=not approved)
+
+
+@pytest.mark.ac("WP13-A8", "AC-16")
+@pytest.mark.case("resume-without-a-source")
+@pytest.mark.parametrize("cause", ["withdrawal", "erasure"])
+async def test_a_resume_without_a_readable_source_ends_as_the_pipeline_can_search(
+    world, tmp_path, cause
+):
+    """262.4 item 3: the resume finds a retrievable gap. A pipeline that offers a search blocks.
+
+    Contrast, first: the shared scene's pipeline declares two rounds and no search for the gap,
+    which is a configuration error for any task, resumed or new.
+    """
+
+    async def exercise(*args):
+        r = Repeats(*args)
+        await r.first(cause)
+        r.undo, seen = None, r.counts()
+        (source,) = {x.provenance.source for x in await rows(r.w, m.InformationObject)}
+        plan = plan_for(r.w, (source,), "inspection", ("live",))
+        plan = revise(plan, task=asdict(r.op.task))
+        searched = []
+
+        async def planner(ctx, spec, member, gap, number):
+            searched.append((gap.reason, number))
+            return (plan,)
+
+        r.tasks.config.enrichment.planner = planner
+        assert await r.again() == ("blocked", "RUN-11")
+        assert searched and {reason for reason, _ in searched} == {"missing"}
+        assert r.counts() == seen and await r.executions() == [r.earlier]
+        assert not await rows(r.w, m.Delivery)
+
+    await embedded_analysis(world, "action-unconditional", tmp_path, exercise=exercise)
+
+
+@pytest.mark.ac("WP13-A8")
+@pytest.mark.case("resume-without-a-source")
+async def test_a_pipeline_without_a_search_is_misconfigured_for_a_new_task_too(world, tmp_path):
+    """The contrast of 262.4 item 3 on a task that never blocked: the cause is the pipeline."""
+
+    async def exercise(*args):
+        r = Repeats(*args)
+        await r.withdrawal()
+        await r.tasks.run(r.ctx, r.command)
+        view = await r.tasks.read(r.ctx, r.op.task)
+        (failure,) = [x.transition_reason for x in await rows(r.w, m.Task) if x.state == "failed"]
+        assert (view.task.state, failure) == ("failed", "stage_failure")
+        assert not await r.executions()
+
+    await embedded_analysis(world, "action-unconditional", tmp_path, exercise=exercise)

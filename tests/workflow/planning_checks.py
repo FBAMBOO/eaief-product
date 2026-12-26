@@ -267,7 +267,9 @@ def erased_admission(when, trail):
     ``dispatch``: after RUN-15 admitted the approval, before RUN-16 queues the execution.
     ``queued``: after the RUN-16 queue write commits, before the broker submits.
     ``None``: no deletion, the control.
-    Each stage runs alone; the trail keeps its delivered state and the stored executions.
+    Each stage runs alone; the trail keeps its delivered state and the stored executions. Every
+    refusal is stored twice under its attempt, as a replay of the attempt stores it (258.5): the
+    second returns the first and adds no verdict.
     """
     from eaief.model import Execution
 
@@ -280,7 +282,12 @@ def erased_admission(when, trail):
                 await delete_source(w, target)
                 trail.append(("erased", point))
 
-        prepare = tasks.actions.prepare
+        prepare, refuse = tasks.actions.prepare, tasks.actions._refused
+
+        async def refused(item, request, *repeat):
+            first = await refuse(item, request, *repeat)
+            assert await refuse(item, request, *repeat) == first
+            return first
 
         async def preparing(*args, **kwargs):
             await erase("admission")
@@ -288,6 +295,7 @@ def erased_admission(when, trail):
 
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(tasks.actions, "prepare", preparing)
+            patch.setattr(tasks.actions, "_refused", refused)
             await stored(w, ctx, tasks, op, command, s, sent)
         if when == "admission":
             view = await tasks.read(ctx, op.task)
@@ -314,6 +322,7 @@ def erased_admission(when, trail):
             lease = await tasks.workflow.acquire(op.run, w.service.ids.new("req"))
             with pytest.MonkeyPatch.context() as patch:
                 patch.setattr(broker, "queue", queued)
+                patch.setattr(tasks.actions, "_refused", refused)
                 await tasks.workflow.advance(ctx, op.run, lease)
             state = (await tasks.read(ctx, op.task)).task.state
             trail.append((stage, state, len(await rows(w, Execution))))
@@ -323,3 +332,32 @@ def erased_admission(when, trail):
         trail.append(("verdicts", failed))
 
     return exercise
+
+
+async def erased_routes(w, ctx, tasks, op, s, package):
+    """Delivered: every service read of a task's plan, intent and execution, after an erasure.
+
+    The table of 261.4 (c) in code. Each entry returns references, digests or states; none returns
+    the plan's text, the action's parameters or the planning answer.
+    """
+    from eaief.kernel.refs import Ref
+    from eaief.model import ActionIntent, Plan
+    from eaief.services.execution.journal import execution_ref
+
+    (plan,), (intent,) = await rows(w, Plan), await rows(w, ActionIntent)
+    (action,) = await rows(w, RequestExecution)
+    (execution,) = await rows(w, Execution)
+    (request,) = await rows(w, ApprovalRequest)
+    ballot = Ref("approval_request", request.id, request.revision, request.tenant)
+    broker, inspector = s.broker, tasks.context.inspector
+    out = {
+        "task": await tasks.read(ctx, op.task),
+        "admission": await broker.admission.admit(ctx, action),
+        "assessment": await broker.assess(ctx, action),
+        "execution": await broker.read(ctx, execution_ref(execution)),
+        "ballot": await broker.approvals.current_request(ctx, ballot),
+        "calls": await inspector.calls(ctx, op.task, package),
+        "package": await inspector.reopen(ctx, op.task, package),
+    }
+    secret = (plan.steps[0].model_dump_json(), repr(intent.parameters), s.proposal)
+    return {name: any(text in repr(value) for text in secret) for name, value in out.items()}

@@ -218,7 +218,7 @@ class DeliveryGate:
                     raise InvalidValue(
                         "The supplied validations do not belong to this stored result."
                     )
-        collect = await self.verification.prepare(ctx, command.task, command.result)
+        collect = await self.verification.prepare(ctx, command.task, command.result, withholds=True)
         async with transaction(self.policy.store, ctx, write=False) as unit:
             basis = await collect(unit)
         raw = basis.source.observation.output
