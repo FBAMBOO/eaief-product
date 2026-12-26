@@ -3,12 +3,15 @@
 import pytest
 
 from eaief import model as m
+from eaief.services.execution.journal import execution_ref
 from tests.integration.test_knowledge_tasks import pending, revoke, route
 from tests.oracles.workflow_history import ANALYSIS
 from tests.workflow.action_checks import approve, resume
 from tests.workflow.active_knowledge import in_use
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import rows
+from tests.workflow.outcomes import reversal_of
+from tests.workflow.repeats import Repeats
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
@@ -272,8 +275,9 @@ async def test_a_stop_at_submission_refuses_the_queue_and_returns_the_task_to_re
 
     async def exercise(w, ctx, tasks, op, command, s, sent):
         case, active = await in_use(w, op.task)
+        other = await in_use(w, w.target("task", "tsk"), "survey")
         if stopped == "sibling":
-            case, active = await in_use(w, w.target("task", "tsk"), "survey")
+            case, active = other
         await tasks.run(ctx, command)
         await approve(w, s)
         queue = s.broker.queue
@@ -314,3 +318,165 @@ async def test_a_stop_at_submission_refuses_the_queue_and_returns_the_task_to_re
 
     await embedded_analysis(world, "action-approved", tmp_path, exercise=exercise)
     assert seen
+
+
+@pytest.mark.ac("WP13-A5", "WP13-A6", "WP13-A8")
+@pytest.mark.case("repeated-action")
+@pytest.mark.parametrize("cause", ["withdrawal", "erasure", "small_window"])
+async def test_a_resumed_task_does_not_repeat_its_action_without_an_approval(
+    world, tmp_path, cause, record_property
+):
+    """#114, 262.3 rows 1, 2 and 4: the policy permits the action without an approval.
+
+    The first action is verified, then RUN-18 blocks the task for ``cause``. Each resume reaches
+    RUN-15 and blocks there. Raw: the instrument's calls and effects; delivered: the task state
+    and the stored verdict. ``small_window`` loses no evidence.
+    """
+
+    async def exercise(*args):
+        r = Repeats(*args, replans=2)
+        await r.first(cause)
+        counts, spent = r.counts(), await r.spent()
+        costs = []
+        for resumed in (1, 2):
+            assert await r.again() == ("blocked", "RUN-15")
+            assert await r.executions() == [r.earlier] and r.counts() == counts
+            assert await r.refusals() == [r.ran()] * resumed
+            now = await r.spent()
+            costs.append((now[0] - spent[0], now[1] - spent[1]))
+            spent = now
+        # One futile resume costs one planning call and one unit of the call budget.
+        record_property("futile-resume-cost", str(costs))
+        assert costs == [(1, 1), (1, 1)]
+
+    await embedded_analysis(world, "action-unconditional", tmp_path, exercise=exercise)
+
+
+@pytest.mark.ac("WP13-A5", "WP13-A6", "WP13-A8")
+@pytest.mark.case("repeated-action")
+async def test_a_resumed_task_repeats_its_action_on_a_new_approval(world, tmp_path):
+    """#114, 262.3 row 3: the earlier approval does not carry over; a new one admits the action,
+    and both RUN-15 records name the earlier execution."""
+
+    async def exercise(*args):
+        r = Repeats(*args)
+        await r.first("withdrawal")
+        first = r.counts()
+        assert await r.again() == ("awaiting_approval", "RUN-15")
+        named = (execution_ref(r.earlier), r.earlier.digest)
+        assert named in (await r.last()).outputs
+        assert await r.executions() == [r.earlier] and r.counts() == first
+        await approve(r.w, r.s)
+        assert await r.again() == ("completed", "RUN-21")
+        executions = await r.executions()
+        assert len(executions) == 2 and {x.state for x in executions} == {"verified"}
+        assert not set.intersection(*(set(x.approvals) for x in executions))
+        assert r.counts() == tuple(2 * n for n in first) and not await r.refusals()
+        ballots = await rows(r.w, m.ApprovalRequest)
+        assert [x.state for x in ballots] == ["consumed", "consumed"]
+        admitted = [x for x in await route(r.w, r.op.run) if x.stage == "RUN-15"]
+        assert [named in x.outputs for x in admitted] == [False, False, True, True]
+
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=exercise)
+
+
+@pytest.mark.ac("WP13-A5", "WP13-A6", "WP13-A8")
+@pytest.mark.case("repeated-action")
+async def test_a_resumed_task_runs_an_action_that_left_no_effect(world, tmp_path):
+    """#114, 262.3 row 6, the positive control: the first execution was withdrawn before its
+    submission, so the resumed task runs the permitted action, once."""
+
+    async def exercise(*args):
+        r = Repeats(*args)
+        broker = r.tasks.actions.broker
+        queue = broker.queue
+
+        async def queued(*args, **kwargs):
+            row = await queue(*args, **kwargs)
+            broker.queue = queue
+            await r.erasure()
+            return row
+
+        broker.queue = queued
+        await r.tasks.run(r.ctx, r.command)
+        assert await r.state() == ("blocked", "RUN-17")
+        (withdrawn,) = await r.executions()
+        assert withdrawn.state == "cancelled_before_submit" and r.counts() == (0, 0)
+        assert await r.again() == ("completed", "RUN-21")
+        states = sorted(x.state for x in await r.executions())
+        assert states == ["cancelled_before_submit", "verified"] and r.counts()[1] == 1
+        assert await r.refusals() == [ERASED]
+
+    await embedded_analysis(world, "action-unconditional", tmp_path, exercise=exercise)
+
+
+@pytest.mark.ac("WP13-A5", "WP13-A6", "WP13-A8")
+@pytest.mark.case("repeated-action")
+async def test_no_action_is_admitted_while_an_earlier_one_is_unsettled(world, tmp_path):
+    """#114, 262.2 item 4: a blocked task can be resumed while an operator reverses its action.
+
+    The compensation is queued when the task is resumed: RUN-15 blocks before it asks anybody.
+    Control: once the compensation is cancelled, the effect is settled and in place, so the next
+    resume asks for an approval and names the first execution.
+    """
+
+    async def exercise(*args):
+        r = Repeats(*args, replans=2)
+        await r.first("withdrawal")
+        asked, before, broker = await rows(r.w, m.ApprovalRequest), r.counts(), r.s.broker
+        command = reversal_of(r.s, r.earlier, await rows(r.w, m.RequestExecution))
+        child = await broker.compensation(r.w.request(), command, submit=False)
+        assert child.state == "queued"
+        assert await r.again() == ("blocked", "RUN-15")
+        assert await r.refusals() == [r.unsettled()] and r.counts() == before
+        assert await rows(r.w, m.ApprovalRequest) == asked
+        child = await broker.cancel(r.w.request(), execution_ref(child))
+        assert child.state == "cancelled_before_submit"
+        assert await r.again() == ("awaiting_approval", "RUN-15")
+        assert (execution_ref(r.earlier), r.earlier.digest) in (await r.last()).outputs
+        assert len(await r.refusals()) == 1 and r.counts() == before
+
+    await embedded_analysis(world, "action-approved", tmp_path, exercise=exercise)
+
+
+@pytest.mark.ac("WP13-A5", "WP13-A6", "WP13-A8")
+@pytest.mark.case("repeated-action")
+@pytest.mark.parametrize("case", ["action-unconditional", "action-approved"])
+async def test_the_queue_write_checks_the_earlier_actions_again(world, tmp_path, case):
+    """#114, 262.2 item 3: RUN-15 admitted the action, and the queue write refuses it.
+
+    RUN-15 saw no earlier action, as an admission from before the rule. Approved: the reversal of
+    the first action was queued before the task planned again.
+    """
+    approved = case == "action-approved"
+
+    async def exercise(*args):
+        r = Repeats(*args)
+        await r.first("withdrawal")
+        steps, broker = r.tasks.actions, r.tasks.actions.broker
+        queue, asked, counts = broker.queue, [], r.counts()
+
+        async def unseen(item, command):
+            return ()
+
+        async def reversing(*args, **kwargs):
+            asked.append(await r.state())
+            broker.queue = queue
+            return await queue(*args, **kwargs)
+
+        if approved:
+            command = reversal_of(r.s, r.earlier, await rows(r.w, m.RequestExecution))
+            child = await broker.compensation(r.w.request(), command, submit=False)
+            assert child.state == "queued"
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(steps, "_earlier", unseen)
+            if approved:
+                assert await r.again() == ("awaiting_approval", "RUN-15")
+                await approve(r.w, r.s)
+            broker.queue = reversing
+            assert await r.again() == ("blocked", "RUN-17")
+        assert asked == [("executing", "RUN-15")]
+        assert await r.executions() == [r.earlier] and r.counts() == counts
+        assert await r.refusals() == [r.unsettled() if approved else r.ran()]
+
+    await embedded_analysis(world, case, tmp_path, exercise=exercise)

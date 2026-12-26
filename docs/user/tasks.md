@@ -87,6 +87,23 @@ strictly shorter than the lease. Configure the retry count, tenant
 limit and work limit per tick. Check a failed stage's diagnostic code
 and audit trail without copying stage content into a log.
 
+### What a resume does with an action that already ran
+
+A blocked task can be resumed after one of its actions ran. The engine
+plans again and compares the new plan with the task's earlier executions.
+
+| Earlier execution of the task | Action that needs an approval | Action the policy permits without one |
+|---|---|---|
+| Compensated, cancelled before submission or failed before submission | Waits for its own approval | Runs |
+| Verified, and not compensated | Waits for a new approval; the earlier approval does not carry over | RUN-15 blocks the task |
+| Not settled, or its compensation is open | RUN-15 blocks the task | RUN-15 blocks the task |
+
+A block stores a failed validation on the plan. Its detail names the
+earlier execution by identifier and revision. The queue write checks
+the same rule again. Each such resume spends one planning call. To let
+the action run again, compensate the earlier execution through the
+broker or require an approval for the action.
+
 ### What a restart repeats
 
 RUN-01 and RUN-02 commit together. If a worker stops during RUN-01,

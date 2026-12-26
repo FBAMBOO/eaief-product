@@ -15,19 +15,24 @@ from tests.workflow.action_checks import approve, resume, revoke
 from tests.workflow.examples import rows
 
 
-async def correct(w, s, execution, *, queued=None):
-    (request,) = [c for c in await rows(w, RequestExecution) if c.intent.plan == execution.plan]
+def reversal_of(s, execution, requests):
+    """The command that restores the value ``execution`` changed."""
+    (request,) = [c for c in requests if c.intent.plan == execution.plan]
     intent = request.intent
     assert intent.action_digest is None
-    compensation = changed(intent, id=s.case.ex.ids.new("act"), idempotency_key="restore")
-    if s.script["compensation"] == "uncertain":
-        s.instrument.script["restore", "compensate"] = "lost_reply"
-    command = s.case.command(
+    return s.case.command(
         RequestCompensation,
         execution=execution_ref(execution),
-        compensation=compensation,
+        compensation=changed(intent, id=s.case.ex.ids.new("act"), idempotency_key="restore"),
         reason="Restore the earlier value",
     )
+
+
+async def correct(w, s, execution, *, queued=None):
+    command = reversal_of(s, execution, await rows(w, RequestExecution))
+    compensation = command.compensation
+    if s.script["compensation"] == "uncertain":
+        s.instrument.script["restore", "compensate"] = "lost_reply"
     if not s.script["approval"]:
         return await s.broker.compensation(w.request(), command)
 

@@ -43,6 +43,7 @@ from eaief.model.policy import reference
 from eaief.model.state_machines import ExecutionState as State
 from eaief.ports import SecurityUnit, transaction
 from eaief.ports.action_storage import ActionClaims, ActionLink, TargetClaimBusy, action_data
+from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.tool_dispatch import (
     BindableTool,
     Discoverable,
@@ -347,6 +348,8 @@ class ExecutionBroker:
                     1, execution_ref(row), JsonObject({"session": self.session, "cutoff": 0})
                 ),
             )
+            # A task finds the executions of its earlier plans through this edge (#114).
+            await (await knowledge_data(unit)).link({row.plan}, execution_ref(row))
             created = True
             return JsonObject({"execution": asdict(execution_ref(row))})
 
