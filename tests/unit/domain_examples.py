@@ -142,6 +142,8 @@ KNOWLEDGE_EXTENSIONS = {
         "content_digest",
     ),
     "Hold": ("released_at", "released_by", "release_reason"),
+    "KnowledgeSelection": ("profile", "context", "previous"),
+    "RequirementProfile": ("knowledge",),
     "InvalidationNotice": ("effects",),
     "ContextItem": ("knowledge",),
     "SubmitFeedback": ("category",),
@@ -397,6 +399,14 @@ def object_value(draw, schema, definitions):
             data[key] = field_value(draw, field, definitions)
     if name == "VerifierResult":
         data["applies"] = data["outcome"] is not None
+    if name == "SelectedKnowledge":
+        # A used slot names its item, a refused one its reason, an empty one neither.
+        kept = {"used": "item", "refused": "reason"}.get(data["outcome"])
+        for key in {"item", "reason", "decision"} - {kept}:
+            data.pop(key, None)
+        if kept is not None:
+            options = [c for c in schema["properties"][kept]["anyOf"] if c.get("type") != "null"]
+            data[kept] = field_value(draw, options[0], definitions)
     if name == "ClaimAssessment" and data["outcome"] == "supported":
         data.pop("gap_witness", None)
         witness = {

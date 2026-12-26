@@ -16,6 +16,7 @@ from eaief.kernel.errors import (
 )
 from eaief.model.context_address import context_ref
 from eaief.ports import transaction
+from eaief.ports.context_storage import context_data
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.context.knowledge import Configured, configured
 from eaief.services.knowledge import KnowledgeUse
@@ -107,7 +108,11 @@ async def test_a_stopped_item_invalidates_every_package_built_on_it(world, stop)
         [("empty", None)],
         [("used", ref(active))],
     ]
-    assert set(await users(w, ref(active))) == {task, context_ref(built)}
+    # The task relies on the item; the package is found by the same key as its other causes.
+    assert await users(w, ref(active)) == (task,)
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        packages = await (await context_data(unit)).dependents(ref(active))
+    assert tuple(packages) == (context_ref(built),)
     package = context_ref(built)
     assert [i.knowledge for i in built.items] == [ref(active)]
     assert built.items[0].kind == "evidence" and built.items[0].untrusted
@@ -261,7 +266,7 @@ async def test_a_refused_selection_contributes_nothing_and_the_stage_goes_on(wor
         ("inspection", "used", ref(active), None),
     ]
     assert {i.knowledge for i in package.items} == {ref(active)}
-    assert all(await users(w, ref(i)) == () for i in (derived, noticed))
+    assert [await users(w, ref(i)) for i in (derived, noticed)] == [(), ()]
     assert "Withdrawn" not in record.model_dump_json()
     # A profile that selects needs a reader; one that does not is recorded as such.
     t.context.knowledge = None
@@ -291,6 +296,8 @@ async def test_a_replay_admits_again_and_codes_need_the_whole_package(world):
         people[name] = w.target(prefix="pri")
         await w.identity.create_principal(w.request(), people[name], name.title(), ())
 
+    known = {t.context.destinations[t.adapter].resource.id: "restricted"}
+
     def forbid(name, action, principal):
         when = [{"attribute": "principal.id", "op": "equals", "value": principal}]
         return {"id": name, "effect": "forbid", "action": action, "when": when}
@@ -300,6 +307,7 @@ async def test_a_replay_admits_again_and_codes_need_the_whole_package(world):
         forbid("no-use", "knowledge.use", w.ctx.principal),
         forbid("no-explain", "policy.explain", people["reader"].id),
         forbid("no-source", "source.read", people["partial"].id),
+        destinations=known,
     )
     # The same request no longer returns the package; a new one is built without the item.
     with pytest.raises(MissingRecord, match=r"^Context unavailable\.$"):
@@ -323,6 +331,6 @@ async def test_a_replay_admits_again_and_codes_need_the_whole_package(world):
         ("refused", None, "knowledge_notice", None),
     ]
     # Positive control: with the permission back, the first request returns its package again.
-    await w.install(permit("*"))
+    await w.install(permit("*"), destinations=known)
     assert await selected(t, w, ctx=ctx, cmd=cmd) == first
     assert await stored(w) == 2 and await w.chain() > 0

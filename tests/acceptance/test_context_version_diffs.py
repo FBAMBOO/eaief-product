@@ -177,7 +177,7 @@ def test_a_segment_under_another_knowledge_revision_is_a_replacement():
     ]
 
     def stored(label):
-        value = type(plain)(**(plain.model_dump() | {"knowledge": label}))
+        value = revise(plain, knowledge=asdict(label)) if label else plain
         address = byte_address(value.text.encode())
         source = Ref("information", identifier("obj", 1), 1, "synthetic-tenant")
         return StoredSegment(value.evidence, source, value.locator, address, value, (), True)

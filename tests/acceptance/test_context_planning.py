@@ -133,9 +133,7 @@ def test_generated_knowledge_contributions_respect_the_ceiling_and_the_gate(rows
     support enters once: the gate's own segments keep their place, text and pin."""
     supports = tuple(item(f"Support {n}", n, False, level) for n, level in enumerate(rows, 1))
     gate_items = tuple(
-        i.model_copy(update={"pinned": True})
-        for i in supports
-        if int(i.locator.rsplit("/", 1)[1]) in chosen
+        revise(i, pinned=True) for i in supports if int(i.locator.rsplit("/", 1)[1]) in chosen
     )
     gate_items = (item("Another finding", 9), *gate_items)
     first, second = reference("knowledge", "knw"), reference("knowledge", "knw", 2)

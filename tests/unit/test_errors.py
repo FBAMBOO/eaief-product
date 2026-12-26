@@ -45,6 +45,7 @@ from eaief.ports.tool_dispatch import (
     ToolUnsupported,
 )
 from eaief.services.knowledge.records import ReviewRefusal
+from eaief.services.knowledge.use import UseRefused
 from eaief.services.planning.intents import ExecutionAppeared
 from eaief.services.task_actions import ActionRan, ErasedBasis
 
@@ -63,8 +64,9 @@ CASES = [
     (StorageConflict, "storage-conflict", "Storage conflict", 409),
     (TargetClaimBusy, "storage-conflict", "Storage conflict", 409),
     (ExecutionAppeared, "record-not-found", "Record unavailable", 404),
-    (ActionRan, "storage-conflict", "Storage conflict", 409),
     (ErasedBasis, "record-not-found", "Record unavailable", 404),
+    (ActionRan, "storage-conflict", "Storage conflict", 409),
+    (UseRefused, "record-not-found", "Record unavailable", 404),
     (SnapshotConflict, "storage-conflict", "Storage conflict", 409),
     (StorageIntegrity, "storage-integrity", "Stored data failed verification", 500),
     (IllegalTransition, "illegal-transition", "Illegal state transition", 409),
@@ -242,7 +244,7 @@ def test_invalid_model_output_problem_preserves_raw_text_only_on_the_exception()
 
 @pytest.mark.parametrize(("cls", "code", "title", "status"), CASES)
 def test_problem_details(cls, code, title, status):
-    error = cls("Public detail.")
+    error = cls(*(["support-lost"] if cls is UseRefused else []), "Public detail.")
     expected = {
         "type": f"urn:eaief:problem:{code}",
         "title": title,

@@ -100,7 +100,7 @@ def gate(w, task, stage="Assess inspection"):
     )
 
 
-def slots(*series, scope="tenant"):
+def slots(*series, scope="workshop"):
     return tuple(KnowledgeSelector(scope=scope, series=name) for name in series)
 
 

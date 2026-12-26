@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 
 from eaief import model
 from eaief.kernel.canonical import canonical_json, digest
@@ -144,5 +143,5 @@ def test_a_selection_row_names_its_item_or_its_refusal():
         {"outcome": "refused", "reason": "not-active", "decision": decision},
         {"outcome": "refused", "reason": "The knowledge is not active."},
     ):
-        with pytest.raises(ValidationError):
+        with pytest.raises(InvalidValue):
             row(canonical_json({"selector": selector} | fields))
