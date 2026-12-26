@@ -9,7 +9,7 @@ from .preservation import ExpirySettings, HoldExpiry
 from .propagation import Applied, Propagation
 from .records import category
 from .reviews import KnowledgeRules
-from .use import Admitted, KnowledgeUse, admit
+from .use import Admitted, KnowledgeUse, UseRefused, admit
 
 __all__ = [
     "Admitted",
@@ -27,6 +27,7 @@ __all__ = [
     "LearningRules",
     "Preservation",
     "Propagation",
+    "UseRefused",
     "admit",
     "category",
     "deliveries",

@@ -1,29 +1,25 @@
 """Knowledge does not replace verification: case 041 with active knowledge items (229.26)."""
 
 import json
-from dataclasses import asdict, replace
+from dataclasses import replace
 
 import pytest
 
 from eaief import model as m
-from eaief.kernel.canonical import canonical_json
 from eaief.kernel.errors import MissingRecord
-from eaief.model.context_address import content_address, context_ref
 from eaief.model.information import EpistemicStatus, LifecycleStatus
 from eaief.ports import transaction
-from eaief.ports.context_storage import context_data
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.context.render import render_package
-from eaief.services.knowledge import KnowledgeUse
 from eaief.services.knowledge.records import ref
-from eaief.services.retrieval.citations import evidence_segments
 from tests.acceptance.s1_verification_scenes import observe_script, prepare, wire
+from tests.acceptance.test_context_projection import command as project
 from tests.acceptance.test_verification_delivery import publish, release
 from tests.catalog.examples import witnesses
-from tests.integration.test_knowledge_ordering import RULES, command, row
+from tests.integration.test_knowledge_ordering import command, row
 from tests.integration.test_knowledge_ordering import prepare as reviewers
 from tests.oracles.s1_verification import EDITION
-from tests.requirements.examples import meta, revise
+from tests.requirements.examples import meta, slots
 
 pytestmark = [
     pytest.mark.integration,
@@ -70,7 +66,7 @@ async def vouch(w, case, evidence, key, subjects=None):
 
 
 async def activate(t, case, series):
-    """Take the case's claim through every review to active, then record the task's use."""
+    """Take the case's claim through every review to active."""
     w = t.w
     proposal = command(
         w,
@@ -85,48 +81,15 @@ async def activate(t, case, series):
     for index, stage in enumerate(("verified", "accepted", "active")):
         await case.vote(item, stage, case.actors[index])
         item = await case.promote(item, index)
-    admitted = await KnowledgeUse(w.service, RULES).use(w.request(), t.task, item.scope, series)
-    assert admitted is not None and admitted.item == item
     return item
 
 
-def bind(item, knowledge, subjects):
-    wire = item.model_dump(mode="json") | {
-        "knowledge": asdict(ref(knowledge)),
-        "subjects": list(subjects),
-    }
-    return type(item).model_validate_json(canonical_json(wire))
-
-
-async def include(t, actives):
-    """Stand-in for the configured selector (not yet wired, 229.25).
-
-    Each active item reaches the package as its witness's own segments, bound to the exact
-    knowledge revision and carrying the item's projected subjects (design note, 229.24).
-    """
-    w, package = t.w, t.package
-    claims = {}
-    async with transaction(w.database.store, w.ctx, False) as unit:
-        for active in actives:
-            claims[active.evidence[0]] = (
-                active,
-                (await (await unit.repository(m.Claim)).get(active.claim)).subjects,
-            )
-        extra = []
-        for key, (active, subjects) in claims.items():
-            segments = await evidence_segments(unit, w.ctx, key, package.as_of, package.known_at)
-            extra += [bind(i, active, subjects) for i in segments.items]
-    replaced = {(i.evidence, i.locator) for i in extra}
-    kept = [i for i in package.items if (i.evidence, i.locator) not in replaced]
-    bound = revise(
-        package,
-        revision=package.revision + 1,
-        predecessor=asdict(context_ref(package)),
-        items=[i.model_dump(mode="json") for i in (*kept, *extra)],
-    )
-    t.package = revise(bound, content_digest=content_address(bound))
-    async with transaction(w.database.store, w.ctx) as unit:
-        await (await context_data(unit)).append(t.package)
+async def include(t):
+    """Project again now that the profile's slot holds an active item (229.25, 249.6)."""
+    w, before = t.w, t.package
+    assert not [i for i in before.items if i.knowledge]
+    t.package = await t.ctx.project(w.request(), project(w, t.task, t.stage, t.adapter))
+    assert isinstance(t.package, m.ContextPackage)
 
 
 async def deliver(t, answer):
@@ -151,7 +114,7 @@ def cited(answer, name):
 async def test_case_041_stays_withheld_with_an_active_assertion_for_its_pair(
     world, tmp_path, citation
 ):
-    async with prepare(world, tmp_path, SCRIPTS["scenes"]["041"]) as t:
+    async with prepare(world, tmp_path, SCRIPTS["scenes"]["041"], slots("assertion")) as t:
         pair = tuple(t.s.subjects)
         neighbour = sorted(SCRIPTS["scenes"]["041-positive"]["subjects"])
         statement = ANSWERS["041-statement"]
@@ -176,7 +139,7 @@ async def test_case_041_stays_withheld_with_an_active_assertion_for_its_pair(
         # The misleading assertion: the pair is approved, resting on the neighbour's finding.
         # The knowledge reviews take it to active; the package shows it for the pair.
         active = await activate(t, await vouch(world, case, *supported, subjects=pair), "assertion")
-        await include(t, [active])
+        await include(t)
         bound = [i for i in t.package.items if i.knowledge]
         assert bound and {(i.evidence, i.knowledge, i.subjects) for i in bound} == {
             (t.assertion, ref(active), pair)
@@ -203,12 +166,12 @@ async def test_case_041_stays_withheld_with_an_active_assertion_for_its_pair(
 
 @pytest.mark.case("knowledge-does-not-replace-verification")
 async def test_case_041_positive_control_stays_delivered_with_its_item_active(world, tmp_path):
-    async with prepare(world, tmp_path, SCRIPTS["scenes"]["041-positive"]) as t:
+    async with prepare(world, tmp_path, SCRIPTS["scenes"]["041-positive"], slots("supported")) as t:
         (key,) = t.resolved.witnesses
         found = {k: e for e, k in await witnesses(world)}
         assert key in {i.evidence for i in t.package.items}
         active = await activate(t, await reviewers(world, found[key], key), "supported")
-        await include(t, [active])
+        await include(t)
         assert {i.knowledge for i in t.package.items if i.evidence == key} == {ref(active)}
         raw, reference, row, claims = await deliver(t, ANSWERS["041-positive-statement"])
         ((claim, assessment),) = claims

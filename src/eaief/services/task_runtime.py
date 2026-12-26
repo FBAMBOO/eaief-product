@@ -567,12 +567,14 @@ class Tasks:
                 )
             return Advance(outputs=((reference(report), report.digest),))
         if name == "RUN-12":
-            result = await self.context.project(
+            # The selection record precedes the package: later stages read the last output.
+            built = await self.context.projection(
                 ctx, ProjectContext(**fields(), stage=c.label, adapter=adapter)
             )
+            result = built.result
             if isinstance(result, ContextBlock):
-                return Advance(TaskState.BLOCKED)
-            return Advance(outputs=((context_ref(result), result.digest),))
+                return Advance(TaskState.BLOCKED, outputs=built.recorded)
+            return Advance(outputs=(*built.recorded, (context_ref(result), result.digest)))
         if self.actions is not None and c.actions is not None:
             if name == "RUN-14":
                 assert previous and command_id
@@ -625,11 +627,12 @@ class Tasks:
                     return await self.actions.execute(item, action, admission, basis)
                 return await self.actions.disposition(item, action, dispatch, reevaluate)
             if name == "RUN-18":
-                package = await self.context.project(
+                built = await self.context.projection(
                     ctx, ProjectContext(**fields(), stage=c.label, adapter=c.adapter)
                 )
+                package = built.result
                 if isinstance(package, ContextBlock):
-                    return Advance(TaskState.BLOCKED)
+                    return Advance(TaskState.BLOCKED, outputs=built.recorded)
                 answer = await c.calls.complete_context(
                     ctx,
                     CallBudget(task, c.label, c.bounds, row.deadline),
@@ -644,6 +647,7 @@ class Tasks:
                     recorded = await (await unit.repository(ModelObservation)).get(observation)
                 return Advance(
                     outputs=(
+                        *built.recorded,
                         (context_ref(package), package.digest),
                         (observation, recorded.digest),
                     )
@@ -656,21 +660,20 @@ class Tasks:
             rebuilt: tuple[tuple[Ref, str], ...] = ()
             if view.invalidated:
                 child = replace(ctx, request_id=digest([ctx.request_id, "reproject"]))
-                refreshed = await self.context.project(
+                built = await self.context.projection(
                     child, ProjectContext(**fields(), stage=c.label, adapter=adapter)
                 )
+                refreshed = built.result
                 if isinstance(refreshed, ContextBlock):
-                    return Advance(TaskState.BLOCKED)
+                    return Advance(TaskState.BLOCKED, outputs=built.recorded)
                 previous = context_ref(refreshed)
-                rebuilt = ((previous, refreshed.digest),)
+                prior_digest = refreshed.digest
+                rebuilt = (*built.recorded, (previous, prior_digest))
                 view = await self.context.reopen(ctx, task, previous)
             if view.invalidated or view.verification != "verified":
                 return Advance(TaskState.BLOCKED, outputs=rebuilt)
             if c.actions:
-                return Advance(
-                    TaskState.PLANNING,
-                    outputs=((previous, rebuilt[0][1] if rebuilt else prior_digest),),
-                )
+                return Advance(TaskState.PLANNING, outputs=rebuilt or ((previous, prior_digest),))
             answer = await c.calls.complete_context(
                 ctx, CallBudget(task, c.label, c.bounds, row.deadline), c.model, c.adapter, previous
             )

@@ -332,11 +332,12 @@ async def embedded_analysis(
         from eaief.model import ContextBudget
         from eaief.model.context_address import context_ref
 
-        project = t.ctx.project
+        project = t.ctx.projection
         projections = []
 
         async def invalidate_first(caller, request):
-            package = await project(caller, request)
+            built = await project(caller, request)
+            package = built.result
             projections.append(context_ref(package))
             if len(projections) == 1:
                 assert await t.ctx.invalidate(
@@ -347,9 +348,9 @@ async def embedded_analysis(
                     t.ctx.destinations[t.adapter] = replace(
                         t.ctx.destinations[t.adapter], budget=ContextBudget(maximum=64000)
                     )
-            return package
+            return built
 
-        t.ctx.project = invalidate_first
+        t.ctx.projection = invalidate_first
     if case == "supported":
         from pathlib import Path
 

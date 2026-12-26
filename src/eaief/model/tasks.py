@@ -189,6 +189,13 @@ class Requirement(Revision):
         return self
 
 
+class KnowledgeSelector(Value):
+    """Name one publication slot. It selects; policy decides each use."""
+
+    scope: Text
+    series: Text
+
+
 class RequirementProfile(Revision):
     """Version the requirements associated with a task type."""
 
@@ -196,6 +203,55 @@ class RequirementProfile(Revision):
     task_type: Text
     requirements: tuple[RequirementRef, ...]
     lifecycle_status: LifecycleStatus
+    knowledge: tuple[KnowledgeSelector, ...] = Field(default=(), exclude_if=lambda v: not v)
+
+
+KnowledgeRefusal = Literal[
+    "policy-denied",
+    "not-active",
+    "not-in-force",
+    "dependency-stopped",
+    "dependency-cycle",
+    "chain-too-deep",
+    "chain-over-bound",
+    "class-not-configured",
+    "notice-outstanding",
+    "support-lost",
+    "evidence-unavailable",
+    "record-unavailable",
+]
+
+
+class SelectedKnowledge(Value):
+    """What one selector contributed to a projection. It carries no text of the item."""
+
+    selector: KnowledgeSelector
+    outcome: Literal["used", "empty", "refused"]
+    item: KnowledgeRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    reason: KnowledgeRefusal | None = Field(default=None, exclude_if=lambda v: v is None)
+    decision: PolicyRef | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def _outcome(self) -> Self:
+        if (
+            (self.outcome == "used") != (self.item is not None)
+            or (self.outcome == "refused") != (self.reason is not None)
+            or (self.decision is not None and self.reason != "policy-denied")
+        ):
+            raise ValueError("A selection names its item or its refusal, never both.")
+        return self
+
+
+class KnowledgeSelection(Revision):
+    """Record each selector's outcome for one projection. No rows means no selectors applied."""
+
+    prefix = "kns"
+    task: TaskRef
+    stage: Text
+    profile: ProfileRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    rows: tuple[SelectedKnowledge, ...] = ()
+    context: ContextRef | None = Field(default=None, exclude_if=lambda v: v is None)
+    previous: Ref | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Gap(Revision):

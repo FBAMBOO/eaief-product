@@ -1,6 +1,7 @@
 """Pins, strategy declarations, whole-item budgets and destination ceilings."""
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from hypothesis import given, settings
@@ -14,6 +15,7 @@ from eaief.model.policy import Lattice
 from eaief.model.state_machines import SourceState
 from eaief.ports import transaction
 from eaief.ports.context_storage import context_data
+from eaief.services.context.knowledge import Contribution, merge
 from eaief.services.context.planning import ceiling_filter, fit
 from eaief.services.context.render import render, render_package
 from eaief.services.context.strategies import (
@@ -24,7 +26,7 @@ from eaief.services.context.strategies import (
     WholeSegments,
 )
 from tests.acceptance.test_context_projection import command, service
-from tests.acceptance.test_context_rendering import item, selection
+from tests.acceptance.test_context_rendering import item, reference, selection
 from tests.catalog.examples import finding
 from tests.oracles.context_frames import ceiling_result, minimum_bytes, parse
 from tests.policy.examples import permit
@@ -118,6 +120,50 @@ def test_generated_destination_ceiling_and_pinned_refusal(rows, ceiling):
         assert {i.evidence for i in kept} == expected
         assert all(o.reason == "classification" for o in omissions)
         assert {o.evidence for o in omissions} == {i.evidence for i in values} - expected
+
+
+@pytest.mark.case("knowledge-contribution-ceiling")
+@given(
+    st.lists(st.sampled_from(LEVELS), min_size=1, max_size=5),
+    st.sampled_from(LEVELS),
+    st.sets(st.integers(1, 5)),
+)
+def test_generated_knowledge_contributions_respect_the_ceiling_and_the_gate(rows, ceiling, chosen):
+    """An item with one support above the ceiling brings neither text nor label. Otherwise each
+    support enters once: the gate's own segments keep their place, text and pin."""
+    supports = tuple(item(f"Support {n}", n, False, level) for n, level in enumerate(rows, 1))
+    gate_items = tuple(
+        i.model_copy(update={"pinned": True})
+        for i in supports
+        if int(i.locator.rsplit("/", 1)[1]) in chosen
+    )
+    gate_items = (item("Another finding", 9), *gate_items)
+    first, second = reference("knowledge", "knw"), reference("knowledge", "knw", 2)
+    claim = SimpleNamespace(subjects=("North", "South"), predicate="inspection")
+    seed = selection(gate_items)
+    allowed = LATTICE.lower[ceiling]
+    offered = Contribution(first, claim, supports, frozenset())
+    again = Contribution(second, claim, supports[:1], frozenset())
+    merged = merge(seed, (offered, again), allowed)
+    levels = {level for level in rows if LEVELS.index(level) > LEVELS.index(ceiling)}
+    present = {i.evidence for i in gate_items}
+    if levels:
+        winner = {i.evidence: second for i in supports[:1] if i.classification in allowed}
+    else:
+        winner = {i.evidence: first for i in supports}
+    assert [i.evidence for i in merged.items[: len(gate_items)]] == [i.evidence for i in gate_items]
+    assert {i.evidence: i.knowledge for i in merged.items if i.knowledge} == winner
+    assert {i.evidence for i in merged.items} == present | set(winner)
+    for n, value in enumerate(merged.items):
+        if n < len(gate_items):
+            assert (value.text, value.pinned, value.subjects) == (gate_items[n].text, True, ())
+        else:
+            assert not value.pinned and value.subjects == claim.subjects
+            assert value.predicate == claim.predicate
+    assert {o.evidence for o in merged.omissions} == (
+        {i.evidence for i in supports} - {i.evidence for i in merged.items} if levels else set()
+    )
+    assert all(o.reason == "classification" for o in merged.omissions)
 
 
 @pytest.mark.anyio

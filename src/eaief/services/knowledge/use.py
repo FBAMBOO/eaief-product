@@ -14,6 +14,7 @@ may be proposed; this walk is bounded only by a fixed ceiling, and a walk past i
 deeper than the configured bound, or an item of a class the rules no longer name, is refused.
 """
 
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
@@ -22,6 +23,7 @@ from eaief.kernel.errors import MissingRecord, PolicyDenied, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import Claim, JsonObject, KnowledgeItem
 from eaief.model import KnowledgeState as State
+from eaief.model.tasks import KnowledgeRefusal
 from eaief.ports import Repository, SecurityUnit, transaction
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.catalog.witnesses import BoundWitness, audience, in_span
@@ -33,6 +35,14 @@ from .reviews import KnowledgeRules, usable
 
 # Levels of derivation a use walks before it refuses. Far above any configured bound (8 shipped).
 CEILING = 64
+
+
+class UseRefused(MissingRecord):
+    """The item may not be used now. The site that refuses names the reason (249.6)."""
+
+    def __init__(self, reason: KnowledgeRefusal, detail: str) -> None:
+        super().__init__(detail)
+        self.reason: KnowledgeRefusal = reason
 
 
 @dataclass(frozen=True)
@@ -60,15 +70,17 @@ async def lineage(
 
     async def walk(node: KnowledgeItem, path: frozenset[Ref]) -> int:
         if len(path) > CEILING:
-            raise MissingRecord("Knowledge rests on a chain too deep to check.")
+            raise UseRefused("chain-too-deep", "Knowledge rests on a chain too deep to check.")
         deepest = 0
         for key in node.dependencies:
             if key in path:
-                raise MissingRecord("Knowledge dependencies form a cycle.")
+                raise UseRefused("dependency-cycle", "Knowledge dependencies form a cycle.")
             if key not in depth:
                 latest = (await repo.history(key.id))[-1]
                 if latest.state not in (State.ACTIVE, State.SUPERSEDED):
-                    raise MissingRecord("Knowledge rests on an item no longer in use.")
+                    raise UseRefused(
+                        "dependency-stopped", "Knowledge rests on an item no longer in use."
+                    )
                 found[key] = await repo.get(key)
                 depth[key] = await walk(found[key], path | {key})
             deepest = max(deepest, depth[key] + 1)
@@ -77,12 +89,16 @@ async def lineage(
     levels = await walk(item, frozenset())
     if rules is not None:
         if levels > rules.derivation_depth:
-            raise MissingRecord("Knowledge rests on a chain deeper than the configured bound.")
+            raise UseRefused(
+                "chain-over-bound", "Knowledge rests on a chain deeper than the configured bound."
+            )
         for node in (item, *found.values()):
             try:
                 rules.rule(node.knowledge_class)
             except PolicyDenied:
-                raise MissingRecord("The knowledge class is no longer configured.") from None
+                raise UseRefused(
+                    "class-not-configured", "The knowledge class is no longer configured."
+                ) from None
     return tuple(found)
 
 
@@ -90,7 +106,9 @@ async def unsettled(unit: SecurityUnit, keys: tuple[Ref, ...]) -> None:
     data = await knowledge_data(unit)
     for key in keys:
         if await data.outstanding(key):
-            raise MissingRecord("A notice against this knowledge is outstanding.")
+            raise UseRefused(
+                "notice-outstanding", "A notice against this knowledge is outstanding."
+            )
 
 
 async def unsupported(unit: SecurityUnit, keys: tuple[Ref, ...]) -> None:
@@ -98,7 +116,9 @@ async def unsupported(unit: SecurityUnit, keys: tuple[Ref, ...]) -> None:
     data = await knowledge_data(unit)
     for key in keys:
         if await data.stranded(key):
-            raise MissingRecord("Support this knowledge rests on is no longer available.")
+            raise UseRefused(
+                "support-lost", "Support this knowledge rests on is no longer available."
+            )
 
 
 async def standing(unit: SecurityUnit, key: Ref) -> None:
@@ -131,15 +151,18 @@ async def admit(
         or not item.scope
         or not item.series
     ):
-        raise MissingRecord("Knowledge is not active.")
+        raise UseRefused("not-active", "Knowledge is not active.")
     if await data.active(item.scope, item.series) != slot:
         raise StorageConflict("Knowledge publication changed.")
     if item.valid_from is None or not in_span(item.valid_from, item.valid_until, now):
-        raise MissingRecord("Knowledge is not in force.")
+        raise UseRefused("not-in-force", "Knowledge is not in force.")
     keys = (slot, *await lineage(repo, item, rules))
     await unsettled(unit, keys)
     view = await audience(unit, ctx, epoch)
-    witnesses = tuple([await usable(unit, view, key, now) for key in item.evidence])
+    try:
+        witnesses = tuple([await usable(unit, view, key, now) for key in item.evidence])
+    except MissingRecord as lost:
+        raise UseRefused("evidence-unavailable", str(lost)) from None
     await unsupported(unit, keys)
     claim = await (await unit.repository(Claim)).get(item.claim)
     return Admitted(item, claim, witnesses)
@@ -153,8 +176,17 @@ class KnowledgeUse:
         self.rules = rules
 
     async def use(
-        self, ctx: RequestContext, consumer: Ref, scope: str, series: str
+        self,
+        ctx: RequestContext,
+        consumer: Ref,
+        scope: str,
+        series: str,
+        check: Callable[[SecurityUnit, Admitted], Awaitable[None]] | None = None,
     ) -> Admitted | None:
+        """Admit the slot's revision, or None for an empty slot.
+
+        `check` runs in the admitting transaction before the use is recorded; it may refuse.
+        """
         async with transaction(self.policy.store, ctx, write=False) as unit:
             slot = await (await knowledge_data(unit)).active(scope, series)
         if slot is None:
@@ -166,6 +198,8 @@ class KnowledgeUse:
             admitted = await admit(
                 unit, ctx, decision.policy_epoch, slot, self.policy.clock.now(), self.rules
             )
+            if check is not None:
+                await check(unit, admitted)
             await (await knowledge_data(unit)).link({slot}, consumer)
             await self.policy.change_record(
                 unit,

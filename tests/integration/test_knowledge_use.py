@@ -10,10 +10,10 @@ from eaief import model as m
 from eaief.adapters.policy.builtin import BuiltinEngine
 from eaief.adapters.storage import SQLStore
 from eaief.adapters.storage.connection import database_engine
-from eaief.kernel.errors import MissingRecord, PolicyDenied
+from eaief.kernel.errors import PolicyDenied
 from eaief.ports import transaction
 from eaief.ports.knowledge_storage import knowledge_data
-from eaief.services.knowledge import Holds, KnowledgeUse
+from eaief.services.knowledge import Holds, KnowledgeUse, UseRefused
 from eaief.services.knowledge.notices import issue
 from eaief.services.knowledge.records import ref
 from eaief.services.policy import Enforcement
@@ -24,6 +24,11 @@ from tests.requirements.examples import revise
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
 SCOPE = "tenant"
+
+
+def refused(reason, detail):
+    """The site that refuses names the code a selection record keeps (249.6)."""
+    return pytest.raises(UseRefused, match=detail, check=lambda e: e.reason == reason)
 
 
 async def engine(db):
@@ -116,7 +121,7 @@ async def test_each_use_checks_access_period_notices_footing_and_evidence(case):
     assert await use.use(w.request(case.actors[2]), task, scope, "inspection")
     # The period of validity is read from the injected clock at the moment of use.
     w.database.clock.advance(timedelta(days=2))
-    with pytest.raises(MissingRecord, match="in force"):
+    with refused("not-in-force", "in force"):
         await use.use(w.request(), task, scope, "window")
     # A notice not yet applied keeps its target out of use.
     async with transaction(w.database.store, w.ctx) as unit:
@@ -130,7 +135,7 @@ async def test_each_use_checks_access_period_notices_footing_and_evidence(case):
             "Under review.",
             (ref(noticed),),
         )
-    with pytest.raises(MissingRecord, match="outstanding"):
+    with refused("notice-outstanding", "outstanding"):
         await use.use(w.request(), task, scope, "noticed")
     # A derived item stops being served when the item it rests on is revoked.
     await case.service.execute(
@@ -138,7 +143,7 @@ async def test_each_use_checks_access_period_notices_footing_and_evidence(case):
         command(w, w.ctx, m.RevokeKnowledge, item=ref(parent), reason="Withdrawn."),
     )
     assert await use.use(w.request(), task, scope, "inspection") is None
-    with pytest.raises(MissingRecord, match="no longer in use"):
+    with refused("dependency-stopped", "no longer in use"):
         await use.use(w.request(), task, scope, "derived")
     assert (await row(w, m.KnowledgeItem, ref(child))).state == "active"
     # A tombstone on the evidence it rests on.
@@ -148,7 +153,7 @@ async def test_each_use_checks_access_period_notices_footing_and_evidence(case):
         w.request(),
         command(w, w.ctx, m.DeleteSourceObject, target=case.obj, reason="Source removed."),
     )
-    with pytest.raises(MissingRecord, match="Evidence"):
+    with refused("evidence-unavailable", "Evidence"):
         await use.use(w.request(), task, scope, "fresh")
     assert set(await users(w, ref(fresh))) == {task}
 
@@ -188,7 +193,7 @@ async def test_a_revocation_through_one_engine_stops_the_next_read_of_another(ca
                 "Under review.",
                 (ref(third),),
             )
-        with pytest.raises(MissingRecord, match="outstanding"):
+        with refused("notice-outstanding", "outstanding"):
             await other.use(w.request(), task, first.scope, "third")
         assert (await other.use(w.request(), task, first.scope, "other")).item == second
     finally:
@@ -215,7 +220,7 @@ async def test_a_slot_naming_an_earlier_revision_is_refused(case):
         rows = await (await unit.repository(m.KnowledgeItem)).history(first.id)
     assert [r.state for r in rows[-2:]] == ["active", "active"]
     # Delivered: refused, and the refused use is not recorded.
-    with pytest.raises(MissingRecord, match=r"^Knowledge is not active\.$"):
+    with refused("not-active", r"^Knowledge is not active\.$"):
         await use.use(w.request(), task, first.scope, "inspection")
     assert await users(w, ref(later)) == ()
     assert (await use.use(w.request(), task, first.scope, "other")).item == second

@@ -11,7 +11,7 @@ from eaief.model import (
     TaskSpecification,
 )
 from eaief.model.information import LifecycleStatus as Status
-from eaief.model.tasks import EvidenceSelector
+from eaief.model.tasks import EvidenceSelector, KnowledgeSelector
 from eaief.ports import transaction
 from eaief.services.requirements import Requirements
 from eaief.services.requirements.store import reference
@@ -84,12 +84,13 @@ def requirement(
     return Requirement(**meta(w, "rqt"), **fields)
 
 
-def profile(w, spec, members, status=Status.ACTIVE):
+def profile(w, spec, members, status=Status.ACTIVE, knowledge=()):
     return RequirementProfile(
         **meta(w, "prf"),
         task_type=spec.task_type,
         requirements=tuple(reference(r) for r in members),
         lifecycle_status=status,
+        knowledge=knowledge,
     )
 
 
@@ -99,9 +100,13 @@ def gate(w, task, stage="Assess inspection"):
     )
 
 
-async def register(w, service, task, s, members, status=Status.ACTIVE):
+def slots(*series, scope="tenant"):
+    return tuple(KnowledgeSelector(scope=scope, series=name) for name in series)
+
+
+async def register(w, service, task, s, members, status=Status.ACTIVE, knowledge=()):
     await service.specifications.submit(w.request(), task, s)
-    p = profile(w, s, members, status)
+    p = profile(w, s, members, status, knowledge)
     await service.profiles.install(w.request(), p, members)
     return p
 

@@ -11121,6 +11121,155 @@
       "title": "KnowledgeReview",
       "type": "object"
     },
+    "KnowledgeSelection": {
+      "additionalProperties": false,
+      "description": "Record each selector's outcome for one projection. No rows means no selectors applied.",
+      "properties": {
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^ctx_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "context"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^kns_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^prf_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "requirement_profile"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "rows": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SelectedKnowledge"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "stage": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Stage",
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "task"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "task",
+        "stage",
+        "digest"
+      ],
+      "title": "KnowledgeSelection",
+      "type": "object"
+    },
+    "KnowledgeSelector": {
+      "additionalProperties": false,
+      "description": "Name one publication slot. It selects; policy decides each use.",
+      "properties": {
+        "scope": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Scope",
+          "type": "string"
+        },
+        "series": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Series",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "series"
+      ],
+      "title": "KnowledgeSelector",
+      "type": "object"
+    },
     "KnowledgeState": {
       "description": "States of the knowledge aggregate.",
       "enum": [
@@ -18274,6 +18423,14 @@
           "title": "Id",
           "type": "string"
         },
+        "knowledge": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/KnowledgeSelector"
+          },
+          "title": "Knowledge",
+          "type": "array"
+        },
         "lifecycle_status": {
           "$ref": "#/$defs/LifecycleStatus"
         },
@@ -19853,6 +20010,94 @@
         "limit"
       ],
       "title": "SearchQuery",
+      "type": "object"
+    },
+    "SelectedKnowledge": {
+      "additionalProperties": false,
+      "description": "What one selector contributed to a projection. It carries no text of the item.",
+      "properties": {
+        "decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^pol_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "policy_decision"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "knowledge"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outcome": {
+          "enum": [
+            "used",
+            "empty",
+            "refused"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "policy-denied",
+                "not-active",
+                "not-in-force",
+                "dependency-stopped",
+                "dependency-cycle",
+                "chain-too-deep",
+                "chain-over-bound",
+                "class-not-configured",
+                "notice-outstanding",
+                "support-lost",
+                "evidence-unavailable",
+                "record-unavailable"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "selector": {
+          "$ref": "#/$defs/KnowledgeSelector"
+        }
+      },
+      "required": [
+        "selector",
+        "outcome"
+      ],
+      "title": "SelectedKnowledge",
       "type": "object"
     },
     "SignalReceipt": {
