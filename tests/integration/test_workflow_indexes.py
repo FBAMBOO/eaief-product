@@ -9,7 +9,7 @@ from sqlalchemy import insert, text
 from eaief import model
 from eaief.adapters.storage.operations import migrate
 from eaief.adapters.storage.records import KINDS, wire
-from eaief.adapters.storage.schema import workflow_indexes
+from eaief.adapters.storage.schema import knowledge_indexes, workflow_indexes
 from eaief.kernel.refs import Ref
 from eaief.ports import transaction
 from tests.storage.examples import context
@@ -25,7 +25,7 @@ async def test_populated_upgrade_preserves_legacy_records_and_supports_new_write
         (Path(__file__).parents[1] / "storage/workflow_wires.json").read_text(encoding="utf-8")
     )
     async with database.admin.begin() as conn:
-        for name in workflow_indexes:
+        for name in (*knowledge_indexes, *workflow_indexes):
             await conn.exec_driver_sql(f"DROP TABLE {name}")
         await conn.exec_driver_sql("UPDATE alembic_version SET version_num='0011'")
     async with transaction(database.store, ctx) as unit:
@@ -33,7 +33,7 @@ async def test_populated_upgrade_preserves_legacy_records_and_supports_new_write
             cls = getattr(model, name)
             await (await unit.repository(cls)).append(cls.model_validate_json(raw), 0)
     for _ in range(2):
-        assert "0012" in await migrate(database.admin, "upgrade")
+        assert "0013" in await migrate(database.admin, "upgrade")
     async with transaction(database.store, ctx) as unit:
         for name, raw in rows.items():
             cls = getattr(model, name)

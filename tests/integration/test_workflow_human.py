@@ -4,7 +4,10 @@ from datetime import timedelta
 
 import pytest
 
+from eaief import model as m
 from eaief.model import Task
+from eaief.services import task_runtime as tasks_module
+from tests.integration.test_knowledge_tasks import current, pending, revoke, route
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import drive, engine, intake, pipeline, rows, setup
 
@@ -329,3 +332,51 @@ async def test_hybrid_applies_both_independent_gates(world, tmp_path, case):
     from tests.workflow.embedded import embedded_analysis
 
     await embedded_analysis(world, case, tmp_path, hybrid=True)
+
+
+@pytest.mark.ac("AC-15")
+@pytest.mark.case("knowledge-stop-while-waiting-for-a-person")
+async def test_a_task_waiting_for_a_person_is_reassessed_before_its_model_call(
+    world, tmp_path, monkeypatch
+):
+    """RUN-12 (245.4.8): the task waits for a clarification, the item it used is revoked, and
+    the person answers. RUN-12 closes the clarification before its own routing check, but the
+    answer carries a new specification, so the run returns to RUN-05, which settles the mark
+    before RUN-13 and the model call. The waiting_human way back is not reached: the
+    clarification's own return to RUN-05 comes first."""
+    met = []
+    held = {}
+    drive = tasks_module.Tasks._drive
+
+    async def watched(self, name, step):
+        if name in ("RUN-13", "RUN-18") and "op" in held:
+            met.append((name, await pending(world, held["op"].task)))
+        return await drive(self, name, step)
+
+    monkeypatch.setattr(tasks_module.Tasks, "_drive", watched)
+
+    async def created(w, ctx, engine, op):
+        case, active = await current(w, op.task)
+        held["op"] = op
+        clarify = engine.tasks.clarify
+
+        async def answered(caller, command):
+            assert (await engine.tasks.read(caller, op.task)).task.state == "waiting_human"
+            await revoke(w, case, active)
+            held["pending"] = await pending(w, op.task)
+            return await clarify(caller, command)
+
+        engine.tasks.clarify = answered
+
+    await embedded_analysis(world, "s2-clarify", tmp_path, created=created)
+    op = held["op"]
+    # Raw: the mark was pending when the person answered.
+    assert held["pending"] is True
+    trail = [(x.stage, x.iteration, x.next_stage) for x in await route(world, op.run)]
+    closed_at = trail.index(("RUN-12", 0, "RUN-05"))
+    # Delivered: RUN-05 ran again directly after the clarification; RUN-13 and the model call
+    # at RUN-18 met no pending mark, and one model call was made.
+    assert trail[closed_at + 1][:2] == ("RUN-05", 1)
+    assert met == [("RUN-13", False), ("RUN-18", False)]
+    assert not await pending(world, op.task)
+    assert len(await rows(world, m.ModelObservation)) == 1

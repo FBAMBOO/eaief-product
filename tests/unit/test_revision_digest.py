@@ -34,6 +34,7 @@ from .domain_examples import (
     CATALOGUE_EXTENSIONS,
     CONTEXT_EXTENSIONS,
     GOVERNED_EXTENSIONS,
+    KNOWLEDGE_EXTENSIONS,
     PRESENCE_FLAGS,
     RETRIEVAL_EXTENSIONS,
     VERIFICATION_EXTENSIONS,
@@ -224,6 +225,7 @@ def field_witnesses(model, field):
         *BUDGET_EXTENSIONS.get(model.__name__, ()),
         *CONTEXT_EXTENSIONS.get(model.__name__, ()),
         *GOVERNED_EXTENSIONS.get(model.__name__, ()),
+        *KNOWLEDGE_EXTENSIONS.get(model.__name__, ()),
         *WORKFLOW_EXTENSIONS.get(model.__name__, ()),
         *VERIFICATION_EXTENSIONS.get(model.__name__, ()),
     ):

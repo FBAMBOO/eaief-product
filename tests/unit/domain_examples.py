@@ -132,6 +132,29 @@ VERIFICATION_EXTENSIONS = {
         "claim_presence",
     ),
 }
+KNOWLEDGE_EXTENSIONS = {
+    "KnowledgeItem": (
+        "series",
+        "scope",
+        "knowledge_class",
+        "valid_from",
+        "valid_until",
+        "content_digest",
+    ),
+    "Hold": ("released_at", "released_by", "release_reason"),
+    "InvalidationNotice": ("effects",),
+    "ContextItem": ("knowledge",),
+    "SubmitFeedback": ("category",),
+    "PublishKnowledge": ("replaces",),
+    "ProposeKnowledge": (
+        "series",
+        "scope",
+        "knowledge_class",
+        "valid_from",
+        "valid_until",
+        "dependencies",
+    ),
+}
 WORKFLOW_EXTENSIONS = {
     "Task": (
         "run",
@@ -483,6 +506,7 @@ def wire_instance(draw, model):
     for field in (
         *VERIFICATION_EXTENSIONS.get(model.__name__, ()),
         *GOVERNED_EXTENSIONS.get(model.__name__, ()),
+        *KNOWLEDGE_EXTENSIONS.get(model.__name__, ()),
         *WORKFLOW_EXTENSIONS.get(model.__name__, ()),
     ):
         wire[field] = draw(present_budget_field(model, field))

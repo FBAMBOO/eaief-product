@@ -71,9 +71,9 @@ def publication(boundary):
             seen = []
             propose = tasks.actions.propose
 
-            async def record(item, text, key):
+            async def record(item, text, key, *package):
                 seen.append(text)
-                return await propose(item, text, key)
+                return await propose(item, text, key, *package)
 
             tasks.actions.propose = record
             # Ingestion validates source records and profiles before RUN-14.

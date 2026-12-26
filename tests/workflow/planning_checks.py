@@ -24,7 +24,7 @@ async def planning(w, ctx, tasks, op, command, s, sent):
     other = s.people[0].principal
     completed = set()
 
-    async def bounded(item, text, key):
+    async def bounded(item, text, key, *package):
         get = SQLSecurity.get
 
         async def exhausted(repo, namespace, address):
@@ -44,7 +44,7 @@ async def planning(w, ctx, tasks, op, command, s, sent):
 
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(SQLSecurity, "get", exhausted)
-            assert (await propose(item, text, key)).state == "blocked"
+            assert (await propose(item, text, key, *package)).state == "blocked"
         read = RevisionRepository.get
         service = s.broker.admission.planning
         validate = service.validate
@@ -65,11 +65,11 @@ async def planning(w, ctx, tasks, op, command, s, sent):
             patch.setattr(service, "validate", capture)
             patch.setattr(RevisionRepository, "get", invalid)
             with pytest.raises(InvalidValue, match="not validated"):
-                await propose(item, text, key)
+                await propose(item, text, key, *package)
         assert not await rows(w, RequestExecution)
-        result = await propose(item, text, key)
+        result = await propose(item, text, key, *package)
         with pytest.raises(StorageConflict, match="different plan"):
-            await propose(item, text + " ", key)
+            await propose(item, text + " ", key, *package)
         completed.add("plan")
         return result
 
@@ -179,3 +179,147 @@ async def ballot(w, ctx, tasks, op, command, s, sent):
     assert view.task.state == "executing" and view.task.outcome is None
     assert view.task.delivery is None and external(s.instrument.path) == ([], [])
     assert not await rows(w, Execution)
+
+
+async def planning_source(w):
+    """The source object behind the first item of the planning call's package."""
+    from eaief.model import Evidence, ModelInputRecord, ModelObservation
+    from eaief.ports import transaction
+    from eaief.ports.context_storage import context_data
+
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        (observation,) = await (await unit.repository(ModelObservation)).list()
+        record = await (await unit.repository(ModelInputRecord)).get(observation.input_record)
+        assert record.context is not None
+        package = await (await context_data(unit)).get(record.context)
+        item = package.items[0]
+        if item.object_ref is not None:
+            return record.context, item.object_ref
+        evidence = await (await unit.repository(Evidence)).get(item.evidence)
+        return record.context, evidence.object_ref
+
+
+async def delete_source(w, target):
+    from eaief.model import DeleteSourceObject
+    from eaief.services.knowledge.holds import Holds
+    from tests.requirements.examples import meta
+
+    command = DeleteSourceObject(
+        **meta(w, "cmd"), idempotency_key="erase", target=target, reason="Withdraw the source."
+    )
+    await Holds(w.service).delete_source(w.request(), command)
+
+
+def erased_plan(when, trail):
+    """Delete the planning package's source at one fixed point around the RUN-14 writes (#63).
+
+    ``read``: after the planning observation is read, before anything of the proposal is stored.
+    ``write``: inside ``propose``, after its first transaction and before the plan write opens.
+    ``request``: after the plan write commits, before the execution request is stored.
+    ``None``: no deletion, the control.
+    """
+    from eaief.model import Plan
+
+    async def exercise(w, ctx, tasks, op, command, s, sent):
+        steps = tasks.actions
+        service = s.broker.admission.planning
+        propose, store, validate = steps.propose, service.propose, service.validate
+        package = None
+
+        async def erase(point):
+            nonlocal package
+            if when == point and package is None:
+                package, target = await planning_source(w)
+                await delete_source(w, target)
+                trail.append(("erased", point))
+
+        async def proposing(item, text, key, *basis):
+            await erase("read")
+            return await propose(item, text, key, *basis)
+
+        async def storing(*args, **kwargs):
+            await erase("write")
+            return await store(*args, **kwargs)
+
+        async def validating(*args, **kwargs):
+            result = await validate(*args, **kwargs)
+            await erase("request")
+            return result
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(steps, "propose", proposing)
+            patch.setattr(service, "propose", storing)
+            patch.setattr(service, "validate", validating)
+            await tasks.run(ctx, command)
+        view = await tasks.read(ctx, op.task)
+        trail.append(("RUN-14", view.task.state))
+        trail.append(("stored", len(await rows(w, Plan)), len(await rows(w, RequestExecution))))
+        return package
+
+    return exercise
+
+
+def erased_admission(when, trail):
+    """Delete the planning package's source after RUN-14 stored the action (249.4, #63).
+
+    ``admission``: after the RUN-14 writes, before RUN-15 first assesses the action.
+    ``approval``: after the request write and the approval, before RUN-15 admits the approval.
+    ``dispatch``: after RUN-15 admitted the approval, before RUN-16 queues the execution.
+    ``queued``: after the RUN-16 queue write commits, before the broker submits.
+    ``None``: no deletion, the control.
+    Each stage runs alone; the trail keeps its delivered state and the stored executions.
+    """
+    from eaief.model import Execution
+
+    stored = erased_plan(None, [])
+
+    async def exercise(w, ctx, tasks, op, command, s, sent):
+        async def erase(point):
+            if when == point:
+                _, target = await planning_source(w)
+                await delete_source(w, target)
+                trail.append(("erased", point))
+
+        prepare = tasks.actions.prepare
+
+        async def preparing(*args, **kwargs):
+            await erase("admission")
+            return await prepare(*args, **kwargs)
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(tasks.actions, "prepare", preparing)
+            await stored(w, ctx, tasks, op, command, s, sent)
+        if when == "admission":
+            view = await tasks.read(ctx, op.task)
+            trail.append(("RUN-15", view.task.state, len(await rows(w, Execution))))
+            failed = [v.detail for v in await rows(w, Validation) if v.outcome == "failed"]
+            trail.append(("verdicts", failed))
+            return
+
+        await approve(w, s)
+        view = await tasks.read(ctx, op.task)
+        assert await tasks.actions.wake(ctx, op.run, view.waiting)
+        await erase("approval")
+        broker = tasks.actions.broker
+        queue = broker.queue
+
+        async def queued(*args, **kwargs):
+            row = await queue(*args, **kwargs)
+            await erase("queued")
+            return row
+
+        for stage in ("RUN-15", "RUN-16", "RUN-17"):
+            if stage == "RUN-16":
+                await erase("dispatch")
+            lease = await tasks.workflow.acquire(op.run, w.service.ids.new("req"))
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(broker, "queue", queued)
+                await tasks.workflow.advance(ctx, op.run, lease)
+            state = (await tasks.read(ctx, op.task)).task.state
+            trail.append((stage, state, len(await rows(w, Execution))))
+            if state == "blocked" or (when is None and stage == "RUN-16"):
+                break
+        failed = [v.detail for v in await rows(w, Validation) if v.outcome == "failed"]
+        trail.append(("verdicts", failed))
+
+    return exercise

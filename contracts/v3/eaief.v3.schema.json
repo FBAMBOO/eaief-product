@@ -2300,6 +2300,79 @@
       "title": "ClarifyTask",
       "type": "object"
     },
+    "CloseKnowledgeFlag": {
+      "additionalProperties": false,
+      "description": "Resolve an outstanding review.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "flag": {
+          "$ref": "#/$defs/Ref"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "close_knowledge_flag",
+          "default": "close_knowledge_flag",
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "flag",
+        "outcome",
+        "digest"
+      ],
+      "title": "CloseKnowledgeFlag",
+      "type": "object"
+    },
     "Command": {
       "additionalProperties": false,
       "description": "Identify an immutable command and the caller's idempotency key.",
@@ -2871,6 +2944,25 @@
           ],
           "default": null,
           "title": "Kind"
+        },
+        "knowledge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "knowledge"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "locator": {
           "anyOf": [
@@ -3793,6 +3885,160 @@
         "digest"
       ],
       "title": "DecideReview",
+      "type": "object"
+    },
+    "DeleteKnowledge": {
+      "additionalProperties": false,
+      "description": "Request removal of an item.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "item": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "knowledge"
+            }
+          }
+        },
+        "kind": {
+          "const": "delete_knowledge",
+          "default": "delete_knowledge",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "item",
+        "reason",
+        "digest"
+      ],
+      "title": "DeleteKnowledge",
+      "type": "object"
+    },
+    "DeleteSourceObject": {
+      "additionalProperties": false,
+      "description": "Request local deletion of a source object.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "delete_source_object",
+          "default": "delete_source_object",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "target",
+        "reason",
+        "digest"
+      ],
+      "title": "DeleteSourceObject",
       "type": "object"
     },
     "Delivery": {
@@ -9778,7 +10024,7 @@
     },
     "Hold": {
       "additionalProperties": false,
-      "description": "Prevent ordinary use or removal of a revision while a hold applies.",
+      "description": "Prevent removal of the target and required support while the hold applies.",
       "properties": {
         "created_at": {
           "format": "date-time",
@@ -9820,6 +10066,47 @@
           "pattern": "\\S",
           "title": "Reason",
           "type": "string"
+        },
+        "release_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Reason"
+        },
+        "released_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Released At"
+        },
+        "released_by": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Released By"
         },
         "revision": {
           "minimum": 1,
@@ -10301,6 +10588,34 @@
       "title": "InformationObject",
       "type": "object"
     },
+    "InvalidationEffect": {
+      "additionalProperties": false,
+      "description": "Track application of a notice to one exact target.",
+      "properties": {
+        "operation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Operation",
+          "type": "string"
+        },
+        "status": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Status",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        }
+      },
+      "required": [
+        "target",
+        "operation",
+        "status"
+      ],
+      "title": "InvalidationEffect",
+      "type": "object"
+    },
     "InvalidationNotice": {
       "additionalProperties": false,
       "description": "Name the affected revisions, triggering dependency and reason.",
@@ -10330,6 +10645,21 @@
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
           "type": "string"
+        },
+        "effects": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/InvalidationEffect"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effects"
         },
         "id": {
           "minLength": 1,
@@ -10370,6 +10700,152 @@
       "type": "object"
     },
     "JsonValue": {},
+    "KnowledgeDeletion": {
+      "additionalProperties": false,
+      "description": "Retain the basis of removal separately from lifecycle history.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^kdl_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "item": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "knowledge"
+            }
+          }
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "item",
+        "reason",
+        "digest"
+      ],
+      "title": "KnowledgeDeletion",
+      "type": "object"
+    },
+    "KnowledgeFlag": {
+      "additionalProperties": false,
+      "description": "Record a review obligation and its resolution.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^kfl_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "notice": {
+          "$ref": "#/$defs/Ref"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outcome"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "status": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Status",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "target",
+        "notice",
+        "status",
+        "digest"
+      ],
+      "title": "KnowledgeFlag",
+      "type": "object"
+    },
     "KnowledgeItem": {
       "additionalProperties": false,
       "description": "A governed claim with supporting evidence and lifecycle dependencies.",
@@ -10384,6 +10860,19 @@
               "const": "other_registered"
             }
           }
+        },
+        "content_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Digest"
         },
         "created_at": {
           "format": "date-time",
@@ -10429,10 +10918,52 @@
           "title": "Id",
           "type": "string"
         },
+        "knowledge_class": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Knowledge Class"
+        },
         "revision": {
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Series"
         },
         "state": {
           "$ref": "#/$defs/KnowledgeState"
@@ -10442,6 +10973,32 @@
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "valid_from": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid From"
+        },
+        "valid_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid Until"
         }
       },
       "required": [
@@ -10457,6 +11014,111 @@
         "digest"
       ],
       "title": "KnowledgeItem",
+      "type": "object"
+    },
+    "KnowledgeReview": {
+      "additionalProperties": false,
+      "description": "Bind a person's vote to a destination, content and supporting records.",
+      "properties": {
+        "content_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Content Digest",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "decision": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Decision",
+          "type": "string"
+        },
+        "destination": {
+          "$ref": "#/$defs/KnowledgeState"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^krv_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "item": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "knowledge"
+            }
+          }
+        },
+        "policy": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^pol_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "policy_decision"
+            }
+          }
+        },
+        "proofs": {
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "title": "Proofs",
+          "type": "array"
+        },
+        "reviewer": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reviewer",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "item",
+        "destination",
+        "content_digest",
+        "reviewer",
+        "policy",
+        "proofs",
+        "decision",
+        "digest"
+      ],
+      "title": "KnowledgeReview",
       "type": "object"
     },
     "KnowledgeState": {
@@ -10557,6 +11219,117 @@
         "digest"
       ],
       "title": "KnowledgeTransition",
+      "type": "object"
+    },
+    "LearnRecord": {
+      "additionalProperties": false,
+      "description": "Record the outcome of learning from one terminal delivery.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "delivery": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^dlv_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "other_registered"
+            }
+          }
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "evaluation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Evaluation",
+          "type": "string"
+        },
+        "feedback": {
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "title": "Feedback",
+          "type": "array"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^klr_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "proposals": {
+          "items": {
+            "$ref": "#/$defs/Ref",
+            "properties": {
+              "id": {
+                "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "kind": {
+                "const": "knowledge"
+              }
+            }
+          },
+          "title": "Proposals",
+          "type": "array"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "status": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Status",
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^tsk_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "task"
+            }
+          }
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "task",
+        "delivery",
+        "feedback",
+        "proposals",
+        "status",
+        "evaluation",
+        "digest"
+      ],
+      "title": "LearnRecord",
       "type": "object"
     },
     "Lease": {
@@ -14070,6 +14843,92 @@
       ],
       "type": "object"
     },
+    "PlaceHold": {
+      "additionalProperties": false,
+      "description": "Preserve a target and its support.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "place_hold",
+          "default": "place_hold",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "target",
+        "reason",
+        "digest"
+      ],
+      "title": "PlaceHold",
+      "type": "object"
+    },
     "Plan": {
       "additionalProperties": false,
       "description": "Version a task's plan and its dependency graph.",
@@ -14849,6 +15708,21 @@
           "title": "Created By",
           "type": "string"
         },
+        "dependencies": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Ref"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dependencies"
+        },
         "digest": {
           "pattern": "^sha256:[0-9a-f]{64}$",
           "title": "Digest",
@@ -14887,16 +15761,84 @@
           "title": "Kind",
           "type": "string"
         },
+        "knowledge_class": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Knowledge Class"
+        },
         "revision": {
           "minimum": 1,
           "title": "Revision",
           "type": "integer"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Series"
         },
         "tenant": {
           "minLength": 1,
           "pattern": "\\S",
           "title": "Tenant",
           "type": "string"
+        },
+        "valid_from": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid From"
+        },
+        "valid_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Valid Until"
         }
       },
       "required": [
@@ -15313,6 +16255,25 @@
           "title": "Reason",
           "type": "string"
         },
+        "replaces": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref",
+              "properties": {
+                "id": {
+                  "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                },
+                "kind": {
+                  "const": "knowledge"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "revision": {
           "minimum": 1,
           "title": "Revision",
@@ -15338,6 +16299,87 @@
         "digest"
       ],
       "title": "PublishKnowledge",
+      "type": "object"
+    },
+    "QuarantineKnowledge": {
+      "additionalProperties": false,
+      "description": "Withdraw an item for investigation.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "item": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "knowledge"
+            }
+          }
+        },
+        "kind": {
+          "const": "quarantine_knowledge",
+          "default": "quarantine_knowledge",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "item",
+        "reason",
+        "digest"
+      ],
+      "title": "QuarantineKnowledge",
       "type": "object"
     },
     "ReasoningCertificate": {
@@ -15741,6 +16783,105 @@
         "ordered"
       ],
       "title": "RecordFormat",
+      "type": "object"
+    },
+    "RecordKnowledgeReview": {
+      "additionalProperties": false,
+      "description": "Bind a review to an exact promotion.",
+      "properties": {
+        "content_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Content Digest",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "decision": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Decision",
+          "type": "string"
+        },
+        "destination": {
+          "$ref": "#/$defs/KnowledgeState"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "item": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "knowledge"
+            }
+          }
+        },
+        "kind": {
+          "const": "record_knowledge_review",
+          "default": "record_knowledge_review",
+          "title": "Kind",
+          "type": "string"
+        },
+        "proofs": {
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "title": "Proofs",
+          "type": "array"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "item",
+        "destination",
+        "content_digest",
+        "proofs",
+        "decision",
+        "digest"
+      ],
+      "title": "RecordKnowledgeReview",
       "type": "object"
     },
     "RecordRefusal": {
@@ -16165,6 +17306,87 @@
       "title": "RegisterType",
       "type": "object"
     },
+    "RejectKnowledge": {
+      "additionalProperties": false,
+      "description": "Reject a proposal.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "item": {
+          "$ref": "#/$defs/Ref",
+          "properties": {
+            "id": {
+              "pattern": "^knw_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "kind": {
+              "const": "knowledge"
+            }
+          }
+        },
+        "kind": {
+          "const": "reject_knowledge",
+          "default": "reject_knowledge",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "item",
+        "reason",
+        "digest"
+      ],
+      "title": "RejectKnowledge",
+      "type": "object"
+    },
     "Relation": {
       "additionalProperties": false,
       "description": "Describe a directed relationship with its supporting evidence.",
@@ -16254,6 +17476,79 @@
         "digest"
       ],
       "title": "Relation",
+      "type": "object"
+    },
+    "ReleaseHold": {
+      "additionalProperties": false,
+      "description": "End a specific preservation obligation.",
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "created_by": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Created By",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "hold": {
+          "$ref": "#/$defs/Ref"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^cmd_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "kind": {
+          "const": "release_hold",
+          "default": "release_hold",
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "tenant": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Tenant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "tenant",
+        "revision",
+        "created_at",
+        "created_by",
+        "idempotency_key",
+        "hold",
+        "reason",
+        "digest"
+      ],
+      "title": "ReleaseHold",
       "type": "object"
     },
     "ReleaseResult": {
@@ -19266,6 +20561,20 @@
       "additionalProperties": false,
       "description": "Record feedback and its supporting evidence.",
       "properties": {
+        "category": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Category"
+        },
         "created_at": {
           "format": "date-time",
           "title": "Created At",

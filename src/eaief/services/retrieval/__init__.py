@@ -34,6 +34,7 @@ from eaief.services.catalog.witnesses import audience
 from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import authority
 from eaief.services.registry.catalog import tenant_ref
+from eaief.services.sources.objects import admitted
 
 from .maintenance import object_entries
 from .ranking import DEFAULT_FUSION_TIE, FusionTie, fuse
@@ -50,6 +51,18 @@ async def _batches(entries: AsyncIterable[IndexEntry]) -> AsyncIterator[list[Ind
             batch = []
     if batch:
         yield batch
+
+
+async def admitted_hits(unit: SecurityUnit, hits: tuple[IndexHit, ...]) -> tuple[IndexHit, ...]:
+    """Drop projection rows of revisions a withdrawal followed, by the rule fetch applies (239.3).
+
+    The projection no longer writes such rows; this also holds for a projection written before.
+    """
+    seen: dict[Ref, bool] = {}
+    for hit in hits:
+        if hit.revision_ref not in seen:
+            seen[hit.revision_ref] = await admitted(unit, hit.revision_ref)
+    return tuple(hit for hit in hits if seen[hit.revision_ref])
 
 
 class GovernedIndex:
@@ -260,7 +273,7 @@ class GovernedIndex:
         async with reading as unit:
             view = await audience(unit, context, decision.policy_epoch)
             data = await index_data(unit)
-            hits = await self.method_hits(context, data, view, query)
+            hits = await admitted_hits(unit, await self.method_hits(context, data, view, query))
             return (
                 await checked_rerank(self.reranker, context, query, hits) if self.reranker else hits
             )

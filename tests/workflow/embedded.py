@@ -37,6 +37,24 @@ def runtime_for(w, ctx, t, action, manifest, service, reviewer, sent, case, answ
                 from eaief.ports.context_storage import context_data
 
                 t.package = await (await context_data(unit)).get(package)
+                # Independently recompute the pre-knowledge address for every S1/S2/S4 call.
+                from eaief.kernel.canonical import digest
+
+                original = t.package.model_dump(
+                    mode="json",
+                    exclude={
+                        "id",
+                        "revision",
+                        "created_at",
+                        "created_by",
+                        "digest",
+                        "content_digest",
+                        "egress_decision",
+                        "predecessor",
+                    },
+                )
+                assert all("knowledge" not in item for item in original["items"])
+                assert digest(original) == t.package.content_digest
             if action and adapter == action.options.planner:
                 text = action.proposal
             elif metrics:
@@ -93,7 +111,16 @@ def runtime_for(w, ctx, t, action, manifest, service, reviewer, sent, case, answ
 
 
 async def embedded_analysis(
-    world, case, tmp_path, *, exercise=None, interruption=None, retrieve=False, hybrid=False
+    world,
+    case,
+    tmp_path,
+    *,
+    exercise=None,
+    interruption=None,
+    retrieve=False,
+    hybrid=False,
+    created=None,
+    after=None,
 ):
     import json
     from dataclasses import replace
@@ -220,6 +247,8 @@ async def embedded_analysis(
     )
     t.task = op.task
     assert op.status == "running"
+    if created is not None:
+        await created(w, ctx, engine, op)
     with pytest.raises(ConfigurationError):
         engine.sync(engine.tasks.read, ctx, op.task)
     if case == "cancelled":
@@ -431,6 +460,16 @@ async def embedded_analysis(
     )
     view = await engine.tasks.read(ctx, op.task)
     assert len(view.modes) == 1 and view.waiting is None
+    if view.task.delivery is not None:
+        from eaief.ports.knowledge_storage import LearningBatch, knowledge_data
+
+        # 231.3: the terminal step scheduled learning for its delivery, once, and ran nothing.
+        async with transaction(w.database.store, ctx, write=False) as unit:
+            due = await (await knowledge_data(unit)).due(100)
+        delivered_id = view.task.delivery.id
+        assert [b for b in due if b.run == op.run.id] == [
+            LearningBatch(op.run.id, delivered_id, delivered_id)
+        ]
     if hybrid:
         assert view.task.effective_mode == ControlMode.HYBRID
     if (
@@ -510,4 +549,6 @@ async def embedded_analysis(
         assert delivered.delivered_answer is None
     for budget in budgets:
         assert await figures(ledger, w, budget) == (0, 1, False)
+    if after is not None:
+        await after(w, ctx, engine, op, t)
     await w.chain()

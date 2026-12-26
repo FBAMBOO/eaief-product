@@ -31,6 +31,7 @@ from eaief.model import (
     RequestApproval,
     RequestExecution,
     StageCheckpoint,
+    Task,
     TaskState,
     ValidatePlan,
     Validation,
@@ -40,11 +41,13 @@ from eaief.model.base import Digest, Value
 from eaief.model.policy import reference as permit_ref
 from eaief.model.state_machines import ApprovalState, ExecutionState
 from eaief.ports.action_storage import action_data
+from eaief.ports.context_storage import context_data
 from eaief.ports.storage import SecurityUnit, require_lease
 from eaief.ports.workflow import Advance, Invocation
 from eaief.ports.workflow_storage import dispatch_status, workflow_data
 from eaief.services.approvals import ApprovalRequests
 from eaief.services.approvals.decisions import request_head
+from eaief.services.capabilities.requests import verdict
 from eaief.services.execution import Assessment, ExecutionBroker
 from eaief.services.execution.journal import execution_ref
 from eaief.services.planning import action_digest
@@ -52,6 +55,7 @@ from eaief.services.planning.service import current_plan
 from eaief.services.policy.risk import RISK
 from eaief.services.requirements.store import reference
 from eaief.services.task_intake import select_mode
+from eaief.services.task_knowledge import require_current
 from eaief.services.workflow import WorkflowAccess
 
 DISPATCH_STAGE = "RUN-16"
@@ -140,6 +144,15 @@ def check_binding(assessment: Assessment, request: ApprovalRequest) -> None:
         raise StorageConflict("The ballot belongs to another action.")
 
 
+class ErasedBasis(MissingRecord):
+    """The package of the planning call has an erased item, so its text is not stored (#63)."""
+
+
+async def unerased(unit: SecurityUnit, package: Ref | None) -> None:
+    if package is not None and await (await context_data(unit)).erased(package):
+        raise ErasedBasis("The package contains erased evidence.")
+
+
 class ActionSteps:
     def __init__(self, access: WorkflowAccess, settings: ActionSettings) -> None:
         self.access = access
@@ -148,8 +161,57 @@ class ActionSteps:
         if access.store is not self.broker.policy.store:
             raise ConfigurationError("The broker must use the task store.")
 
-    async def propose(self, item: Invocation, model_text: str, command_id: str) -> Advance:
-        """Only service validation can turn a proposed step into a plan head."""
+    async def propose(
+        self, item: Invocation, model_text: str, command_id: str, package: Ref | None = None
+    ) -> Advance:
+        """Only service validation can turn a proposed step into a plan head.
+
+        ``package`` is the package of the model call that wrote ``model_text``. The plan write and
+        the request write each check, inside their transaction, that no item of it is erased, so
+        an erasure committed before either write is seen and the stage blocks (245.4.4, #63). The
+        first transaction keeps only the digest of the text.
+        """
+        try:
+            return await self._propose(item, model_text, command_id, package)
+        except ErasedBasis:
+            return Advance(TaskState.BLOCKED)
+
+    async def _refused(self, item: Invocation, command: RequestExecution) -> tuple[Ref, str]:
+        """Store the erased-basis refusal as a failed verdict on the plan, once per attempt."""
+        ctx, run = item.context, item.lease.resource
+        key = digest([ctx.request_id, "erased-basis"])
+        async with self.access.open(ctx, "stage", run, write=True) as (unit, permit):
+            await require_lease(unit, item.lease)
+            bindings = await unit.idempotency("workflow.erased")
+            prior = await bindings.lookup(key)
+            if prior is not None:
+                return prior.result, prior.fingerprint
+            error = ErasedBasis("The package contains erased evidence.")
+            target = await verdict(self.broker.policy, unit, ctx, command.intent.plan, error)
+            row = await (await unit.repository(Validation)).get(target)
+            await bindings.bind(IdempotencyEntry(key=key, fingerprint=row.digest, result=target))
+            await self.access.record(unit, ctx, permit, (run, target))
+        return target, row.digest
+
+    async def _admissible(
+        self, item: Invocation, command: RequestExecution, package: Ref | None
+    ) -> Advance | None:
+        """RUN-15 admits nothing into execution from a package with an erased item (249.4)."""
+        if package is None:
+            return None
+        run = item.lease.resource
+        async with self.access.open(item.context, "query", run, write=False) as (unit, _):
+            try:
+                await unerased(unit, package)
+            except ErasedBasis:
+                pass
+            else:
+                return None
+        return Advance(TaskState.BLOCKED, outputs=(await self._refused(item, command),))
+
+    async def _propose(
+        self, item: Invocation, model_text: str, command_id: str, package: Ref | None
+    ) -> Advance:
         ctx, run = item.context, item.lease.resource
         task = Ref("task", item.task.id, 1, ctx.tenant)
         draft = Proposal.model_validate_json(model_text)
@@ -199,6 +261,7 @@ class ActionSteps:
             ProposePlan(
                 **common, id=command_id, revision=1, plan=plan, idempotency_key=ctx.request_id
             ),
+            guard=lambda unit: unerased(unit, package),
         )
         validation_id = digest([ctx.request_id, "validation"])
         validation = await service.validate(
@@ -233,6 +296,7 @@ class ActionSteps:
         )
         async with self.access.open(ctx, "stage", run, write=True) as (unit, permit):
             await require_lease(unit, item.lease)
+            await unerased(unit, package)
             result = await (await unit.repository(Validation)).get(validation)
             if result.target != plan_ref or result.outcome != "passed":
                 raise InvalidValue("The proposed action plan was not validated.")
@@ -263,8 +327,13 @@ class ActionSteps:
         manifest: AdapterManifest,
         requested: ControlMode,
         request_id: str,
+        package: Ref | None = None,
     ) -> Advance:
-        """RUN-15. Never queue while preparing a question or refusing a risk floor."""
+        """RUN-15. Never queue while preparing a question or refusing a risk floor.
+
+        ``package`` is the package of the planning call. An erased item in it blocks the stage
+        before an approval is asked for or a permit admitted (249.4).
+        """
         ctx, task, run = item.context, item.task, item.lease.resource
         target = Ref("task", task.id, 1, task.tenant)
         if (
@@ -277,6 +346,9 @@ class ActionSteps:
             or task.mode_decision is None
         ):
             raise InvalidValue("Expected a planned action belonging to the requester.")
+        refused = await self._admissible(item, command, package)
+        if refused is not None:
+            return refused
         assessed = await self.broker.assess(ctx, command)
         if isinstance(assessed, Execution):
             raise StorageConflict("An execution already exists for this plan.")
@@ -412,8 +484,13 @@ class ActionSteps:
                 await data.leased_until(run, self.access.clock.now())
         return True
 
-    async def after_ballot(self, item: Invocation, command: RequestExecution) -> Advance:
-        """An expired or refused ballot can only block or restart from a fresh requirements check."""
+    async def after_ballot(
+        self, item: Invocation, command: RequestExecution, package: Ref | None = None
+    ) -> Advance:
+        """An expired or refused ballot can only block or restart from a fresh requirements check.
+
+        An approval is not admitted into execution once an item of ``package`` is erased (249.4).
+        """
         ctx, run = item.context, item.lease.resource
         if not item.run.waiting or item.task.state != TaskState.AWAITING_APPROVAL:
             raise InvalidValue("Expected a pending approval.")
@@ -437,6 +514,9 @@ class ActionSteps:
             raise StorageConflict("The ballot is still open.")
         outputs = ((request_ref(result), result.digest),)
         if result.state == ApprovalState.APPROVED:
+            refused = await self._admissible(item, command, package)
+            if refused is not None:
+                return refused
             return Advance(TaskState.EXECUTING, outputs=outputs)
         directive = (
             self.config.approval_expiry
@@ -448,9 +528,19 @@ class ActionSteps:
         return Advance(TaskState.BLOCKED, outputs=outputs)
 
     async def execute(
-        self, item: Invocation, command: RequestExecution, admission: StageCheckpoint
+        self,
+        item: Invocation,
+        command: RequestExecution,
+        admission: StageCheckpoint,
+        package: Ref | None = None,
     ) -> Advance:
-        """Check the fence and ballot at queue creation and immediately before broker entry."""
+        """Check the fence and ballot at queue creation and immediately before broker entry.
+
+        The queue transaction also checks that no item of ``package`` is erased. The check and the
+        execution write share one write transaction, so an erasure commits before it and is seen,
+        or waits until the execution is stored (249.4). The refusal is stored as a failed verdict;
+        the task cannot leave ``executing`` for ``blocked`` here, so RUN-17 blocks it.
+        """
         ctx, run = item.context, item.lease.resource
         if item.task.state not in (TaskState.EXECUTING, TaskState.CANCEL_REQUESTED):
             raise StorageConflict("The task is not executing.")
@@ -466,6 +556,7 @@ class ActionSteps:
 
         async def check(unit: SecurityUnit, decision: PolicyDecision) -> None:
             await require_lease(unit, item.lease)
+            await require_current(unit, command.intent.task)
             if await (await workflow_data(unit)).head(run) != reference(item.run):
                 raise StorageConflict("The task moved before queueing.")
             assessed = await (await unit.repository(PolicyDecision)).get(submitted)
@@ -498,10 +589,16 @@ class ActionSteps:
         # the broker has recorded it. Other conflicts (including an uncertain
         # withdrawal) must leave this stage available for recovery.
         refusal: StorageConflict | None = None
+        erased = False
 
         async def fenced(unit: SecurityUnit, decision: PolicyDecision) -> None:
-            nonlocal refusal
+            nonlocal refusal, erased
             try:
+                try:
+                    await unerased(unit, package)
+                except ErasedBasis as error:
+                    erased = True
+                    raise StorageConflict(str(error)) from error
                 await check(unit, decision)
             except StorageConflict as error:
                 refusal = error
@@ -512,7 +609,13 @@ class ActionSteps:
         except StorageConflict as error:
             if error is not refusal:
                 raise
+            if erased:
+                await self._refused(item, command)
             return Advance(TaskState.VALIDATING, outputs=((reference(command), command.digest),))
+        if erased:
+            # The erasure committed after the queue write; the broker withdrew the queued
+            # execution before submission.
+            await self._refused(item, command)
         target = execution_ref(row)
         if row.state == ExecutionState.QUEUED:
             raise StorageConflict("The queued action still requires the broker.")
@@ -522,16 +625,25 @@ class ActionSteps:
         return Advance(state, outputs=((target, row.digest),))
 
     async def disposition(
-        self, item: Invocation, command: RequestExecution, dispatch: StageCheckpoint
+        self,
+        item: Invocation,
+        command: RequestExecution,
+        dispatch: StageCheckpoint,
+        reevaluate: bool = False,
     ) -> Advance:
+        """Settle the dispatch. A submission refused for a pending knowledge notice, and never
+        queued, returns the task to RUN-05 unless its cancellation was requested (229.31)."""
         ctx = item.context
         if dispatch.run != item.lease.resource:
             raise StorageConflict("Missing execution record.")
         async with self.access.open(ctx, "query", dispatch.run, write=False) as (unit, _):
             status = await dispatch_status(unit, dispatch, DISPATCH_STAGE, command)
+            before = await (await unit.repository(Task)).get(dispatch.inputs[0][0])
         if status is None:
             if item.task.state != TaskState.VALIDATING:
                 raise StorageConflict("Missing execution record.")
+            if reevaluate and before.state == TaskState.EXECUTING:
+                return Advance(TaskState.ENRICHING, replan=True)
             return Advance(TaskState.BLOCKED)
         target, _ = dispatch.outputs[-1]
         state = await self.broker.disposition(ctx, target)

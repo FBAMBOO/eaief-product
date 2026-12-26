@@ -27,6 +27,8 @@ from eaief.model import (
     Event,
     IdempotencyEntry,
     JsonObject,
+    KnowledgeItem,
+    KnowledgeState,
     PolicyDecision,
     ReleaseResult,
     RevisionNotice,
@@ -37,9 +39,11 @@ from eaief.model.verification import Disposition, blank_output
 from eaief.ports import SecurityUnit, transaction
 from eaief.ports.context_storage import context_data
 from eaief.ports.delivery_storage import Decision, Dependency, StoredClaim, delivery_data
+from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.source_manifest import byte_address
 from eaief.services.policy.enforcement import authority
 from eaief.services.requirements.intake import require_task
+from eaief.services.task_knowledge import require_current
 
 from .certificates import GATE, certify, claim_certificates, metadata, target
 from .qualification import MARKING, Qualified, qualify
@@ -54,6 +58,23 @@ class Choice:
     reason: CheckReason
     decision: PolicyDecision
     edits: Qualified | None
+
+
+async def relied_on(unit: SecurityUnit, task: Ref, delivery: Ref) -> None:
+    """Record the exact knowledge revisions the task used as the delivery's own (229.32).
+
+    A use the task made before a stop of the item no longer counts: the stop held this release
+    until the task was re-evaluated, and a revision that is no longer the active one cannot have
+    been used again since.
+    """
+    data = await knowledge_data(unit)
+    repo = await unit.repository(KnowledgeItem)
+    used = set()
+    for item in await data.relied(task.kind, task.id):
+        if (await repo.history(item.id))[-1].state == KnowledgeState.ACTIVE:
+            used.add(item)
+    if used:
+        await data.link(used, delivery)
 
 
 async def confirm(unit: SecurityUnit, ctx: RequestContext, permit: PolicyDecision) -> None:
@@ -212,11 +233,13 @@ class DeliveryGate:
                 await self._bind(unit, keys, fingerprint, prior)
                 return prior
             await confirm(unit, ctx, choice.decision)
+            await require_current(unit, command.task)
             current = await collect(unit)
             if current != basis or current.source.observation.output != raw:
                 raise SnapshotConflict("The stored verification inputs changed before delivery.")
             row = await self._publish(unit, ctx, command, current, evaluated, choice, keys[0])
             ref = address(row)
+            await relied_on(unit, command.task, ref)
             await self._bind(unit, keys, fingerprint, ref)
             await self.policy.change_record(
                 unit,

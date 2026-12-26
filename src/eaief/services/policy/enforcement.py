@@ -535,6 +535,26 @@ class Enforcement:
                     "The chosen recovery policy does not restore policy administration."
                 )
 
+    async def eligible(
+        self, unit: SecurityUnit, ctx: RequestContext, action: str, target: Ref
+    ) -> bool:
+        """Recheck a prior voter's rights without authorising a new action for that person."""
+        current = await authority(unit, ctx)
+        if current.caller is None or current.address is None:
+            return False
+        bundle = await (await unit.security()).bundle(current.address)
+        result = await self._evaluate(
+            ctx,
+            PolicyRequest(action=action, resource=target, attributes=JsonObject({})),
+            current,
+            bundle,
+            ctx.tenant == target.tenant,
+            frozenset(),
+            anyio.current_time() + self.timeout,
+            self.ids.new("pol"),
+        )
+        return result.decision.effect == "permit"
+
     async def enforce(
         self,
         ctx: RequestContext,
@@ -680,6 +700,8 @@ class Enforcement:
                         decision = result.decision
                         if (
                             bind_identity
+                            or action == "source.delete"
+                            or action.startswith(("knowledge.", "hold."))
                             or action.startswith(
                                 (
                                     "admin.",

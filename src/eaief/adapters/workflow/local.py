@@ -68,6 +68,13 @@ async def _epoch(unit: SecurityUnit, run_id: str) -> int:
     return int(str(reopened.unpack()["revision"])) if reopened else 0
 
 
+async def _reopened(unit: SecurityUnit, run_id: str, revision: int) -> None:
+    """Advance the iteration epoch. A new iteration without a task move (an enriching task
+    re-evaluated, 229.31) still moves past every earlier epoch."""
+    epoch = max(revision, await _epoch(unit, run_id) + 1)
+    await (await unit.security()).put("workflow-reopened", run_id, JsonObject({"revision": epoch}))
+
+
 def _noop(point: str, record: Ref) -> None:
     pass
 
@@ -422,10 +429,9 @@ class Local:
             if timer is None or timer.kind != "deadline":
                 raise StorageConflict("The suspension has changed.")
             task = await change.move(pos.task, run, TaskState.ENRICHING)
-            state = await unit.security()
             # A new assessment cannot replay an old command, even if the answer
             # changed in the catalogue while the specification stayed the same.
-            await state.put("workflow-reopened", run.id, JsonObject({"revision": task.revision}))
+            await _reopened(unit, run.id, task.revision)
             await bindings.bind(
                 IdempotencyEntry(key=key, fingerprint=fingerprint, result=ref(task))
             )
@@ -687,7 +693,8 @@ class Local:
                 TaskState.VALIDATING,
             )
             status = await self._pending_disposition(unit, pos) if disposition else None
-            if result.replan and result.state != TaskState.ENRICHING:
+            # A replan with no state starts a new iteration of an enriching task (229.31).
+            if result.replan and result.state not in (None, TaskState.ENRICHING):
                 if (
                     stage.settles is None
                     or result != Advance(TaskState.VALIDATING, outputs=result.outputs, replan=True)
@@ -724,9 +731,7 @@ class Local:
                 if stage.after_answer is None or task.state != TaskState.ENRICHING:
                     raise InvalidValue("A replan requires a configured earlier stage.")
                 cursor = stage.after_answer
-                await (await unit.security()).put(
-                    "workflow-reopened", run.id, JsonObject({"revision": task.revision})
-                )
+                await _reopened(unit, run.id, task.revision)
             elif stage.resume_question and result.human:
                 cursor = row.cursor
             elif result.specification is not None and stage.after_answer is not None:

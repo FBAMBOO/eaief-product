@@ -12,6 +12,7 @@ from eaief.ports import SecurityUnit, transaction
 from eaief.ports.action_storage import ActionLink, action_data
 from eaief.services.capabilities.registry import CapabilityRegistry, registered
 from eaief.services.capabilities.requests import (
+    Check,
     governed_write,
     permission,
     plan_notice,
@@ -107,8 +108,14 @@ class Planning:
         for cap in required_capabilities(plan):
             await registered(unit, cap)
 
-    async def propose(self, ctx: RequestContext, command: ProposePlan) -> Ref:
-        """Check the graph and permissions, then append one successor or raise StorageConflict."""
+    async def propose(
+        self, ctx: RequestContext, command: ProposePlan, *, guard: Check | None = None
+    ) -> Ref:
+        """Check the graph and permissions, then append one successor or raise StorageConflict.
+
+        ``guard`` runs inside the transaction that stores the plan, after the other checks, so a
+        condition it reads cannot change between the check and the write (245.4.4).
+        """
         plan = command.plan
         target = Ref("plan", plan.id, plan.revision, plan.tenant)
         permits = await self._plan_permissions(ctx, plan)
@@ -119,6 +126,8 @@ class Planning:
                 raise InvalidValue("The plan and command must belong to this tenant.")
             await require_current(unit, ctx, permits)
             await self._check_graph(unit, plan)
+            if guard is not None:
+                await guard(unit)
 
         async def write(unit: SecurityUnit, decision: PolicyDecision) -> Ref:
             data = await action_data(unit)
