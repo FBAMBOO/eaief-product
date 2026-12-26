@@ -135,7 +135,12 @@ def assert_one_correction(s, original, first, second):
 
 
 def reuse_related_permits(world, monkeypatch):
-    """Reuse only the requester's related-record permits under the fixed scenario policy."""
+    """Reuse the requester's related-record permits on each side of the final restart.
+
+    Reuse skips repeated lookups of the same permit within a phase, so
+    test_one_fresh_correction_wins covers lookups inside a writer transaction
+    and denials on repetition.
+    """
     # The policy and principals are fixed after scenario setup. Do not share between cases.
     permits = {}
     lookups = {
@@ -167,6 +172,7 @@ def reuse_related_permits(world, monkeypatch):
     # The callers still check each identity binding and policy revision with require_current.
     for module in (execution_broker, intents, registry):
         monkeypatch.setattr(module, "permission", lookup)
+    return permits
 
 
 @pytest.mark.case("fresh-compensation-after-no-effect")
@@ -174,7 +180,7 @@ def reuse_related_permits(world, monkeypatch):
 @pytest.mark.parametrize("mutable", [False, True], ids=["verified", "mutable"])
 async def test_new_correction_after_no_effect(world, tmp_path, reason, mutable, monkeypatch):
     s = await scenario(world, tmp_path / "instrument", approval=not mutable)
-    reuse_related_permits(world, monkeypatch)
+    permits = reuse_related_permits(world, monkeypatch)
     for person in s.people[:2]:
         await s.cast_vote(person)
     s.instrument.mode = "different" if mutable else "normal"
@@ -215,6 +221,7 @@ async def test_new_correction_after_no_effect(world, tmp_path, reason, mutable, 
         assert {vote.id for vote in first.approvals}.isdisjoint(
             vote.id for vote in second.approvals
         )
+    permits.clear()
     broker = restart(s)
     final = await broker.read(world.request(), ref)
     if mutable:
