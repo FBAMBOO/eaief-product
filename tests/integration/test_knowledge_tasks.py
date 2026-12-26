@@ -30,6 +30,7 @@ from tests.integration.test_knowledge_ordering import RULES, command, prepare
 from tests.integration.test_knowledge_use import publish as promoted
 from tests.oracles.workflow_history import ANALYSIS
 from tests.requirements.examples import meta, source
+from tests.workflow.active_knowledge import in_use, parents
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import OPTIONS, rows
 
@@ -400,3 +401,38 @@ async def current(w, consumer, series="inspection"):
     admitted = await KnowledgeUse(w.service, RULES).use(w.request(), consumer, active.scope, series)
     assert admitted is not None and admitted.item == active
     return case, active
+
+
+@pytest.mark.case("knowledge-active-item-fixture")
+async def test_a_directly_activated_item_stands_like_a_promoted_one(world):
+    """Control for the scenes that activate an item without its three votes: beside an item
+    promoted by the product on the same witness, it has the same content, state and lineage, its
+    use is admitted on the same witness, and its stop marks its consumer and no other."""
+    w = world
+    await scene(w)
+    facts = {}
+    for name, make in (("promoted", current), ("direct", in_use)):
+        consumer, other = w.target("task", "tsk"), w.target("task", "tsk")
+        case, active = await make(w, consumer, name)
+        await in_use(w, other, name + " elsewhere")
+        assert (await history(w, active))[-1] == active
+        async with transaction(w.database.store, w.ctx, write=False) as unit:
+            slot = await (await knowledge_data(unit)).active(active.scope, name)
+        assert slot == ref(active)
+        lineage = await parents(w, active)
+        assert active.claim in lineage
+        fields = active.model_dump(
+            mode="json",
+            include={"evidence", "dependencies", "scope", "knowledge_class", "state"},
+        )
+        await revoke(w, case, active)
+        facts[name] = (
+            fields,
+            lineage - {active.claim},
+            (await history(w, active))[-1].state,
+            await pending(w, consumer),
+            await pending(w, other),
+            await served(w, consumer, active),
+        )
+    assert facts["direct"] == facts["promoted"]
+    assert facts["direct"][2:] == ("revoked", True, False, "none")

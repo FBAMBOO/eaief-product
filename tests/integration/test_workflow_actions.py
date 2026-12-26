@@ -3,9 +3,10 @@
 import pytest
 
 from eaief import model as m
-from tests.integration.test_knowledge_tasks import current, pending, revoke, route
+from tests.integration.test_knowledge_tasks import pending, revoke, route
 from tests.oracles.workflow_history import ANALYSIS
 from tests.workflow.action_checks import approve, resume
+from tests.workflow.active_knowledge import in_use
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import rows
 
@@ -270,8 +271,9 @@ async def test_a_stop_at_submission_refuses_the_queue_and_returns_the_task_to_re
     seen = []
 
     async def exercise(w, ctx, tasks, op, command, s, sent):
-        case, active = await current(w, op.task)
-        other_case, other = await current(w, w.target("task", "tsk"), "survey")
+        case, active = await in_use(w, op.task)
+        if stopped == "sibling":
+            case, active = await in_use(w, w.target("task", "tsk"), "survey")
         await tasks.run(ctx, command)
         await approve(w, s)
         queue = s.broker.queue
@@ -279,10 +281,7 @@ async def test_a_stop_at_submission_refuses_the_queue_and_returns_the_task_to_re
 
         async def intercept(caller, request, *, check):
             if not calls:
-                if stopped == "used":
-                    await revoke(w, case, active)
-                else:
-                    await revoke(w, other_case, other)
+                await revoke(w, case, active)
                 calls.append(await pending(w, op.task))
             row = await queue(caller, request, check=check)
             calls.append(row.state)
