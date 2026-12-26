@@ -382,7 +382,7 @@ class Ingestion:
                 data = await self.sources.archive._active(unit, run.target)
                 writer = ObjectWriter(
                     run.ctx,
-                    self.policy.ids,
+                    self.policy,
                     cursor.snapshot.source,
                     reference(run.decision),
                     self.policy.clock.now(),
@@ -505,9 +505,7 @@ class Ingestion:
 
             if await active_address(state) != decision.policy_epoch:
                 raise StorageConflict("Policy changed during quarantine release.")
-            writer = ObjectWriter(
-                ctx, self.policy.ids, item.source, item.decision, item.retrieved_at
-            )
+            writer = ObjectWriter(ctx, self.policy, item.source, item.decision, item.retrieved_at)
             await writer.observe(unit, inspected, entry.size)
             await store_item(
                 data,

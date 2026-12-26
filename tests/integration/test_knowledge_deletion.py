@@ -145,6 +145,27 @@ async def calls(w, t, packages):
     return out
 
 
+async def assessed(w, verification, task, observation):
+    """Delivered: the text a verifier is handed and the claims an assessment returns, or refusals.
+
+    `t.verify` serves the first walk and the restarted gate's own service the second.
+    """
+
+    async def text():
+        inspector = verification.context.inspector
+        async with inspector.for_assessment(w.request(), task, observation) as (_, given):
+            return given.observation.output
+
+    async def claims():
+        done = await verification.assess(w.request(), task, observation)
+        return [claim.conclusion for claim, _ in done.assessed]
+
+    return await outcome(text()), await outcome(claims())
+
+
+REFUSED = ("MissingRecord", "MissingRecord")
+
+
 async def replayed(w, observation):
     """Raw: an in-memory replay deque built from a recorded call (scripted adapter).
 
@@ -404,6 +425,10 @@ async def test_a_deleted_source_object_leaves_no_model_output_readable(world, de
     outputs = (said, repeated, control, prompt)
     observed = [await journal.read_observation(w.request(), o.id) for o in outputs]
     assert [o.output for o in observed[1:]] == [VALUE, KEPT, "A direct prompt answer."]
+    owners = ((t.task, said), (t.task, repeated), (kept.task, control))
+    before = [await assessed(w, t.verify, *o) for o in owners]
+    assert [text for text, _ in before] == [answer, VALUE, KEPT]
+    assert all(claims for _, claims in before)
     assert [await replayed(w, o) for o in (said, repeated, control)] == [None] * 3
     gone = Deletion(w, t, deletion)
     await gone.prepare()
@@ -419,7 +444,9 @@ async def test_a_deleted_source_object_leaves_no_model_output_readable(world, de
         return {
             "model journal": [
                 await outcome(journal.read_observation(w.request(), o.id)) for o in outputs
-            ],
+            ]
+            # The two reads of an answer for assessment (261.4 c): the stored text, its claims.
+            + [await assessed(w, delivery.verification, *o) for o in owners],
             "adapters in memory": [
                 s.unpack().get("text")
                 for s in await exchanges.steps_for(direct(), w.request(), journal)
@@ -429,7 +456,10 @@ async def test_a_deleted_source_object_leaves_no_model_output_readable(world, de
     expected = {
         # Both outputs of the erased package are refused whole; the call whose package never
         # held the object and the direct prompt stay readable byte for byte.
-        "model journal": ["MissingRecord", "MissingRecord", *observed[2:]],
+        "model journal": [
+            *("MissingRecord", "MissingRecord", *observed[2:]),
+            *(REFUSED, REFUSED, before[2]),
+        ],
         "adapters in memory": ["A direct prompt answer."],
     }
     seen = await gone.walked(walk, OUTPUTS, expected)

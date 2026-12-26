@@ -1,7 +1,14 @@
 """One active knowledge item for a scene whose subject is what follows its use or its stop.
 
 Promotion through three votes is proven by test_knowledge_ordering. Here the proposal and the use
-are the product's own; only the reviewed promotion between them is written directly.
+are the product's own; the promotion between them is written directly (`activate`), and only as far
+as a stop or a use reads it: the active revision, its lineage and its slot.
+
+Not written, so no test may read them from an item made here: the review case (reviewers, their
+roles and keys, the claim assessment and the verification procedure), the votes, the verified and
+accepted revisions between the candidate and the active one, the transition record of each step,
+and the audit entries and events of the promotion. test_knowledge_tasks compares such an item with
+a promoted one in every record a use, a stop and a notice read.
 """
 
 from types import SimpleNamespace
@@ -16,7 +23,9 @@ from eaief.model.information import EpistemicStatus, LifecycleStatus
 from eaief.ports import transaction
 from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.knowledge import Knowledge, KnowledgeUse
-from eaief.services.knowledge.records import ref
+from eaief.services.knowledge.footing import lose
+from eaief.services.knowledge.records import Writer, ref
+from eaief.services.requirements.store import Writes
 from tests.integration.test_knowledge_ordering import RULES, command
 from tests.requirements.examples import meta, revise
 
@@ -48,10 +57,25 @@ async def activate(w, candidate):
     return active
 
 
-async def in_use(w, consumer, series="inspection"):
-    """Record the consumer's use of an active item on a usable final witness of the scene."""
+async def in_use(
+    w,
+    consumer,
+    series="inspection",
+    *,
+    subjects=None,
+    dependencies=(),
+    knowledge_class="high_risk",
+):
+    """Record the consumer's use of an active item on a usable final witness of the scene.
+
+    `subjects` chooses the witness; `dependencies` are the items the new one rests on.
+    """
     async with transaction(w.database.store, w.ctx, write=False) as unit:
-        found = [e for e in await (await unit.repository(m.Evidence)).list() if e.is_final]
+        found = [
+            e
+            for e in await (await unit.repository(m.Evidence)).list()
+            if e.is_final and (subjects is None or set(e.subjects) == set(subjects))
+        ]
     service = Knowledge(w.service, RULES)
     for evidence in found:
         key = Ref("evidence", evidence.id, evidence.revision, evidence.tenant)
@@ -74,7 +98,8 @@ async def in_use(w, consumer, series="inspection"):
             claim=ref(claim),
             evidence=(key,),
             series=series,
-            knowledge_class="high_risk",
+            knowledge_class=knowledge_class,
+            dependencies=tuple(dependencies),
         )
         try:
             result = await service.execute(w.request(), proposal)
@@ -88,4 +113,14 @@ async def in_use(w, consumer, series="inspection"):
     active = await activate(w, candidate)
     admitted = await KnowledgeUse(w.service, RULES).use(w.request(), consumer, active.scope, series)
     assert admitted is not None and admitted.item == active
-    return SimpleNamespace(service=service), active
+    return SimpleNamespace(service=service, evidence=key, obj=evidence.object_ref), active
+
+
+async def unreadable(w, cause):
+    """The service operation's own body (context/service.py), for scenes without that service."""
+    writes = Writes(w.service).authorised(
+        w.request(), "admin.context.invalidate", cause, write=True
+    )
+    async with writes as (unit, decision):
+        now = w.database.clock.now()
+        await lose(Writer(w.service, w.ctx, unit, decision, now), cause, "unreadable")

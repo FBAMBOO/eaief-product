@@ -1,18 +1,21 @@
 """Transactional revisions, withdrawals and quarantine observations for a source locator."""
 
+from __future__ import annotations
+
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from pydantic import Field
 
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import MissingRecord, StorageIntegrity
-from eaief.kernel.ids import IdGenerator
 from eaief.kernel.refs import Ref
 from eaief.model import (
     Event,
     InformationObject,
     JsonObject,
+    PolicyDecision,
     Provenance,
     RevisionNotice,
     Snapshot,
@@ -27,6 +30,10 @@ from eaief.ports.source_storage import SourceData, payload_registry, source_data
 
 from .documents import Observation
 from .settings import registered_value
+
+if TYPE_CHECKING:
+    from eaief.services.context.invalidation import Reason
+    from eaief.services.policy import Enforcement
 
 
 class Head(Value):
@@ -262,10 +269,11 @@ class ObjectWriter:
     """Apply one result inside the caller's batch, together with its outbox notice."""
 
     def __init__(
-        self, ctx: RequestContext, ids: IdGenerator, source: Ref, decision: Ref, now: Instant
+        self, ctx: RequestContext, policy: Enforcement, source: Ref, decision: Ref, now: Instant
     ) -> None:
         self.ctx = ctx
-        self.ids = ids
+        self.policy = policy
+        self.ids = policy.ids
         self.source = source
         self.decision = decision
         self.now = now
@@ -401,30 +409,21 @@ class ObjectWriter:
         """A source quarantine of an accepted object is a withdrawal (229.34, 245.4.6).
 
         Packages holding the object are invalidated, the loss of footing is recorded and a notice
-        is issued, all in this transaction; the governed pass quarantines the knowledge resting
-        on the object and tells its tasks and deliveries. Releasing the quarantine admits a new
-        revision of the object and restores no knowledge item.
+        is issued to the tasks and deliveries that relied on the knowledge resting on the object,
+        all in this transaction; the governed pass quarantines that knowledge. Releasing the
+        quarantine admits a new revision of the object and restores no knowledge item.
         """
-        from eaief.services.context.invalidation import invalidate
-        from eaief.services.knowledge.notices import issue
+        await self._lost(unit, obj, "withdrawn")
 
-        affected = await invalidate(unit, self.ctx, obj, "withdrawn", self.ids, self.now)
-        await issue(
-            unit,
-            self.ctx,
-            self.ids,
-            self.now,
-            self.decision,
-            obj,
-            "withdrawn",
-            affected,
-            applied=True,
-        )
+    async def _lost(self, unit: SecurityUnit, obj: Ref, reason: Reason) -> None:
+        from eaief.services.knowledge.footing import lose
+        from eaief.services.knowledge.records import Writer
+
+        decision = await (await unit.repository(PolicyDecision)).get(self.decision)
+        writer = Writer(self.policy, self.ctx, unit, decision, self.now)
+        await lose(writer, obj, reason, always=True)
 
     async def delete(self, unit: SecurityUnit, tombstone: Tombstone) -> None:
-        from eaief.services.context.invalidation import invalidate
-        from eaief.services.knowledge.notices import issue
-
         data = await source_data(unit)
         head = await object_head(data, self.source, tombstone.locator)
         if head is None or head.deleted:
@@ -443,15 +442,4 @@ class ObjectWriter:
                 erased=(*erased, ref.revision),
             ),
         )
-        affected = await invalidate(unit, self.ctx, head.object_ref, "erased", self.ids, self.now)
-        await issue(
-            unit,
-            self.ctx,
-            self.ids,
-            self.now,
-            self.decision,
-            head.object_ref,
-            "erased",
-            affected,
-            applied=True,
-        )
+        await self._lost(unit, head.object_ref, "erased")

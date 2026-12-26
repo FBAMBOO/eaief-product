@@ -42,7 +42,7 @@ from eaief.services.sources.registry import Sources
 from .calls import InputReproduction, prepare, reproduce
 from .differences import DiffView
 from .inspection import ContextInspector, PackageView, SelectionView
-from .invalidation import Reason, invalidate
+from .invalidation import Reason
 from .knowledge import (
     Configured,
     Contribution,
@@ -122,17 +122,22 @@ class ContextService:
         return await self.inspector.selections(ctx, task)
 
     async def invalidate(self, ctx: RequestContext, cause: Ref, reason: Reason) -> tuple[Ref, ...]:
-        """Invalidate indexed dependants through a governed, idempotent write."""
+        """Invalidate indexed dependants through a governed, idempotent write.
+
+        A lost evidence record, object or source also tells who relied on knowledge resting on it.
+        """
+        from eaief.services.knowledge.footing import lose
+        from eaief.services.knowledge.records import Writer
+
         if cause.tenant != ctx.tenant:
             raise MissingRecord("Context dependency unavailable.")
 
-        async def apply(unit: SecurityUnit) -> JsonObject:
-            changed = await invalidate(
-                unit, ctx, cause, reason, self.policy.ids, self.policy.clock.now()
-            )
+        async def apply(unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
+            writer = Writer(self.policy, ctx, unit, decision, self.policy.clock.now())
+            changed = await lose(writer, cause, reason)
             return JsonObject({"affected": [asdict(r) for r in changed]})
 
-        result = await self.policy.change(
+        result = await self.policy.change_governed(
             ctx,
             "admin.context.invalidate",
             cause,

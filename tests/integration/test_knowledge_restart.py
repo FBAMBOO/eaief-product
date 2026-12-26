@@ -20,7 +20,6 @@ from eaief.adapters.storage.schema import audit_entries
 from eaief.kernel.errors import MissingRecord
 from eaief.ports import transaction
 from eaief.ports.knowledge_storage import knowledge_data
-from eaief.services.context.invalidation import invalidate
 from eaief.services.knowledge import KnowledgeUse, Propagation
 from eaief.services.knowledge.propagation import ACTION, LIVE
 from eaief.services.knowledge.records import ref
@@ -30,6 +29,7 @@ from tests.integration.test_knowledge_ordering import RULES
 from tests.integration.test_knowledge_ordering import case as case
 from tests.integration.test_knowledge_use import publish
 from tests.integration.test_workflow_processes import vars_from_context
+from tests.workflow.active_knowledge import unreadable
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
 
@@ -46,7 +46,6 @@ async def run(w, point=None, after=0):
         "context": vars_from_context(w.request()),
         "now": db.clock.now().isoformat(),
         "point": point,
-        "rules": RULES.model_dump(mode="json"),
         "schema": schema,
         "url": db.store.engine.url.render_as_string(hide_password=False),
     }
@@ -73,7 +72,7 @@ def restarted(w):
     """A fresh policy engine and pass over the same store: nothing carried from the killed one."""
     clock = w.database.clock
     policy = Enforcement(w.database.store, clock, lambda: BuiltinEngine(clock))
-    return Propagation(policy, RULES, (w.request(),))
+    return Propagation(policy, (w.request(),))
 
 
 async def tick(worker):
@@ -193,22 +192,20 @@ async def stranded(case):
     assert await KnowledgeUse(w.service, RULES).use(
         w.request(), w.target("task", "tsk"), item.scope, "inspection"
     )
-    async with transaction(w.database.store, w.ctx) as unit:
-        await invalidate(
-            unit, w.ctx, case.evidence, "unreadable", w.service.ids, w.database.clock.now()
-        )
+    await unreadable(w, case.evidence)
     return {"item": item, "child": child, "draft": draft}
 
 
 LOST = "The evidence it rests on was unreadable."
 # Recorded from an uninterrupted pass over `stranded`, and checked again by its own case below:
 # the footing transaction quarantines each item once, and the item's own notice then reaches the
-# child, which is already stopped and is only marked done.
+# child, which is already stopped and is only marked done. The loss's own notice named the task at
+# its commit and holds it there; the item's notice names the task for its lineage, already done.
 FOOTING = {
     "item": {
         "state": "quarantined",
         "moves": [("active", "quarantined", LOST)],
-        "notices": [[("child", "invalidate", "done"), ("task", "invalidate", "pending")]],
+        "notices": [[("child", "invalidate", "done"), ("task", "invalidate", "done")]],
         "flags": 0,
         "audited": 1,
     },
@@ -256,6 +253,8 @@ async def test_a_killed_footing_pass_resumes_to_the_uninterrupted_outcome(case, 
         result = json.loads(out)
     assert result == {"quarantined": {w.ctx.tenant: 3}, "failed": {}}
     assert await outcome(w, graph) == FOOTING
+    [loss] = await notices(w, case.evidence)
+    assert [(e.target.kind, e.status) for e in loss.effects] == [("task", "pending")]
     again = await tick(restarted(w))
     assert again.quarantined == {w.ctx.tenant: 0}
     assert await outcome(w, graph) == FOOTING

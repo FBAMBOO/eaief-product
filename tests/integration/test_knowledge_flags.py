@@ -1,5 +1,6 @@
 """A delivery that relied on a stopped item is flagged, and a reviewer closes the flag (229.32)."""
 
+import json
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -8,18 +9,24 @@ import pytest
 from eaief import model as m
 from eaief.kernel.errors import PolicyDenied, StorageConflict
 from eaief.kernel.refs import Ref
+from eaief.model.state_machines import SourceState
 from eaief.ports import transaction
 from eaief.ports.delivery_storage import delivery_data
 from eaief.ports.knowledge_storage import knowledge_data
-from eaief.services.knowledge import KnowledgeFlags
+from eaief.services.knowledge import Holds, Knowledge, KnowledgeFlags, Propagation
 from eaief.services.knowledge.records import ref
+from eaief.services.task_knowledge import OUTSTANDING, UNSUPPORTED, require_current
 from eaief.services.verification.read import FlagView
 from tests.acceptance.test_verification_delivery import part, publish, raw, release, scene
 from tests.acceptance.test_verification_witnesses import observe
+from tests.catalog.examples import finding, witnesses
+from tests.integration.test_knowledge_derived import rules
+from tests.integration.test_knowledge_ordering import command, prepare
 from tests.integration.test_knowledge_reviews import audit
-from tests.integration.test_knowledge_tasks import HELD, item, pending, revoke
+from tests.integration.test_knowledge_tasks import HELD, effects, item, pending, revoke
 from tests.policy.examples import permit
-from tests.requirements.examples import meta
+from tests.requirements.examples import meta, source
+from tests.workflow.active_knowledge import in_use
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
 
@@ -196,8 +203,6 @@ async def test_a_use_made_before_a_stop_does_not_link_a_later_delivery(world):
 async def second_item(w, consumer):
     """A second active item, on another series of the same witness, used by the consumer."""
     from eaief.services.knowledge import KnowledgeUse
-    from tests.catalog.examples import witnesses
-    from tests.integration.test_knowledge_ordering import prepare
     from tests.integration.test_knowledge_tasks import RULES
 
     [(evidence, key), *_] = [(e, k) for e, k in await witnesses(w) if e.is_final]
@@ -337,3 +342,139 @@ async def test_a_stop_flags_an_escalation_only_once_a_reviewer_released_it(world
     else:
         assert [[(e.operation, e.status) for e in n] for n in named] == [[("lineage", "done")]]
         assert flagged == ()
+
+
+async def gate_of(w, task):
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        try:
+            await require_current(unit, task)
+        except StorageConflict as refusal:
+            return str(refusal)
+    return "passes"
+
+
+async def sibling(t):
+    """A second source with a witness of its own on another subject."""
+    await source(t.catalogue, {"sibling": finding(("crane",))}, ("crane",))
+    t.catalogue.later()
+
+
+async def lose_support(t, way, held):
+    """Withdraw what the item rests on through the service that owns each way."""
+    w, sources = t.w, t.catalogue.sources
+    [src] = t.sources.values()
+    if way == "unreadable":
+        await t.ctx.invalidate(w.request(), held.evidence, "revoked")
+    elif way == "erased":
+        erase = command(w, w.ctx, m.DeleteSourceObject, target=held.obj, reason="Source removed.")
+        await Holds(w.service).delete_source(w.request(), erase)
+    elif way == "revoked":
+        await sources.transition(w.request(), src, SourceState.REVOKED)
+    else:
+        [(name, text)] = (
+            (await sources.read(w.request(), src)).configuration.unpack()["records"].items()
+        )
+        changed = json.dumps(json.loads(text) | {"conclusion": "Y"})
+        src = await sources.configure(
+            w.request(), src, m.JsonObject({"records": {name: changed}}), {}
+        )
+        await t.catalogue.ingest(src)
+        while await t.catalogue.derive(src):
+            pass
+
+
+@pytest.mark.case("knowledge-footing-tells-at-commit")
+@pytest.mark.parametrize("way", ["unreadable", "erased", "revoked", "corrected"])
+async def test_a_loss_of_support_tells_the_task_and_the_delivery_in_its_own_commit(world, way):
+    """245.4.5 (c) as 249.5 describes. The support of an item in use is lost; no pass runs. The
+    task that relied on it is named and held, and its delivered answer is flagged, from the
+    loss's own commit. The pass then moves the item and tells nobody again. Control: a task
+    that relied on an item of another source is neither named nor held."""
+    w = world
+    t = await scene(w)
+    await sibling(t)
+    held, active = await in_use(w, t.task, subjects=t.s.subjects)
+    other = w.target("task", "tsk")
+    _, kept = await in_use(w, other, "survey", subjects=("crane",))
+    target, row, _, _ = await version(t, raw(part(t)))
+    assert row.disposition == "released"
+    assert await gate_of(w, t.task) == await gate_of(w, other) == "passes"
+
+    await lose_support(t, way, held)
+    # Raw: the item is where it was; the loss's notice names the task and the flagged delivery.
+    assert await item_states(w, active, kept) == ["active", "active"]
+    assert await effects(w, t.task) == ["pending"] and await effects(w, other) == []
+    _, [named] = await stored(w, target)
+    assert [(e.operation, e.status) for e in named] == [("flag", "done")]
+    # Delivered: the task's gates refuse until it is re-evaluated; the reader sees the flag.
+    assert await gate_of(w, t.task) == OUTSTANDING
+    assert await gate_of(w, other) == "passes"
+    reread = await t.gate.reader.read(w.request(), t.task, target)
+    assert [f.status for f in reread.flags] == ["open"]
+
+    # Re-evaluated before the pass has run, the task is not held by the item it was told about.
+    async with transaction(w.database.store, w.ctx) as unit:
+        data = await knowledge_data(unit)
+        assert await data.settle(t.task, await data.through(t.task)) == 1
+    assert await gate_of(w, t.task) == "passes"
+    applied = await Propagation(w.service, (w.ctx,)).tick()
+    assert applied.quarantined == {w.ctx.tenant: 1} and not applied.failed
+    assert await item_states(w, active, kept) == ["quarantined", "active"]
+    # Told once: the item's own notice names both for its lineage, already done.
+    assert await gate_of(w, t.task) == await gate_of(w, other) == "passes"
+    assert await effects(w, t.task) == ["done", "done"] and await effects(w, other) == []
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        assert len(await (await knowledge_data(unit)).flagged(target)) == 1
+
+
+async def item_states(w, *items):
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        repo = await unit.repository(m.KnowledgeItem)
+        return [(await repo.history(i.id))[-1].state for i in items]
+
+
+@pytest.mark.case("knowledge-loss-under-a-replaced-item")
+@pytest.mark.parametrize("cause", ["unreadable", "revoked"])
+async def test_a_loss_under_a_replaced_item_stops_what_still_rests_on_it(world, cause):
+    """Q2 of 251.3. An item rests on a second one that was replaced, which flagged the first and
+    left it in use. Then the replaced item loses its own footing: its evidence, or the item it
+    rested on. The next pass quarantines the item in use, flags the delivery and tells the task.
+    Control: an item of the same class on the other source stays in use."""
+    w = world
+    t = await scene(w)
+    await sibling(t)
+    past, other = w.target("task", "tsk"), w.target("task", "tsk")
+    north = {"subjects": t.s.subjects}
+    held, root = await in_use(w, past, "root", **north)
+    _, replaced = await in_use(w, past, dependencies=(ref(root),), **north)
+    crane = {"subjects": ("crane",)}
+    _, active = await in_use(w, t.task, "derived", dependencies=(ref(replaced),), **crane)
+    _, kept = await in_use(w, other, "survey", **crane)
+    [pair] = [(e, k) for e, k in await witnesses(w) if set(e.subjects) == {"crane"}]
+    case = await prepare(w, *pair)
+    case.service = Knowledge(w.service, rules("flag"))
+    await case.promote(await case.ready(), 2, replaces=ref(replaced))
+    keeper = Propagation(w.service, (w.ctx,))
+    assert (await keeper.tick()).flagged == {w.ctx.tenant: 1}
+    target, row, _, _ = await version(t, raw(part(t)))
+    assert row.disposition == "released"
+    assert await item_states(w, root, replaced, active) == ["active", "superseded", "active"]
+    assert await gate_of(w, t.task) == await gate_of(w, other) == "passes"
+
+    if cause == "unreadable":
+        await t.ctx.invalidate(w.request(), held.evidence, "revoked")
+    else:
+        await revoke(w, case, root)
+    # Raw: nothing names the task yet. Delivered: its gates walk the lineage and refuse.
+    assert await effects(w, t.task) == []
+    assert await gate_of(w, t.task) == UNSUPPORTED
+    applied = await keeper.tick()
+    assert not applied.failed
+    moved = ["quarantined" if cause == "unreadable" else "revoked", "superseded", "quarantined"]
+    assert await item_states(w, root, replaced, active) == moved
+    assert await item_states(w, kept) == ["active"]
+    assert await effects(w, t.task) == ["pending"] and await effects(w, other) == []
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        assert len(await (await knowledge_data(unit)).flagged(target)) == 1
+    again = await keeper.tick()
+    assert again.quarantined == {w.ctx.tenant: 0} and not again.failed

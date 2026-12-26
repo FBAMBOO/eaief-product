@@ -47,7 +47,7 @@ from eaief.ports.source_manifest import ManifestEntry, byte_address
 from eaief.ports.source_runtime import SourceBinding, check_locator
 from eaief.ports.source_storage import source_data
 from eaief.services.policy import Enforcement
-from eaief.services.policy.enforcement import active_address
+from eaief.services.policy.enforcement import GovernedWrite, active_address
 
 from .archive import StoredArchive, require_lease
 from .documents import IntakeRules
@@ -497,10 +497,10 @@ class Sources:
         target: Ref,
         action: str,
         arguments: JsonObject,
-        operation: Callable[[SecurityUnit], Awaitable[JsonObject]],
+        operation: GovernedWrite,
     ) -> Ref:
         try:
-            outcome = await self.policy.change(ctx, action, target, arguments, operation)
+            outcome = await self.policy.change_governed(ctx, action, target, arguments, operation)
         except SourceRefused as refusal:
             await self._refusal(ctx, target, action, refusal.rule)
             raise
@@ -510,7 +510,12 @@ class Sources:
         return Ref("source", target.id, rev, ctx.tenant)
 
     async def _save(
-        self, ctx: RequestContext, unit: SecurityUnit, record: Registration, previous: Source | None
+        self,
+        ctx: RequestContext,
+        unit: SecurityUnit,
+        decision: PolicyDecision,
+        record: Registration,
+        previous: Source | None,
     ) -> JsonObject:
         source = record.source
         ref = source_ref(source)
@@ -545,11 +550,11 @@ class Sources:
         )
         if previous and previous.state != source.state:
             if source.state == SourceState.REVOKED:
-                from eaief.services.context.invalidation import invalidate
+                from eaief.services.knowledge.footing import lose
+                from eaief.services.knowledge.records import Writer
 
-                await invalidate(
-                    unit, ctx, ref, "revoked", self.policy.ids, self.policy.clock.now()
-                )
+                writer = Writer(self.policy, ctx, unit, decision, self.policy.clock.now())
+                await lose(writer, ref, "revoked")
             name = previous.state.value + "_to_" + source.state.value
             change = StateChange(
                 kind="transition",
@@ -586,7 +591,7 @@ class Sources:
     ) -> Ref:
         """Register public settings and named credential references under an administrative permit."""
 
-        async def apply(unit: SecurityUnit) -> JsonObject:
+        async def apply(unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
             if target.kind != "source" or target.revision != 1:
                 raise InvalidValue("Register the first revision of a source.")
             source = Source(
@@ -607,7 +612,7 @@ class Sources:
             )
             record = Registration(source, configuration, secrets)
             self._factory(record)
-            return await self._save(ctx, unit, record, None)
+            return await self._save(ctx, unit, decision, record, None)
 
         args = JsonObject(
             {
@@ -633,7 +638,7 @@ class Sources:
         state: SourceState | None = None,
         lease: Lease | None = None,
     ) -> Ref:
-        async def apply(unit: SecurityUnit) -> JsonObject:
+        async def apply(unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
             if lease is not None:
                 await require_lease(unit, lease)
             old = await self._read(unit, target)
@@ -684,7 +689,11 @@ class Sources:
                             raise InvalidValue("Unhealthy source.")
                         fields["capabilities"] = caps
             return await self._save(
-                ctx, unit, Registration(Source.model_validate(fields), options, refs), old.source
+                ctx,
+                unit,
+                decision,
+                Registration(Source.model_validate(fields), options, refs),
+                old.source,
             )
 
         return await self._change(ctx, target, action, arguments, apply)

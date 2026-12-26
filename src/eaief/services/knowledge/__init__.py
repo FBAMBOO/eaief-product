@@ -6,7 +6,7 @@ from .holds import Holds, Preservation
 from .learning import Learning, LearningRules, LearnPass
 from .lifecycle import Knowledge
 from .preservation import ExpirySettings, HoldExpiry
-from .propagation import Applied, Propagation
+from .propagation import Applied, NoticeSettings, Propagation
 from .records import category
 from .reviews import KnowledgeRules
 from .use import Admitted, KnowledgeUse, UseRefused, admit
@@ -25,6 +25,7 @@ __all__ = [
     "LearnPass",
     "Learning",
     "LearningRules",
+    "NoticeSettings",
     "Preservation",
     "Propagation",
     "UseRefused",

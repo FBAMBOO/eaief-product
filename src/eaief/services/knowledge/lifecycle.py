@@ -31,7 +31,8 @@ from eaief.services.context.invalidation import Reason, invalidate
 from eaief.services.policy import Enforcement
 from eaief.services.requirements.store import Writes
 
-from .flags import delivered, open_flag
+from .flags import delivered
+from .footing import affected, flag_deliveries, is_delivery
 from .notices import issue
 from .records import Writer, execute, ref
 from .reviews import KnowledgeRules, ReviewResult, commitment, record, reviews
@@ -65,20 +66,6 @@ async def history(w: Writer, key: Ref) -> tuple[KnowledgeItem, ...]:
     if rows[-1] != exact:
         raise StorageConflict("Knowledge revision changed.")
     return rows
-
-
-async def affected(w: Writer, item: KnowledgeItem) -> tuple[Ref, ...]:
-    """Every dependant recorded against any revision of the item, each once, in edge order.
-
-    A use or a derived item records the exact revision it relied on. A later stop of the item
-    starts from a later revision, so it resolves the item back to all its revisions.
-    """
-    data = await knowledge_data(w.unit)
-    found: dict[Ref, None] = {}
-    for revision in await (await w.unit.repository(KnowledgeItem)).history(item.id):
-        for dependant in await data.dependants(ref(revision)):
-            found.setdefault(dependant, None)
-    return tuple(found)
 
 
 async def derivation(w: Writer, dependencies: tuple[Ref, ...], bound: int) -> int:
@@ -140,7 +127,13 @@ async def move(
     reason: str,
     votes: ReviewResult | None = None,
     rules: KnowledgeRules | None = None,
+    told: frozenset[Ref] = frozenset(),
 ) -> Ref:
+    """Append the next state with its transition, event, audit entry and, on a stop, its notice.
+
+    `told` are the tasks and deliveries a loss of support already told in its own commit; the
+    notice names them as done and does not tell them again.
+    """
     transition("knowledge", item.state.value, destination.value)
     next_item = KnowledgeItem(
         **w.envelope("knw", item),
@@ -196,7 +189,7 @@ async def move(
     )
     data = await knowledge_data(w.unit)
     if destination in CONTEXT_REASONS:
-        dependants = await affected(w, item)
+        dependants = await affected(w.unit, item)
         # Packages built on any revision of the item are invalid from this commit (229.29).
         await invalidate(
             w.unit, w.ctx, ref(item), CONTEXT_REASONS[destination], w.policy.ids, w.now
@@ -209,7 +202,7 @@ async def move(
         )
         # A delivery records the exact revisions its task used (229.32). Each delivered one is
         # flagged in this transaction; a withheld one keeps its lineage only.
-        deliveries = [d for d in dependants if d.kind == "other_registered" and d.id[:4] == "dlv_"]
+        deliveries = [d for d in dependants if is_delivery(d)]
         flagged = [d for d in deliveries if await delivered(w.unit, d)]
         chosen = await operations(w, dependants, rules) if destination == State.SUPERSEDED else {}
         chosen |= {d: "flag" if d in flagged else "lineage" for d in deliveries}
@@ -223,12 +216,9 @@ async def move(
             reason,
             (*dependants, *packages),
             operations=chosen,
-            done=frozenset((*packages, *deliveries)),
+            done=frozenset((*packages, *deliveries)) | (told & frozenset(dependants)),
         )
-        if flagged:
-            sequence = await data.position(notice)
-            for delivery in flagged:
-                await open_flag(w, delivery, notice, sequence)
+        await flag_deliveries(w, tuple(d for d in flagged if d not in told), notice)
     if item.state == State.ACTIVE and destination != State.SUPERSEDED:
         if item.scope and item.series:
             await data.swap(item.scope, item.series, ref(item), None)

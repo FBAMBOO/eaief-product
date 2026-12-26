@@ -8,7 +8,7 @@ from eaief.kernel.canonical import canonical_json
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import InvalidValue, PolicyDenied
 from eaief.kernel.refs import Ref
-from eaief.model import InformationObject, JsonObject, Source, Validity
+from eaief.model import InformationObject, JsonObject, PolicyDecision, Source, Validity
 from eaief.model.base import Value
 from eaief.ports import SecurityUnit, transaction
 from eaief.ports.catalogue_storage import catalogue_data
@@ -220,7 +220,7 @@ class Administration(Derivation):
             replace(ctx, request_id=self.policy.ids.new("req")), source
         )
 
-        async def apply(unit: SecurityUnit) -> JsonObject:
+        async def apply(unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
             head = await object_head(await source_data(unit), source, locator)
             # A deleted model is not imported from its withdrawal copy (245.4.2, finding B).
             if head is None or head.withheld or head.deleted:
@@ -245,7 +245,9 @@ class Administration(Derivation):
                     valid_until="valid_until",
                 )
                 await self._bind(unit, ctx, source, spec)
-                while (await self._batch(unit, ctx, source, key, 1000)).unpack()["processed"]:
+                while (await self._batch(unit, ctx, decision, source, key, 1000)).unpack()[
+                    "processed"
+                ]:
                     pass
             if model is None:
                 return JsonObject({"accepted": False})
@@ -260,7 +262,7 @@ class Administration(Derivation):
                 }
             )
 
-        out = await self.policy.change(
+        out = await self.policy.change_governed(
             ctx, "admin.catalogue.model.import", source, JsonObject({"locator": locator}), apply
         )
         if not out.unpack()["accepted"]:

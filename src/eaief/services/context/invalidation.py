@@ -59,30 +59,6 @@ async def check_holds(unit: SecurityUnit, obj: Ref, source: Ref, now: Instant) -
     return bool(await data.holds(obj, now) or await data.holds(source, now))
 
 
-async def strand(unit: SecurityUnit, cause: Ref, reason: Reason) -> None:
-    """Record lost footing for the knowledge that rests on the cause, in this transaction.
-
-    Knowledge records its evidence, source object and source as parents. From this commit a use
-    of any item resting on the cause is refused; the governed notice pass then quarantines each
-    one with its own transition and notice (229.34).
-
-    An unreadable report is recorded even when nothing rests on the cause yet: the evidence's own
-    checks still pass, so the record is the only thing that refuses a later proposal, promotion or
-    use citing it (245.4.5). Other losses are visible to those checks themselves.
-    """
-    if cause.kind not in FOOTING:
-        return
-    data = await knowledge_data(unit)
-    if reason != "unreadable" and not await data.resting(cause.kind, cause.id):
-        return
-    if await data.stop(cause) is not None:
-        await (await unit.security()).put(
-            "knowledge-footing",
-            digest(asdict(cause)),
-            JsonObject({"reason": reason}),
-        )
-
-
 async def invalidate(
     unit: SecurityUnit,
     ctx: RequestContext,
@@ -91,7 +67,11 @@ async def invalidate(
     ids: IdGenerator,
     now: Instant,
 ) -> tuple[Ref, ...]:
-    """Run in the authorised source, catalogue or revocation writer; repeat calls are inert."""
+    """Run in the authorised source, catalogue or revocation writer; repeat calls are inert.
+
+    This is the package half of a stop. The writer that loses evidence, a source object or a
+    source calls `services.knowledge.footing.lose`, which adds the knowledge half.
+    """
     if cause.tenant != ctx.tenant:
         raise MissingRecord("Context dependency unavailable.")
     if cause.kind not in (*FOOTING, "knowledge") or reason not in (
@@ -137,7 +117,6 @@ async def invalidate(
         if await check_holds(unit, cause, obj.provenance.source, now):
             await (await knowledge_data(unit)).preserve(cause, obj.provenance.source)
         await data.erase(cause)
-    await strand(unit, cause, reason)
     changed = []
     for ref in sorted(refs, key=lambda item: (item.id, item.revision)):
         key = digest(asdict(ref))

@@ -347,6 +347,7 @@ class Derivation:
         self,
         ctx: RequestContext,
         unit: SecurityUnit,
+        decision: PolicyDecision,
         data: CatalogueData,
         key: str,
         obj: InformationObject,
@@ -365,12 +366,15 @@ class Derivation:
                 )
                 for e in successors
             )
-            await self._close_witness(ctx, unit, data, key, ref, now, superseded=superseded)
+            await self._close_witness(
+                ctx, unit, decision, data, key, ref, now, superseded=superseded
+            )
 
     async def _close_witness(
         self,
         ctx: RequestContext,
         unit: SecurityUnit,
+        decision: PolicyDecision,
         data: CatalogueData,
         key: str,
         ref: Ref,
@@ -378,7 +382,8 @@ class Derivation:
         *,
         superseded: bool,
     ) -> None:
-        from eaief.services.context.invalidation import invalidate
+        from eaief.services.knowledge.footing import lose
+        from eaief.services.knowledge.records import Writer
 
         repo = await unit.repository(Evidence)
         old = await repo.get(ref)
@@ -390,8 +395,10 @@ class Derivation:
         fields["validity"]["superseded_at"] = now.isoformat()
         fields.update(revision=2, created_at=now.isoformat(), created_by=ctx.principal)
         await repo.append(Evidence.model_validate_json(canonical_json(fields)), 1)
-        await invalidate(
-            unit, ctx, ref, "superseded" if superseded else "withdrawn", self.policy.ids, now
+        await lose(
+            Writer(self.policy, ctx, unit, decision, now),
+            ref,
+            "superseded" if superseded else "withdrawn",
         )
         await record_validation(
             unit,
@@ -405,6 +412,7 @@ class Derivation:
         self,
         ctx: RequestContext,
         unit: SecurityUnit,
+        decision: PolicyDecision,
         data: CatalogueData,
         key: str,
         notice: PendingNotice,
@@ -428,7 +436,7 @@ class Derivation:
                 "Source quarantine: "
             ):
                 return True
-            await self._close(ctx, unit, data, key, obj, now)
+            await self._close(ctx, unit, decision, data, key, obj, now)
             return False
         registered = await (await unit.repository(Source)).get(obj.provenance.source)
         raw = await self._raw(ctx, unit, obj)
@@ -464,13 +472,14 @@ class Derivation:
                 await self._close_witness(
                     ctx,
                     unit,
+                    decision,
                     data,
                     opened[0],
                     pred,
                     now,
                     superseded=evidence.record_status != "withdrawn",
                 )
-        await self._close(ctx, unit, data, key, obj, now, tuple(observations))
+        await self._close(ctx, unit, decision, data, key, obj, now, tuple(observations))
         for evidence in observations:
             await (await unit.repository(Evidence)).append(evidence, 0)
             await data.add_evidence(key, evidence)
@@ -495,14 +504,22 @@ class Derivation:
         """Advance at most one notice per object per batch. A failed batch leaves every position unchanged."""
         arguments = JsonObject({"type": type_key.model_dump(mode="json"), "limit": limit})
 
-        async def apply(unit: SecurityUnit) -> JsonObject:
-            return await self._batch(unit, ctx, source, type_key, limit)
+        async def apply(unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
+            return await self._batch(unit, ctx, decision, source, type_key, limit)
 
-        result = await self.policy.change(ctx, "admin.catalogue.derive", source, arguments, apply)
+        result = await self.policy.change_governed(
+            ctx, "admin.catalogue.derive", source, arguments, apply
+        )
         return cast(int, result.unpack()["processed"])
 
     async def _batch(
-        self, unit: SecurityUnit, ctx: RequestContext, source: Ref, type_key: TypeKey, limit: int
+        self,
+        unit: SecurityUnit,
+        ctx: RequestContext,
+        decision: PolicyDecision,
+        source: Ref,
+        type_key: TypeKey,
+        limit: int,
     ) -> JsonObject:
         if type(limit) is not int or not 1 <= limit <= 1000 or type_key.tenant != ctx.tenant:
             raise InvalidValue("Choose a local binding and a batch limit between 1 and 1000.")
@@ -521,7 +538,7 @@ class Derivation:
         added: list[Evidence] = []
         for notice in batch:
             withheld = await self._consume(
-                ctx, unit, data, key, notice, source, spec, definition, now, added
+                ctx, unit, decision, data, key, notice, source, spec, definition, now, added
             )
             await data.advance(key, notice, withheld)
         await project_conflicts(

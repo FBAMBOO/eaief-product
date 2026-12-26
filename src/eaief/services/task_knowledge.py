@@ -83,7 +83,10 @@ async def require_current(unit: SecurityUnit, task: Ref) -> None:
     Each active item the task relied on is checked as a use is (245.4.5): a stop or a loss of
     footing anywhere below it holds the effect from that commit, before the pass reaches the item
     and notifies the task. An item already stopped is skipped: its own notice reached the task.
+    So is an item whose lost support was told to the task at the loss: no notice is outstanding,
+    so the task was re-evaluated after it, and no later use of the item was admitted.
     """
+    from eaief.services.knowledge.footing import told
     from eaief.services.knowledge.use import standing
 
     if await outstanding(unit, task):
@@ -91,7 +94,9 @@ async def require_current(unit: SecurityUnit, task: Ref) -> None:
     repo = await unit.repository(KnowledgeItem)
     for key in await (await knowledge_data(unit)).relied("task", task.id):
         latest = (await repo.history(key.id))[-1]
-        if latest.state != KnowledgeState.ACTIVE:
+        if latest.state != KnowledgeState.ACTIVE or task.id in {
+            t.id for t in await told(unit, latest)
+        }:
             continue
         try:
             await standing(unit, Ref(key.kind, key.id, latest.revision, key.tenant))

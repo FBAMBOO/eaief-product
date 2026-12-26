@@ -182,9 +182,9 @@ class Holds:
                 locator=obj.provenance.locator,
                 deleted_at=writer.now,
             )
-            await ObjectWriter(
-                ctx, self.policy.ids, source, ref(writer.decision), writer.now
-            ).delete(writer.unit, tombstone)
+            await ObjectWriter(ctx, self.policy, source, ref(writer.decision), writer.now).delete(
+                writer.unit, tombstone
+            )
             return ref(tombstone)
 
         return await execute(self.policy, ctx, "source.delete", command.target, command, apply)

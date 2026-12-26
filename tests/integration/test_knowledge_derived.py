@@ -17,7 +17,6 @@ from eaief.model.information import EpistemicStatus, LifecycleStatus
 from eaief.model.state_machines import SourceState
 from eaief.ports import transaction
 from eaief.ports.knowledge_storage import knowledge_data
-from eaief.services.context.invalidation import invalidate
 from eaief.services.knowledge import Holds, Knowledge, KnowledgeRules, KnowledgeUse, Propagation
 from eaief.services.knowledge import propagation as propagation_module
 from eaief.services.knowledge import use as use_module
@@ -30,6 +29,7 @@ from tests.integration.test_knowledge_ordering import RULES, command, prepare, r
 from tests.integration.test_knowledge_ordering import case as case
 from tests.integration.test_knowledge_use import publish, ready
 from tests.requirements.examples import meta, revise, source
+from tests.workflow.active_knowledge import unreadable
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
 
@@ -46,8 +46,8 @@ def rules(setting="flag", depth=8, keep=None):
     return KnowledgeRules.model_validate_json(json.dumps(data))
 
 
-def propagation(case, configured=RULES):
-    return Propagation(case.w.service, configured, (case.w.request(),))
+def propagation(case):
+    return Propagation(case.w.service, (case.w.request(),))
 
 
 async def states(w, *items):
@@ -136,7 +136,7 @@ async def test_supersession_flags_or_quarantines_the_child_by_its_class(case, se
     # Until the pass applies the effect, the child is held back by its outstanding notice.
     with pytest.raises(MissingRecord, match="outstanding"):
         await use.use(w.request(), task, scope, "derived")
-    applied = await propagation(case, rules(setting)).tick()
+    applied = await propagation(case).tick()
     assert not applied.failed
     async with transaction(w.database.store, w.ctx, False) as unit:
         flags = await (await knowledge_data(unit)).flagged(ref(child))
@@ -225,7 +225,7 @@ async def test_the_depth_bound_refuses_deeper_proposals_and_truncates_nothing(ca
     with pytest.raises(InvalidValue, match="deeper"):
         await case.propose("again", dependencies=(ref(first),))
     await revoke(case, root)
-    applied = await propagation(case, rules(depth=1)).tick()
+    applied = await propagation(case).tick()
     assert applied.quarantined == {w.ctx.tenant: 2}
     assert await states(w, first, second) == ["quarantined", "quarantined"]
 
@@ -290,10 +290,7 @@ async def test_unreadable_evidence_is_refused_at_once_and_quarantined_by_the_pas
     item = await publish(case)
     # An authorised catalogue writer reports the evidence unreadable. Its own checks still pass,
     # so only the recorded loss of footing refuses the next use.
-    async with transaction(w.database.store, w.ctx) as unit:
-        await invalidate(
-            unit, w.ctx, case.evidence, "unreadable", w.service.ids, w.database.clock.now()
-        )
+    await unreadable(w, case.evidence)
     with pytest.raises(MissingRecord, match="Support this knowledge rests on"):
         await use.use(w.request(), task, item.scope, "inspection")
     applied = await propagation(case).tick()
@@ -375,11 +372,6 @@ async def gate(w, task):
         except StorageConflict as refusal:
             return str(refusal)
     return "passes"
-
-
-async def unreadable(w, cause):
-    async with transaction(w.database.store, w.ctx) as unit:
-        await invalidate(unit, w.ctx, cause, "unreadable", w.service.ids, w.database.clock.now())
 
 
 GONE = "Knowledge rests on an item no longer in use."
@@ -492,7 +484,7 @@ async def test_a_failing_footing_cause_is_retried_and_the_pass_goes_on(ladder, m
     assert applied.quarantined == {w.ctx.tenant: 1}
     assert await states(w, first, second) == ["active", "quarantined"]
     async with transaction(w.database.store, w.ctx, False) as unit:
-        assert await (await unit.security()).get("knowledge-footing-failed", "1")
+        assert await (await unit.security()).get("knowledge-pass-retry", "stop:1")
     again = await propagation(ladder[0]).tick()
     assert not again.failed and again.quarantined == {w.ctx.tenant: 1}
     assert await states(w, first, second) == ["quarantined", "quarantined"]
@@ -578,9 +570,9 @@ async def test_two_engines_running_the_pass_at_once_apply_each_effect_once(case,
     try:
         clock = w.database.clock
         store = SQLStore(connection, clock)
-        first = propagation(case, configured)
+        first = propagation(case)
         second = Propagation(
-            Enforcement(store, clock, lambda: BuiltinEngine(clock)), configured, (w.request(),)
+            Enforcement(store, clock, lambda: BuiltinEngine(clock)), (w.request(),)
         )
         entered, applied = anyio.Event(), anyio.Event()
         target = second._target

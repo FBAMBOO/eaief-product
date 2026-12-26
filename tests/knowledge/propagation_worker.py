@@ -19,7 +19,7 @@ from eaief.adapters.storage import SQLStore
 from eaief.adapters.storage.connection import database_engine
 from eaief.kernel.clock import ControllableClock
 from eaief.kernel.context import RequestContext
-from eaief.services.knowledge import KnowledgeRules, Propagation
+from eaief.services.knowledge import Propagation
 from eaief.services.knowledge import propagation as module
 from eaief.services.policy import Enforcement
 
@@ -72,8 +72,7 @@ async def main():
     )
     try:
         policy = Enforcement(SQLStore(db, clock), clock, lambda: BuiltinEngine(clock))
-        rules = KnowledgeRules.model_validate_json(json.dumps(data["rules"]))
-        worker = Propagation(policy, rules, (ctx,))
+        worker = Propagation(policy, (ctx,))
         arm(data["point"], data["after"])
         print("ready", flush=True)
         if sys.stdin.buffer.readline() != b"go\n":

@@ -847,7 +847,29 @@ class Enforcement:
         *,
         acknowledge_lockout: bool = False,
     ) -> JsonObject:
-        """Apply an idempotent administrative change while the authorising revision and identity still hold."""
+        """A governed change whose operation does not need the decision that admitted it."""
+
+        async def undecided(unit: SecurityUnit, _: PolicyDecision) -> JsonObject:
+            return await operation(unit)
+
+        return await self.change_governed(
+            ctx, action, resource, arguments, undecided, acknowledge_lockout=acknowledge_lockout
+        )
+
+    async def change_governed(
+        self,
+        ctx: RequestContext,
+        action: str,
+        resource: Ref,
+        arguments: JsonObject,
+        operation: GovernedWrite,
+        *,
+        acknowledge_lockout: bool = False,
+    ) -> JsonObject:
+        """Apply an idempotent administrative change while the authorising revision and identity still hold.
+
+        The operation receives the stored decision that admitted it, for the records it writes.
+        """
         if not action.startswith("admin."):
             raise InvalidValue("Choose a registered administrative action.")
         fingerprint = digest(
@@ -899,7 +921,7 @@ class Enforcement:
                         phases.enter("savepoint")
                         async with unit.savepoint():
                             phases.enter("operation")
-                            outcome = await operation(unit)
+                            outcome = await operation(unit, decision)
                             # Administrative changes alone need to see their own uncommitted state.
                             phases.enter("staged_evaluation")
                             checked = await self._evaluate_staged(
