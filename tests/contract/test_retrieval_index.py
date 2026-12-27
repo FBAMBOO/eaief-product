@@ -164,9 +164,17 @@ async def test_rows_of_withdrawn_revisions_take_no_place_in_the_limit(database, 
     from tests.requirements.examples import revise
 
     w = await workshop(database, 1)
-    if method == "vector" and not await capability(database, w.ctx):
-        pytest.skip("This cell has no native vector extension.")
     space = {"embedder": "stale-rows@1", "dimension": 2} if method == "vector" else {}
+    ask = {"text": "amber", "limit": 2, "as_of": database.clock.now(), "history": True}
+    ask |= {"method": method} | space | ({"vector": (1.0, 0.0)} if space else {})
+    query = SearchQuery(**ask)
+    if space and not await capability(database, w.ctx):
+        # A cell without the native extension refuses the method, so it has no limit to share.
+        async with transaction(database.store, w.ctx, write=False) as unit:
+            view = await audience(unit, w.ctx)
+            with pytest.raises(ConfigurationError, match="unavailable"):
+                await (await index_data(unit)).vector(view, query)
+        return
     near, far = ({"vector": v} if space else {} for v in ((1.0, 0.0), (0.0, 1.0)))
     strong, weak = "amber amber amber amber", "amber lamp"
     # Object 1: four revisions with a strong match, a deletion (5), a re-admission (6) without a
@@ -200,9 +208,6 @@ async def test_rows_of_withdrawn_revisions_take_no_place_in_the_limit(database, 
         kept = IndexEntry(**(second[0].model_dump() | last_ref | space | far))
         for entry in (*stale, kept):
             await data.put(generation, entry)
-    ask = {"text": "amber", "limit": 2, "as_of": database.clock.now(), "history": True}
-    ask |= {"method": method} | space | ({"vector": (1.0, 0.0)} if space else {})
-    query = SearchQuery(**ask)
     async with transaction(database.store, w.ctx, write=False) as unit:
         view = await audience(unit, w.ctx)
         data = await index_data(unit)
