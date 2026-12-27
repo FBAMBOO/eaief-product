@@ -110,6 +110,9 @@ Binding for every work package. Read together with `docs/architecture/architectu
   time for passing overruns and block publication on any failure or watchdog exit
   (ruling 250.5, item 1).
   Pauses injected inside a single test process need no host check.
+- Run one of your own gate parts at a time and report any overlap, since running two
+  together makes a stop in either inconclusive and neither reading counts as a
+  figure of record (ruling 258.3).
 - A change to `tests/conftest.py`, a plugin it registers or the pytest configuration
   affects every item. For such changes, time the touched modules, the partition guards
   and every part with an item at 48 seconds or more in the nearest completed hosted run
