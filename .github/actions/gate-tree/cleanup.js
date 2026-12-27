@@ -22,7 +22,11 @@ function reportHolders(memory) {
       // The process may have exited or belong to another user.
     }
   }
-  console.error("Processes holding the pytest mount:", holders.join(", ") || "none visible");
+  console.error(
+    "Processes holding the pytest mount:",
+    holders.join(", ") || "none visible",
+    "(not checked: processes with unreadable entries and files held only by memory mappings)"
+  );
 }
 
 const root = process.env.STATE_root;
@@ -55,7 +59,11 @@ if (root) {
       try {
         execFileSync("sudo", ["-n", "umount", "--", memory], { stdio: "inherit" });
       } catch (error) {
-        reportHolders(memory);
+        try {
+          reportHolders(memory);
+        } catch {
+          console.error("Failed to list processes holding the pytest mount.");
+        }
         throw error;
       }
     }
