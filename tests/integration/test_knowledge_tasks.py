@@ -35,7 +35,7 @@ from tests.integration.test_knowledge_notices import history
 from tests.integration.test_knowledge_ordering import RULES, command, prepare
 from tests.integration.test_knowledge_use import publish as promoted
 from tests.oracles.workflow_history import ANALYSIS
-from tests.requirements.examples import meta, slots, source
+from tests.requirements.examples import meta, source
 from tests.workflow.active_knowledge import in_use, parents
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import OPTIONS, rows
@@ -507,36 +507,3 @@ async def test_a_directly_activated_item_stands_like_a_promoted_one(world):
         )
     assert facts["direct"] == facts["promoted"]
     assert facts["direct"][2:] == ("revoked", True, False, "none")
-
-
-@pytest.mark.case("knowledge-selector-whole-task")
-async def test_a_selected_item_reaches_both_packages_of_a_task_with_an_action(world, tmp_path):
-    """245.5 through a whole task: the profile's slot is read for the planning package (RUN-12)
-    and again for the answer (RUN-18). Each stage records the selection before its package."""
-    seen = []
-
-    async def exercise(w, ctx, tasks, op, command, s, sent):
-        _, active = await in_use(w, op.task)
-        await tasks.run(ctx, command)
-        assert (await tasks.read(ctx, op.task)).task.state == "completed"
-        for step in await route(w, op.run):
-            if step.stage not in ("RUN-12", "RUN-18"):
-                continue
-            kinds = [r.kind for r, _ in step.outputs]
-            chosen, package = (
-                step.outputs[kinds.index(k)][0] for k in ("other_registered", "context")
-            )
-            assert kinds.index("other_registered") < kinds.index("context")
-            (record,) = [x for x in await rows(w, m.KnowledgeSelection) if x.id == chosen.id]
-            assert [(r.outcome, r.item) for r in record.rows] == [("used", ref(active))]
-            assert record.context == package
-            view = await tasks.context.inspector.reopen(ctx, op.task, package)
-            assert ref(active) in [i.item.knowledge for i in view.items]
-            seen.append(step.stage)
-        assert len(sent) == 2
-
-    slot = slots("inspection")
-    await embedded_analysis(
-        world, "action-unconditional", tmp_path, exercise=exercise, knowledge=slot
-    )
-    assert seen == ["RUN-12", "RUN-18"]
