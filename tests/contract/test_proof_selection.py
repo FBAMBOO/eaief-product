@@ -377,6 +377,8 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     ]
     for job in (producer, consumer):
         assert "defaults" not in job
+        (setup,) = [s for s in job["steps"] if s.get("uses") == "./.github/actions/python"]
+        assert setup["with"] == {"python": "${{ matrix.python }}"}
         for block in (job, *job["steps"]):
             assert "continue-on-error" not in block, block
             if block is consumer or block is upload_step or block is status_step:
