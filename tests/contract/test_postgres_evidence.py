@@ -1,4 +1,3 @@
-import argparse
 import json
 import os
 import runpy
@@ -28,16 +27,11 @@ def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monke
 
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     job = jobs["postgres"]
-    assert job["env"]["EAIEF_TEST_PG_MAJOR"] == "${{ matrix.database }}"
-    assert job["env"]["EAIEF_TEST_VECTOR"] == (
-        "${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}"
-    )
     steps = job["steps"]
     (pull,) = [s for s in steps if "docker pull" in s.get("run", "")]
     (test,) = [s for s in steps if "pytest" in shlex.split(s.get("run", ""))]
     assert steps.index(pull) < steps.index(test)
     assert not {"if", "env", "continue-on-error"} & pull.keys()
-    assert not {"EAIEF_TEST_VECTOR", "EAIEF_TEST_PG_MAJOR"} & test.get("env", {}).keys()
 
     # Capture the exact Compose service before startup, including on Core
     # installations without a PostgreSQL driver or a Docker daemon.
@@ -77,8 +71,19 @@ def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monke
 
 
 def test_postgres_evidence_files_match_matrix_parts() -> None:
-    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    jobs = workflow["jobs"]
     postgres = jobs["postgres"]
+    # Explicit database URLs would make the two workers share a service. Check
+    # each scope separately so a step cannot mask an unexpected inherited key.
+    assert not workflow.get("env")
+    assert postgres["env"] == {
+        "EAIEF_TEST_PG_MAJOR": "${{ matrix.database }}",
+        "EAIEF_TEST_REQUIRE_POSTGRES": "1",
+        "EAIEF_TEST_VECTOR": (
+            "${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}"
+        ),
+    }
     parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
     assert len(parts) == len(set(parts)) == 22
     assert Counter(parts) == Counter(PARTS)
@@ -90,20 +95,33 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
         for step in steps
         if step.get("uses", "").startswith("actions/upload-artifact@")
     ]
-    junit_option = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    junit_option.add_argument("--junitxml", "--junit-xml")
     matrix_name = "${{ matrix.part.name }}"
+    assert test_step["env"] == {"COVERAGE_FILE": f"coverage.{matrix_name}"}
+    assert "\n" not in test_step["run"].strip()
+    command = test_step["run"].replace("${{ matrix.part.selection }}", "SELECTION")
     expected_reports = []
     expected_coverage = []
     for part in parts:
-        args = shlex.split(test_step["run"].replace(matrix_name, part))
-        options, _ = junit_option.parse_known_args(args)
-        assert options.junitxml == f"postgres-{part}.xml"
-        coverage_file = test_step["env"]["COVERAGE_FILE"].replace(matrix_name, part)
-        assert coverage_file == f"coverage.{part}"
+        report = f"postgres-{part}.xml"
+        assert shlex.split(command.replace(matrix_name, part)) == [
+            "uv",
+            "run",
+            "--no-sync",
+            "pytest",
+            "-n",
+            "2",
+            "--dist=worksteal",
+            "--max-worker-restart=0",
+            "--durations=25",
+            "--durations-min=0",
+            "--cov-fail-under=0",
+            f"--junitxml={report}",
+            "SELECTION",
+        ]
+        coverage_file = f"coverage.{part}"
         uploaded = upload_paths.replace(matrix_name, part).split()
-        assert Counter(uploaded) == Counter([options.junitxml, coverage_file])
-        expected_reports.append(options.junitxml)
+        assert Counter(uploaded) == Counter([report, coverage_file])
+        expected_reports.append(report)
         expected_coverage.append(coverage_file)
 
     commands = [
@@ -242,6 +260,12 @@ def test_postgres_evidence_checks_each_report_once(reports: list[Path], monkeypa
 
     monkeypatch.setattr(ElementTree, "parse", record)
     assert CHECK["check_cell"](reports) == len(CHECK["REQUIRED"])
+    assert Counter(parsed) == Counter(reports)
+
+    # All 22 names still occur. A set comparison misses this extra input.
+    with pytest.raises(ValueError, match="unexpected reports") as extra:
+        CHECK["check_cell"]([*reports, reports[0]])
+    assert reports[0].name in str(extra.value)
     assert Counter(parsed) == Counter(reports)
 
     # Preserve the count while substituting a second copy of a different report.
