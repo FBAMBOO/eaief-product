@@ -425,10 +425,6 @@ async def test_a_deleted_source_object_leaves_no_model_output_readable(world, de
     outputs = (said, repeated, control, prompt)
     observed = [await journal.read_observation(w.request(), o.id) for o in outputs]
     assert [o.output for o in observed[1:]] == [VALUE, KEPT, "A direct prompt answer."]
-    owners = ((t.task, said), (t.task, repeated), (kept.task, control))
-    before = [await assessed(w, t.verify, *o) for o in owners]
-    assert [text for text, _ in before] == [answer, VALUE, KEPT]
-    assert all(claims for _, claims in before)
     assert [await replayed(w, o) for o in (said, repeated, control)] == [None] * 3
     gone = Deletion(w, t, deletion)
     await gone.prepare()
@@ -444,9 +440,7 @@ async def test_a_deleted_source_object_leaves_no_model_output_readable(world, de
         return {
             "model journal": [
                 await outcome(journal.read_observation(w.request(), o.id)) for o in outputs
-            ]
-            # The two reads of an answer for assessment (261.4 c): the stored text, its claims.
-            + [await assessed(w, delivery.verification, *o) for o in owners],
+            ],
             "adapters in memory": [
                 s.unpack().get("text")
                 for s in await exchanges.steps_for(direct(), w.request(), journal)
@@ -456,10 +450,7 @@ async def test_a_deleted_source_object_leaves_no_model_output_readable(world, de
     expected = {
         # Both outputs of the erased package are refused whole; the call whose package never
         # held the object and the direct prompt stay readable byte for byte.
-        "model journal": [
-            *("MissingRecord", "MissingRecord", *observed[2:]),
-            *(REFUSED, REFUSED, before[2]),
-        ],
+        "model journal": ["MissingRecord", "MissingRecord", *observed[2:]],
         "adapters in memory": ["A direct prompt answer."],
     }
     seen = await gone.walked(walk, OUTPUTS, expected)
@@ -468,6 +459,36 @@ async def test_a_deleted_source_object_leaves_no_model_output_readable(world, de
     await gone.released()
     # A hold kept the bytes for the hold path; the output stays refused once it ends.
     assert await outcome(journal.read_observation(w.request(), repeated.id)) == "MissingRecord"
+    gone.record(request, seen)
+
+
+@pytest.mark.case("source-deletion-reaches-every-derived-place")
+@pytest.mark.parametrize("deletion", DELETIONS)
+async def test_a_deleted_source_object_leaves_no_answer_to_assess(world, deletion, request):
+    """261.4 (c): an assessment reads a stored answer and its claims. Both reads refuse every
+    output of the erased package, at once and after a restart; the intact package's stays."""
+    w = world
+    t = await scene(w, value=VALUE)
+    kept = await intact(w, t)
+    answer = raw(part(t, value=VALUE))
+    said, repeated, control, _ = await calls(
+        w, t, [(t.package, answer), (t.package, VALUE), (kept, KEPT)]
+    )
+    owners = ((t.task, said), (t.task, repeated), (kept.task, control))
+    before = [await assessed(w, t.verify, *o) for o in owners]
+    assert [text for text, _ in before] == [answer, VALUE, KEPT]
+    assert all(claims for _, claims in before)
+    gone = Deletion(w, t, deletion)
+    await gone.prepare()
+    await gone()
+    await gone.raw()
+
+    async def walk(engine, sources, gates, context, delivery):
+        return {"assessment": [await assessed(w, delivery.verification, *o) for o in owners]}
+
+    expected = {"assessment": [REFUSED, REFUSED, before[2]]}
+    seen = await gone.walked(walk, ("assessment",), expected)
+    await gone.released()
     gone.record(request, seen)
 
 
