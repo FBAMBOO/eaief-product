@@ -74,13 +74,61 @@ def test_postgres_jobs_keep_the_fixture_and_tool_environment() -> None:
     github = ROOT / ".github"
     workflow = yaml.safe_load((github / "workflows/ci.yml").read_text(encoding="utf-8"))
     assert "defaults" not in workflow
-    for name in ("postgres", "postgres-evidence"):
+    # An extra step could affect later commands through a script or GITHUB_PATH.
+    # Identify unnamed commands by their prefix. Report scopes are checked separately.
+    common = [
+        ("uses", "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"),
+        ("uses", "./.github/actions/python"),
+        ("run", "uv sync --locked --extra dev"),
+    ]
+    report = ("run", "uv run --no-sync coverage report")
+    expected = {
+        "postgres": [
+            *common,
+            ("name", "Pull the PostgreSQL fixture image before pytest"),
+            ("name", "Record available processors"),
+            ("uses", "./.github/actions/gate-tree"),
+            ("run", "uv run --no-sync pytest"),
+            ("uses", "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"),
+        ],
+        "postgres-evidence": [
+            *common,
+            ("uses", "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"),
+            ("name", "Check JUnit delivery and producer status"),
+            ("run", "uv run --no-sync python tools/check_postgres_run.py"),
+            ("run", "uv run --no-sync python -W error -m coverage combine"),
+            report,
+            report,
+            report,
+        ],
+    }
+    for name, sequence in expected.items():
         job = workflow["jobs"][name]
         assert "defaults" not in job
-        for step in job["steps"]:
+        assert len(job["steps"]) == len(sequence), name
+        for step, (key, value) in zip(job["steps"], sequence, strict=True):
+            assert "shell" not in step, step
             assert "GITHUB_ENV" not in step.get("run", ""), name
+            kind = "uses" if key == "uses" else "run"
+            assert step.keys() & {"uses", "run"} == {kind}, step
+            if key == "run":
+                prefix = value.split()
+                assert shlex.split(step["run"])[: len(prefix)] == prefix, step
+            else:
+                assert step[key] == value, step
 
     # Local actions can export values to later steps outside the job's declared env.
+    setup = (github / "actions/gate-tree/setup.js").read_text(encoding="utf-8")
+    assert setup.count("GITHUB_ENV") == 1
+    exports = r"""fs.appendFileSync(process.env.GITHUB_ENV, [
+    `EAIEF_GATE_TREE=${root}`,
+    `PYTEST_DEBUG_TEMPROOT=${memory}`,
+    `PYTHONPATH=${[__dirname, process.env.PYTHONPATH].filter(Boolean).join(":")}`,
+    "PYTEST_PLUGINS=gate_tree",
+    "",
+  ].join("\n"));"""
+    assert exports in setup
+
     forbidden = (
         b"EAIEF_TEST_PG_ADMIN",
         b"EAIEF_TEST_PG_APP",
@@ -110,6 +158,7 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     }
     evidence = jobs["postgres-evidence"]
     matrix = postgres["strategy"]["matrix"]
+    assert set(matrix) == {"database", "python", "part"}
     assert evidence["strategy"]["matrix"] == {axis: matrix[axis] for axis in ("database", "python")}
     parts = [part["name"] for part in matrix["part"]]
     assert len(parts) == len(set(parts)) == 22
