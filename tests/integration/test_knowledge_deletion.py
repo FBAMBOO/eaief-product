@@ -465,18 +465,17 @@ async def test_a_deleted_source_object_leaves_no_model_output_readable(world, de
 @pytest.mark.case("source-deletion-reaches-every-derived-place")
 @pytest.mark.parametrize("deletion", DELETIONS)
 async def test_a_deleted_source_object_leaves_no_answer_to_assess(world, deletion, request):
-    """261.4 (c): an assessment reads a stored answer and its claims. Both reads refuse every
-    output of the erased package, at once and after a restart; the intact package's stays."""
+    """261.4 (c): an assessment reads a stored answer and its claims. Both reads refuse the answer
+    of the erased package, at once and after a restart; the intact package's stays. The refusal
+    is the package's; its second output is read in the test above."""
     w = world
     t = await scene(w, value=VALUE)
     kept = await intact(w, t)
     answer = raw(part(t, value=VALUE))
-    said, repeated, control, _ = await calls(
-        w, t, [(t.package, answer), (t.package, VALUE), (kept, KEPT)]
-    )
-    owners = ((t.task, said), (t.task, repeated), (kept.task, control))
+    said, control, _ = await calls(w, t, [(t.package, answer), (kept, KEPT)])
+    owners = ((t.task, said), (kept.task, control))
     before = [await assessed(w, t.verify, *o) for o in owners]
-    assert [text for text, _ in before] == [answer, VALUE, KEPT]
+    assert [text for text, _ in before] == [answer, KEPT]
     assert all(claims for _, claims in before)
     gone = Deletion(w, t, deletion)
     await gone.prepare()
@@ -486,7 +485,7 @@ async def test_a_deleted_source_object_leaves_no_answer_to_assess(world, deletio
     async def walk(engine, sources, gates, context, delivery):
         return {"assessment": [await assessed(w, delivery.verification, *o) for o in owners]}
 
-    expected = {"assessment": [REFUSED, REFUSED, before[2]]}
+    expected = {"assessment": [REFUSED, before[1]]}
     seen = await gone.walked(walk, ("assessment",), expected)
     await gone.released()
     gone.record(request, seen)
