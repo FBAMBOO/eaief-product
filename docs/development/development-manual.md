@@ -86,8 +86,9 @@ Binding for every work package. Read together with `docs/architecture/architectu
   `-p no:faulthandler` removes the two registered fault-handler options, so `--strict-config`
   rejects the configuration at startup. [Issue 18 measurements and controls](issue-18-policy-schedule-stall.md).
 - Before publication, apply the local ceilings to every item the push adds or affects
-  (ruling 246.4). Allow 30 seconds in `workflow-kit`, 75 seconds in the ten parts with
-  a 150-second watchdog and 150 seconds in `workflow-reversals`. An item is affected if
+  (ruling 246.4). In Core and PostgreSQL, allow 30 seconds in every non-workflow part and
+  in `workflow-kit`, 75 seconds in the ten parts with a 150-second watchdog and 150 seconds
+  in `workflow-reversals`. An item is affected if
   the push changes its module, any helper, fixture, `conftest` or configuration it uses,
   or any product module on its execution path. When in doubt, count it as affected.
   If an unaffected item passes over its ceiling, list its local time and its hosted
@@ -110,6 +111,9 @@ Binding for every work package. Read together with `docs/architecture/architectu
   time for passing overruns and block publication on any failure or watchdog exit
   (ruling 250.5, item 1).
   Pauses injected inside a single test process need no host check.
+- Run one of your own gate parts at a time and report any overlap, since running two
+  together makes a stop in either inconclusive and neither reading counts as a
+  figure of record (ruling 258.3).
 - A change to `tests/conftest.py`, a plugin it registers or the pytest configuration
   affects every item. For such changes, time the touched modules, the partition guards
   and every part with an item at 48 seconds or more in the nearest completed hosted run
@@ -119,8 +123,9 @@ Binding for every work package. Read together with `docs/architecture/architectu
   completed run on `main`. Show medians against that run for context only. At 60 seconds
   or more, split the item or obtain an Architect ruling before merge, regardless of the
   part's watchdog (ruling 246.4). The only standing exception is
-  `test_reversal_requires_a_new_ballot[asyncio-sqlite]`. Keep it as one item up to
-  80 seconds on a hosted runner and refer any higher time to the Architect (ruling 246.3).
+  `test_reversal_requires_a_new_ballot` on SQLite and PostgreSQL: keep it as one item below
+  80 seconds on a hosted runner and refer 80 seconds or more to the Architect (rulings 246.3,
+  280 and 292).
   Its 150-second local ceiling and 300-second watchdog still apply.
 - For every work package, the slowest hosted core job must finish within 15 of its 20 minutes,
   and the slowest complete PostgreSQL job within 19 of its 25 minutes. Record the duration of
@@ -132,6 +137,60 @@ Binding for every work package. Read together with `docs/architecture/architectu
   five-minute limit. [Ruling 39](https://github.com/FBAMBOO/eaief-product/issues/17#issuecomment-7369790368).
 - A test is never deleted, skipped or loosened to make a build pass. If a test is wrong, fix it and say so in
   the report.
+
+### PostgreSQL partitions
+
+[Foundation CI](../../.github/workflows/ci.yml) runs 25 parts per PostgreSQL cell
+(ruling 278 on #98, ruling 249.3 on #99). PostgreSQL 14 and 19 each run on Python 3.11 and 3.15,
+giving 100 producer jobs and four evidence jobs. Twelve parts use the
+`workflow-` prefix. The other thirteen divide the default collection as follows.
+Module names in the table omit `test_` and `.py`.
+
+| Part | Selection |
+|---|---|
+| `contract-and-selected-acceptance` | Contracts except `workflow_engine`, plus acceptance `context_projection` and `catalogue_identity` |
+| `selected-verification-acceptance` | Acceptance `s1_verification`, `generated_verification`, `verification_lifecycle` and `verification_gate_conditions` |
+| `pinned-acceptance` | The eight `PINNED_ACCEPTANCE` modules and `retrieval_relevance` |
+| `action-acceptance` | Acceptance `s4_actions`, `governed_execution_controls` and `governed_planning` |
+| `remaining-acceptance` | The rest of the acceptance directory |
+| `action-resilience` | Resilience `action_crash_recovery`, `compensation_claim`, `execution_fences` and `governed_plan_conflict` |
+| `suites-and-requirements` | The rest of resilience, including `budget_concurrency`, all of perf, security and unit, and integration `budget_ledger` and `default_requirements` |
+| `governed-integration` | The six `GOVERNED_INTEGRATION` modules |
+| `pinned` | The ten `PINNED_INTEGRATION` modules plus `enrichment` and `requirement_gates` |
+| `knowledge-store` | Integration `knowledge_storage` and `knowledge_ordering` |
+| `knowledge-use-a` | Integration `knowledge_context`, `_derived`, `_preservation`, `_reviews`, `_use` and `_verification` |
+| `knowledge-use-b` | Integration `knowledge_deletion`, `_feedback`, `_flags`, `_learning`, `_notices`, `_restart` and `_tasks` |
+| `other-tests` | All default tests outside the other 24 selections |
+
+[Selection guards](../../tests/contract/test_proof_selection.py) bind names to
+paths and compare each command's collection with its expected nodes. Each
+default node has one owner per family. The [evidence guards](../../tests/contract/test_postgres_evidence.py)
+check each part's XML and coverage paths. The delivery step checks all reports
+and producer status. The [PostgreSQL checker](../../tools/check_postgres_run.py)
+then reads each of the 25 reports once, and coverage combines one input per
+part before applying the three 85% floors. Core has its own 19 selections
+and runs the two `knowledge-use` parts as one.
+
+### Test environment for partitioned Linux jobs
+
+On pull requests, only the Core and PostgreSQL partitions use a private 2 GiB tmpfs
+for pytest (ruling 269 on #103). Each worker checks its actual base before collection.
+A missing mount or a base outside it fails setup. The test log identifies both worker
+filesystems. Check the usage and cap in the log and step summary on a storage error.
+Keep the per-item and session pressure readings. A slow commit on this verified tmpfs
+goes to the Architect with its readings, outside the disk re-run rule.
+
+Memory-backed files can hide excess commits, write amplification, writeback errors,
+real checkpoint and lock contention, missing or misordered syncs and deadline failures
+that occur only at disk speed. Every push to `main` therefore runs the whole suite on
+disk and keeps the stall record. Such runs are never re-run. PostgreSQL data stays on
+disk throughout. Proof and other jobs keep their existing storage.
+
+Even on pull requests, the four storage-blob modules and the file-link cases listed in
+`.github/actions/gate-tree/gate_tree.py` use a separate disk directory. Their JUnit
+records name the filesystem. Include new physical storage checks in that selection.
+The disk re-run rule still applies to this group. Reopening files after killing a client
+on a live mount tests recovery and visibility. It cannot establish power-loss durability.
 
 ## 5. Defect procedure
 

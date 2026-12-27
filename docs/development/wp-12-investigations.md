@@ -396,6 +396,9 @@ The raw unchanged and restored runs of the two licence modules each passed 43 ca
 
 ### Optional client skips in the PostgreSQL evidence (167)
 
+Run 150 used six reports per cell. The [current PostgreSQL partitions](development-manual.md#postgresql-partitions)
+supply 22 reports per cell.
+
 At `662077f`, the standard development and PostgreSQL installation omitted the MCP extra. The kit and discovery selection with `-k mcp` returned success but skipped all 32 selected items. Sixteen had the PostgreSQL property. The expected result was an executed case for every PostgreSQL item, with a separate conformance run for the SDK.
 
 The failure search for `pytest.mark.postgres`, `storage_backend` and `EAIEF_TEST_REQUIRE_LITELLM` traced [database parametrisation](https://github.com/FBAMBOO/eaief-product/blob/a450797a1f9b8797e613d0529e79e8d349601fd0/tests/storage/fixtures.py#L151-L163) to the [collection hook](https://github.com/FBAMBOO/eaief-product/blob/a450797a1f9b8797e613d0529e79e8d349601fd0/tests/conftest.py#L23-L29). The marker survives a skip. [The optional provider tests](https://github.com/FBAMBOO/eaief-product/blob/a450797a1f9b8797e613d0529e79e8d349601fd0/tests/contract/test_litellm.py#L28-L55) require an installed package on demand, but do not exercise the MCP protocol or either broker path.

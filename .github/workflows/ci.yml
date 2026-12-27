@@ -227,6 +227,7 @@ jobs:
           python: ${{ matrix.python }}
       - run: python -m pip install -e ".${{ matrix.python == '3.13' && '[dev,vector]' || '[dev]' }}"
       - run: python datasets/generate.py --check
+      - uses: ./.github/actions/gate-tree
       - env:
           COVERAGE_FILE: coverage.${{ matrix.part.name }}
         run: >-
@@ -411,7 +412,7 @@ jobs:
             selection: >-
               --ignore=tests/contract/test_workflow_engine.py
               tests/contract tests/acceptance/test_context_projection.py
-              tests/acceptance/test_retrieval_relevance.py tests/acceptance/test_catalogue_identity.py
+              tests/acceptance/test_catalogue_identity.py
           - name: selected-verification-acceptance
             selection: >-
               tests/acceptance/test_s1_verification.py tests/acceptance/test_generated_verification.py
@@ -430,10 +431,29 @@ jobs:
               --ignore=tests/acceptance/test_context_witnesses.py
               --ignore=tests/acceptance/test_verification_gap_and_publication.py
               --ignore=tests/acceptance/test_context_calls.py
+              --ignore=tests/acceptance/test_s4_actions.py
+              --ignore=tests/acceptance/test_governed_execution_controls.py
+              --ignore=tests/acceptance/test_governed_planning.py
+          - name: action-acceptance
+            selection: >-
+              tests/acceptance/test_s4_actions.py
+              tests/acceptance/test_governed_execution_controls.py
+              tests/acceptance/test_governed_planning.py
           - name: suites-and-requirements
             selection: >-
               tests/perf tests/resilience tests/security tests/unit
               tests/integration/test_budget_ledger.py
+              tests/integration/test_default_requirements.py
+              --ignore=tests/resilience/test_action_crash_recovery.py
+              --ignore=tests/resilience/test_compensation_claim.py
+              --ignore=tests/resilience/test_execution_fences.py
+              --ignore=tests/resilience/test_governed_plan_conflict.py
+          - name: action-resilience
+            selection: >-
+              tests/resilience/test_action_crash_recovery.py
+              tests/resilience/test_compensation_claim.py
+              tests/resilience/test_execution_fences.py
+              tests/resilience/test_governed_plan_conflict.py
           - name: governed-integration
             selection: >-
               tests/integration/test_mcp_discovery.py
@@ -584,7 +604,9 @@ jobs:
               tests/integration/test_retrieval_maintenance.py
               tests/integration/test_enrichment.py
               tests/integration/test_requirement_gates.py
-              tests/integration/test_default_requirements.py
+          - name: pinned-acceptance
+            selection: >-
+              tests/acceptance/test_retrieval_relevance.py
               tests/acceptance/test_verification_verifiers.py
               tests/acceptance/test_context_lifecycle.py
               tests/acceptance/test_verification_delivery.py
@@ -615,6 +637,7 @@ jobs:
       - name: Record available processors
         run: nproc
       # Collect coverage here. The evidence job applies all three floors to the combined cell.
+      - uses: ./.github/actions/gate-tree
       - env:
           COVERAGE_FILE: coverage.${{ matrix.part.name }}
         run: >-
@@ -660,6 +683,7 @@ jobs:
           REPORTS: >-
             postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
             postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
+            postgres-action-acceptance.xml postgres-action-resilience.xml postgres-pinned-acceptance.xml
             postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
             postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-ballots.xml
             postgres-workflow-interruptions.xml postgres-workflow-reversals.xml postgres-workflow-receipts.xml
@@ -669,6 +693,7 @@ jobs:
           uv run --no-sync python tools/check_postgres_run.py
           postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
           postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
+          postgres-action-acceptance.xml postgres-action-resilience.xml postgres-pinned-acceptance.xml
           postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
           postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-ballots.xml
           postgres-workflow-interruptions.xml postgres-workflow-reversals.xml postgres-workflow-receipts.xml
@@ -677,6 +702,7 @@ jobs:
           uv run --no-sync python -W error -m coverage combine
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
           coverage.suites-and-requirements coverage.governed-integration coverage.other-tests coverage.pinned
+          coverage.action-acceptance coverage.action-resilience coverage.pinned-acceptance
           coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery
           coverage.workflow-human coverage.workflow-actions coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals coverage.workflow-receipts
           coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use-a coverage.knowledge-use-b

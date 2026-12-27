@@ -1,8 +1,38 @@
 """Check that the required PostgreSQL cases ran across a hosted matrix cell."""
 
 import sys
+from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
+
+# Independent of the workflow so a coordinated omission cannot pass the CLI check.
+PARTS = (
+    "contract-and-selected-acceptance",
+    "selected-verification-acceptance",
+    "remaining-acceptance",
+    "action-acceptance",
+    "suites-and-requirements",
+    "action-resilience",
+    "governed-integration",
+    "other-tests",
+    "pinned",
+    "pinned-acceptance",
+    "workflow-kit",
+    "workflow-limits",
+    "workflow-runtime",
+    "workflow-spans",
+    "workflow-recovery",
+    "workflow-human",
+    "workflow-actions",
+    "workflow-ballots",
+    "workflow-interruptions",
+    "workflow-reversals",
+    "workflow-receipts",
+    "workflow-reviews",
+    "knowledge-store",
+    "knowledge-use-a",
+    "knowledge-use-b",
+)
 
 REQUIRED = {
     "test_lexical_noninterference_with_same_stored_inputs[asyncio-postgres]",
@@ -56,11 +86,12 @@ REQUIRED = {
 
 def check(path: Path, *other_reports: Path, show_durations: bool = False) -> int:
     """Count executed PostgreSQL tests and refuse missing, skipped or unsuccessful evidence."""
-    all_cases = [
-        case
-        for report in (path, *other_reports)
-        for case in ElementTree.parse(report).iter("testcase")
-    ]
+    all_cases = []
+    for report in (path, *other_reports):
+        reported = list(ElementTree.parse(report).iter("testcase"))
+        if not reported:
+            raise ValueError(f"No test cases in {report.name}")
+        all_cases.extend(reported)
     if show_durations:
         print("25 longest complete-suite test items (setup, call and teardown together)")
         for item in sorted(all_cases, key=lambda c: float(c.get("time", "0")), reverse=True)[:25]:
@@ -81,8 +112,17 @@ def check(path: Path, *other_reports: Path, show_durations: bool = False) -> int
     return len(cases)
 
 
+def check_cell(reports: list[Path]) -> int:
+    """Require one report per PostgreSQL part before checking the combined cases."""
+    expected = Counter(f"postgres-{part}.xml" for part in PARTS)
+    actual = Counter(path.name for path in reports)
+    if actual != expected:
+        missing = sorted((expected - actual).elements())
+        extra = sorted((actual - expected).elements())
+        raise ValueError(f"Missing PostgreSQL reports {missing}, unexpected reports {extra}")
+    return check(*reports, show_durations=True)
+
+
 if __name__ == "__main__":
-    first, *rest = map(Path, sys.argv[1:])
-    print(
-        f"{check(first, *rest, show_durations=True)} PostgreSQL tests executed successfully; 0 skipped."
-    )
+    count = check_cell([Path(arg) for arg in sys.argv[1:]])
+    print(f"{count} PostgreSQL tests executed successfully; 0 skipped.")

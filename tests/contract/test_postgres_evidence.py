@@ -1,4 +1,3 @@
-import argparse
 import json
 import os
 import runpy
@@ -18,7 +17,7 @@ pytestmark = pytest.mark.contract
 ROOT = Path(__file__).resolve().parents[2]
 CHECKER = ROOT / "tools/check_postgres_run.py"
 CHECK = runpy.run_path(str(CHECKER))
-PARTS = ("acceptance-contract", "suites-and-requirements", "other-tests")
+PARTS = CHECK["PARTS"]
 
 
 def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monkeypatch):
@@ -28,16 +27,11 @@ def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monke
 
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     job = jobs["postgres"]
-    assert job["env"]["EAIEF_TEST_PG_MAJOR"] == "${{ matrix.database }}"
-    assert job["env"]["EAIEF_TEST_VECTOR"] == (
-        "${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}"
-    )
     steps = job["steps"]
     (pull,) = [s for s in steps if "docker pull" in s.get("run", "")]
     (test,) = [s for s in steps if "pytest" in shlex.split(s.get("run", ""))]
     assert steps.index(pull) < steps.index(test)
     assert not {"if", "env", "continue-on-error"} & pull.keys()
-    assert not {"EAIEF_TEST_VECTOR", "EAIEF_TEST_PG_MAJOR"} & test.get("env", {}).keys()
 
     # Capture the exact Compose service before startup, including on Core
     # installations without a PostgreSQL driver or a Docker daemon.
@@ -76,12 +70,99 @@ def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monke
         assert shlex.split(lines[1 if vector else 3]) == ["docker", "pull", image]
 
 
+def test_postgres_jobs_keep_the_fixture_and_tool_environment() -> None:
+    github = ROOT / ".github"
+    workflow = yaml.safe_load((github / "workflows/ci.yml").read_text(encoding="utf-8"))
+    assert "defaults" not in workflow
+    # An extra step could affect later commands through a script or GITHUB_PATH.
+    # Identify unnamed commands by their prefix. Report scopes are checked separately.
+    common = [
+        ("uses", "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"),
+        ("uses", "./.github/actions/python"),
+        ("run", "uv sync --locked --extra dev"),
+    ]
+    report = ("run", "uv run --no-sync coverage report")
+    expected = {
+        "postgres": [
+            *common,
+            ("name", "Pull the PostgreSQL fixture image before pytest"),
+            ("name", "Record available processors"),
+            ("uses", "./.github/actions/gate-tree"),
+            ("run", "uv run --no-sync pytest"),
+            ("uses", "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"),
+        ],
+        "postgres-evidence": [
+            *common,
+            ("uses", "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"),
+            ("name", "Check JUnit delivery and producer status"),
+            ("run", "uv run --no-sync python tools/check_postgres_run.py"),
+            ("run", "uv run --no-sync python -W error -m coverage combine"),
+            report,
+            report,
+            report,
+        ],
+    }
+    for name, sequence in expected.items():
+        job = workflow["jobs"][name]
+        assert "defaults" not in job
+        assert len(job["steps"]) == len(sequence), name
+        for step, (key, value) in zip(job["steps"], sequence, strict=True):
+            assert "shell" not in step, step
+            assert "GITHUB_ENV" not in step.get("run", ""), name
+            kind = "uses" if key == "uses" else "run"
+            assert step.keys() & {"uses", "run"} == {kind}, step
+            if key == "run":
+                prefix = value.split()
+                assert shlex.split(step["run"])[: len(prefix)] == prefix, step
+            else:
+                assert step[key] == value, step
+
+    # Local actions can export values to later steps outside the job's declared env.
+    setup = (github / "actions/gate-tree/setup.js").read_text(encoding="utf-8")
+    assert setup.count("GITHUB_ENV") == 1
+    exports = r"""fs.appendFileSync(process.env.GITHUB_ENV, [
+    `EAIEF_GATE_TREE=${root}`,
+    `PYTEST_DEBUG_TEMPROOT=${memory}`,
+    `PYTHONPATH=${[__dirname, process.env.PYTHONPATH].filter(Boolean).join(":")}`,
+    "PYTEST_PLUGINS=gate_tree",
+    "",
+  ].join("\n"));"""
+    assert exports in setup
+
+    forbidden = (
+        b"EAIEF_TEST_PG_ADMIN",
+        b"EAIEF_TEST_PG_APP",
+        b"PYTEST_ADDOPTS",
+        b"COVERAGE_RCFILE",
+    )
+    for path in github.rglob("*"):
+        if path.is_file():
+            content = path.read_bytes()
+            for key in forbidden:
+                assert key not in content, path
+
+
 def test_postgres_evidence_files_match_matrix_parts() -> None:
-    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    jobs = workflow["jobs"]
     postgres = jobs["postgres"]
-    parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
-    assert len(parts) == len(set(parts)) == 22
-    assert "governed-integration" in parts
+    # Explicit database URLs would make the two workers share a service. Check
+    # each scope separately so a step cannot mask an unexpected inherited key.
+    assert not workflow.get("env")
+    assert postgres["env"] == {
+        "EAIEF_TEST_PG_MAJOR": "${{ matrix.database }}",
+        "EAIEF_TEST_REQUIRE_POSTGRES": "1",
+        "EAIEF_TEST_VECTOR": (
+            "${{ matrix.database == '19' && matrix.python == '3.15' && 'postgres' || 'absent' }}"
+        ),
+    }
+    evidence = jobs["postgres-evidence"]
+    matrix = postgres["strategy"]["matrix"]
+    assert set(matrix) == {"database", "python", "part"}
+    assert evidence["strategy"]["matrix"] == {axis: matrix[axis] for axis in ("database", "python")}
+    parts = [part["name"] for part in matrix["part"]]
+    assert len(parts) == len(set(parts)) == 25
+    assert Counter(parts) == Counter(PARTS)
 
     steps = postgres["steps"]
     (test_step,) = [step for step in steps if "pytest" in shlex.split(step.get("run", ""))]
@@ -90,29 +171,43 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
         for step in steps
         if step.get("uses", "").startswith("actions/upload-artifact@")
     ]
-    junit_option = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    junit_option.add_argument("--junitxml", "--junit-xml")
     matrix_name = "${{ matrix.part.name }}"
+    assert "shell" not in test_step
+    assert test_step["env"] == {"COVERAGE_FILE": f"coverage.{matrix_name}"}
+    assert "\n" not in test_step["run"].strip()
+    command = test_step["run"].replace("${{ matrix.part.selection }}", "SELECTION")
     expected_reports = []
     expected_coverage = []
     for part in parts:
-        args = shlex.split(test_step["run"].replace(matrix_name, part))
-        options, _ = junit_option.parse_known_args(args)
-        assert options.junitxml == f"postgres-{part}.xml"
-        coverage_file = test_step["env"]["COVERAGE_FILE"].replace(matrix_name, part)
-        assert coverage_file == f"coverage.{part}"
-        uploaded = {path.strip() for path in upload_paths.replace(matrix_name, part).splitlines()}
-        assert {options.junitxml, coverage_file} <= uploaded
-        expected_reports.append(options.junitxml)
+        report = f"postgres-{part}.xml"
+        assert shlex.split(command.replace(matrix_name, part)) == [
+            "uv",
+            "run",
+            "--no-sync",
+            "pytest",
+            "-n",
+            "2",
+            "--dist=worksteal",
+            "--max-worker-restart=0",
+            "--durations=25",
+            "--durations-min=0",
+            "--cov-fail-under=0",
+            f"--junitxml={report}",
+            "SELECTION",
+        ]
+        coverage_file = f"coverage.{part}"
+        uploaded = upload_paths.replace(matrix_name, part).split()
+        assert Counter(uploaded) == Counter([report, coverage_file])
+        expected_reports.append(report)
         expected_coverage.append(coverage_file)
 
-    commands = [
-        shlex.split(step["run"]) for step in jobs["postgres-evidence"]["steps"] if "run" in step
-    ]
+    commands = [(step, shlex.split(step["run"])) for step in evidence["steps"] if "run" in step]
     checker = "tools/check_postgres_run.py"
-    (check,) = [args for args in commands if checker in args]
-    (combine,) = [args for args in commands if ("coverage", "combine") in pairwise(args)]
-    assert Counter(check[check.index(checker) + 1 :]) == Counter(expected_reports)
+    ((check_step, check),) = [(step, args) for step, args in commands if checker in args]
+    assert set(check_step) == {"run"}
+    assert check[:5] == ["uv", "run", "--no-sync", "python", checker]
+    assert Counter(check[5:]) == Counter(expected_reports)
+    (combine,) = [args for _, args in commands if ("coverage", "combine") in pairwise(args)]
     assert Counter(combine[combine.index("combine") + 1 :]) == Counter(expected_coverage)
 
 
@@ -247,23 +342,63 @@ def _check_reports(reports: list[Path]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_postgres_evidence_checks_three_reports(reports: list[Path]) -> None:
+def test_postgres_evidence_checks_each_report_once(reports: list[Path], monkeypatch) -> None:
     result = _check_reports(reports)
     assert result.returncode == 0, result.stderr
     assert f"{len(CHECK['REQUIRED'])} PostgreSQL tests executed successfully" in result.stdout
 
+    parsed = []
+    parse = ElementTree.parse
 
-@pytest.mark.parametrize("index", range(len(PARTS)), ids=PARTS)
+    def record(path):
+        parsed.append(path)
+        return parse(path)
+
+    monkeypatch.setattr(ElementTree, "parse", record)
+    assert CHECK["check_cell"](reports) == len(CHECK["REQUIRED"])
+    assert Counter(parsed) == Counter(reports)
+
+    # Reject both a duplicate and a well-formed report from an unlisted part before parsing.
+    unknown = reports[0].with_name("postgres-unknown.xml")
+    unknown.write_bytes(reports[0].read_bytes())
+    for extra in (reports[0], unknown):
+        with pytest.raises(ValueError, match="unexpected reports") as refused:
+            CHECK["check_cell"]([*reports, extra])
+        assert extra.name in str(refused.value)
+        assert Counter(parsed) == Counter(reports)
+
+    # Preserve the count while substituting a second copy of a different report.
+    for index, path in enumerate(reports):
+        duplicate = reports[index - 1]
+        replaced = reports.copy()
+        replaced[index] = duplicate
+        with pytest.raises(ValueError, match="Missing PostgreSQL reports") as refused:
+            CHECK["check_cell"](replaced)
+        assert path.name in str(refused.value) and duplicate.name in str(refused.value)
+    assert Counter(parsed) == Counter(reports)
+
+    # All required cases still exist elsewhere when an entire part is empty.
+    first, second = reports[:2]
+    suite = parse(second)
+    suite.getroot().extend(parse(first).getroot())
+    suite.write(second)
+    ElementTree.ElementTree(_postgres_suite([])).write(first)
+    with pytest.raises(ValueError, match="No test cases"):
+        CHECK["check_cell"](reports)
+
+
+@pytest.mark.parametrize(
+    "part", ["contract-and-selected-acceptance", "suites-and-requirements", "other-tests"]
+)
 @pytest.mark.parametrize("problem", ["omitted", "missing-file", "skipped", "failure", "error"])
-def test_postgres_evidence_refuses_bad_report(
-    reports: list[Path], index: int, problem: str
-) -> None:
+def test_postgres_evidence_refuses_bad_report(reports: list[Path], part: str, problem: str) -> None:
+    index = PARTS.index(part)
     path = reports[index]
     suite = ElementTree.parse(path)
     names = [case.attrib["name"] for case in suite.iter("testcase")]
     if problem == "omitted":
         reports.pop(index)
-        expected = f"ValueError: Missing PostgreSQL cases {names}, unsuccessful cases []"
+        expected = f"ValueError: Missing PostgreSQL reports {[path.name]}, unexpected reports []"
     elif problem == "missing-file":
         path.unlink()
         expected = f"FileNotFoundError: [Errno 2] No such file or directory: {str(path)!r}"
