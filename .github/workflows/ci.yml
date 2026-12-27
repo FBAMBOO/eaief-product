@@ -193,6 +193,7 @@ jobs:
           python: ${{ matrix.python }}
       - run: python -m pip install -e ".${{ matrix.python == '3.13' && '[dev,vector]' || '[dev]' }}"
       - run: python datasets/generate.py --check
+      - uses: ./.github/actions/gate-tree
       - env:
           COVERAGE_FILE: coverage.${{ matrix.part.name }}
         run: >-
@@ -545,6 +546,7 @@ jobs:
       - name: Record available processors
         run: nproc
       # Collect coverage here. The evidence job applies all three floors to the combined cell.
+      - uses: ./.github/actions/gate-tree
       - env:
           COVERAGE_FILE: coverage.${{ matrix.part.name }}
         run: >-

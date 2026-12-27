@@ -136,6 +136,27 @@ Binding for every work package. Read together with `docs/architecture/architectu
 - A test is never deleted, skipped or loosened to make a build pass. If a test is wrong, fix it and say so in
   the report.
 
+### Test environment for partitioned Linux jobs
+
+On pull requests, only the Core and PostgreSQL partitions use a private 2 GiB tmpfs
+for pytest (ruling 269 on #103). Each worker checks its actual base before collection.
+A missing mount or a base outside it fails setup. The test log identifies both worker
+filesystems. Check the usage and cap in the log and step summary on a storage error.
+Keep the per-item and session pressure readings. A slow commit on this verified tmpfs
+goes to the Architect with its readings, outside the disk re-run rule.
+
+Memory-backed files can hide excess commits, write amplification, writeback errors,
+real checkpoint and lock contention, missing or misordered syncs and deadline failures
+that occur only at disk speed. Every push to `main` therefore runs the whole suite on
+disk and keeps the stall record. Such runs are never re-run. PostgreSQL data stays on
+disk throughout. Proof and other jobs keep their existing storage.
+
+Even on pull requests, the four storage-blob modules and the file-link cases listed in
+`.github/actions/gate-tree/gate_tree.py` use a separate disk directory. Their JUnit
+records name the filesystem. Include new physical storage checks in that selection.
+The disk re-run rule still applies to this group. Reopening files after killing a client
+on a live mount tests recovery and visibility. It cannot establish power-loss durability.
+
 ## 5. Defect procedure
 
 For every functional gap, failed test or remediation item:
