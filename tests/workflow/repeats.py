@@ -1,10 +1,14 @@
 """A task that is resumed after one of its actions left an effect (#114, 262.2)."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 from eaief import model as m
+from eaief.kernel.canonical import digest
 from eaief.kernel.refs import Ref
+from eaief.model.policy import reference
+from eaief.services.approvals import ApprovalRequests
 from eaief.services.execution.journal import execution_ref
+from eaief.services.planning import action_digest
 from tests.catalog.examples import Workshop, finding
 from tests.oracles.actions import external
 from tests.storage.examples import changed
@@ -45,6 +49,36 @@ class Repeats:
         assert await self.state() == ("blocked", "RUN-18")
         (self.earlier,) = await self.executions()
         self.blocks = await self._verdicts()
+
+    async def directly(self):
+        """The task's first action by the requester's own calls, before the engine runs the task:
+        a validated plan, an approval by two people and one submission."""
+        w, s, case = self.w, self.s, self.s.case
+        task = asdict(self.op.task)
+        plan = changed(case.plan, task=task)
+        await case.planning.propose(w.request(), case.proposed(plan))
+        await case.planning.validate(w.request(), case.validation(plan))
+        intent = changed(s.intent, task=task, plan=asdict(case.ref("plan", plan)))
+        command = case.execution(intent)
+        seen = await s.broker.assess(w.request(), command)
+        binding = m.ApprovalBinding(
+            plan=intent.plan,
+            intent_digest=action_digest(intent),
+            policy_decision=reference(seen.decision),
+        )
+        ask = case.command(m.RequestApproval, binding=binding, reason="Review the first reading")
+        ballot = await ApprovalRequests(w.service).request(w.request(), ask, seen.target)
+        for person in s.people[:2]:
+            vote = case.command(
+                m.DecideApproval,
+                request=ballot,
+                binding_digest=digest(binding.model_dump(mode="json")),
+                decision="approved",
+                reason="Checked the first reading",
+            )
+            await s.broker.approvals.decide(w.request(person), vote)
+        self.earlier = await s.broker.request(w.request(), command, ballot)
+        assert self.earlier.state == "verified"
 
     async def withdrawal(self):
         """The only source drops its record; the information stays stored."""
@@ -108,6 +142,14 @@ class Repeats:
             ):
                 found[row.id] = row
         return list(found.values())
+
+    async def ballots(self):
+        """The state of each approval request, in the order they were asked."""
+        asked = {}
+        for row in await rows(self.w, m.ApprovalRequest):
+            if row.revision >= getattr(asked.get(row.id), "revision", 0):
+                asked[row.id] = row
+        return [x.state for x in sorted(asked.values(), key=lambda x: (x.created_at, x.id))]
 
     def counts(self):
         """Raw: the instrument's own calls and effects."""
