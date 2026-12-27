@@ -123,8 +123,9 @@ Binding for every work package. Read together with `docs/architecture/architectu
   completed run on `main`. Show medians against that run for context only. At 60 seconds
   or more, split the item or obtain an Architect ruling before merge, regardless of the
   part's watchdog (ruling 246.4). The only standing exception is
-  `test_reversal_requires_a_new_ballot[asyncio-sqlite]`. Keep it as one item up to
-  80 seconds on a hosted runner and refer any higher time to the Architect (ruling 246.3).
+  `test_reversal_requires_a_new_ballot` on SQLite and PostgreSQL: keep it as one item below
+  80 seconds on a hosted runner and refer 80 seconds or more to the Architect (rulings 246.3,
+  280 and 292).
   Its 150-second local ceiling and 300-second watchdog still apply.
 - For every work package, the slowest hosted core job must finish within 15 of its 20 minutes,
   and the slowest complete PostgreSQL job within 19 of its 25 minutes. Record the duration of

@@ -348,7 +348,7 @@ def test_postgres_reports_enforce_the_configured_coverage_floor() -> None:
     ]
     assert len(reports) == 3
     for step in (combine, *reports):
-        assert "if" not in step and not step.get("env")
+        assert not {"shell", "if"} & step.keys() and not step.get("env")
     floor = configured_coverage_floor()
     scopes = set()
     for report in reports:
@@ -376,6 +376,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
         s for s in consumer["steps"] if s.get("name") == "Check JUnit delivery and producer status"
     ]
     for job in (producer, consumer):
+        assert "defaults" not in job
         for block in (job, *job["steps"]):
             assert "continue-on-error" not in block, block
             if block is consumer or block is upload_step or block is status_step:
@@ -492,6 +493,11 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     (package_report,) = [
         step for step in after if step["run"].lstrip().startswith("for package in ")
     ]
+    # Only the existing per-package loop specifies a shell in Core.
+    for job in (producer, consumer):
+        for step in job["steps"]:
+            if "shell" in step:
+                assert step is package_report and step["shell"] == "bash", step
     assert not workflow_env and not consumer.get("env")
     for step in (combine, *whole_reports, package_report):
         assert not step.get("env"), step

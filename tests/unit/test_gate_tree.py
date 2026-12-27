@@ -89,8 +89,43 @@ def test_mount_must_be_tmpfs(worker, monkeypatch):
         tree.pytest_sessionstart(worker)
 
 
+def test_filesystem_reports_the_type_found_for_the_target(tmp_path, monkeypatch):
+    def findmnt(command, *, text):
+        assert command == ["findmnt", "-n", "-o", "FSTYPE", "--target", tmp_path]
+        assert text
+        return "ext4\n"
+
+    monkeypatch.setattr(tree.subprocess, "check_output", findmnt)
+    assert tree._filesystem(tmp_path) == "ext4"
+
+
+def test_session_checks_placement_before_ordinary_start_hooks(worker, tmp_path):
+    observed = []
+
+    def pytest_sessionstart(session):
+        observed.append((tmp_path / "gw0").is_file())
+
+    manager = pytest.PytestPluginManager()
+    manager.register(tree)
+    # A later registration would run first at equal priority.
+    manager.register(SimpleNamespace(pytest_sessionstart=pytest_sessionstart))
+    manager.hook.pytest_sessionstart(session=worker)
+    assert observed == [True]
+
+
 def test_outside_basetemp_rejected_before_pytest_can_remove_it(worker, tmp_path):
     worker.config.option.basetemp = tmp_path / "outside"
+    worker.config._tmp_path_factory.getbasetemp = lambda: pytest.fail("base already requested")
+    with pytest.raises(pytest.UsageError, match=r"gw0 pytest base .* is outside"):
+        tree.pytest_sessionstart(worker)
+
+
+def test_basetemp_link_outside_the_mount_is_rejected_before_setup(worker, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = tmp_path / "memory" / "link"
+    link.symlink_to(outside, target_is_directory=True)
+    worker.config.option.basetemp = link / "base"
     worker.config._tmp_path_factory.getbasetemp = lambda: pytest.fail("base already requested")
     with pytest.raises(pytest.UsageError, match=r"gw0 pytest base .* is outside"):
         tree.pytest_sessionstart(worker)
