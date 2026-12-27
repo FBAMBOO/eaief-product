@@ -150,7 +150,16 @@ def test_postgres_jobs_keep_the_fixture_and_tool_environment() -> None:
     # Local actions can export values to later steps outside the job's declared env.
     action = (github / "actions/python/action.yml").read_text(encoding="utf-8")
     assert action.count("GITHUB_ENV") == 2
+    (interpreter,) = [
+        step
+        for step in yaml.safe_load(action)["runs"]["steps"]
+        if step.get("uses", "").startswith("actions/setup-python@")
+    ]
+    assert interpreter["with"]["python-version"] == "${{ inputs.python }}"
+    # uv sync can pick a different interpreter even when setup-python got the matrix value.
+    assert not (ROOT / ".python-version").exists()
     setup = (github / "actions/gate-tree/setup.js").read_text(encoding="utf-8")
+    assert 'if (process.env.GITHUB_EVENT_NAME === "pull_request") {' in setup.splitlines()
     assert setup.count("GITHUB_ENV") == 1
     exports = r"""fs.appendFileSync(process.env.GITHUB_ENV, [
     `EAIEF_GATE_TREE=${root}`,
