@@ -1485,7 +1485,7 @@ separate those measurements from the restored task results.
 #### PostgreSQL part count after the reversal split
 
 The counts below describe that checkpoint. The [current PostgreSQL partitions](development-manual.md#postgresql-partitions)
-have 25 parts per cell under rulings 278 and 249.3.
+have 26 parts per cell under rulings 278, 249.3 and 302.3.
 
 With the eighth workflow part present, the combined guard run returned
 `assert 15 == 14` in `test_postgres_evidence_files_match_matrix_parts`

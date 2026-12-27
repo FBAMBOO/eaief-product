@@ -161,7 +161,7 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     assert set(matrix) == {"database", "python", "part"}
     assert evidence["strategy"]["matrix"] == {axis: matrix[axis] for axis in ("database", "python")}
     parts = [part["name"] for part in matrix["part"]]
-    assert len(parts) == len(set(parts)) == 25
+    assert len(parts) == len(set(parts)) == 26
     assert Counter(parts) == Counter(PARTS)
 
     steps = postgres["steps"]
@@ -228,6 +228,7 @@ def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
         "workflow-recovery",
         "workflow-human",
         "workflow-actions",
+        "workflow-repeats",
         "workflow-ballots",
         "workflow-interruptions",
         "workflow-receipts",
