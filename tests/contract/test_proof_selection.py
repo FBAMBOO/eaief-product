@@ -99,7 +99,6 @@ WORKFLOW_CONTRACT, *WORKFLOW_INTEGRATION = (
 POSTGRES_ONLY_PINS = (
     "tests/integration/test_enrichment.py",
     "tests/integration/test_requirement_gates.py",
-    "tests/integration/test_default_requirements.py",
 )
 GOVERNED_INTEGRATION = (
     "tests/integration/test_mcp_discovery.py",
@@ -206,7 +205,7 @@ def test_only_the_scenario_and_reversal_entries_extend_the_item_timeout():
     assert str(workflow).count("faulthandler") == 22
 
 
-def test_postgres_parts_partition_the_default_collection() -> None:
+def test_postgres_parts_partition_the_default_collection(default_collection) -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     job = jobs["postgres"]
     parts = job["strategy"]["matrix"]["part"]
@@ -230,51 +229,73 @@ def test_postgres_parts_partition_the_default_collection() -> None:
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 19
-    governed = next(part for part in parts if part["name"] == "governed-integration")
-    assert sorted(shlex.split(governed["selection"])) == sorted(GOVERNED_INTEGRATION)
-    selections = [shlex.split(part["selection"]) for part in parts]
+    assert len(parts) == 22
     contract_modules = (
         "tests/acceptance/test_context_projection.py",
-        "tests/acceptance/test_retrieval_relevance.py",
         "tests/acceptance/test_catalogue_identity.py",
     )
-    verification_modules = {
+    verification_modules = (
         "tests/acceptance/test_s1_verification.py",
         "tests/acceptance/test_generated_verification.py",
         "tests/acceptance/test_verification_lifecycle.py",
         "tests/acceptance/test_verification_gate_conditions.py",
-    }
-    excluded = (*contract_modules, *verification_modules, *PINNED_ACCEPTANCE)
-    suites = [
+    )
+    pinned_acceptance = ("tests/acceptance/test_retrieval_relevance.py", *PINNED_ACCEPTANCE)
+    action_acceptance = (
+        "tests/acceptance/test_s4_actions.py",
+        "tests/acceptance/test_governed_execution_controls.py",
+        "tests/acceptance/test_governed_planning.py",
+    )
+    action_resilience = (
+        "tests/resilience/test_action_crash_recovery.py",
+        "tests/resilience/test_compensation_claim.py",
+        "tests/resilience/test_execution_fences.py",
+        "tests/resilience/test_governed_plan_conflict.py",
+    )
+    suites = (
         "tests/perf",
         "tests/resilience",
         "tests/security",
         "tests/unit",
         "tests/integration/test_budget_ledger.py",
-    ]
-    pinned = [*PINNED_INTEGRATION, *POSTGRES_ONLY_PINS, *PINNED_ACCEPTANCE]
-    other = ignores(
-        "tests/contract",
-        "tests/acceptance",
-        *suites,
-        *PINNED_INTEGRATION,
-        *POSTGRES_ONLY_PINS,
-        *GOVERNED_INTEGRATION,
-        *WORKFLOW_INTEGRATION,
+        "tests/integration/test_default_requirements.py",
     )
-    expected_selections = [
-        ["tests/contract", *contract_modules, *ignores(WORKFLOW_CONTRACT)],
-        *WORKFLOW_SELECTIONS.values(),
-        list(verification_modules),
-        ["tests/acceptance", *ignores(*excluded)],
-        suites,
-        pinned,
-        list(GOVERNED_INTEGRATION),
-        other,
-    ]
-    assert sorted(map(sorted, selections)) == sorted(map(sorted, expected_selections))
-    assert_partition(collected(), parts)
+    pinned = (*PINNED_INTEGRATION, *POSTGRES_ONLY_PINS)
+    # Bind each selection to its report name. A swap can preserve the full partition.
+    expected_selections = {
+        **WORKFLOW_SELECTIONS,
+        "contract-and-selected-acceptance": (
+            "tests/contract",
+            *contract_modules,
+            *ignores(WORKFLOW_CONTRACT),
+        ),
+        "selected-verification-acceptance": verification_modules,
+        "remaining-acceptance": (
+            "tests/acceptance",
+            *ignores(
+                *contract_modules, *verification_modules, *pinned_acceptance, *action_acceptance
+            ),
+        ),
+        "action-acceptance": action_acceptance,
+        "suites-and-requirements": (*suites, *ignores(*action_resilience)),
+        "action-resilience": action_resilience,
+        "governed-integration": GOVERNED_INTEGRATION,
+        "other-tests": ignores(
+            "tests/contract",
+            "tests/acceptance",
+            *suites,
+            *pinned,
+            *GOVERNED_INTEGRATION,
+            *WORKFLOW_INTEGRATION,
+        ),
+        "pinned": pinned,
+        "pinned-acceptance": pinned_acceptance,
+    }
+    assert names == expected_selections.keys()
+    for part in parts:
+        name = part["name"]
+        assert sorted(shlex.split(part["selection"])) == sorted(expected_selections[name]), name
+    assert_partition(default_collection, parts)
 
 
 @pytest.fixture(scope="module")
@@ -282,7 +303,7 @@ def default_collection():
     return collected()
 
 
-@pytest.mark.parametrize("index", range(19))
+@pytest.mark.parametrize("index", range(22))
 def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
     """Run each real part separately to keep the item deadline independent of part count."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
@@ -295,7 +316,7 @@ def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_p
     report = tmp_path / f"{part['name']}.xml"
     selected = collected(*args[4:], f"--junitxml={report}")
     assert selected, part["name"]
-    assert selected == selected_nodes(default_collection, part)
+    assert selected == selected_nodes(nodes_by_module(default_collection), part)
 
 
 def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
@@ -448,26 +469,34 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     assert reports_at_floor(body, package=True)
 
 
-def selected_nodes(default, part):
+def nodes_by_module(default):
+    modules: dict[str, set[str]] = {}
+    for node in default:
+        modules.setdefault(node.split("::", 1)[0], set()).add(node)
+    return modules
+
+
+def selected_nodes(modules, part):
     args = shlex.split(part["selection"])
     if part["name"] in WORKFLOW_TIMEOUTS:
         assert tuple(args[-2:]) == WORKFLOW_TIMEOUTS[part["name"]]
         args = args[:-2]
     include = {Path(arg) for arg in args if not arg.startswith("--")}
     exclude = {Path(arg.removeprefix("--ignore=")) for arg in args if arg.startswith("--ignore=")}
-    modules = {node: Path(node.split("::", 1)[0]) for node in default}
-    ancestors = {path: {path, *path.parents} for path in set(modules.values())}
-    return {
-        node
-        for node, path in modules.items()
-        if (not include or include & ancestors[path]) and exclude.isdisjoint(ancestors[path])
-    }
+    selected: set[str] = set()
+    for module, nodes in modules.items():
+        path = Path(module)
+        ancestors = {path, *path.parents}
+        if (not include or include & ancestors) and exclude.isdisjoint(ancestors):
+            selected.update(nodes)
+    return selected
 
 
 def assert_partition(default, parts):
+    modules = nodes_by_module(default)
     seen: set[str] = set()
     for part in parts:
-        selected = selected_nodes(default, part)
+        selected = selected_nodes(modules, part)
         assert selected, part["name"]
         overlap = seen & selected
         assert not overlap, (part["name"], overlap)
@@ -475,8 +504,8 @@ def assert_partition(default, parts):
     assert seen == default
 
 
-def test_default_and_proof_partition_the_whole_suite():
-    default = collected()
+def test_default_and_proof_partition_the_whole_suite(default_collection):
+    default = default_collection
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     assert_partition(default, jobs["core-parts"]["strategy"]["matrix"]["part"])
     proof = collected("-m", "proof")

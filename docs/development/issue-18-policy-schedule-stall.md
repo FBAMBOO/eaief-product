@@ -43,9 +43,12 @@ and [CPython watchdog limits](https://docs.python.org/3.11/library/faulthandler.
 | PostgreSQL | 364–526 s | 25 min |
 | Lint, types, build, wheel smoke, dependencies, Cedar, OPA, document parsers | 10–39 s | 5 min |
 
-The normal item budget is 60 seconds. PostgreSQL CI uses 300 seconds to accommodate the fixture's
-240-second container startup allowance. The existing policy schedules retain their 3–6 second
-assertions. CI has ten core cells, two wheel-smoke cells, four PostgreSQL cells and seven other jobs.
+At the time of this investigation the normal item budget was 60 seconds. PostgreSQL CI used
+300 seconds to accommodate the fixture's 240-second container startup allowance. The policy
+schedules retained their 3–6 second assertions. CI then had ten core cells, two wheel-smoke
+cells, four PostgreSQL cells and seven other jobs. See the [current testing standards](development-manual.md#4-testing-standards)
+for the watchdogs and [PostgreSQL partitions](development-manual.md#postgresql-partitions)
+for the 22 parts per cell.
 
 ## Raw observations and delivered results
 

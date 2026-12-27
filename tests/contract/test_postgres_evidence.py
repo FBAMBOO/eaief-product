@@ -18,7 +18,7 @@ pytestmark = pytest.mark.contract
 ROOT = Path(__file__).resolve().parents[2]
 CHECKER = ROOT / "tools/check_postgres_run.py"
 CHECK = runpy.run_path(str(CHECKER))
-PARTS = ("acceptance-contract", "suites-and-requirements", "other-tests")
+PARTS = CHECK["PARTS"]
 
 
 def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monkeypatch):
@@ -80,8 +80,8 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     postgres = jobs["postgres"]
     parts = [part["name"] for part in postgres["strategy"]["matrix"]["part"]]
-    assert len(parts) == len(set(parts)) == 19
-    assert "governed-integration" in parts
+    assert len(parts) == len(set(parts)) == 22
+    assert Counter(parts) == Counter(PARTS)
 
     steps = postgres["steps"]
     (test_step,) = [step for step in steps if "pytest" in shlex.split(step.get("run", ""))]
@@ -101,8 +101,8 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
         assert options.junitxml == f"postgres-{part}.xml"
         coverage_file = test_step["env"]["COVERAGE_FILE"].replace(matrix_name, part)
         assert coverage_file == f"coverage.{part}"
-        uploaded = {path.strip() for path in upload_paths.replace(matrix_name, part).splitlines()}
-        assert {options.junitxml, coverage_file} <= uploaded
+        uploaded = upload_paths.replace(matrix_name, part).split()
+        assert Counter(uploaded) == Counter([options.junitxml, coverage_file])
         expected_reports.append(options.junitxml)
         expected_coverage.append(coverage_file)
 
@@ -228,23 +228,54 @@ def _check_reports(reports: list[Path]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_postgres_evidence_checks_three_reports(reports: list[Path]) -> None:
+def test_postgres_evidence_checks_each_report_once(reports: list[Path], monkeypatch) -> None:
     result = _check_reports(reports)
     assert result.returncode == 0, result.stderr
     assert f"{len(CHECK['REQUIRED'])} PostgreSQL tests executed successfully" in result.stdout
 
+    parsed = []
+    parse = ElementTree.parse
 
-@pytest.mark.parametrize("index", range(len(PARTS)), ids=PARTS)
+    def record(path):
+        parsed.append(path)
+        return parse(path)
+
+    monkeypatch.setattr(ElementTree, "parse", record)
+    assert CHECK["check_cell"](reports) == len(CHECK["REQUIRED"])
+    assert Counter(parsed) == Counter(reports)
+
+    # Preserve the count while substituting a second copy of a different report.
+    for index, path in enumerate(reports):
+        duplicate = reports[index - 1]
+        replaced = reports.copy()
+        replaced[index] = duplicate
+        with pytest.raises(ValueError, match="Missing PostgreSQL reports") as refused:
+            CHECK["check_cell"](replaced)
+        assert path.name in str(refused.value) and duplicate.name in str(refused.value)
+    assert Counter(parsed) == Counter(reports)
+
+    # All required cases still exist elsewhere when an entire part is empty.
+    first, second = reports[:2]
+    suite = parse(second)
+    suite.getroot().extend(parse(first).getroot())
+    suite.write(second)
+    ElementTree.ElementTree(_postgres_suite([])).write(first)
+    with pytest.raises(ValueError, match="No test cases"):
+        CHECK["check_cell"](reports)
+
+
+@pytest.mark.parametrize(
+    "part", ["contract-and-selected-acceptance", "suites-and-requirements", "other-tests"]
+)
 @pytest.mark.parametrize("problem", ["omitted", "missing-file", "skipped", "failure", "error"])
-def test_postgres_evidence_refuses_bad_report(
-    reports: list[Path], index: int, problem: str
-) -> None:
+def test_postgres_evidence_refuses_bad_report(reports: list[Path], part: str, problem: str) -> None:
+    index = PARTS.index(part)
     path = reports[index]
     suite = ElementTree.parse(path)
     names = [case.attrib["name"] for case in suite.iter("testcase")]
     if problem == "omitted":
         reports.pop(index)
-        expected = f"ValueError: Missing PostgreSQL cases {names}, unsuccessful cases []"
+        expected = f"ValueError: Missing PostgreSQL reports {[path.name]}, unexpected reports []"
     elif problem == "missing-file":
         path.unlink()
         expected = f"FileNotFoundError: [Errno 2] No such file or directory: {str(path)!r}"
