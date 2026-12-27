@@ -86,8 +86,9 @@ Binding for every work package. Read together with `docs/architecture/architectu
   `-p no:faulthandler` removes the two registered fault-handler options, so `--strict-config`
   rejects the configuration at startup. [Issue 18 measurements and controls](issue-18-policy-schedule-stall.md).
 - Before publication, apply the local ceilings to every item the push adds or affects
-  (ruling 246.4). Allow 30 seconds in `workflow-kit`, 75 seconds in the ten parts with
-  a 150-second watchdog and 150 seconds in `workflow-reversals`. An item is affected if
+  (ruling 246.4). In Core and PostgreSQL, allow 30 seconds in every non-workflow part and
+  in `workflow-kit`, 75 seconds in the ten parts with a 150-second watchdog and 150 seconds
+  in `workflow-reversals`. An item is affected if
   the push changes its module, any helper, fixture, `conftest` or configuration it uses,
   or any product module on its execution path. When in doubt, count it as affected.
   If an unaffected item passes over its ceiling, list its local time and its hosted

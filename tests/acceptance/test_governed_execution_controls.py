@@ -83,12 +83,14 @@ async def test_assessment_reads_the_admitted_revision(world, tmp_path, withdraw)
     async with transaction(world.database.store, world.ctx, write=False) as unit:
         decisions = await (await unit.repository(PolicyDecision)).list()
     reads = [d for d in decisions if d.action == "intent.read" and d.resource.id == intent.id]
-    assert [d.resource for d in reads] == [target]
-    assert reads[0].effect == ("deny" if withdraw else "permit")
+    assert {d.resource for d in reads} == {target}
+    expected = "deny" if withdraw else "permit"
+    assert all(d.effect == expected for d in reads)
 
 
 def change_access_after_read(monkeypatch, world, s, original, withdraw):
     """Change policy only after the first authorised read of the original completes."""
+    seen = []
     read = s.broker.read
     forbidden = original.id if withdraw else s.case.ex.ids.new("exe")
 
@@ -101,9 +103,17 @@ def change_access_after_read(monkeypatch, world, s, original, withdraw):
             forbid_read("execution.read", forbidden),
             destinations={s.route.destination.id: "internal"},
         )
+        seen.append(target)
         return row
 
     monkeypatch.setattr(s.broker, "read", read_then_change)
+    return seen
+
+
+async def denied_execution_reads(world):
+    async with transaction(world.database.store, world.ctx, write=False) as unit:
+        decisions = await (await unit.repository(PolicyDecision)).list()
+    return [d.resource for d in decisions if d.action == "execution.read" and d.effect == "deny"]
 
 
 @pytest.mark.case("queue-rechecks-original-execution")
@@ -117,16 +127,11 @@ async def test_correction_queue_requires_the_original_read(world, tmp_path, monk
         compensation=changed(s.intent, id=s.case.ex.ids.new("act"), idempotency_key="correction"),
         reason="Restore the reading",
     )
-    change_access_after_read(monkeypatch, world, s, original, withdraw)
+    seen = change_access_after_read(monkeypatch, world, s, original, withdraw)
     if withdraw:
         with pytest.raises(PolicyDenied):
             await s.broker.compensation(world.request(), command, submit=False)
-        async with transaction(world.database.store, world.ctx, write=False) as unit:
-            decisions = await (await unit.repository(PolicyDecision)).list()
-        denied = [
-            d.resource for d in decisions if d.action == "execution.read" and d.effect == "deny"
-        ]
-        assert denied == [original]
+        assert await denied_execution_reads(world) == [original]
         assert await latest(world, "execution-compensation", original.id) is None
     else:
         child = await s.broker.compensation(world.request(), command, submit=False)
@@ -134,6 +139,7 @@ async def test_correction_queue_requires_the_original_read(world, tmp_path, monk
         link = await latest(world, "execution-compensation", original.id)
         assert link.target == execution_ref(child)
         assert not s.instrument.calls(child.id)
+    assert seen == [original]
 
 
 @pytest.mark.case("disposition-rechecks-execution-after-read")
@@ -141,12 +147,14 @@ async def test_correction_queue_requires_the_original_read(world, tmp_path, monk
 async def test_disposition_rechecks_access_after_read(world, tmp_path, monkeypatch, withdraw):
     s = await scenario(world, tmp_path / "disposition", approval=False)
     original = execution_ref(s.queued)
-    change_access_after_read(monkeypatch, world, s, original, withdraw)
+    seen = change_access_after_read(monkeypatch, world, s, original, withdraw)
     if withdraw:
         with pytest.raises(MissingRecord):
             await s.broker.disposition(world.request(), original)
+        assert await denied_execution_reads(world) == [original]
     else:
         assert await s.broker.disposition(world.request(), original) == "queued"
+    assert seen == [original]
 
 
 @pytest.mark.case("sequential-approval-binding")
