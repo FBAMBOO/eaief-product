@@ -348,7 +348,7 @@ def test_postgres_reports_enforce_the_configured_coverage_floor() -> None:
     ]
     assert len(reports) == 3
     for step in (combine, *reports):
-        assert "if" not in step and not step.get("env")
+        assert not {"shell", "if"} & step.keys() and not step.get("env")
     floor = configured_coverage_floor()
     scopes = set()
     for report in reports:
