@@ -1,0 +1,7 @@
+name: Partition test storage
+description: Keep the pull request pytest tree on a private tmpfs and durability tests on disk.
+runs:
+  using: node24
+  main: setup.js
+  post: cleanup.js
+  post-if: always()
