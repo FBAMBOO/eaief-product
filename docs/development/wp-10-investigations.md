@@ -2,6 +2,8 @@
 
 The baseline is WP-09 at `3999c9786418c9c1c690eb6c4b8509ca1a59029e`. All observations below use English synthetic inputs on Linux. The design note was posted after comparing the candidate schema and before writing the build. [Design note](https://github.com/FBAMBOO/eaief-product/issues/56#issuecomment-7450041282)
 
+The PostgreSQL part names and timings below describe WP-10. See the [current 22-part layout](development-manual.md#postgresql-partitions) for the present selections.
+
 ## Design searches
 
 | Search and source examined | Technique and boundary |

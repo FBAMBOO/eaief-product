@@ -137,6 +137,35 @@ Binding for every work package. Read together with `docs/architecture/architectu
 - A test is never deleted, skipped or loosened to make a build pass. If a test is wrong, fix it and say so in
   the report.
 
+### PostgreSQL partitions
+
+[Foundation CI](../../.github/workflows/ci.yml) runs 22 parts per PostgreSQL cell
+(ruling 278 on #98). PostgreSQL 14 and 19 each run on Python 3.11 and 3.15,
+giving 88 producer jobs and four evidence jobs. Twelve parts use the
+`workflow-` prefix. The other ten divide the default collection as follows.
+Module names in the table omit `test_` and `.py`.
+
+| Part | Selection |
+|---|---|
+| `contract-and-selected-acceptance` | Contracts except `workflow_engine`, plus acceptance `context_projection` and `catalogue_identity` |
+| `selected-verification-acceptance` | Acceptance `s1_verification`, `generated_verification`, `verification_lifecycle` and `verification_gate_conditions` |
+| `pinned-acceptance` | The eight `PINNED_ACCEPTANCE` modules and `retrieval_relevance` |
+| `action-acceptance` | Acceptance `s4_actions`, `governed_execution_controls` and `governed_planning` |
+| `remaining-acceptance` | The rest of the acceptance directory |
+| `action-resilience` | Resilience `action_crash_recovery`, `compensation_claim`, `execution_fences` and `governed_plan_conflict` |
+| `suites-and-requirements` | The rest of resilience, including `budget_concurrency`, all of perf, security and unit, and integration `budget_ledger` and `default_requirements` |
+| `governed-integration` | The six `GOVERNED_INTEGRATION` modules |
+| `pinned` | The ten `PINNED_INTEGRATION` modules plus `enrichment` and `requirement_gates` |
+| `other-tests` | All default tests outside the other 21 selections |
+
+[Selection guards](../../tests/contract/test_proof_selection.py) bind names to
+paths and compare each command's collection with its expected nodes. Each
+default node has one owner per family. The [evidence guards](../../tests/contract/test_postgres_evidence.py)
+check each part's XML and coverage paths. The delivery step checks all reports
+and producer status. The [PostgreSQL checker](../../tools/check_postgres_run.py)
+then reads each of the 22 reports once, and coverage combines one input per
+part before applying the three 85% floors. Core retains its own 17 selections.
+
 ### Test environment for partitioned Linux jobs
 
 On pull requests, only the Core and PostgreSQL partitions use a private 2 GiB tmpfs
