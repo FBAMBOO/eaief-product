@@ -319,6 +319,51 @@ def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_p
     assert selected == selected_nodes(nodes_by_module(default_collection), part)
 
 
+def configured_coverage_floor() -> Decimal:
+    with (ROOT / "pyproject.toml").open("rb") as config:
+        addopts = tomllib.load(config)["tool"]["pytest"]["ini_options"]["addopts"]
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--cov-fail-under", required=True, type=Decimal)
+    configured, _ = parser.parse_known_args(
+        shlex.split(addopts) if isinstance(addopts, str) else addopts
+    )
+    return configured.cov_fail_under
+
+
+def matches_coverage_floor(flags: list[str], floor: Decimal) -> bool:
+    number = re.fullmatch(r"--fail-under(?:=| )([0-9]+(?:\.[0-9]+)?)", " ".join(flags))
+    return number is not None and Decimal(number[1]) == floor
+
+
+def test_postgres_reports_enforce_the_configured_coverage_floor() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    job = workflow["jobs"]["postgres-evidence"]
+    assert not job.get("env")
+    steps = job["steps"]
+    (combine,) = [s for s in steps if "coverage combine" in s.get("run", "")]
+    reports = [
+        step
+        for step in steps[steps.index(combine) + 1 :]
+        if "coverage report" in step.get("run", "")
+    ]
+    assert len(reports) == 3
+    for step in (combine, *reports):
+        assert "if" not in step and not step.get("env")
+    floor = configured_coverage_floor()
+    scopes = set()
+    for report in reports:
+        assert "\n" not in report["run"].strip()
+        args = shlex.split(report["run"])
+        assert args[:5] == ["uv", "run", "--no-sync", "coverage", "report"]
+        assert matches_coverage_floor(args[6:], floor)
+        scopes.add(args[5])
+    assert scopes == {
+        "--show-missing",
+        "--include=*/eaief/model/*",
+        "--include=*/eaief/adapters/storage/postgres/*",
+    }
+
+
 def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     jobs = workflow["jobs"]
@@ -418,13 +463,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     assert len(set(expected)) == len(expected), "Coverage filenames collide after download"
     assert sorted(map(Path, command[6:])) == sorted(expected)
 
-    with (ROOT / "pyproject.toml").open("rb") as config:
-        addopts = tomllib.load(config)["tool"]["pytest"]["ini_options"]["addopts"]
-    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    parser.add_argument("--cov-fail-under", required=True, type=Decimal)
-    configured, _ = parser.parse_known_args(
-        shlex.split(addopts) if isinstance(addopts, str) else addopts
-    )
+    floor = configured_coverage_floor()
 
     def reports_at_floor(line: str, *, package: bool = False) -> bool:
         # Retain shell quoting: single quotes would prevent expansion of $package.
@@ -443,8 +482,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
                 for flag in flags
                 if flag not in ("--include=*", '--include="*"', "--include='*'")
             ]
-        number = re.fullmatch(r"--fail-under(?:=| )([0-9]+(?:\.[0-9]+)?)", " ".join(flags))
-        return number is not None and Decimal(number[1]) == configured.cov_fail_under
+        return matches_coverage_floor(flags, floor)
 
     after = [step for step in steps[steps.index(combine) + 1 :] if "run" in step]
     whole_reports = [
