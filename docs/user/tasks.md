@@ -113,6 +113,29 @@ the broker record that a person has to correct the effect. The engine
 does not know whether that has happened, so the task admits no further
 action, approved or not. Create a new task to go on.
 
+### When knowledge or evidence is lost under a task
+
+An open task that used a stopped [knowledge item](knowledge.md) is held
+until it has been assessed again. The engine does this by itself at the
+next stage: it returns to RUN-05 and builds a new package without the
+item. If the item only rests on the one that was stopped, the notice pass
+has to reach it first. Until then a resumed run is refused at its next
+model call, with a storage conflict, and keeps its lease. Wait for the
+pass, then resume. That takes at most the pass interval
+(`Runtime.notices`, 60 seconds by default) plus the lease.
+
+If a source record of the plan's package is deleted before the action
+ran, the task blocks and nothing runs. If the action has already run, it
+stays recorded as verified, because a deletion does not undo an external
+effect. The task blocks and delivers no result. To reverse the effect,
+request a compensation of its own.
+
+In hybrid mode an agent of the host can propose the plan. The engine
+then records no package as the basis of that plan, so a deletion of what
+the agent read does not stop the action. The approval and the policy
+decision still apply.
+[Issue 112](https://github.com/FBAMBOO/eaief-product/issues/112)
+
 ### What a restart repeats
 
 RUN-01 and RUN-02 commit together. If a worker stops during RUN-01,

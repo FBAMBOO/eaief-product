@@ -31,6 +31,8 @@ A finding selector can be written as the following JSON value. The task supplies
 }
 ```
 
+A profile can also name knowledge slots in its `knowledge` field. Whoever holds `admin.requirement.profile` decides through it what the tasks of a type select, and policy still decides each use. [Knowledge](knowledge.md)
+
 Set `channel` to `retrieval` for a passage requirement. Supply the stored retrieval result references for that requirement to `evaluate`. The gate checks the originating plan, task, author, current permission and cited object revision. A source ACL obligation must still pass. The age test uses the source capture time and the injected clock, including the boundary instant. An indeterminate age cannot satisfy a finite age limit. Provide `as_of` for effective time and `known_at` for recorded knowledge when evaluating a historical task.
 
 The specification and profile operations retain request identity. A repeated request with the same arguments returns its existing revision. The report includes the evaluated stage, every assessment, any unmet requirements and their reasons, and the conditions or clarifications the caller needs.
