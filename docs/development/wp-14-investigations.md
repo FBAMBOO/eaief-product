@@ -1155,8 +1155,9 @@ execution, which names its plan.
 - Trigger: a tool repeats the parameters of its action in its reply. The source
   behind the planning package is then deleted.
 - Expected: no reader gets the reply. States, references and digests stay.
-- Observed at `1cf80be`: every broker call that returns an execution returned
-  `output` byte for byte.
+- Observed in the review of round 3a: `read`, `cancel`, `compensation` and
+  `recover` returned `output`. From the code the other calls did too: all of
+  them returned the stored record.
 - Point of failure: the read. The reply is derived from the plan's package, so
   the check asks whether that package has an erased item. The run's checkpoints
   name the plan and its package, so no new record is needed and executions from
@@ -1203,8 +1204,10 @@ hold a digest of the effect, evidence references and a comparison.
   tells the second task and reports nothing more.
 
 Searches, run in parallel:
-- Failure point. Terms: "github controller reconcile error logged once per
-  attempt requeue rate limited source".
+- Failure point. Terms: "github source background worker loop discards
+  returned errors reconcile error logged once per attempt rate limited requeue
+  controller implementation tests". The results were mostly about
+  controller-runtime.
   - Read kubernetes-sigs/controller-runtime, tag v0.20.0,
     `pkg/internal/controller/controller.go` lines 320 to 332, and the
     `reconcile_total` cases in `controller_test.go`. The loop that calls the
@@ -1214,10 +1217,14 @@ Searches, run in parallel:
     so the growing wait bounds the reports too.
   - Its limits: it logs the error text. Here only the action and the principal
     are reported. Its test checks the counter, not the log line.
-- Containment point. Terms: "github alert queue full dropping warning metric
-  notifier source".
-  - Read prometheus/prometheus, tag v2.53.0, `notifier/notifier.go` lines 355
-    to 375 and `TestHandlerQueuing`. When work is held back the service goes on
-    and says what it held back.
+- Containment point. Terms: "github source permission denied background job
+  held back operator warning log metric keeps serving queue full dropping
+  warning implementation test". It returned articles and runbooks on queue
+  monitoring, and no implementation to read.
+  - Read instead, from a project already known to do this:
+    prometheus/prometheus, tag v2.53.0, `Send` in `notifier/notifier.go` and
+    `TestHandlerQueuing`. When the queue is full the service goes on, logs a
+    warning with the number held back and counts it. The test checks the
+    queue, not the warning.
   - Taken: gates go on refusing while the operator is told.
   - Its limits: it drops alerts. The pass drops nothing; the work stays due.
