@@ -325,6 +325,11 @@ class Enforcement:
             # An exporter failure must never replace the public refusal.
             pass
 
+    async def warn(self, ctx: RequestContext, name: str, attributes: JsonObject) -> None:
+        """Tell the operator, through the telemetry that also carries enforcement failures."""
+        deadline = asyncio.get_running_loop().time() + self.timeout
+        await self._report_failure(ctx, name, attributes, deadline)
+
     async def record(
         self,
         unit: SecurityUnit,

@@ -31,10 +31,11 @@ from tests.acceptance.test_verification_delivery import part, publish, raw, rele
 from tests.acceptance.test_verification_witnesses import observe
 from tests.catalog.examples import finding, witnesses
 from tests.integration.test_knowledge_derived import support
-from tests.integration.test_knowledge_notices import history
+from tests.integration.test_knowledge_notices import APPLY, entries, history, refusing
 from tests.integration.test_knowledge_ordering import RULES, command, prepare
 from tests.integration.test_knowledge_use import publish as promoted
 from tests.oracles.workflow_history import ANALYSIS
+from tests.policy.examples import permit
 from tests.requirements.examples import meta, source
 from tests.workflow.active_knowledge import in_use, parents
 from tests.workflow.embedded import embedded_analysis
@@ -322,6 +323,65 @@ async def test_a_serving_engine_runs_the_notice_pass_on_its_own_interval(world, 
         with pytest.raises(RuntimeError, match="Injected"):
             await failing.tasks.serve()
         seen.append(moved)
+
+    await embedded_analysis(world, "cancelled", tmp_path, interruption=exercise)
+    assert seen
+
+
+@pytest.mark.case("knowledge-pass-served")
+async def test_a_refused_notice_pass_is_reported_to_the_operator(world, tmp_path):
+    """303.2 R2. Policy permits everything but the pass. The task that used the lost item hears of
+    the loss at once; the one that used an item resting on it does not, until the pass may run.
+    Each refusal in the audit reaches the operator once, naming the action and the principal.
+    Control: with the permit the pass does its work and reports nothing more."""
+    seen = []
+
+    async def exercise(w, ctx, engine, t, action, create, prompt, envelope, sent):
+        reports = []
+
+        class Operator:
+            async def log(self, context, point):
+                reports.append((context.tenant, point.name, point.attributes.unpack()))
+
+        w.service.telemetry = Operator()
+        direct, indirect = (w.target("task", "tsk") for _ in range(2))
+        case, base = await in_use(w, direct, "base")
+        _, item = await in_use(w, indirect, "resting", dependencies=(ref(base),))
+        await w.install(*refusing())
+        await revoke(w, case, base)
+        serving = Engine(replace(engine.config, notices=NoticeSettings(interval_seconds=0.05)))
+        ticks, tick = [], serving.tasks.notices.tick
+
+        async def counted():
+            ticks.append(await tick())
+            return ticks[-1]
+
+        async def refused():
+            return [e for e in await entries(w, APPLY) if e["outcome"] == "deny"]
+
+        async def idle(holder, *, sweep):
+            await anyio.sleep_forever()
+
+        serving.tasks.notices.tick, serving.tasks.workflow.tick = counted, idle
+        with anyio.fail_after(30):
+            async with anyio.create_task_group() as group:
+                group.start_soon(serving.tasks.serve)
+                while len(ticks) < 5:
+                    await anyio.sleep(0.05)
+                # Two attempts at once, then the pass waits: the clock of the scene stands still.
+                [keeper] = serving.tasks.notices.contexts
+                about = {"action": APPLY, "principal": keeper.principal}
+                said = (w.ctx.tenant, "eaief.knowledge.notice.refused", about)
+                assert reports == [said] * 2 and len(await refused()) == 2
+                assert await pending(w, direct) and not await pending(w, indirect)
+                assert (await history(w, item))[-1].state == "active"
+                await w.install(permit("*"))
+                while not await pending(w, indirect):
+                    await anyio.sleep(0.05)
+                assert (await history(w, item))[-1].state == "quarantined"
+                await serving.close()
+        assert reports == [said] * 2
+        seen.append(said)
 
     await embedded_analysis(world, "cancelled", tmp_path, interruption=exercise)
     assert seen

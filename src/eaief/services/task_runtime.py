@@ -62,6 +62,7 @@ from eaief.ports.workflow import Invocation, Publish, Stage, Step
 from eaief.ports.workflow_storage import dispatch_status, proposed_action, workflow_data
 from eaief.services.budget import BudgetedCalls, CallBudget
 from eaief.services.knowledge.learning import scheduling
+from eaief.services.knowledge.propagation import ACTION as NOTICE_ACTION
 from eaief.services.knowledge.propagation import NoticeSettings, Propagation
 from eaief.services.policy import Enforcement as Enforcement
 from eaief.services.requirements import Enrichment
@@ -189,6 +190,7 @@ async def _close(step: Step) -> Advance:
 
 # Stages that may return a task to RUN-05: an answer, a replan, or a knowledge re-evaluation.
 RETURNS = frozenset({*ROUTED, "RUN-17"})
+REFUSED_PASS = "eaief.knowledge.notice.refused"
 
 
 @dataclass(frozen=True)
@@ -395,8 +397,14 @@ class Tasks:
                 raise
 
     async def _serve_notices(self) -> None:
+        """A refusal is in the audit already; the operator hears of each one as well."""
         while not self._closed:
-            await self.notices.tick()
+            applied = await self.notices.tick()
+            for keeper in self.notices.contexts:
+                for code in applied.failed.get(keeper.tenant, ()):
+                    if code == PolicyDenied.code:
+                        about = JsonObject({"action": NOTICE_ACTION, "principal": keeper.principal})
+                        await self.gate.policy.warn(keeper, REFUSED_PASS, about)
             await anyio.sleep(self.config.notices.interval_seconds)
 
     def _prepare(self, name: str) -> Callable[[Invocation], Awaitable[Publish]]:
