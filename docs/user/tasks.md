@@ -100,9 +100,18 @@ plans again and compares the new plan with the task's earlier executions.
 
 A block stores a failed validation on the plan. Its detail names the
 earlier execution by identifier and revision. The queue write checks
-the same rule again. Each such resume spends one planning call. To let
-the action run again, compensate the earlier execution through the
-broker or require an approval for the action.
+the same rule again. Each such resume spends one planning call.
+
+To let the action run again, compensate the earlier execution through
+the broker **before** you resume the task. The resume stores a new plan,
+and the broker then refuses to reverse an action of the earlier one. If
+RUN-15 has already blocked the task, two ways remain: have the policy
+require an approval for the action and resume, or create a new task.
+
+An irreversible action cannot be compensated. A request to do so makes
+the broker record that a person has to correct the effect. The engine
+does not know whether that has happened, so the task admits no further
+action, approved or not. Create a new task to go on.
 
 ### What a restart repeats
 

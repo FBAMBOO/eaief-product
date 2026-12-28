@@ -6,6 +6,8 @@ from eaief import model as m
 from eaief.kernel.canonical import digest
 from eaief.kernel.refs import Ref
 from eaief.model.policy import reference
+from eaief.ports import transaction
+from eaief.ports.action_storage import ActionLink, action_data
 from eaief.services.approvals import ApprovalRequests
 from eaief.services.execution.journal import execution_ref
 from eaief.services.planning import action_digest
@@ -52,14 +54,20 @@ class Repeats:
 
     async def directly(self):
         """The task's first action by the requester's own calls, before the engine runs the task:
-        a validated plan, an approval by two people and one submission."""
+        a validated plan, one submission and, if policy asks for one, an approval by two people."""
         w, s, case = self.w, self.s, self.s.case
         task = asdict(self.op.task)
         plan = changed(case.plan, task=task)
         await case.planning.propose(w.request(), case.proposed(plan))
         await case.planning.validate(w.request(), case.validation(plan))
         intent = changed(s.intent, task=task, plan=asdict(case.ref("plan", plan)))
-        command = case.execution(intent)
+        self.asked = command = case.execution(intent)
+        ballot = await self._approved(command) if s.script["approval"] else None
+        self.earlier = await s.broker.request(w.request(), command, ballot)
+        assert self.earlier.state == "verified"
+
+    async def _approved(self, command):
+        w, s, case, intent = self.w, self.s, self.s.case, command.intent
         seen = await s.broker.assess(w.request(), command)
         binding = m.ApprovalBinding(
             plan=intent.plan,
@@ -77,8 +85,7 @@ class Repeats:
                 reason="Checked the first reading",
             )
             await s.broker.approvals.decide(w.request(person), vote)
-        self.earlier = await s.broker.request(w.request(), command, ballot)
-        assert self.earlier.state == "verified"
+        return ballot
 
     async def withdrawal(self):
         """The only source drops its record; the information stays stored."""
@@ -95,9 +102,10 @@ class Repeats:
         await delete_source(self.w, target)
         self.undo = self.another_source
 
-    async def small_window(self):
-        """A cause without a loss: the answering model's window no longer holds the package."""
-        adapter, held = self.tasks.config.adapter, self.tasks.context.destinations
+    async def small_window(self, adapter=None):
+        """A cause without a loss: a model's window no longer holds the package, by default the
+        answering model's."""
+        adapter, held = adapter or self.tasks.config.adapter, self.tasks.context.destinations
         before = held[adapter]
         held[adapter] = replace(before, budget=m.ContextBudget(maximum=1))
 
@@ -142,6 +150,13 @@ class Repeats:
             ):
                 found[row.id] = row
         return list(found.values())
+
+    async def manual(self):
+        """The record the broker keeps when it cannot reverse an action itself."""
+        async with transaction(self.w.database.store, self.w.ctx) as unit:
+            note = m.JsonObject({"reason": "compensation_unsupported"})
+            link = ActionLink(1, execution_ref(self.earlier), note)
+            await (await action_data(unit)).append("compensation-manual", self.earlier.id, link)
 
     async def ballots(self):
         """The state of each approval request, in the order they were asked."""
