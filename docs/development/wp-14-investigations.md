@@ -1099,3 +1099,125 @@ Research:
     delivered.
   - Its limits: TUF matches path patterns. Here authority is a set of
     subjects, domain and predicates.
+
+## Checkpoint 3 observations
+
+### A task that blocks after its action ran (#114, rulings 262 and 303)
+
+A task can stop at many points once one of its actions has run. Every way on
+passes RUN-15, where `standing_effects` asks what the earlier actions left.
+
+| Stage | Cause | Test |
+|---|---|---|
+| RUN-11 | the gate is blocked or not evaluated after a resume | resume without a readable source |
+| RUN-11 | a clarification is not answered in time | none |
+| RUN-12, RUN-13 | the context blocks or is not verified | the planning window at RUN-12, in the test that compensates first |
+| RUN-14 | erased basis, or the replan limit | none |
+| RUN-15 | erased basis | erased-plan-basis cases |
+| RUN-15 | an earlier action ran, or is not settled | repeated-action cases |
+| RUN-15 | the mode is below its minimum, or the ballot is refused or expires | none |
+| RUN-17 | compensated, or ended before submission | replan after a compensation, and an action that left no effect |
+| RUN-17 | the queue write is refused | the queue write checks again |
+| RUN-18 | erased item, withdrawal, or a window that is too small | repeated-action cases |
+| RUN-18 to RUN-05 | a knowledge item the task used is stopped; the task is **not** blocked | a knowledge stop after an action |
+
+The last row was found in the review of round 3a. The engine returns the task
+to RUN-05 by itself, so no resume is involved. The rule holds there too. If it
+read only the executions of the current plan, the task would complete with a
+second execution that nobody approved.
+
+A clarification that really runs out of time has not been observed by anybody.
+
+**Checks that no test held.** Three branches of the rule could be removed
+without a failing test: the check after the ballot, "the receipt of the
+compensation must match", and "a manual correction is not settled". Each now
+has a case that fails without it. The ballot case tells its check from the
+queue check by the stage: RUN-15 against RUN-17.
+
+**One window stays open.** The broker looks at the earlier actions twice: in
+the queue transaction, and again just before it submits. A change after the
+second look no longer stops the submission. The one natural way to reach it is
+a request to compensate an irreversible action, which records a manual
+correction at that moment. A check before an act always has a last look;
+ruling 303.3 accepts this limit.
+
+**Executions from before the upgrade.** `main` has no table that says which
+executions belong to a plan. Migration 0013 derives the edge from the stored
+execution, which names its plan.
+- The test runs an action, removes the knowledge tables, sets the schema back
+  to 0012, upgrades and resumes. RUN-15 blocks and names the execution.
+- Without the derivation the task completes with a second execution.
+- Limit: the records are written by this branch, not by an installation of
+  `main`. The wire of an execution is the same in both.
+
+### The tool's reply after an erasure (303.2 R6, 229.36)
+
+- Trigger: a tool repeats the parameters of its action in its reply. The source
+  behind the planning package is then deleted.
+- Expected: no reader gets the reply. States, references and digests stay.
+- Observed at `1cf80be`: every broker call that returns an execution returned
+  `output` byte for byte.
+- Point of failure: the read. The reply is derived from the plan's package, so
+  the check asks whether that package has an erased item. The run's checkpoints
+  name the plan and its package, so no new record is needed and executions from
+  before the upgrade are covered.
+- Containment: the broker works on the stored revision and only its callers get
+  the shortened one. A compensation and a recovery after the erasure still
+  verify.
+- Raw: the stored execution keeps its reply. Delivered: the execution without
+  `output`, with the stored revision's digest. The digest no longer matches the
+  content that is returned, so a reader can tell that something is held back.
+- Control: with the package intact, all ten calls return the stored revision
+  unchanged.
+- Every reader is refused, one with audit rights included, as 231.5 reads AC-16.
+  No permission exists today that would tell such a reader apart.
+- Research: the search for issue 63 above covers this failure (a record derived
+  from an erased input, read later). No new search.
+
+The routes, added to the table of 261.4 (c):
+
+| Route | Permission | After an erasure |
+|---|---|---|
+| `ExecutionBroker.read`, `assess` | `execution.read`, `intent.read` | the execution without `output` |
+| `queue`, `request`, `submit`, `resume` | as above, and the permit of the operation | the same |
+| `cancel`, `reconcile`, `recover`, `compensation` | as above, and the permit of the operation | the same |
+| `disposition` | `execution.read`, `intent.read` | a state |
+
+No service route returns a `Receipt`. The broker reads receipts itself. They
+hold a digest of the effect, evidence references and a comparison.
+
+### A refused notice pass (303.2 R2)
+
+- Trigger: policy permits the use of knowledge but not `knowledge.notice.apply`.
+  An item loses its evidence. One task used it; another used an item resting
+  on it.
+- Expected: the operator hears that the pass is refused.
+- Observed in the review of round 3a: the refusal was only in the audit.
+  `Tasks.serve` dropped the result of the pass. Nothing wrong was delivered:
+  the second task's gate and each new use refused.
+- Change: the serving loop reports each refusal through the telemetry that also
+  carries enforcement failures, once per audited refusal, with the action and
+  the principal. The packaged policy stays as it is; the policy guide names both
+  permits.
+- Control: once the permit is there, the pass quarantines the resting item,
+  tells the second task and reports nothing more.
+
+Searches, run in parallel:
+- Failure point. Terms: "github controller reconcile error logged once per
+  attempt requeue rate limited source".
+  - Read kubernetes-sigs/controller-runtime, tag v0.20.0,
+    `pkg/internal/controller/controller.go` lines 320 to 332, and the
+    `reconcile_total` cases in `controller_test.go`. The loop that calls the
+    reconciler counts and logs every returned error, in the same branch that
+    puts the request back with a growing wait.
+  - Taken: the loop that owns the pass reports the failure, once per attempt,
+    so the growing wait bounds the reports too.
+  - Its limits: it logs the error text. Here only the action and the principal
+    are reported. Its test checks the counter, not the log line.
+- Containment point. Terms: "github alert queue full dropping warning metric
+  notifier source".
+  - Read prometheus/prometheus, tag v2.53.0, `notifier/notifier.go` lines 355
+    to 375 and `TestHandlerQueuing`. When work is held back the service goes on
+    and says what it held back.
+  - Taken: gates go on refusing while the operator is told.
+  - Its limits: it drops alerts. The pass drops nothing; the work stays due.
