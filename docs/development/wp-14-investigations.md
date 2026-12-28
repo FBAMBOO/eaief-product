@@ -1147,8 +1147,14 @@ execution, which names its plan.
 - The test runs an action, removes the knowledge tables, sets the schema back
   to 0012, upgrades and resumes. RUN-15 blocks and names the execution.
 - Without the derivation the task completes with a second execution.
+- The test does not run `main`'s migrations. Compared once with the schema they
+  build at `0065fd8`, on SQLite and on PostgreSQL 14 and 19: tables, columns,
+  indexes, constraints, policies, functions and triggers are the same. On
+  SQLite two trigger names on `delivery_decisions` can be swapped, and are from
+  one run of `main` to the next.
 - Limit: the records are written by this branch, not by an installation of
-  `main`. The wire of an execution is the same in both.
+  `main`. The JSON schemas of the nine record types on this path are the same
+  in both.
 
 ### The tool's reply after an erasure (303.2 R6, 229.36)
 
