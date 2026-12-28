@@ -386,6 +386,12 @@ class Derivation:
         from eaief.services.knowledge.records import Writer
 
         repo = await unit.repository(Evidence)
+        closed = (await repo.history(ref.id))[-1].validity.superseded_at
+        if closed is not None:
+            # The index is an older copy than the record (229.40): the record keeps its closing
+            # instant, and its loss of standing was told when it was written.
+            await data.close_evidence(key, ref.id, closed)
+            return
         old = await repo.get(ref)
         # An explicit retry is permitted for a correction at its predecessor's physical tick.
         if old.validity.recorded_at >= self.policy.clock.now():
