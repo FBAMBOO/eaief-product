@@ -68,6 +68,12 @@ COPIES = {
     "comparison": (state("context-comparison", "context-diff-details"),),
     "knowledge": (rows("knowledge_active"),),
 }
+# Every case puts back every copy, in this order. The reads are shared out to keep each case short.
+READ = {
+    "sources": ("index", "catalogue", "gate"),
+    "results": ("comparison", "knowledge"),
+}
+assert tuple(copy for part in READ.values() for copy in part) == tuple(COPIES)
 
 
 async def taken(w):
@@ -214,7 +220,8 @@ async def ready(w, name):
 
 
 @pytest.mark.case("copy-restored-after-a-stop")
-async def test_a_copy_put_back_serves_nothing_that_was_stopped_since(world):
+@pytest.mark.parametrize("part", list(READ))
+async def test_a_copy_put_back_serves_nothing_that_was_stopped_since(world, part):
     """Raw: the rows about the deleted object are in the copy again. Delivered: each read refuses
     it, through an engine that was warm before the stop and through a fresh one, and serves the
     untouched side. Control: before the stop every read serves both sides."""
@@ -236,7 +243,7 @@ async def test_a_copy_put_back_serves_nothing_that_was_stopped_since(world):
     embedder = DeterministicEmbedder("copies", 16) if able else None
     await GovernedIndex(w.service, embedder=embedder).consume(w.request())
     reads, warm = Reads(w, t, pairs, (stranded, revoked, standing), embedder), restarted(w, t)
-    for copy in COPIES:
+    for copy in READ[part]:
         seen = await getattr(reads, copy)(*warm)
         with pytest.raises(AssertionError):
             reads.withheld(copy, seen, gone.obj, untouched.obj)
@@ -246,6 +253,8 @@ async def test_a_copy_put_back_serves_nothing_that_was_stopped_since(world):
     await revoke(w, case, revoked)
     for copy in COPIES:
         await put_back(w, saved[copy])
+        if copy not in READ[part]:
+            continue
         for services in (warm, restarted(w, t)):
             seen = await getattr(reads, copy)(*services)
             reads.withheld(copy, seen, gone.obj, untouched.obj)
