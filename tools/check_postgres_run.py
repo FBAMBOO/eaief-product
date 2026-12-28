@@ -25,6 +25,7 @@ PARTS = (
     "workflow-human",
     "workflow-actions",
     "workflow-repeats",
+    "workflow-effects",
     "workflow-ballots",
     "workflow-interruptions",
     "workflow-reversals",

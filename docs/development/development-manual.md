@@ -87,7 +87,7 @@ Binding for every work package. Read together with `docs/architecture/architectu
   rejects the configuration at startup. [Issue 18 measurements and controls](issue-18-policy-schedule-stall.md).
 - Before publication, apply the local ceilings to every item the push adds or affects
   (ruling 246.4). In Core and PostgreSQL, allow 30 seconds in every non-workflow part and
-  in `workflow-kit`, 75 seconds in the eleven parts with a 150-second watchdog and 150 seconds
+  in `workflow-kit`, 75 seconds in the twelve parts with a 150-second watchdog and 150 seconds
   in `workflow-reversals`. An item is affected if
   the push changes its module, any helper, fixture, `conftest` or configuration it uses,
   or any product module on its execution path. When in doubt, count it as affected.
@@ -140,9 +140,9 @@ Binding for every work package. Read together with `docs/architecture/architectu
 
 ### PostgreSQL partitions
 
-[Foundation CI](../../.github/workflows/ci.yml) runs 26 parts per PostgreSQL cell
-(ruling 278 on #98, rulings 249.3 and 302.3 on #99). PostgreSQL 14 and 19 each run on Python 3.11 and 3.15,
-giving 104 producer jobs and four evidence jobs. Thirteen parts use the
+[Foundation CI](../../.github/workflows/ci.yml) runs 27 parts per PostgreSQL cell
+(ruling 278 on #98, rulings 249.3, 302.3 and 309.4 on #99). PostgreSQL 14 and 19 each run on Python 3.11 and 3.15,
+giving 108 producer jobs and four evidence jobs. Fourteen parts use the
 `workflow-` prefix. The other thirteen divide the default collection as follows.
 Module names in the table omit `test_` and `.py`.
 
@@ -160,15 +160,15 @@ Module names in the table omit `test_` and `.py`.
 | `knowledge-store` | Integration `knowledge_storage` and `knowledge_ordering` |
 | `knowledge-use-a` | Integration `knowledge_context`, `_derived`, `_preservation`, `_reviews`, `_use` and `_verification` |
 | `knowledge-use-b` | Integration `knowledge_deletion`, `_feedback`, `_flags`, `_learning`, `_notices`, `_restart` and `_tasks` |
-| `other-tests` | All default tests outside the other 25 selections |
+| `other-tests` | All default tests outside the other 26 selections |
 
 [Selection guards](../../tests/contract/test_proof_selection.py) bind names to
 paths and compare each command's collection with its expected nodes. Each
 default node has one owner per family. The [evidence guards](../../tests/contract/test_postgres_evidence.py)
 check each part's XML and coverage paths. The delivery step checks all reports
 and producer status. The [PostgreSQL checker](../../tools/check_postgres_run.py)
-then reads each of the 26 reports once, and coverage combines one input per
-part before applying the three 85% floors. Core has its own 20 selections
+then reads each of the 27 reports once, and coverage combines one input per
+part before applying the three 85% floors. Core has its own 21 selections
 and runs the two `knowledge-use` parts as one.
 
 ### Test environment for partitioned Linux jobs

@@ -87,6 +87,8 @@ WORKFLOW_PARTS = {
     "workflow-actions": ("tests/integration/test_workflow_actions.py",),
     # Ruling 302.3: the resumes after an action leave workflow-actions for a part of their own.
     "workflow-repeats": ("tests/integration/test_workflow_repeats.py",),
+    # Ruling 309.4: the cases of rulings 303 and 309 leave workflow-repeats for a part of their own.
+    "workflow-effects": ("tests/integration/test_workflow_effects.py",),
     "workflow-ballots": ("tests/integration/test_workflow_ballots.py",),
     "workflow-interruptions": ("tests/integration/test_workflow_interruptions.py",),
     "workflow-reversals": ("tests/integration/test_workflow_reversals.py",),
@@ -106,6 +108,7 @@ SCENARIO_PARTS = {
     "workflow-human",
     "workflow-actions",
     "workflow-repeats",
+    "workflow-effects",
     "workflow-ballots",
     "workflow-interruptions",
     "workflow-receipts",
@@ -237,9 +240,9 @@ def test_only_the_scenario_and_reversal_entries_extend_the_item_timeout():
                 overridden.append(part["name"])
         assert sorted(overridden) == sorted(WORKFLOW_TIMEOUTS)
     # Also catch a shared option or an environment override outside the matrix.
-    assert str(workflow).count("faulthandler_timeout=150") == 22
+    assert str(workflow).count("faulthandler_timeout=150") == 24
     assert str(workflow).count("faulthandler_timeout=300") == 2
-    assert str(workflow).count("faulthandler") == 24
+    assert str(workflow).count("faulthandler") == 26
 
 
 def test_postgres_parts_partition_the_default_collection(default_collection) -> None:
@@ -266,7 +269,7 @@ def test_postgres_parts_partition_the_default_collection(default_collection) -> 
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 26
+    assert len(parts) == 27
     contract_modules = (
         "tests/acceptance/test_context_projection.py",
         "tests/acceptance/test_catalogue_identity.py",
@@ -343,7 +346,7 @@ def default_collection():
     return collected()
 
 
-@pytest.mark.parametrize("index", range(26))
+@pytest.mark.parametrize("index", range(27))
 def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
     """Run each real part separately to keep the item deadline independent of part count."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
@@ -425,7 +428,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
                 assert "if" not in block, block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 20
+    assert len(parts) == len({part["name"] for part in parts}) == 21
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
