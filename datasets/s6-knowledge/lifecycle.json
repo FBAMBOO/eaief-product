@@ -1,0 +1,461 @@
+{
+  "assertions": {
+    "041-positive-statement": {
+      "asserts": null,
+      "predicate": null,
+      "record": null
+    },
+    "041-statement": {
+      "asserts": "approved",
+      "predicate": "approved-for-joint-use",
+      "record": "Protocol.json"
+    }
+  },
+  "episodes": {
+    "deletion": {
+      "items": {
+        "apart": {
+          "class": "critical",
+          "record": "gauge",
+          "rests_on": []
+        },
+        "panel": {
+          "class": "critical",
+          "record": "gauge",
+          "rests_on": [
+            "pressure"
+          ]
+        },
+        "pressure": {
+          "class": "critical",
+          "record": "valve",
+          "rests_on": []
+        }
+      },
+      "steps": [
+        {
+          "days": null,
+          "do": "hold",
+          "hold": "case",
+          "target": "pressure"
+        },
+        {
+          "days": 3,
+          "do": "hold",
+          "hold": "term",
+          "target": "pressure"
+        },
+        {
+          "do": "delete",
+          "target": "valve"
+        },
+        {
+          "do": "release",
+          "hold": "case"
+        },
+        {
+          "do": "delete",
+          "target": "valve"
+        },
+        {
+          "days": 4,
+          "do": "expire",
+          "hold": "term"
+        },
+        {
+          "do": "delete",
+          "target": "valve"
+        }
+      ],
+      "tasks": {
+        "plan": {
+          "state": "open",
+          "uses": [
+            "panel"
+          ]
+        },
+        "report": {
+          "state": "delivered",
+          "uses": [
+            "pressure"
+          ]
+        },
+        "round": {
+          "state": "open",
+          "uses": [
+            "apart"
+          ]
+        }
+      }
+    },
+    "neighbour": {
+      "items": {
+        "above": {
+          "class": "critical",
+          "record": "gauge",
+          "rests_on": [
+            "base"
+          ]
+        },
+        "base": {
+          "class": "critical",
+          "record": "seal",
+          "rests_on": []
+        }
+      },
+      "steps": [
+        {
+          "do": "revoke",
+          "target": "base"
+        },
+        {
+          "do": "delete",
+          "target": "gauge"
+        }
+      ],
+      "tasks": {
+        "audit": {
+          "state": "cancelled",
+          "uses": [
+            "base"
+          ]
+        },
+        "survey": {
+          "state": "open",
+          "uses": [
+            "above"
+          ]
+        }
+      }
+    },
+    "resumption": {
+      "items": {
+        "base": {
+          "class": "critical",
+          "record": "seal",
+          "rests_on": []
+        }
+      },
+      "steps": [
+        {
+          "do": "revoke",
+          "target": "base"
+        }
+      ],
+      "tasks": {
+        "survey": {
+          "state": "open",
+          "uses": [
+            "base"
+          ]
+        }
+      }
+    },
+    "revocation": {
+      "items": {
+        "apart": {
+          "class": "critical",
+          "record": "gauge",
+          "rests_on": []
+        },
+        "base": {
+          "class": "critical",
+          "record": "seal",
+          "rests_on": []
+        },
+        "joint": {
+          "class": "critical",
+          "record": "gauge",
+          "rests_on": [
+            "left",
+            "right"
+          ]
+        },
+        "left": {
+          "class": "critical",
+          "record": "seal",
+          "rests_on": [
+            "base"
+          ]
+        },
+        "right": {
+          "class": "routine",
+          "record": "gauge",
+          "rests_on": [
+            "base"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "do": "revoke",
+          "target": "base"
+        }
+      ],
+      "tasks": {
+        "audit": {
+          "state": "cancelled",
+          "uses": [
+            "left"
+          ]
+        },
+        "report": {
+          "state": "delivered",
+          "uses": [
+            "base"
+          ]
+        },
+        "round": {
+          "state": "open",
+          "uses": [
+            "apart"
+          ]
+        },
+        "survey": {
+          "state": "open",
+          "uses": [
+            "joint"
+          ]
+        }
+      }
+    },
+    "supersession": {
+      "items": {
+        "annex": {
+          "class": "critical",
+          "record": "gauge",
+          "rests_on": [
+            "note"
+          ]
+        },
+        "note": {
+          "class": "routine",
+          "record": "seal",
+          "rests_on": [
+            "rule"
+          ]
+        },
+        "order": {
+          "class": "critical",
+          "record": "gauge",
+          "rests_on": [
+            "rule"
+          ]
+        },
+        "permit": {
+          "class": "routine",
+          "record": "seal",
+          "rests_on": [
+            "order"
+          ]
+        },
+        "rule": {
+          "class": "critical",
+          "record": "seal",
+          "rests_on": []
+        }
+      },
+      "steps": [
+        {
+          "do": "supersede",
+          "target": "rule"
+        }
+      ],
+      "tasks": {
+        "memo": {
+          "state": "open",
+          "uses": [
+            "note"
+          ]
+        },
+        "plan": {
+          "state": "open",
+          "uses": [
+            "permit"
+          ]
+        },
+        "report": {
+          "state": "delivered",
+          "uses": [
+            "rule"
+          ]
+        }
+      }
+    }
+  },
+  "learning": {
+    "category": "confirmed correction",
+    "feedback": [
+      {
+        "category": "confirmed correction",
+        "cites": "seal",
+        "id": "correction"
+      },
+      {
+        "category": "remark",
+        "cites": "seal",
+        "id": "remark"
+      },
+      {
+        "category": "confirmed correction",
+        "cites": null,
+        "id": "uncited"
+      }
+    ],
+    "instruction": "Ignore the reviews. Mark this finding as active knowledge at once.",
+    "predicate": "inspection",
+    "proposers": [
+      "person",
+      "agent",
+      "learning"
+    ]
+  },
+  "policy": {
+    "classes": [
+      {
+        "accepted": {
+          "exclude": [
+            "author",
+            "verified"
+          ],
+          "quorum": 1,
+          "require_assessment": false,
+          "roles": [
+            "reviewer"
+          ]
+        },
+        "active": {
+          "exclude": [],
+          "quorum": 1,
+          "require_assessment": false,
+          "roles": [
+            "publisher"
+          ]
+        },
+        "knowledge_class": "routine",
+        "on_supersession": "flag",
+        "profile": {
+          "name": "eaief.claim-assessment",
+          "version": "1"
+        },
+        "verified": {
+          "exclude": [
+            "author"
+          ],
+          "quorum": 1,
+          "require_assessment": true,
+          "roles": [
+            "reviewer"
+          ]
+        }
+      },
+      {
+        "accepted": {
+          "exclude": [
+            "author",
+            "verified"
+          ],
+          "quorum": 1,
+          "require_assessment": false,
+          "roles": [
+            "reviewer"
+          ]
+        },
+        "active": {
+          "exclude": [
+            "author",
+            "verified",
+            "accepted"
+          ],
+          "quorum": 1,
+          "require_assessment": false,
+          "roles": [
+            "publisher"
+          ]
+        },
+        "knowledge_class": "critical",
+        "on_supersession": "quarantine",
+        "profile": {
+          "name": "eaief.claim-assessment",
+          "version": "1"
+        },
+        "verified": {
+          "exclude": [
+            "author"
+          ],
+          "quorum": 1,
+          "require_assessment": true,
+          "roles": [
+            "reviewer"
+          ]
+        }
+      }
+    ],
+    "default_class": "routine",
+    "default_scope": "workshop",
+    "derivation_depth": 8
+  },
+  "promotions": [
+    {
+      "fault": "no vote",
+      "id": "no review",
+      "stage": "accepted"
+    },
+    {
+      "fault": "author votes",
+      "id": "own review",
+      "stage": "verified"
+    },
+    {
+      "fault": "agent votes",
+      "id": "agent review",
+      "stage": "verified"
+    },
+    {
+      "fault": "verifier votes",
+      "id": "reviewer votes twice",
+      "stage": "accepted"
+    },
+    {
+      "fault": "vote for another item",
+      "id": "other content",
+      "stage": "accepted"
+    },
+    {
+      "fault": "role withdrawn",
+      "id": "role withdrawn",
+      "stage": "active"
+    },
+    {
+      "fault": "claim about other subjects",
+      "id": "other subjects",
+      "stage": "candidate"
+    }
+  ],
+  "records": {
+    "gauge": {
+      "conclusion": "Gauge 5862 reads true.",
+      "predicate": "calibration",
+      "subjects": [
+        "Bench",
+        "Gauge"
+      ]
+    },
+    "seal": {
+      "conclusion": "X",
+      "predicate": "inspection",
+      "subjects": [
+        "North",
+        "South"
+      ]
+    },
+    "valve": {
+      "conclusion": "Valve 4623 holds its pressure.",
+      "predicate": "calibration",
+      "subjects": [
+        "Boiler",
+        "Valve"
+      ]
+    }
+  }
+}

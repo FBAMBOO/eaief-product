@@ -1,0 +1,321 @@
+{
+  "assertions": {
+    "041-positive-statement": "released",
+    "041-statement": "withheld"
+  },
+  "deletion": [
+    {
+      "closed": [],
+      "flagged": [],
+      "held": [],
+      "holds": [
+        "case"
+      ],
+      "invalid": [],
+      "items": {},
+      "refused": false,
+      "review": [],
+      "untouched": [
+        "apart",
+        "panel",
+        "plan",
+        "pressure",
+        "report",
+        "round"
+      ],
+      "withheld": []
+    },
+    {
+      "closed": [],
+      "flagged": [],
+      "held": [],
+      "holds": [
+        "case",
+        "term"
+      ],
+      "invalid": [],
+      "items": {},
+      "refused": false,
+      "review": [],
+      "untouched": [
+        "apart",
+        "panel",
+        "plan",
+        "pressure",
+        "report",
+        "round"
+      ],
+      "withheld": []
+    },
+    {
+      "closed": [],
+      "flagged": [],
+      "held": [],
+      "holds": [
+        "case",
+        "term"
+      ],
+      "invalid": [],
+      "items": {},
+      "refused": true,
+      "review": [],
+      "untouched": [
+        "apart",
+        "panel",
+        "plan",
+        "pressure",
+        "report",
+        "round"
+      ],
+      "withheld": []
+    },
+    {
+      "closed": [],
+      "flagged": [],
+      "held": [],
+      "holds": [
+        "term"
+      ],
+      "invalid": [],
+      "items": {},
+      "refused": false,
+      "review": [],
+      "untouched": [
+        "apart",
+        "panel",
+        "plan",
+        "pressure",
+        "report",
+        "round"
+      ],
+      "withheld": []
+    },
+    {
+      "closed": [],
+      "flagged": [],
+      "held": [],
+      "holds": [
+        "term"
+      ],
+      "invalid": [],
+      "items": {},
+      "refused": true,
+      "review": [],
+      "untouched": [
+        "apart",
+        "panel",
+        "plan",
+        "pressure",
+        "report",
+        "round"
+      ],
+      "withheld": []
+    },
+    {
+      "closed": [],
+      "flagged": [],
+      "held": [],
+      "holds": [],
+      "invalid": [],
+      "items": {},
+      "refused": false,
+      "review": [],
+      "untouched": [
+        "apart",
+        "panel",
+        "plan",
+        "pressure",
+        "report",
+        "round"
+      ],
+      "withheld": []
+    },
+    {
+      "closed": [
+        "report"
+      ],
+      "flagged": [
+        "report"
+      ],
+      "held": [
+        "plan"
+      ],
+      "holds": [],
+      "invalid": [
+        "report"
+      ],
+      "items": {
+        "panel": "quarantined",
+        "pressure": "quarantined"
+      },
+      "refused": false,
+      "review": [],
+      "untouched": [
+        "apart",
+        "round"
+      ],
+      "withheld": [
+        "report"
+      ]
+    }
+  ],
+  "learning": {
+    "offered": {
+      "accepted": "none",
+      "active": "used",
+      "candidate": "none",
+      "verified": "none"
+    },
+    "proposes": [
+      "correction"
+    ]
+  },
+  "neighbour": [
+    {
+      "closed": [
+        "audit"
+      ],
+      "flagged": [],
+      "held": [
+        "survey"
+      ],
+      "holds": [],
+      "invalid": [],
+      "items": {
+        "above": "quarantined",
+        "base": "revoked"
+      },
+      "refused": false,
+      "review": [],
+      "untouched": [],
+      "withheld": []
+    },
+    {
+      "closed": [],
+      "flagged": [],
+      "held": [],
+      "holds": [],
+      "invalid": [],
+      "items": {},
+      "refused": false,
+      "review": [],
+      "untouched": [
+        "above",
+        "audit",
+        "base",
+        "survey"
+      ],
+      "withheld": []
+    }
+  ],
+  "promotions": {
+    "agent review": {
+      "stays": "candidate",
+      "then": "active"
+    },
+    "no review": {
+      "stays": "verified",
+      "then": "active"
+    },
+    "other content": {
+      "stays": "verified",
+      "then": "active"
+    },
+    "other subjects": {
+      "stays": null,
+      "then": "active"
+    },
+    "own review": {
+      "stays": "candidate",
+      "then": "active"
+    },
+    "reviewer votes twice": {
+      "stays": "verified",
+      "then": "active"
+    },
+    "role withdrawn": {
+      "stays": "accepted",
+      "then": "active"
+    }
+  },
+  "resumption": [
+    {
+      "closed": [],
+      "flagged": [],
+      "held": [
+        "survey"
+      ],
+      "holds": [],
+      "invalid": [],
+      "items": {
+        "base": "revoked"
+      },
+      "refused": false,
+      "review": [],
+      "untouched": [],
+      "withheld": []
+    }
+  ],
+  "revocation": [
+    {
+      "closed": [
+        "audit",
+        "report"
+      ],
+      "flagged": [
+        "report"
+      ],
+      "held": [
+        "survey"
+      ],
+      "holds": [],
+      "invalid": [
+        "report"
+      ],
+      "items": {
+        "base": "revoked",
+        "joint": "quarantined",
+        "left": "quarantined",
+        "right": "quarantined"
+      },
+      "refused": false,
+      "review": [],
+      "untouched": [
+        "apart",
+        "round"
+      ],
+      "withheld": []
+    }
+  ],
+  "supersession": [
+    {
+      "closed": [
+        "report"
+      ],
+      "flagged": [
+        "report"
+      ],
+      "held": [
+        "plan"
+      ],
+      "holds": [],
+      "invalid": [
+        "report"
+      ],
+      "items": {
+        "order": "quarantined",
+        "permit": "quarantined",
+        "rule": "superseded"
+      },
+      "refused": false,
+      "review": [
+        "note"
+      ],
+      "untouched": [
+        "annex",
+        "memo"
+      ],
+      "withheld": []
+    }
+  ]
+}

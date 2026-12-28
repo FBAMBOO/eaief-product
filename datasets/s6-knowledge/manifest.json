@@ -1,0 +1,12 @@
+{
+  "content_digest": "sha256:1acf57580aa192a81f36dc0379a90b3239f119f2ef74db7b2174d20c45076b3a",
+  "files": {
+    "answer-key.json": "ad6ec114cee3ded89da0c7363e75766100573529d867d5d35f20b6cc9ce3ac9c",
+    "lifecycle.json": "756ed7c5aa8ad1ce15e2e7c40edc7c148133a2d3193e9dceedee3e6f1210b2f1"
+  },
+  "generator": "datasets/generate.py",
+  "id": "S6",
+  "scope": "English synthetic knowledge, its reviews, its users and what stops it",
+  "seed": 41,
+  "version": 1
+}
