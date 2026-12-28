@@ -1176,6 +1176,10 @@ execution, which names its plan.
   content that is returned, so a reader can tell that something is held back.
 - Control: with the package intact, all ten calls return the stored revision
   unchanged.
+- Not covered: a plan proposed directly through `Planning.propose`, outside a
+  task run. No product route builds one from a package, and neither the command
+  nor the plan has a field for one. A host can still copy package text into the
+  parameters by hand, and nothing records that.
 - Every reader is refused, one with audit rights included, as 231.5 reads AC-16.
   No permission exists today that would tell such a reader apart.
 - Research: the search for issue 63 above covers this failure (a record derived
