@@ -134,6 +134,10 @@ async def commitment(w: Writer, item: KnowledgeItem, ctx: RequestContext) -> tup
     for key in distinct(item.evidence):
         witness = await usable(w.unit, view, key, w.now)
         e = witness.evidence
+        # A record about other subjects supports nothing here, whatever it concludes (case 041).
+        # Whether it carries the conclusion stays with the reviewers and the delivery check.
+        if claim.subjects and e.subjects and not set(claim.subjects) <= set(e.subjects):
+            raise InvalidValue("Support must match the cited evidence.")
         support.update((witness.obj.provenance.source, e.object_ref))
         evidence.append([asdict(key), e.digest])
     dependencies: list[JsonValue] = []

@@ -14,7 +14,7 @@ from eaief.adapters.policy.builtin import BuiltinEngine
 from eaief.adapters.sources.local import MemoryConnector, MemoryOptions
 from eaief.adapters.sources.plugins import Factory
 from eaief.kernel.canonical import digest
-from eaief.kernel.errors import EAIEFError, InvalidValue, MissingRecord
+from eaief.kernel.errors import EAIEFError, InvalidValue, MissingRecord, StorageConflict
 from eaief.kernel.plugins import Plugin, discover_plugins
 from eaief.kernel.refs import Ref
 from eaief.model import InformationObject, JsonObject
@@ -217,6 +217,23 @@ async def test_never_deleted_record_stays_readable_through_earlier_snapshot(worl
     assert await fetched(w, s.service, s.current, s.s1, SIBLING) == LIVE
     assert (await page(w, s.service, s.current, s.s1))[SIBLING] == LIVE
     assert (await registered(w, s.service, s.first))[SIBLING] == LIVE
+
+
+@pytest.mark.parametrize("state", [SourceState.SUSPENDED, SourceState.REVOKED])
+async def test_an_undeleted_record_of_a_stopped_source_stays_readable(world, state):
+    """Stopping a source deletes no record (244.5): the guard withholds the deleted record as
+    before, and the others are re-fetched from the retained snapshot. A page of records needs a
+    source in service, whatever was deleted."""
+    w = world
+    s = await ingested(w)
+    await by_request(w, s)
+    stopped = await s.service.transition(w.request(), s.current, state)
+    for source in (s.first, stopped):
+        assert await fetched(w, s.service, source, s.s1) is MissingRecord
+        assert await fetched(w, s.service, source, s.s1, SIBLING) == LIVE
+        assert await registered(w, s.service, source) == {SIBLING: LIVE, TWIN: FIRST}
+        with pytest.raises(StorageConflict, match="no longer active"):
+            await page(w, s.service, source, s.s1)
 
 
 async def test_suppression_survives_a_restart(world):

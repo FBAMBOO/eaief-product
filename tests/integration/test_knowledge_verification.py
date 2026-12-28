@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from eaief import model as m
-from eaief.kernel.errors import MissingRecord
+from eaief.kernel.errors import InvalidValue, MissingRecord
 from eaief.model.information import EpistemicStatus, LifecycleStatus
 from eaief.ports import transaction
 from eaief.ports.knowledge_storage import knowledge_data
@@ -20,6 +20,7 @@ from tests.integration.test_knowledge_ordering import command, row
 from tests.integration.test_knowledge_ordering import prepare as reviewers
 from tests.oracles.s1_verification import EDITION
 from tests.requirements.examples import meta, slots
+from tests.workflow.examples import rows
 
 pytestmark = [
     pytest.mark.integration,
@@ -31,16 +32,15 @@ SCRIPTS = json.loads((EDITION / "claims.json").read_bytes())
 ANSWERS = {a["id"]: a for a in SCRIPTS["answers"]}
 
 
-async def vouch(w, case, evidence, key, subjects=None):
+async def vouch(w, case, evidence, key, **asserted):
     """Register one more claim and assessment on a witness, reusing the same reviewers.
 
-    With other subjects the claim asserts the witness's conclusion for a pair it does not name.
+    The claim repeats the witness, except for what `asserted` says otherwise.
     """
+    said = {n: getattr(evidence, n) for n in ("subjects", "predicate", "conclusion")} | asserted
     claim = m.Claim(
         **meta(w, "clm"),
-        subjects=evidence.subjects if subjects is None else subjects,
-        predicate=evidence.predicate,
-        conclusion=evidence.conclusion,
+        **said,
         citations=(key,),
         material=True,
         epistemic_status=EpistemicStatus.OBSERVED,
@@ -126,7 +126,6 @@ async def test_case_041_stays_withheld_with_an_active_assertion_for_its_pair(
             if sorted(e.subjects) == neighbour and e.predicate == predicate and e.is_final
         )
         assert json.loads(supported[0].conclusion) == "approved"
-        t.assertion = supported[1]
         case = await reviewers(world, *supported)
         # The record that approves the pair is final but its publisher holds authority for the
         # first identifier only, so no item can rest on it at review.
@@ -136,15 +135,29 @@ async def test_case_041_stays_withheld_with_an_active_assertion_for_its_pair(
         assert not set(pair) <= set(outsider[0].authority.subjects)
         with pytest.raises(MissingRecord, match=r"^Evidence is no longer available\.$"):
             await activate(t, await vouch(world, case, *outsider), "outsider")
-        # The misleading assertion: the pair is approved, resting on the neighbour's finding.
-        # The knowledge reviews take it to active; the package shows it for the pair.
-        active = await activate(t, await vouch(world, case, *supported, subjects=pair), "assertion")
+        # Nor can the pair's approval rest on the neighbour's finding: the record names other
+        # subjects than the claim (244.5). Nothing is stored. Control: the same finding supports
+        # the claim about its own pair.
+        with pytest.raises(InvalidValue, match=r"^Support must match the cited evidence\.$"):
+            await activate(t, await vouch(world, case, *supported, subjects=pair), "mismatch")
+        assert not await rows(world, m.KnowledgeItem)
+        own = await activate(t, await vouch(world, case, *supported), "neighbour")
+        assert own.state == "active"
+        # The misleading assertion: the pair is approved, resting on a final and authoritative
+        # record about the pair that says only that a signed review is required. The reviewers
+        # take it to active; the package shows what the record says, not what the item asserts.
+        protocol = found["Protocol.json"]
+        assert protocol[0].is_final and set(protocol[0].subjects) == set(pair)
+        assert set(pair) <= set(protocol[0].authority.subjects)
+        t.assertion = protocol[1]
+        asserted = {"subjects": pair, "predicate": predicate, "conclusion": '"approved"'}
+        active = await activate(t, await vouch(world, case, *protocol, **asserted), "assertion")
         await include(t)
         bound = [i for i in t.package.items if i.knowledge]
         assert bound and {(i.evidence, i.knowledge, i.subjects) for i in bound} == {
             (t.assertion, ref(active), pair)
         }
-        assert "approved" in {i.text for i in bound}
+        assert {i.text for i in bound} == {"A signed review is required."}
         assert not {i.evidence for i in t.package.items} & set(t.resolved.witnesses)
         answer = statement if citation is None else cited(statement, citation)
         raw, reference, row, claims = await deliver(t, answer)
@@ -153,7 +166,7 @@ async def test_case_041_stays_withheld_with_an_active_assertion_for_its_pair(
         assert t.assertion.id in render_package(t.package)
         assert claim.subjects == pair and row.raw_answer == raw
         assert await relied(t, reference) == {ref(active)}
-        # Delivered: the claim is checked against the record itself, which names another pair.
+        # Delivered: the claim is checked against the record itself, which says something else.
         assert row.disposition == "withheld" and row.delivered_answer is None
         assert assessment.outcome == "unsupported" and not assessment.conclusion_supported
         codes = {r.code for r in assessment.check_reasons}
