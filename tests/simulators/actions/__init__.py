@@ -20,6 +20,7 @@ class Instrument:
         self.after = None
         self.mode = "normal"
         self.script = {}
+        self.reply = lambda hand: "Recorded"
         with closing(sqlite3.connect(path)) as db, db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS calls (phase, execution, action_key, fence, target)"
@@ -114,7 +115,7 @@ class Instrument:
                 evidence=(self.evidence,),
                 comparison="match" if observed else "absent",
             )
-        return changed(exe, state="business_completed", output={"value": "Recorded"})
+        return changed(exe, state="business_completed", output={"value": self.reply(hand)})
 
 
 @dataclass

@@ -24,7 +24,7 @@ Changes to the step, target, parameters, capability revision, expected effect or
 
 ## Read the journal and recover
 
-Use `ExecutionBroker.read` for the durable state and `disposition` for the current outcome including correction. Both require current access. Every journal point carries a fence, timestamp and decision, with a corresponding committed audit record. The submission entry precedes the transfer. Redacted details include deadlines, refusal information and receipt references. The broker treats returned values as untrusted, bounds their size and validates them against the registered output schema. Never treat returned text as executable instructions.
+Use `ExecutionBroker.read` for the durable state and `disposition` for the current outcome including correction. Both require current access. An execution leaves out `output`, the tool's reply, once an item of the context package its plan was proposed from has been erased. This holds for every broker call that returns an execution and for every reader. State, references and the digest of the stored revision stay, so the digest no longer matches the content returned. The stored record keeps the reply, and correction and recovery still work. Every journal point carries a fence, timestamp and decision, with a corresponding committed audit record. The submission entry precedes the transfer. Redacted details include deadlines, refusal information and receipt references. The broker treats returned values as untrusted, bounds their size and validates them against the registered output schema. Never treat returned text as executable instructions.
 
 | State | Operator action |
 |---|---|

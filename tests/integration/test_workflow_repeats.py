@@ -1,12 +1,14 @@
 """A resumed task whose action already ran, and the block after it (#114, rulings 262 and 302)."""
 
 from dataclasses import asdict
+from datetime import timedelta
 
 import pytest
 
 from eaief import model as m
 from eaief.adapters.storage.operations import migrate
 from eaief.adapters.storage.schema import knowledge_indexes
+from eaief.kernel.canonical import canonical_json
 from eaief.kernel.refs import Ref
 from eaief.ports import transaction
 from eaief.ports.action_storage import ActionLink, action_data
@@ -22,7 +24,7 @@ from tests.workflow.action_checks import approve
 from tests.workflow.active_knowledge import in_use
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import rows
-from tests.workflow.outcomes import reversal_of
+from tests.workflow.outcomes import correct, reversal_of
 from tests.workflow.planning_checks import erased_routes
 from tests.workflow.repeats import Repeats
 
@@ -447,5 +449,60 @@ async def test_an_action_from_before_the_upgrade_still_counts(world, tmp_path):
         assert await r.again() == ("blocked", "RUN-15")
         assert await r.refusals() == [r.ran()]
         assert await r.executions() == [r.earlier] and r.counts() == counts
+
+    await embedded_analysis(world, "action-unconditional", tmp_path, exercise=exercise)
+
+
+@pytest.mark.ac("WP13-A5", "AC-16")
+@pytest.mark.case("erased-tool-reply")
+@pytest.mark.parametrize("basis", ["erased", "intact"])
+async def test_a_tool_reply_is_withheld_once_the_basis_of_its_plan_is_erased(
+    world, tmp_path, basis
+):
+    """303.2 R6 (229.36): the tool repeats the parameters in its reply.
+
+    Raw: the stored executions keep the reply, and the broker still reverses and recovers with it.
+    Delivered: every route that returns an execution leaves it out after the erasure, with the
+    state, references and digest of the stored revision. `intact`, the control, returns it whole.
+    """
+
+    async def exercise(*args):
+        r = Repeats(*args)
+        w, s, broker = r.w, r.s, r.s.broker
+        s.instrument.reply = lambda hand: canonical_json(hand.intent.parameters.unpack()).decode()
+        await r.first("small_window")
+        if basis == "erased":
+            await r.erasure()
+        (command,) = await rows(w, m.RequestExecution)
+        target, shown = execution_ref(r.earlier), {}
+        shown["read"] = await broker.read(w.request(), target)
+        for name in ("assess", "queue", "request"):
+            shown[name] = await getattr(broker, name)(w.request(), command)
+        for name in ("submit", "resume", "cancel"):
+            shown[name] = await getattr(broker, name)(w.request(), target)
+        again = s.case.command(m.ReconcileExecution, execution=target, reason="Read it again.")
+        shown["reconcile"] = await broker.reconcile(w.request(), again)
+        s.instrument.script["restore", "readback"] = "unavailable"
+        shown["compensation"] = await correct(w, s, r.earlier)
+        del s.instrument.script["restore", "readback"]
+        w.database.clock.advance(timedelta(hours=1))
+        (shown["recover"],) = await broker.recover(w.request(), 10)
+        assert shown["recover"].id == shown["compensation"].id != r.earlier.id
+        assert shown["recover"].state == "verified"
+
+        async with transaction(w.database.store, w.ctx, write=False) as unit:
+            executions = await unit.repository(m.Execution)
+            stored = {n: await executions.get(execution_ref(x)) for n, x in shown.items()}
+        said = canonical_json(command.intent.parameters.unpack()).decode()
+        for name, row in shown.items():
+            kept = stored[name]
+            assert kept.output.unpack()["value"] == said, name
+            assert row.digest == kept.digest, name
+            if basis == "intact":
+                assert row == kept, name
+            else:
+                assert row.output is None and "output" not in row.model_dump(mode="json"), name
+                fields = set(type(row).model_fields) - {"output"}
+                assert all(getattr(row, f) == getattr(kept, f) for f in fields), name
 
     await embedded_analysis(world, "action-unconditional", tmp_path, exercise=exercise)
