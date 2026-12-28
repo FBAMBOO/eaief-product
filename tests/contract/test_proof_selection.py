@@ -420,6 +420,11 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     ]
     for job in (producer, consumer):
         assert "defaults" not in job
+        (checkout,) = [s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@")]
+        assert checkout["with"] == {"persist-credentials": False}
+        assert checkout["with"]["persist-credentials"] is False
+        (setup,) = [s for s in job["steps"] if s.get("uses") == "./.github/actions/python"]
+        assert setup["with"] == {"python": "${{ matrix.python }}"}
         for block in (job, *job["steps"]):
             assert "continue-on-error" not in block, block
             if block is consumer or block is upload_step or block is status_step:
@@ -466,6 +471,8 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     assert "core-parts" in ([needs] if isinstance(needs, str) else needs)
     assert sorted(consumer["strategy"]["matrix"]["python"]) == sorted(matrix["python"])
     (test,) = [step for step in producer["steps"] if step.get("run", "").startswith("pytest ")]
+    (storage,) = [s for s in producer["steps"] if s.get("uses") == "./.github/actions/gate-tree"]
+    assert producer["steps"].index(storage) + 1 == producer["steps"].index(test)
     workflow_env = workflow.get("env", {})
     test_env = workflow_env | producer.get("env", {}) | test.get("env", {})
     assert set(test_env) == {"EAIEF_TEST_VECTOR", "COVERAGE_FILE"}

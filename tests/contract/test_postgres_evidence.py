@@ -75,28 +75,45 @@ def test_postgres_jobs_keep_the_fixture_and_tool_environment() -> None:
     workflow = yaml.safe_load((github / "workflows/ci.yml").read_text(encoding="utf-8"))
     assert "defaults" not in workflow
     # An extra step could affect later commands through a script or GITHUB_PATH.
-    # Identify unnamed commands by their prefix. Report scopes are checked separately.
-    common = [
-        ("uses", "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"),
-        ("uses", "./.github/actions/python"),
-        ("run", "uv sync --locked --extra dev"),
-    ]
-    report = ("run", "uv run --no-sync coverage report")
+    # Only commands with separately checked arguments use a prefix.
+    checkout = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    python = "./.github/actions/python"
+    upload = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+    download = "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
+    delivery = "Check JUnit delivery and producer status"
+    cell = "postgres-${{ matrix.database }}-${{ matrix.python }}"
+    part = "${{ matrix.part.name }}"
+    inputs = {
+        checkout: {"persist-credentials": False},
+        python: {"python": "${{ matrix.python }}"},
+        upload: {
+            "name": f"{cell}-{part}",
+            "path": f"coverage.{part}\npostgres-{part}.xml\n",
+            "if-no-files-found": "error",
+        },
+        download: {"pattern": f"{cell}-*", "merge-multiple": True},
+    }
+    common = [("uses", checkout), ("uses", python)]
+    sync = "uv sync --locked --extra dev"
+    vector = "${{ matrix.database == '19' && matrix.python == '3.15' && '--extra vector' || '' }}"
+    report = ("prefix", "uv run --no-sync coverage report")
     expected = {
         "postgres": [
             *common,
+            ("run", f"{sync} --extra postgres {vector}"),
             ("name", "Pull the PostgreSQL fixture image before pytest"),
             ("name", "Record available processors"),
             ("uses", "./.github/actions/gate-tree"),
-            ("run", "uv run --no-sync pytest"),
-            ("uses", "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"),
+            ("prefix", "uv run --no-sync pytest"),
+            ("uses", upload),
         ],
         "postgres-evidence": [
             *common,
-            ("uses", "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"),
-            ("name", "Check JUnit delivery and producer status"),
-            ("run", "uv run --no-sync python tools/check_postgres_run.py"),
-            ("run", "uv run --no-sync python -W error -m coverage combine"),
+            ("run", sync),
+            ("uses", download),
+            ("name", delivery),
+            ("prefix", "uv run --no-sync python tools/check_postgres_run.py"),
+            ("prefix", "uv run --no-sync python -W error -m coverage combine"),
             report,
             report,
             report,
@@ -111,14 +128,38 @@ def test_postgres_jobs_keep_the_fixture_and_tool_environment() -> None:
             assert "GITHUB_ENV" not in step.get("run", ""), name
             kind = "uses" if key == "uses" else "run"
             assert step.keys() & {"uses", "run"} == {kind}, step
-            if key == "run":
+            if value in (upload, delivery):
+                assert step["if"] == "${{ !cancelled() }}", step
+            else:
+                assert "if" not in step, step
+            if value in inputs:
+                assert step["with"] == inputs[value], step
+                # In Python 0 and 1 compare equal to False and True.
+                if value == checkout:
+                    assert step["with"]["persist-credentials"] is False
+                if value == download:
+                    assert step["with"]["merge-multiple"] is True
+            if value == "Record available processors":
+                assert step["run"] == "nproc"
+            if key == "prefix":
                 prefix = value.split()
                 assert shlex.split(step["run"])[: len(prefix)] == prefix, step
             else:
                 assert step[key] == value, step
 
     # Local actions can export values to later steps outside the job's declared env.
+    action = (github / "actions/python/action.yml").read_text(encoding="utf-8")
+    assert action.count("GITHUB_ENV") == 2
+    (interpreter,) = [
+        step
+        for step in yaml.safe_load(action)["runs"]["steps"]
+        if step.get("uses", "").startswith("actions/setup-python@")
+    ]
+    assert interpreter["with"]["python-version"] == "${{ inputs.python }}"
+    # uv sync can pick a different interpreter even when setup-python got the matrix value.
+    assert not (ROOT / ".python-version").exists()
     setup = (github / "actions/gate-tree/setup.js").read_text(encoding="utf-8")
+    assert 'if (process.env.GITHUB_EVENT_NAME === "pull_request") {' in setup.splitlines()
     assert setup.count("GITHUB_ENV") == 1
     exports = r"""fs.appendFileSync(process.env.GITHUB_ENV, [
     `EAIEF_GATE_TREE=${root}`,
