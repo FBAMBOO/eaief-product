@@ -81,6 +81,7 @@ jobs:
               --ignore=tests/acceptance/test_context_witnesses.py
               --ignore=tests/acceptance/test_verification_gap_and_publication.py
               --ignore=tests/acceptance/test_context_calls.py
+              --ignore=tests/acceptance/test_s6_knowledge.py
           - name: workflow-kit
             selection: >-
               tests/contract/test_workflow_engine.py
@@ -161,6 +162,10 @@ jobs:
               tests/integration/test_knowledge_tasks.py
               tests/integration/test_knowledge_use.py
               tests/integration/test_knowledge_verification.py
+          - name: knowledge-lifecycle
+            selection: >-
+              tests/acceptance/test_s6_knowledge.py
+              -o faulthandler_timeout=150
           - name: other-tests
             selection: >-
               --ignore=tests/integration/test_workflow_authority.py
@@ -286,7 +291,7 @@ jobs:
             core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml
             core-workflow-human.xml core-workflow-actions.xml core-workflow-repeats.xml core-workflow-effects.xml core-workflow-ballots.xml
             core-workflow-interruptions.xml core-workflow-reversals.xml core-workflow-receipts.xml
-            core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use.xml
+            core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use.xml core-knowledge-lifecycle.xml
         run: &check-reports |
           python - <<'PY'
           import os
@@ -320,13 +325,13 @@ jobs:
           core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml
           core-workflow-human.xml core-workflow-actions.xml core-workflow-repeats.xml core-workflow-effects.xml core-workflow-ballots.xml
           core-workflow-interruptions.xml core-workflow-reversals.xml core-workflow-receipts.xml
-          core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use.xml
+          core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use.xml core-knowledge-lifecycle.xml
       - run: >-
           python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
           coverage.remaining-acceptance coverage.other-tests coverage.pinned
           coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery
           coverage.workflow-human coverage.workflow-actions coverage.workflow-repeats coverage.workflow-effects coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals coverage.workflow-receipts
-          coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use
+          coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use coverage.knowledge-lifecycle
       - run: python -m coverage report --fail-under=85
       - name: Enforce coverage of each implemented package
         shell: bash
@@ -441,6 +446,7 @@ jobs:
               --ignore=tests/acceptance/test_context_witnesses.py
               --ignore=tests/acceptance/test_verification_gap_and_publication.py
               --ignore=tests/acceptance/test_context_calls.py
+              --ignore=tests/acceptance/test_s6_knowledge.py
               --ignore=tests/acceptance/test_s4_actions.py
               --ignore=tests/acceptance/test_governed_execution_controls.py
               --ignore=tests/acceptance/test_governed_planning.py
@@ -554,6 +560,10 @@ jobs:
               tests/integration/test_knowledge_notices.py
               tests/integration/test_knowledge_restart.py
               tests/integration/test_knowledge_tasks.py
+          - name: knowledge-lifecycle
+            selection: >-
+              tests/acceptance/test_s6_knowledge.py
+              -o faulthandler_timeout=150
           - name: other-tests
             selection: >-
               --ignore=tests/integration/test_workflow_authority.py
@@ -707,7 +717,7 @@ jobs:
             postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
             postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-repeats.xml postgres-workflow-effects.xml postgres-workflow-ballots.xml
             postgres-workflow-interruptions.xml postgres-workflow-reversals.xml postgres-workflow-receipts.xml
-            postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml
+            postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml postgres-knowledge-lifecycle.xml
         run: *check-reports
       - run: >-
           uv run --no-sync python tools/check_postgres_run.py
@@ -717,7 +727,7 @@ jobs:
           postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
           postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-repeats.xml postgres-workflow-effects.xml postgres-workflow-ballots.xml
           postgres-workflow-interruptions.xml postgres-workflow-reversals.xml postgres-workflow-receipts.xml
-          postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml
+          postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml postgres-knowledge-lifecycle.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
@@ -725,7 +735,7 @@ jobs:
           coverage.action-acceptance coverage.action-resilience coverage.pinned-acceptance
           coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery
           coverage.workflow-human coverage.workflow-actions coverage.workflow-repeats coverage.workflow-effects coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals coverage.workflow-receipts
-          coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use-a coverage.knowledge-use-b
+          coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use-a coverage.knowledge-use-b coverage.knowledge-lifecycle
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85
