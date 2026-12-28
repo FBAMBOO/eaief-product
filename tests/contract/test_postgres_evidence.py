@@ -202,7 +202,7 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     assert set(matrix) == {"database", "python", "part"}
     assert evidence["strategy"]["matrix"] == {axis: matrix[axis] for axis in ("database", "python")}
     parts = [part["name"] for part in matrix["part"]]
-    assert len(parts) == len(set(parts)) == 27
+    assert len(parts) == len(set(parts)) == 28
     assert Counter(parts) == Counter(PARTS)
 
     steps = postgres["steps"]

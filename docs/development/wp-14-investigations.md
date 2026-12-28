@@ -1357,7 +1357,10 @@ Searches, run in parallel:
   dealt with once, and nothing else changed.
 - In the graph episodes the items a change names go through every review. The
   others are proposed and then activated directly, as in the scenes of
-  checkpoint 2. That keeps each case near 25 s.
+  checkpoint 2. That keeps each case near 25 s
+  alone and under a minute beside a second worker with coverage. One full engine
+  run takes most of it, so the suite has a CI part of its own with the 150 s
+  watchdog, `knowledge-lifecycle` (ruling 311.2).
 - The tenant with the same identifiers is compared row by row over every table.
 - The answer of a task whose package held a deleted record stays readable when
   it cites other evidence only. Its raw text and the model output do not. This

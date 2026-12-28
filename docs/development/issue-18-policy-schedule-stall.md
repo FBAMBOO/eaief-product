@@ -48,7 +48,7 @@ At the time of this investigation the normal item budget was 60 seconds. Postgre
 schedules retained their 3–6 second assertions. CI then had ten core cells, two wheel-smoke
 cells, four PostgreSQL cells and seven other jobs. See the [current testing standards](development-manual.md#4-testing-standards)
 for the watchdogs and [PostgreSQL partitions](development-manual.md#postgresql-partitions)
-for the 27 parts per cell.
+for the 28 parts per cell.
 
 ## Raw observations and delivered results
 

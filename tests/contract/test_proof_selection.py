@@ -57,9 +57,17 @@ KNOWLEDGE_USE_B = tuple(
 )
 KNOWLEDGE_USE = tuple(sorted((*KNOWLEDGE_USE_A, *KNOWLEDGE_USE_B)))
 # Linux Core runs knowledge use as one part; PostgreSQL runs it in two (ruling 249.3).
+# Ruling 311.2: the S6 suite runs in a part of its own, with the watchdog of a scenario part.
+KNOWLEDGE_LIFECYCLE = ("tests/acceptance/test_s6_knowledge.py",)
+EXTENDED = ("-o", "faulthandler_timeout=150")
 KNOWLEDGE_PARTS = {
-    "core-parts": {"knowledge-store": KNOWLEDGE_STORE, "knowledge-use": KNOWLEDGE_USE},
+    "core-parts": {
+        "knowledge-store": KNOWLEDGE_STORE,
+        "knowledge-use": KNOWLEDGE_USE,
+        "knowledge-lifecycle": KNOWLEDGE_LIFECYCLE + EXTENDED,
+    },
     "postgres": {
+        "knowledge-lifecycle": KNOWLEDGE_LIFECYCLE + EXTENDED,
         "knowledge-store": KNOWLEDGE_STORE,
         "knowledge-use-a": KNOWLEDGE_USE_A,
         "knowledge-use-b": KNOWLEDGE_USE_B,
@@ -115,9 +123,11 @@ SCENARIO_PARTS = {
     "workflow-reviews",
 }
 WORKFLOW_TIMEOUTS = {
-    **dict.fromkeys(SCENARIO_PARTS, ("-o", "faulthandler_timeout=150")),
+    **dict.fromkeys(SCENARIO_PARTS, EXTENDED),
     "workflow-reversals": ("-o", "faulthandler_timeout=300"),  # Rulings 198.5 and 204.5.
 }
+# The knowledge part is the only one outside the workflow- prefix (311.2).
+ITEM_TIMEOUTS = {**WORKFLOW_TIMEOUTS, "knowledge-lifecycle": EXTENDED}
 WORKFLOW_SELECTIONS = {
     name: paths + WORKFLOW_TIMEOUTS.get(name, ()) for name, paths in WORKFLOW_PARTS.items()
 }
@@ -220,7 +230,7 @@ def test_all_workflow_modules_are_explicitly_assigned(family):
     )
 
 
-def test_only_the_scenario_and_reversal_entries_extend_the_item_timeout():
+def test_only_the_scenario_knowledge_and_reversal_entries_extend_the_item_timeout():
     config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     options = config["tool"]["pytest"]["ini_options"]
     assert options["faulthandler_timeout"] == 60
@@ -235,14 +245,14 @@ def test_only_the_scenario_and_reversal_entries_extend_the_item_timeout():
         overridden = []
         for part in producer["strategy"]["matrix"]["part"]:
             args = shlex.split(command.replace("${{ matrix.part.selection }}", part["selection"]))
-            if part["name"] in WORKFLOW_TIMEOUTS:
-                assert tuple(args[-2:]) == WORKFLOW_TIMEOUTS[part["name"]], part
+            if part["name"] in ITEM_TIMEOUTS:
+                assert tuple(args[-2:]) == ITEM_TIMEOUTS[part["name"]], part
                 overridden.append(part["name"])
-        assert sorted(overridden) == sorted(WORKFLOW_TIMEOUTS)
+        assert sorted(overridden) == sorted(ITEM_TIMEOUTS)
     # Also catch a shared option or an environment override outside the matrix.
-    assert str(workflow).count("faulthandler_timeout=150") == 24
+    assert str(workflow).count("faulthandler_timeout=150") == 26
     assert str(workflow).count("faulthandler_timeout=300") == 2
-    assert str(workflow).count("faulthandler") == 26
+    assert str(workflow).count("faulthandler") == 28
 
 
 def test_postgres_parts_partition_the_default_collection(default_collection) -> None:
@@ -269,7 +279,7 @@ def test_postgres_parts_partition_the_default_collection(default_collection) -> 
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 27
+    assert len(parts) == 28
     contract_modules = (
         "tests/acceptance/test_context_projection.py",
         "tests/acceptance/test_catalogue_identity.py",
@@ -314,7 +324,11 @@ def test_postgres_parts_partition_the_default_collection(default_collection) -> 
         "remaining-acceptance": (
             "tests/acceptance",
             *ignores(
-                *contract_modules, *verification_modules, *pinned_acceptance, *action_acceptance
+                *contract_modules,
+                *verification_modules,
+                *pinned_acceptance,
+                *action_acceptance,
+                *KNOWLEDGE_LIFECYCLE,
             ),
         ),
         "action-acceptance": action_acceptance,
@@ -346,7 +360,7 @@ def default_collection():
     return collected()
 
 
-@pytest.mark.parametrize("index", range(27))
+@pytest.mark.parametrize("index", range(28))
 def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
     """Run each real part separately to keep the item deadline independent of part count."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
@@ -433,7 +447,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
                 assert "if" not in block, block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 21
+    assert len(parts) == len({part["name"] for part in parts}) == 22
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
@@ -454,7 +468,11 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
         KNOWLEDGE_STORE,
         KNOWLEDGE_USE,
         list(CORE_PINNED_ACCEPTANCE),
-        [acceptance, *ignores(*CORE_PINNED_ACCEPTANCE, *PINNED_ACCEPTANCE)],
+        [
+            acceptance,
+            *ignores(*CORE_PINNED_ACCEPTANCE, *PINNED_ACCEPTANCE, *KNOWLEDGE_LIFECYCLE),
+        ],
+        [*KNOWLEDGE_LIFECYCLE, *EXTENDED],
         ignores(
             *directories,
             *PINNED_INTEGRATION,
@@ -580,8 +598,8 @@ def nodes_by_module(default):
 
 def selected_nodes(modules, part):
     args = shlex.split(part["selection"])
-    if part["name"] in WORKFLOW_TIMEOUTS:
-        assert tuple(args[-2:]) == WORKFLOW_TIMEOUTS[part["name"]]
+    if part["name"] in ITEM_TIMEOUTS:
+        assert tuple(args[-2:]) == ITEM_TIMEOUTS[part["name"]]
         args = args[:-2]
     include = {Path(arg) for arg in args if not arg.startswith("--")}
     exclude = {Path(arg.removeprefix("--ignore=")) for arg in args if arg.startswith("--ignore=")}

@@ -34,6 +34,7 @@ PARTS = (
     "knowledge-store",
     "knowledge-use-a",
     "knowledge-use-b",
+    "knowledge-lifecycle",
 )
 
 REQUIRED = {
