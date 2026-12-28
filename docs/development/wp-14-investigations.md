@@ -1234,3 +1234,147 @@ Searches, run in parallel:
     queue, not the warning.
   - Taken: gates go on refusing while the operator is told.
   - Its limits: it drops alerts. The pass drops nothing; the work stays due.
+
+Containment for this failure, the second effect stopped at the queue even
+though a new plan asks for it (262.3; the failure point is in the table's rule
+and was researched in round 3a):
+- Terms: "github workflow engine source activity already completed not
+  re-executed on retry or reset side effect dedupe by workflow id existing
+  execution check before dispatch tests". It returned articles on idempotency,
+  among them Temporal's on keys built from the workflow id, and no code.
+- Read instead, from a project already known to do this: riverqueue/river, tag
+  v0.13.0,
+  [`river_job.sql` lines 229 to 235](https://github.com/riverqueue/river/blob/v0.13.0/riverdriver/riverpgxv5/internal/dbsqlc/river_job.sql#L229-L235)
+  and
+  [the unique insert test](https://github.com/riverqueue/river/blob/v0.13.0/client_test.go#L5792-L5806).
+  The insert itself finds a job with the same key in one of the named states
+  and returns that job as a skipped duplicate. The test inserts twice and gets
+  the first job back.
+- Taken: the check sits in the write that queues the action, not only in the
+  stage before it.
+- Its limits: a key is equal or not. Here an earlier effect may have been
+  compensated, so the queue write asks for its state and receipt, and it
+  refuses instead of returning the earlier execution.
+
+### An older copy of the catalogue could not catch up (229.40, 231.10)
+
+- Trigger: the catalogue's tables are put back from before a deletion or a
+  change of a record. The next derivation pass runs.
+- Expected: the pass replays what it missed.
+- Observed on SQLite, PostgreSQL 14 and 19: every pass failed with
+  `StorageConflict: The expected revision does not match the aggregate.` The
+  source never caught up. Nothing wrong was served meanwhile.
+- Point of failure: the older copy shows a witness as current that the record
+  has already closed. `_close_witness` then wrote the closing revision again.
+- Change: when the record is already closed, the pass takes the closing
+  instant from it and updates the copy only.
+- Containment: reads look at the live record head as well. That held already.
+- Original failure: the test failed before the change and fails with it taken
+  out, on all three. Control: a newer record is derived and served, and each
+  closed witness keeps its first closing revision.
+
+What each kind of copy does when it is put back after a revocation and a
+deletion, through an engine that is still warm and through a fresh one:
+
+| Copy | Served afterwards | Fault that the test catches |
+|---|---|---|
+| Index with vectors and position | nothing stopped, the control yes | the three index checks removed together |
+| Catalogue | the same | the check of the deletion mark |
+| Latest gate | the same | six checks removed together, the last at context assembly |
+| Stored comparison | the same | none possible: it stores positions and no text |
+| Knowledge slot | the same | the state check at use |
+
+One or two of the index checks, or fewer than all six for the gate, can go
+without a failing test, because the others still refuse.
+
+Limits:
+- Evidence derived after the copy was taken gets a new identifier when it is
+  derived again. What rested on the old one is refused.
+- A type binding registered after the copy has to be registered again.
+- An index put back without its position misses newer records until
+  `rebuild_from_store`.
+- `context_item_texts` also marks what was erased. Put back alone, the package
+  text stays withheld, but a model output that a deletion had closed is
+  readable again (seen on SQLite). These marks are denials and no copy. The
+  guide says never to restore that table alone. The code is unchanged.
+- The table `knowledge_copies` of migration 0013 is used by nothing.
+
+Searches, run in parallel:
+- Failure point. Terms: "github source projection replay after restore older
+  checkpoint event already applied skip version check idempotent event
+  sourcing projection tests". It returned articles, and no implementation.
+  - Read instead: pyeventsourcing/eventsourcing, tag v9.2.22,
+    [`system.py` lines 149 to 186](https://github.com/pyeventsourcing/eventsourcing/blob/v9.2.22/eventsourcing/system.py#L149-L186)
+    and
+    [`test_has_tracking_id`](https://github.com/pyeventsourcing/eventsourcing/blob/v9.2.22/eventsourcing/tests/persistence.py#L660-L693).
+    On a uniqueness error the follower asks whether this position was already
+    recorded. If so it goes on, and any other conflict is raised.
+  - Taken: only a record that is already closed is passed over. Every other
+    conflict still fails the pass.
+  - Its limits: position and result are in one store there and move together.
+    Here the copy is older than the record.
+- Containment point. Terms: "github source search index restored from old
+  snapshot deleted documents stale results verified against primary store
+  before returning implementation test". It returned product documentation on
+  snapshots, and no implementation.
+  - The research above on restoring a pre-deletion copy covers this side:
+    replay and reconcile against the live authority before serving.
+
+### A claim resting on a record about other subjects (244.5)
+
+- Trigger: an item claims a finding for one pair and cites the final finding
+  of a neighbouring pair.
+- Expected: no promotion.
+- Observed before the change: the item became active when its reviewers
+  approved it. The answer that repeated it was withheld at delivery.
+- Point of failure: the support check at proposal compared references, not
+  subjects. It now refuses a record that does not carry every subject of the
+  claim. With several records, each has to carry them all.
+- Containment: the delivery check, unchanged. Case 041 now has an active item
+  on a final, authoritative record about the pair that does not say what the
+  item asserts. Its answer is still withheld.
+- Raw: no item is stored for the refused proposal. Control: the same finding
+  supports a claim about its own pair, and that item becomes active.
+- Finding G: with the authority's subjects ignored, the test fails, because a
+  record whose publisher has authority over one of the two subjects is then
+  accepted.
+- Searches. Failure point: "github source knowledge base review approval
+  evidence subject entity mismatch claim supported by document about different
+  entity validation reject tests". It returned papers on correcting knowledge
+  bases and no project with this check. No-fit: they score a likely mismatch,
+  and here the identifiers are exact. Containment: the case 041 research of
+  WP-10 covers the check at delivery. No new search.
+
+### The S6 suite (229.41, 229.42)
+
+- `datasets/generate.py` declares records, items, reviewers, tasks and changes.
+  The key is the expansion of that graph. It imports nothing of the product.
+- The oracle reads the store and compares both ways: what the key names was
+  dealt with once, and nothing else changed.
+- In the graph episodes the items a change names go through every review. The
+  others are proposed and then activated directly, as in the scenes of
+  checkpoint 2. That keeps each case near 25 s.
+- The tenant with the same identifiers is compared row by row over every table.
+- The answer of a task whose package held a deleted record stays readable when
+  it cites other evidence only. Its raw text and the model output do not. This
+  is the reading rule of `docs/user/verification.md`.
+- The mutations found three weak tests. They are named in
+  [the mutation table](wp-14-mutations.md).
+
+### A pass over 1,000 open notices (245.7)
+
+One local run on PostgreSQL 19, with the default page of 20:
+
+| Pass | Time |
+|---|---|
+| nothing open | 0.02 s |
+| 1,000 notices naming one open task, three readings | 5.9, 6.1 and 5.5 s |
+| the same after the task is final: 1,000 effects closed | 146 s |
+| the next pass | 0.02 s |
+
+- Each closed effect is a transaction of its own with an audit entry, about
+  0.15 s.
+- Notices for an open task are read again by every pass. At the default
+  interval of 60 s that is about a tenth of the time.
+- PostgreSQL 14 read the 1,000 open notices in 6.6 to 6.8 s. Its closing pass
+  was not measured to the end.

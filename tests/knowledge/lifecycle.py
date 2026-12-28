@@ -5,8 +5,11 @@ from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
+
 from eaief import model as m
 from eaief.kernel.clock import ControllableClock
+from eaief.kernel.errors import MissingRecord
 from eaief.kernel.ids import IdGenerator
 from eaief.ports import transaction
 from eaief.ports.context_storage import context_data
@@ -236,6 +239,9 @@ class Play:
         else:
             assert do == "expire"
             w.database.clock.advance(timedelta(days=step["days"]))
+            # The hold ends at its time, not when the worker comes round.
+            with pytest.raises(MissingRecord, match="Preservation has ended"):
+                await holds.inspect(w.request(), self.held[step["hold"]])
             assert await holds.expire(w.request(), w.tenant, 10) == 1
 
     def labels(self):
