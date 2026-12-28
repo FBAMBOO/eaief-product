@@ -9,6 +9,7 @@ from eaief import model as m
 from eaief.adapters.storage.operations import migrate
 from eaief.adapters.storage.schema import knowledge_indexes
 from eaief.kernel.canonical import canonical_json
+from eaief.kernel.errors import InvalidValue
 from eaief.kernel.refs import Ref
 from eaief.ports import transaction
 from eaief.ports.action_storage import ActionLink, action_data
@@ -498,9 +499,13 @@ async def test_a_tool_reply_is_withheld_once_the_basis_of_its_plan_is_erased(
             kept = stored[name]
             assert kept.output.unpack()["value"] == said, name
             assert row.digest == kept.digest, name
+            wire = row.model_dump_json()
             if basis == "intact":
-                assert row == kept, name
+                assert row == kept == m.Execution.model_validate_json(wire), name
             else:
+                # The digest names the stored revision, so what is left does not parse (#132).
+                with pytest.raises(InvalidValue, match="digest does not match"):
+                    m.Execution.model_validate_json(wire)
                 assert row.output is None and "output" not in row.model_dump(mode="json"), name
                 fields = set(type(row).model_fields) - {"output"}
                 assert all(getattr(row, f) == getattr(kept, f) for f in fields), name
