@@ -27,7 +27,7 @@ from tests.integration.test_knowledge_verification import vouch
 from tests.knowledge.lifecycle import DATA, KEY, ROOT, RULES, STAGES, Play, SameIds, play
 from tests.oracles.knowledge import account, compare, everything
 from tests.policy.examples import make_world
-from tests.requirements.examples import meta
+from tests.requirements.examples import meta, revise
 from tests.workflow.examples import OPTIONS, rows
 
 pytestmark = [
@@ -49,6 +49,16 @@ def test_generated_knowledge_manifest():
     # No outcome of the key is empty over the whole set, so none is compared with nothing.
     rows = [row for name in EPISODES for row in KEY[name]]
     assert all(any(row[k] for row in rows) for k in rows[0])
+
+
+AUDITED = {
+    "revoke": "knowledge.revoke.committed",
+    "supersede": "knowledge.publish.committed",
+    "delete": "source.delete.committed",
+    "hold": "hold.place.committed",
+    "release": "hold.release.committed",
+    "expire": "hold.expire.committed",
+}
 
 
 async def answer(p, name):
@@ -92,6 +102,9 @@ async def test_a_change_reaches_exactly_its_dependants(world, tmp_path, name):
                     assert await refusal(p.use("report", item)) in ("MissingRecord", "UseRefused")
                 assert not (await p.engine.tasks.notices.tick()).failed
             after = await account(p.w)
+            # Who did it and why is in the audit, for a refusal as for a change.
+            done = after.audited - before.audited
+            assert done[AUDITED[step["do"]]], (step, done)
             made = {i.id for n, i in p.items.items() if n not in labels}
             compare(labels, p.products, before, after, expected, made)
         # The answer cites the seal record only. A flag alters nothing in it; once a record of its
@@ -193,44 +206,50 @@ async def test_an_active_item_decides_no_answer(world, tmp_path, name):
 
 
 REFUSED = {
-    "no vote": PolicyDenied,
-    "author votes": PolicyDenied,
-    "agent votes": PolicyDenied,
-    "verifier votes": PolicyDenied,
-    "vote for another item": InvalidValue,
-    "role withdrawn": PolicyDenied,
-    "claim about other subjects": InvalidValue,
+    "no vote": (PolicyDenied, "Review quorum not met at accepted"),
+    "author votes": (PolicyDenied, "ineligible for verified"),
+    "agent votes": (PolicyDenied, "ineligible for verified"),
+    "verifier votes": (PolicyDenied, "ineligible for accepted"),
+    "vote for another item": (InvalidValue, "Review does not match the next promotion"),
+    "role withdrawn": (PolicyDenied, "ineligible for active"),
+    "claim about other subjects": (InvalidValue, "Support must match the cited evidence"),
 }
+
+
+ITEM = {"record": "seal", "class": "critical", "rests_on": []}
 
 
 async def attempt(p, name, row):
     """Bring the item to the stage before, then try the stage with the row's one fault."""
     w, case, fault, stage = p.w, p.cases["seal"], row["fault"], row["stage"]
-    item = {"record": "seal", "class": "critical", "rests_on": []}
     if stage == "candidate":
         other = await vouch(w, case, *p.evidence["seal"], subjects=("North", "Valve"))
-        await p.propose(name, item, claim=other.claim)
+        await p.propose(name, ITEM, claim=other.claim)
         return
     index = STAGES.index(stage)
     for earlier in STAGES[:index]:
         await p.step(name, "seal", earlier)
     current, actor = p.items[name], case.actors[index]
-    if fault == "no vote":
-        pass
-    elif fault == "vote for another item":
-        read = current.model_copy(update={"content_digest": p.items["other"].content_digest})
+    if fault == "vote for another item":
+        read = revise(current, content_digest=p.items["other"].content_digest)
         await case.vote(read, stage, actor)
     elif fault == "role withdrawn":
         await case.vote(current, stage, actor)
         person = Ref("other_registered", actor.principal, 1, w.ctx.tenant)
         await w.identity.assign_roles(w.request(), person, ())
-    else:
-        voter = {"author votes": w.ctx, "agent votes": case.actors[3]}.get(fault, case.actors[0])
-        await case.vote(current, stage, voter)
+    elif fault != "no vote":
+        # The author of the own-review item is the person who otherwise verifies.
+        actor = case.actors[3] if fault == "agent votes" else case.actors[0]
+        await case.vote(current, stage, actor)
+    # Whoever voted, or should have, asks for the promotion.
+    case = replace(case, actors=(actor,) * 3)
     await case.promote(current, index)
 
 
-async def test_each_promotion_needs_its_own_review(world):
+@pytest.mark.parametrize(
+    "stages", [("candidate", "verified"), ("accepted", "active")], ids=["first", "last"]
+)
+async def test_each_promotion_needs_its_own_review(world, stages):
     """Each fault alone is refused and leaves the item where it was. Without it the same item
     becomes active, and only then is it served."""
     from tests.acceptance.test_verification_delivery import scene
@@ -240,19 +259,18 @@ async def test_each_promotion_needs_its_own_review(world):
     await p.records("seal", "valve")
     await p.propose("other", {"record": "valve", "class": "critical", "rests_on": []})
     p.tasks["reader"] = world.target("task", "tsk")
-    order = [r for r in DATA["promotions"] if r["fault"] != "role withdrawn"]
-    order += [r for r in DATA["promotions"] if r["fault"] == "role withdrawn"]
-    for row in order:
+    for row in (r for r in DATA["promotions"] if r["stage"] in stages):
         name, expected = row["id"], KEY["promotions"][row["id"]]
-        item = {"record": "seal", "class": "critical", "rests_on": []}
+        author = p.cases["seal"].actors[0] if row["fault"] == "author votes" else None
         if row["stage"] != "candidate":
-            await p.propose(name, item)
+            await p.propose(name, ITEM, ctx=author)
         before = await account(world)
-        with pytest.raises(REFUSED[row["fault"]]):
+        error, message = REFUSED[row["fault"]]
+        with pytest.raises(error, match=message):
             await attempt(p, name, row)
         if row["stage"] == "candidate":
             assert (await account(world)).items == before.items
-            await p.propose(name, item)
+            await p.propose(name, ITEM)
         else:
             assert (await account(world)).items[p.items[name].id][-1] == expected["stays"]
             assert await p.use("reader", name) is None
@@ -260,6 +278,9 @@ async def test_each_promotion_needs_its_own_review(world):
             person = p.cases["seal"].actors[STAGES.index(row["stage"])]
             who = Ref("other_registered", person.principal, 2, world.ctx.tenant)
             await world.identity.assign_roles(world.request(), who, ("reviewer", "publisher"))
+        if author:
+            # The control: the same content proposed by somebody else.
+            await p.propose(name, ITEM)
         first = STAGES.index(row["stage"]) if row["stage"] in STAGES else 0
         for stage in STAGES[first:]:
             await p.step(name, "seal", stage)

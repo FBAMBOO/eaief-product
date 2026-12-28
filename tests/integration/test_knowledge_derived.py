@@ -155,6 +155,11 @@ async def test_supersession_flags_or_quarantines_the_child_by_its_class(case, se
         assert await states(w, child) == ["quarantined"] and flags == ()
         assert await use.use(w.request(), task, scope, "derived") is None
     assert (await use.use(w.request(), task, scope, "inspection")).item.id == successor.id
+    # A second pass finds nothing to do: no second flag, no second transition.
+    again = await propagation(case).tick()
+    assert not again.failed and not again.flagged[w.ctx.tenant] + again.quarantined[w.ctx.tenant]
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        assert await (await knowledge_data(unit)).flagged(ref(child)) == flags
 
 
 @pytest.mark.case("knowledge-derived-default-quarantine")
