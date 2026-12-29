@@ -32,7 +32,7 @@ A class that the rules do not name is refused. A changed class rule takes effect
 
 A review names the content digest it was made for, and a vote for other content is refused. Only people count: a reviewer must be a principal of kind `human` with one of the roles, now and at the promotion. A vote stops counting when its voter loses the role or access to the evidence.
 
-A record supports a claim only if it carries every subject of the claim. Whether the record says what the claim says is for the reviewers to decide, and for the check of each answer.
+A record supports a claim only if it carries every subject of the claim. If a claim cites several records, this holds for each of them: remove a citation about fewer subjects, or split the claim. Whether the record says what the claim says is for the reviewers to decide, and for the check of each answer.
 
 ## Feedback and what an agent may propose
 

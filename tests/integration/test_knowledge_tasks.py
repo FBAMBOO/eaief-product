@@ -267,6 +267,21 @@ async def test_a_final_task_is_not_reopened(world, tmp_path):
     assert seen
 
 
+async def close_between_passes(serving):
+    """Close a serving engine while its notice pass holds no connection. The engine's own loop
+    says so: it has left the pass before, and the next one waits here instead of starting. On
+    SQLite a close that cancels a statement may never return (#23)."""
+    outside = anyio.Event()
+
+    async def held():
+        outside.set()
+        await anyio.sleep_forever()
+
+    serving.tasks.notices.tick = held
+    await outside.wait()
+    await serving.close()
+
+
 @pytest.mark.case("knowledge-pass-served")
 async def test_a_serving_engine_runs_the_notice_pass_on_its_own_interval(world, tmp_path):
     """The production caller of the pass (251.4). Nobody calls `tick`: a serving engine applies a
@@ -310,7 +325,7 @@ async def test_a_serving_engine_runs_the_notice_pass_on_its_own_interval(world, 
                 assert (await history(w, second))[-1].state == "active"
                 await revoke(w, case, second_base)
                 await quarantined(second)
-                await serving.close()
+                await close_between_passes(serving)
         moved = (await history(w, first))[-1]
         assert moved.created_by == serving.tasks.notices.contexts[0].principal
         failing = Engine(config)
@@ -379,7 +394,7 @@ async def test_a_refused_notice_pass_is_reported_to_the_operator(world, tmp_path
                 while not await pending(w, indirect):
                     await anyio.sleep(0.05)
                 assert (await history(w, item))[-1].state == "quarantined"
-                await serving.close()
+                await close_between_passes(serving)
         assert reports == [said] * 2
         seen.append(said)
 

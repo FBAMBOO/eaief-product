@@ -18,9 +18,11 @@ from eaief.services.knowledge import Holds, Knowledge, KnowledgeRules
 from eaief.services.knowledge.records import ref
 from eaief.services.verification.certificates import certify
 from tests.acceptance.test_context_lifecycle import build_s1
-from tests.integration.test_knowledge_ordering import RULES, command, row
+from tests.catalog.examples import Workshop, finding, witnesses
+from tests.integration.test_knowledge_ordering import RULES, command, prepare, row
 from tests.integration.test_knowledge_ordering import case as case
 from tests.policy.examples import permit
+from tests.requirements.examples import revise, source
 from tests.workflow.examples import engine, intake, pipeline, rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
@@ -328,6 +330,58 @@ async def test_forged_premises_alone_are_refused(case):
             await case.vote(item, "verified", case.actors[0], proofs=(forged,))
     await case.vote(item, "verified", case.actors[0], proofs=(certs[-1],))
     assert (await case.promote(item, 0)).state == "verified"
+
+
+@pytest.mark.case("every-record-carries-every-subject")
+async def test_each_cited_record_carries_every_subject_of_the_claim(world):
+    """244.5 as read in 313.6. A claim about a pair cites two records and one of them lacks a
+    subject: refused at the proposal, although the other carries both. Nothing is stored.
+    Control: with two records that carry the pair, the same claim becomes active knowledge."""
+    w = world
+    workshop = await Workshop(w).install()
+    pair = ("flue", "kiln")
+    records = {"both": finding(pair), "again": finding(pair), "half": finding(("kiln",))}
+    await source(workshop, records, pair)
+    workshop.later()
+    found = {e.locator: (e, key) for e, key in await witnesses(w)}
+    both, again, half = (found[name + ".json"] for name in records)
+    assert (both[0].subjects, half[0].subjects) == (pair, ("kiln",))
+    case = await prepare(w, *both)
+
+    async def cite(*cited):
+        """The pair's claim and its supported assessment, resting on these records."""
+        keys = tuple(key for _, key in cited)
+        cites = [asdict(key) for key in keys]
+        async with transaction(w.database.store, w.ctx) as unit:
+            claims = await unit.repository(m.Claim)
+            checks = await unit.repository(m.ClaimAssessment)
+            new = w.service.ids.new
+            claim = revise(await claims.get(case.claim), id=new("clm"), citations=cites)
+            fields = {"claim": asdict(ref(claim)), "witnesses": cites}
+            check = revise(await checks.get(case.assessment), id=new("asm"), **fields)
+            await claims.append(claim, 0)
+            await checks.append(check, 0)
+        proposal = command(
+            w,
+            w.ctx,
+            m.ProposeKnowledge,
+            claim=ref(claim),
+            evidence=keys,
+            series="inspection",
+            knowledge_class="high_risk",
+        )
+        return replace(case, claim=ref(claim), assessment=ref(check)), proposal
+
+    _, proposal = await cite(both, half)
+    with pytest.raises(InvalidValue, match=r"^Support must match the cited evidence[.]$"):
+        await case.service.execute(w.request(), proposal)
+    assert not await rows(w, m.KnowledgeItem)
+    supported, proposal = await cite(both, again)
+    item = await row(w, m.KnowledgeItem, await case.service.execute(w.request(), proposal))
+    for index, stage in enumerate(("verified", "accepted", "active")):
+        await supported.vote(item, stage, case.actors[index])
+        item = await supported.promote(item, index)
+    assert item.state == "active" and set(item.evidence) == {both[1], again[1]}
 
 
 @pytest.mark.case("last-covering-hold")

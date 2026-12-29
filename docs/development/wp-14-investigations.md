@@ -1333,7 +1333,10 @@ Searches, run in parallel:
   approved it. The answer that repeated it was withheld at delivery.
 - Point of failure: the support check at proposal compared references, not
   subjects. It now refuses a record that does not carry every subject of the
-  claim. With several records, each has to carry them all.
+  claim. With several records, each has to carry them all (313.6): a record
+  about one subject and a record about the other do not support a finding about
+  the pair. The test cites two records, one of which lacks a subject. It fails
+  when the check is removed and when the subjects of all records are added up.
 - Containment: the delivery check, unchanged. Case 041 now has an active item
   on a final, authoritative record about the pair that does not say what the
   item asserts. Its answer is still withheld.
@@ -1385,3 +1388,71 @@ One local run on PostgreSQL 19, with the default page of 20:
   interval of 60 s that is about a tenth of the time.
 - PostgreSQL 14 read the 1,000 open notices in 6.6 to 6.8 s. Its closing pass
   was not measured to the end.
+
+### An engine that stops during a SQLite statement (final gate, 313.3)
+
+- Trigger: `test_a_refused_notice_pass_is_reported_to_the_operator` closed a
+  serving engine while its notice pass, every 0.05 s, could be in the store.
+  It ran in `knowledge-use-b`, SQLite case, in the job for PostgreSQL 14.
+- Expected: the test and its event loop end.
+- Observed at `15f3f09`: the test body passed. Ending the loop then hung until
+  the 60 s watchdog stopped the worker. Seven more cases never ran. The engine's
+  `close` itself had returned.
+- Point of failure: the close of the connection whose statement was cancelled.
+  [SQLAlchemy](https://github.com/sqlalchemy/sqlalchemy/blob/41415001f434337e669e71944a15b3505c187c1e/lib/sqlalchemy/connectors/asyncio.py#L435-L450)
+  starts a shielded close. When the wait for it is cancelled too, it also asks
+  for a forced stop. The
+  [worker of aiosqlite](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py#L48-L70)
+  leaves at the first stop.
+  [The close](https://github.com/omnilib/aiosqlite/blob/v0.22.1/aiosqlite/core.py#L199-L214)
+  then queues a second one and waits for an answer that cannot come.
+- Point of containment: none today. `Tasks.close` cancels the scope of the sweep
+  and the pass, and nothing bounds what the driver does then. The WP-12
+  correction shields only the statements that open a write.
+- The defect is on `main`. WP-14 adds a second periodic user of the store.
+- Raw: a pending `_terminate_graceful_close` with one item in the queue of a
+  dead worker. Delivered: no wrong data and no wrong delivery was seen.
+
+| Reproduction on SQLite | Hung |
+|---|---|
+| A statement is cancelled and the loop ends at once, `15f3f09` | 14 of 16 |
+| The same at `main` `0065fd8` | 17 of 26 |
+| The test at `15f3f09` with one slow read in the pass | 4 of 4 |
+| The same slow read with the new closing | 0 of 20 |
+
+- Change in WP-14, tests only: `close_between_passes`. The next pass reports in
+  instead of starting, and the test closes the engine after that. The previous
+  pass has then left the store. In the 20 runs the read was still running when
+  the test asked for the close. When the engine was closed no connection was in
+  use, and the driver terminated none.
+- Control: without the report to the operator the test still fails, on SQLite,
+  PostgreSQL 14 and PostgreSQL 19.
+- The other test of WP-14 with this pattern,
+  `test_a_serving_engine_runs_the_notice_pass_on_its_own_interval`, closes the
+  same way now. The hold expiry worker is not affected: its close waits for the
+  pass in progress and cuts it off only at its deadline.
+
+Left to #23, with the adapter's stop and a bound on the close:
+- `test_runtime_entry_points_refuse_foreign_or_unbound_targets`, a test on
+  `main`, reaches the pattern twice. It closes a serving engine after a sleep of
+  0.5 s. It also lets the first sweep fail at once, which cancels the pass that
+  has just started. With the pass of WP-14 that cancels a statement and forces
+  the stop every time (5 of 5 runs, on `main` 0 of 5). The test passes, because
+  its loop runs on for more than a second: in the reproduction, no loop hung that
+  ended 0.1 s after the cancellation.
+- A trial that lets the driver stop only once: 0 of 2 hung. It is not finished.
+  The worker can outlive the loop and print `Event loop is closed`.
+- Whether the PostgreSQL driver has a similar defect.
+
+Searches:
+- Failure point. Terms: "aiosqlite Connection close cancelled stop called twice
+  future never resolves hang worker thread exited github issue 0.22". It
+  returned the issue list, changelogs and older reports, none of this case.
+- Containment point. Terms: "sqlalchemy asyncio terminate shield
+  _terminate_graceful_close _terminate_force_close cancelled aiosqlite event
+  loop hangs on shutdown github issue". It returned reports of closed loops and
+  no bound on a termination.
+- No-fit for both. The two sources above are the installed versions, read at
+  their tags. The WP-06 record (SQLite catalogue snapshot cleanup) and the WP-12
+  record (`_terminate_graceful_close`) describe the same pending close and are
+  reused.
