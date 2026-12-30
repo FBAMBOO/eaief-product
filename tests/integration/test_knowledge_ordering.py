@@ -461,13 +461,60 @@ async def test_an_item_out_of_use_is_deleted_without_a_second_transition(case):
     await stop(case, m.DeleteKnowledge, superseded)
     states, _, slots = await lifecycle(w, old, new)
     assert states[0][-2:] == ["superseded", "revoked"] and slots == [ref(new), ref(new)]
-    # A rejected item has no move to `revoked` and was never in use: refused, nothing written.
-    count, turned_down = len(await deletions(w)), await case.propose("turned down")
-    await stop(case, m.RejectKnowledge, turned_down)
-    rejected = replace(ref(turned_down), revision=turned_down.revision + 1)
-    with pytest.raises(InvalidValue, match="never in use"):
-        await stop(case, m.DeleteKnowledge, await row(w, m.KnowledgeItem, rejected))
-    assert len(await deletions(w)) == count
+
+
+@pytest.mark.case("knowledge-deletion")
+@pytest.mark.parametrize("route", ["candidate", "quarantined"])
+async def test_a_rejected_item_is_deleted_with_the_record_only(case, route):
+    """315.3: `rejected` has no way out and nothing can rest on it. Turned down as a candidate, or
+    active first, then quarantined, then rejected: the deletion adds its record, no revision and
+    no notice. Under a hold it is refused and writes nothing."""
+    w, holds = case.w, Holds(case.w.service)
+
+    async def latest(item):
+        async with transaction(w.database.store, w.ctx, False) as unit:
+            return (await (await unit.repository(m.KnowledgeItem)).history(item.id))[-1]
+
+    async def written():
+        async with transaction(w.database.store, w.ctx, False) as unit:
+            kinds = (m.KnowledgeItem, m.KnowledgeTransition, m.InvalidationNotice)
+            return [await (await unit.repository(kind)).list() for kind in kinds]
+
+    item = await case.propose()
+    if route == "quarantined":
+        for index, stage in enumerate(("verified", "accepted", "active")):
+            await case.vote(item, stage, case.actors[index])
+            item = await case.promote(item, index)
+        await stop(case, m.QuarantineKnowledge, item)
+    await stop(case, m.RejectKnowledge, await latest(item))
+    rejected = await latest(item)
+    states, _, _ = await lifecycle(w, item)
+    assert states[0][-2:] == [route, "rejected"] and ("active" in states[0]) == (
+        route == "quarantined"
+    )
+    before = await written()
+    keep = command(w, w.ctx, m.PlaceHold, target=ref(rejected), reason="Keep it.")
+    hold = await holds.place(w.request(), keep)
+    with pytest.raises(StorageConflict, match="legal hold"):
+        await stop(case, m.DeleteKnowledge, rejected)
+    assert not await deletions(w)
+    done = command(w, w.ctx, m.ReleaseHold, hold=hold, reason="Done.")
+    await holds.release(w.request(), done)
+    await stop(case, m.DeleteKnowledge, rejected, "Not wanted.")
+    (record,) = await deletions(w)
+    assert (record.item, record.reason) == (ref(rejected), "Not wanted.")
+    assert await written() == before
+
+
+@pytest.mark.case("knowledge-deletion")
+async def test_an_item_that_was_never_active_is_revoked_with_the_record(case):
+    w = case.w
+    item = await case.propose()
+    await stop(case, m.DeleteKnowledge, item)
+    states, _, slots = await lifecycle(w, item)
+    assert states == [["raw", "candidate", "revoked"]] and slots == [None]
+    (record,) = await deletions(w)
+    assert record.item == replace(ref(item), revision=item.revision + 1)
 
 
 @pytest.mark.case("knowledge-slot")

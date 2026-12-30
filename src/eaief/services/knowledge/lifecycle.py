@@ -302,14 +302,13 @@ class Knowledge:
     async def _delete(w: Writer, item: KnowledgeItem, reason: str) -> Ref:
         """Take the item out of use as a revocation does, and record that it was a deletion.
 
-        A quarantine or an earlier revocation told every dependant and lets nothing rest on the
-        item again, so the record alone is added. A replaced item is still revoked: an item marked
-        for review can go on resting on it. No byte is removed (231.5).
+        A revoked, a quarantined and a rejected item get the record alone: nothing can come to
+        rest on them, and whoever relied on one was told at its revocation or quarantine (315.3).
+        A replaced item is still revoked: an item marked for review can go on resting on it. No
+        byte is removed (231.5).
         """
-        if item.state == State.REJECTED:
-            raise InvalidValue("A rejected item was never in use.")
         target = ref(item)
-        if item.state not in (State.REVOKED, State.QUARANTINED):
+        if item.state not in (State.REVOKED, State.QUARANTINED, State.REJECTED):
             target = await move(w, item, State.REVOKED, reason)
         return await w.append(KnowledgeDeletion(**w.envelope("kdl"), item=target, reason=reason))
 

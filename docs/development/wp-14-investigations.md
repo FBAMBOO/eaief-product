@@ -1521,8 +1521,9 @@ Searches:
 - An item that is revoked or quarantined gets the record only. Its dependants
   were told, and nothing can rest on it since. A replaced item is still revoked:
   an item marked for review can go on resting on it.
-- A rejected item has no move to `revoked`. Its deletion is refused as before,
-  until the Architect has ruled on that state (314.4 item 3).
+- A rejected item gets the record only as well (315.3). It has no way out of its
+  state and nothing can come to rest on it. If it had been active, its
+  dependants were told when it was quarantined.
 - Raw: the item's history, its reviews, the claim and the evidence stay stored.
   Delivered: no use is admitted, and the pass quarantines what rests on it.
 - Controls: a revocation of the same graph gives the same states, notices and
