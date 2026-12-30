@@ -53,6 +53,7 @@ three columns count the test cases that fail with the mutation.
 | 40 | A hold placed or released without an audit record | 2 | `acceptance/test_s6_knowledge.py::test_a_change_reaches_exactly_its_dependants[deletion]` | 1 | 1 | 1 |
 | 41 | A restored copy serving a revoked item | 1 | `acceptance/test_restored_copies.py::test_a_copy_put_back_serves_nothing_that_was_stopped_since` | 1 | 1 | 1 |
 | 42 | The other tenant's dependant touched | 2 | `acceptance/test_s6_knowledge.py::test_a_tenant_with_the_same_identifiers_is_never_touched` | 1 | none | none |
+| 43 | The iterations of a run are counted to find a plan's package (314.3) | 1 | `integration/test_workflow_effects.py::test_a_reply_is_withheld_whichever_iteration_proposed_its_plan` | 3 | 3 | 3 |
 
 Rows that PostgreSQL does not let happen, shown from the code:
 

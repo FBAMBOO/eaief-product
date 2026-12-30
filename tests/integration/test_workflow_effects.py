@@ -8,12 +8,15 @@ from eaief import model as m
 from eaief.adapters.storage.operations import migrate
 from eaief.adapters.storage.schema import knowledge_indexes
 from eaief.kernel.canonical import canonical_json
-from eaief.kernel.errors import InvalidValue
+from eaief.kernel.errors import InvalidValue, StorageWorkerUnavailable
 from eaief.kernel.refs import Ref
 from eaief.ports import transaction
 from eaief.ports.action_storage import ActionLink, action_data
+from eaief.ports.context_storage import context_data
 from eaief.services.execution.effects import standing_effects
 from eaief.services.execution.journal import execution_ref
+from eaief.services.knowledge import Holds
+from tests.integration.test_knowledge_ordering import command
 from tests.integration.test_knowledge_tasks import revoke, route
 from tests.simulators.actions.scenario import scenario
 from tests.storage.examples import changed
@@ -233,5 +236,122 @@ async def test_a_tool_reply_is_withheld_once_the_basis_of_its_plan_is_erased(
                 assert row.output is None and "output" not in row.model_dump(mode="json"), name
                 fields = set(type(row).model_fields) - {"output"}
                 assert all(getattr(row, f) == getattr(kept, f) for f in fields), name
+
+    await embedded_analysis(world, "action-unconditional", tmp_path, exercise=exercise)
+
+
+async def sources_of(w, package):
+    """The source objects behind the items of a package."""
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        built = await (await context_data(unit)).get(package)
+        evidence = await unit.repository(m.Evidence)
+        return [x.object_ref or (await evidence.get(x.evidence)).object_ref for x in built.items]
+
+
+async def erase(w, target):
+    delete = command(w, w.ctx, m.DeleteSourceObject, target=target, reason="Withdraw the source.")
+    await Holds(w.service).delete_source(w.request(), delete)
+
+
+@pytest.mark.ac("WP13-A5", "AC-16")
+@pytest.mark.case("erased-tool-reply")
+@pytest.mark.parametrize("way", ["resume", "replan", "reevaluation"])
+async def test_a_reply_is_withheld_whichever_iteration_proposed_its_plan(world, tmp_path, way):
+    """314.3 (229.36): the iteration numbers of a run jump, and the plan of a later iteration is
+    found all the same. `resume`: the first execution was withdrawn and the task blocked; its
+    store is upgraded like one from `main` before it is read. `replan`: the first ballot expired.
+    `reevaluation`: an item the task used was stopped before it planned. The worker dies once the
+    action has run. Control: the same record is returned byte for byte while its package is
+    intact, and after the erasure of a source the package does not hold."""
+
+    async def exercise(*args):
+        r = Repeats(*args)
+        w, broker, drive = r.w, r.tasks.actions.broker, r.tasks._drive
+        r.s.instrument.reply = lambda hand: canonical_json(hand.intent.parameters.unpack()).decode()
+        request, queue = broker.request, broker.queue
+
+        async def requested(*args, **kwargs):
+            row = await request(*args, **kwargs)
+            if row.state == "verified":
+                raise StorageWorkerUnavailable()
+            return row
+
+        broker.request = requested
+        if way == "resume":
+
+            async def queued(*args, **kwargs):
+                row = await queue(*args, **kwargs)
+                broker.queue = queue
+                await r.erasure()
+                return row
+
+            broker.queue = queued
+            await r.tasks.run(r.ctx, r.command)
+            assert await r.state() == ("blocked", "RUN-17")
+        elif way == "replan":
+            await r.tasks.run(r.ctx, r.command)
+            w.database.clock.advance(timedelta(seconds=121))
+            assert await r.again() == ("awaiting_approval", "RUN-15")
+            await approve(w, r.s)
+        else:
+            case, active = await in_use(w, r.op.task)
+
+            async def stopped(stage, item):
+                if stage == "RUN-12":
+                    r.tasks._drive = drive
+                    await revoke(w, case, active)
+                return await drive(stage, item)
+
+            r.tasks._drive = stopped
+        with pytest.raises(StorageWorkerUnavailable):
+            await (r.tasks.run(r.ctx, r.command) if way == "reevaluation" else r.again())
+        (ran,) = [x for x in await r.executions() if x.state == "verified"]
+        steps = await route(w, r.op.run)
+        (proposal,) = [x for x in steps if ran.plan in [target for target, _ in x.outputs]]
+        (built,) = [x for x in steps if (x.stage, x.iteration) == ("RUN-13", proposal.iteration)]
+        assert proposal.stage == "RUN-14"
+        assert proposal.iteration - 1 not in [x.iteration for x in steps if x.stage == "RUN-05"]
+        if way == "resume":
+            async with w.database.admin.begin() as connection:
+                for name in knowledge_indexes:
+                    await connection.exec_driver_sql(f"DROP TABLE {name}")
+                await connection.exec_driver_sql("UPDATE alembic_version SET version_num='0012'")
+            assert "0013" in await migrate(w.database.admin, "upgrade")
+        said = canonical_json(ran.output.unpack()).decode()
+
+        async def shown():
+            return await broker.read(w.request(), execution_ref(ran))
+
+        assert (await shown()).model_dump_json() == ran.model_dump_json() and "reading" in said
+        known = {x.id for x in await rows(w, m.InformationObject)}
+        await r.another_source()
+        (other,) = [x for x in await rows(w, m.InformationObject) if x.id not in known]
+        await erase(w, Ref("information", other.id, other.revision, other.tenant))
+        assert (await shown()).model_dump_json() == ran.model_dump_json()
+        await erase(w, (await sources_of(w, built.outputs[-1][0]))[0])
+        after = await shown()
+        assert after.output is None and after.digest == ran.digest and after.state == "verified"
+        # Raw: the stored record keeps the reply.
+        assert ran in await rows(w, m.Execution)
+
+    case = "action-approved" if way == "replan" else "action-unconditional"
+    await embedded_analysis(world, case, tmp_path, exercise=exercise)
+
+
+@pytest.mark.ac("WP13-A5", "AC-16")
+@pytest.mark.case("erased-tool-reply")
+async def test_a_plan_no_stage_proposed_keeps_its_reply(world, tmp_path):
+    """311.3: a plan proposed outside the task's run names no package. Its execution keeps the
+    reply when the package of the run's own plan loses an item."""
+
+    async def exercise(*args):
+        r = Repeats(*args)
+        await r.directly()
+        await r.tasks.run(r.ctx, r.command)
+        assert await r.state() == ("blocked", "RUN-15")
+        (built,) = [x for x in await route(r.w, r.op.run) if x.stage == "RUN-13"]
+        await erase(r.w, (await sources_of(r.w, built.outputs[-1][0]))[0])
+        seen = await r.s.broker.read(r.w.request(), execution_ref(r.earlier))
+        assert seen == r.earlier and seen.output is not None
 
     await embedded_analysis(world, "action-unconditional", tmp_path, exercise=exercise)

@@ -5,46 +5,47 @@ the package of a planning call. Once an item of that package is erased, the repl
 from the erased evidence. The stored record keeps it, and the broker goes on using it.
 """
 
-from eaief.kernel.canonical import digest
 from eaief.kernel.refs import Ref
 from eaief.model import Execution, Plan, StageCheckpoint
 from eaief.ports import SecurityUnit
 from eaief.ports.context_storage import context_data
+from eaief.ports.workflow_storage import workflow_data
 
-ASSESSMENT, PACKAGE, PROPOSAL = "RUN-05", "RUN-13", "RUN-14"
+PACKAGE, PROPOSAL = "RUN-13", "RUN-14"
 
 
 async def erased_basis(unit: SecurityUnit, plan: Ref) -> bool:
     """An item of the package this plan was proposed from is erased.
 
-    The run's checkpoints name the plan and the package, so this also holds for records of an
-    earlier version. A plan that no planning stage proposed has no package.
+    The run's stored steps name the plan and, in the same iteration, the package, so this also
+    holds for records of an earlier version. The numbers of the iterations jump when a task is
+    resumed, replanned or re-evaluated, so the steps are read and not counted (314.3). A plan that
+    no planning stage proposed has no package.
     """
-    stages = await unit.idempotency("workflow.stage")
-    points = await unit.repository(StageCheckpoint)
     task = (await (await unit.repository(Plan)).get(plan)).task
     run = await (await unit.idempotency("workflow.task")).lookup(task.id)
     if run is None:
         return False
+    data = await workflow_data(unit)
+    points = await unit.repository(StageCheckpoint)
 
-    async def outputs(stage: str, iteration: int) -> tuple[Ref, ...] | None:
-        entry = await stages.lookup(digest([run.result.id, stage, iteration]))
-        if entry is None:
-            return None
-        return tuple(target for target, _ in (await points.get(entry.result)).outputs)
+    async def steps(stage: str) -> list[StageCheckpoint]:
+        return [await points.get(key) for key in await data.steps(run.result, stage)]
 
-    iteration = 0
-    # Every iteration of a run starts with its assessment; one that blocked has no proposal.
-    while await outputs(ASSESSMENT, iteration) is not None:
-        if plan in (await outputs(PROPOSAL, iteration) or ()):
-            package = (await outputs(PACKAGE, iteration) or ())[-1]
-            return await (await context_data(unit)).erased(package)
-        iteration += 1
+    for proposal in await steps(PROPOSAL):
+        if plan not in [target for target, _ in proposal.outputs]:
+            continue
+        packages = [
+            step.outputs[-1][0]
+            for step in await steps(PACKAGE)
+            if step.iteration == proposal.iteration
+        ]
+        return await (await context_data(unit)).erased(packages[-1])
     return False
 
 
 def withheld(row: Execution) -> Execution:
-    """The record without the tool's reply. It keeps the stored revision's digest, which no longer
-    matches what is left: a reader can tell that something is held back."""
+    """The record without the tool's reply. It keeps the stored revision's digest, so it no longer
+    parses again as an execution. Nothing in it marks the reply as withheld (309.3, #132)."""
     fields = {name: getattr(row, name) for name in type(row).model_fields}
     return Execution.model_construct(**fields | {"output": None})

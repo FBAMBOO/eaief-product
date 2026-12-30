@@ -1456,3 +1456,42 @@ Searches:
   their tags. The WP-06 record (SQLite catalogue snapshot cleanup) and the WP-12
   record (`_terminate_graceful_close`) describe the same pending close and are
   reused.
+
+### The reply of a plan from a later iteration (final review F1, ruling 314.3)
+
+- Trigger: a task is resumed, replanned or re-evaluated. Its new plan runs an
+  action. Then a source behind that plan's package is deleted.
+- Expected: no reader gets the tool's reply (231.5, 309.2).
+- Observed at `39640d2`, on SQLite, PostgreSQL 14 and 19: `ExecutionBroker.read`
+  returned the reply in all three ways.
+- Point of failure: `erased_basis` looked for the plan in the iterations 0, 1, 2
+  and stopped at the first number that was missing. The numbers jump: a resume,
+  a replan and a re-evaluation set the next one from the task's revision. The
+  search ended before the plan and answered "not erased". It now reads the
+  run's stored steps and takes the package of the plan's own iteration.
+- Point of containment: `_shown`, through which every broker call returns an
+  execution. It was right and relied on the wrong answer.
+- Raw: the stored execution keeps the reply. Delivered: the execution without it.
+- Controls: before the deletion the same record comes back byte for byte, also
+  after another source is deleted that the package does not hold. A plan that no
+  planning stage proposed keeps its reply (311.3).
+- The steps are in a table that `main` writes too, with the same columns. The
+  resume case upgrades its store from revision 0012 before it reads. A store
+  written by `main` itself is part of 309.5.
+- Why no test had failed: the earlier test used the first plan of a task only.
+
+Searches:
+- Failure point. Terms: "github source workflow engine find step output across
+  reruns run attempts non-contiguous iteration loop index lookup stored step
+  records tests temporal reset argo retry". It returned product documentation
+  and crates, nothing on numbers that jump.
+  - Read instead, from a project already known to do this: argo-workflows
+    v3.6.2,
+    [`Nodes.FindByDisplayName` and `Find`](https://github.com/argoproj/argo-workflows/blob/v3.6.2/pkg/apis/workflow/v1alpha1/workflow_types.go#L1726-L1745)
+    with
+    [its test](https://github.com/argoproj/argo-workflows/blob/v3.6.2/pkg/apis/workflow/v1alpha1/workflow_types_test.go#L708-L711).
+    A step is found among the stored steps by what it is, not by a number that
+    is counted up.
+  - Its limits: the test has one stored step. Here the key is the exact plan.
+- Containment: the research for issue 63 above (a record derived from an erased
+  input, read later). No new search.
