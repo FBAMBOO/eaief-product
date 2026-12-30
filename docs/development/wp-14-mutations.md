@@ -58,7 +58,7 @@ three columns count the test cases that fail with the mutation.
 | 45 | A deleted item left in use (314.4) | 1 | `integration/test_knowledge_ordering.py::test_a_deletion_stops_an_item_exactly_as_a_revocation_does` | 1 | 1 | 1 |
 | 46 | A deletion without its record (314.4) | 1 | `integration/test_knowledge_ordering.py::test_a_deletion_stops_an_item_exactly_as_a_revocation_does` | 1 | 1 | 1 |
 | 47 | A stop refused when the slot names another item (314.5) | 1 | `integration/test_knowledge_ordering.py::test_a_stop_goes_through_whatever_the_slot_names` | 3 | 3 | 3 |
-| 48 | A task waiting for a person resumed without re-evaluation (314.6) | 2 | `acceptance/test_s6_knowledge.py::test_a_task_waiting_for_a_person_goes_on_without_the_stopped_item[revoked]` | 1 | 1 | 1 |
+| 48 | The notice against a waiting task neither checked nor closed (314.6) | 2 | `acceptance/test_s6_knowledge.py::test_a_task_waiting_for_a_person_goes_on_without_the_stopped_item[revoked]` | 1 | 1 | 1 |
 
 Rows that PostgreSQL does not let happen, shown from the code:
 
@@ -83,7 +83,11 @@ Notes:
   check alone has no effect here: the answer itself leads back to RUN-05. In the
   control case of the same test nothing is revoked, and it passes with the
   mutation.
-- **43 to 48** were run at the tree of ruling 314.
+- **43 to 48** were run on SQLite and on PostgreSQL 14 and 19 with the source and
+  the tests of `e81cc44`, rows 45 and 46 again with those of `c56717c`. The
+  unchanged tests passed afterwards on all three: the parts `knowledge-store`,
+  `workflow-effects` and `knowledge-lifecycle` at `e81cc44`, and
+  `knowledge-store` again at `c56717c`.
 - **20 to 25.** The copies of 229.30. Two have no row. The latest gate needs six
   checks removed together before it serves a deleted record; that combination
   fails the test of row 23 on SQLite and on PostgreSQL 14 and 19. The stored

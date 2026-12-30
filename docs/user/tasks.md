@@ -134,7 +134,10 @@ request a compensation of its own.
 In hybrid mode an agent of the host can propose the plan. The engine
 then records no package as the basis of that plan, so a deletion of what
 the agent read does not stop the action. The approval and the policy
-decision still apply.
+decision still apply. The tool's reply is withheld after such a deletion
+all the same, because the run's steps name both the package and the
+plan. A plan proposed outside a task run has no package, and its reply
+stays readable.
 [Issue 112](https://github.com/FBAMBOO/eaief-product/issues/112)
 
 ### What a restart repeats

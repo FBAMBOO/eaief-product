@@ -203,6 +203,9 @@ async def test_an_active_item_decides_no_answer(world, tmp_path, name):
             ("used", ref(i)) for i in p.items.values()
         }
         assert ref(p.items["assertion"]) in {i.knowledge for i in t.package.items}
+        held = {i.evidence for i in t.package.items}
+        assert all(i.evidence for i in p.items.values())
+        assert not {k: i for k, i in p.items.items() if set(i.evidence) - held}
         given = await answer(p, "report")
         assert given.disposition == KEY["assertions"][name]
         [written] = await rows(w, m.ModelObservation)
