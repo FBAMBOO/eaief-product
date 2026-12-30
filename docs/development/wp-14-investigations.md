@@ -1535,3 +1535,46 @@ reason". It returned the finalizer documentation. Read:
 - Taken: a later deletion is accepted and repeats no transition.
 - Their limits: neither keeps a record of the second request. Here each deletion
   has its own reason, so each is recorded.
+
+### A stop and a slot put back from an older state (final review F3, ruling 314.5)
+
+- Trigger: item B replaced item A. The slot is put back from before that. Then B
+  is revoked, quarantined or deleted.
+- Expected: a stop is always possible (229.18), and everyone who relied on B is
+  told.
+- Observed at `39640d2`, on SQLite, PostgreSQL 14 and 19: `Publication slot
+  changed.` The whole stop rolled back, so nobody was told.
+- Point of failure: `move` cleared the slot on the condition that it names the
+  item. It now clears a slot that names the item and leaves any other.
+- Point of containment: the use of a slot checks the item it names. That held:
+  nothing stopped was served.
+- The slot check guards no race. Every stop reads the item's latest revision
+  inside the tenant's only writer, a publication reads the item it replaces
+  there too, and the append is refused if the revision has moved.
+- Raw: B is out of use, the notice names its dependants, the slot still names A.
+  Delivered: no use is admitted from the slot.
+- Controls: an untouched slot is cleared. A publication into the stale slot is
+  refused, whatever it says it replaces.
+- The slot is the head of its series and no copy (314.5). Put back alone:
+  - the current item is not served, and its series takes no new item;
+  - put back **empty**, the series does take a new item, and the item that was
+    active stays active beside it. Seen on SQLite, PostgreSQL 14 and 19 with a
+    probe that is not in the suite.
+  The guide says never to do it. Rebuilding a slot is #134.
+
+Searches, run in parallel:
+- Failure point. Terms: "github source stale alias pointer names old version
+  disable current version still succeeds compare and clear pointer only if it
+  names this version release registry tests". Read exometer_core 1.6.1,
+  [`do_unload`](https://github.com/Feuerlabs/exometer_core/blob/1.6.1/src/exometer_alias.erl#L524-L538):
+  it deletes a mapping only if the stored one is exactly the one named, and
+  leaves any other. [Its test](https://github.com/Feuerlabs/exometer_core/blob/1.6.1/src/exometer_alias.erl#L652-L654)
+  unloads what is loaded and does not show the other case. Taken: compare, then
+  clear.
+- Containment point. Terms: "github source revoke credential must succeed when
+  index or lookup row is inconsistent revocation independent of secondary index
+  tests vault token revoke accessor missing". Read Vault v1.10.0,
+  [`handleUpdateRevokeAccessor`](https://github.com/hashicorp/vault/blob/v1.10.0/vault/token_store.go#L2373-L2381):
+  a missing index entry is a warning and no failure.
+  - Its limit: if the entry names a token that is gone, it still fails. Here a
+    slot that names something else never stops a stop.

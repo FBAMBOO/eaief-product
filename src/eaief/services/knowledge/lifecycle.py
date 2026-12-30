@@ -221,8 +221,11 @@ async def move(
         )
         await flag_deliveries(w, tuple(d for d in flagged if d not in told), notice)
     if item.state == State.ACTIVE and destination != State.SUPERSEDED:
+        # A stop never depends on the slot (229.18). It clears a slot that names the item and
+        # leaves any other, which only a slot put back from an older state can hold (314.5).
         if item.scope and item.series:
-            await data.swap(item.scope, item.series, ref(item), None)
+            if await data.active(item.scope, item.series) == ref(item):
+                await data.swap(item.scope, item.series, ref(item), None)
     return key
 
 

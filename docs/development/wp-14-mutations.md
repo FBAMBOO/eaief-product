@@ -57,6 +57,7 @@ three columns count the test cases that fail with the mutation.
 | 44 | An item deleted under a hold (314.4) | 1 | `integration/test_knowledge_ordering.py::test_a_hold_refuses_a_deletion_until_it_ends` | 2 | 2 | 2 |
 | 45 | A deleted item left in use (314.4) | 1 | `integration/test_knowledge_ordering.py::test_a_deletion_stops_an_item_exactly_as_a_revocation_does` | 1 | 1 | 1 |
 | 46 | A deletion without its record (314.4) | 1 | `integration/test_knowledge_ordering.py::test_a_deletion_stops_an_item_exactly_as_a_revocation_does` | 1 | 1 | 1 |
+| 47 | A stop refused when the slot names another item (314.5) | 1 | `integration/test_knowledge_ordering.py::test_a_stop_goes_through_whatever_the_slot_names` | 3 | 3 | 3 |
 
 Rows that PostgreSQL does not let happen, shown from the code:
 

@@ -84,7 +84,7 @@ These stay stored: record revisions, archived source bytes, model input and outp
 
 ## Put a copy back
 
-The search index with its vectors, the catalogue, the latest gate, stored package comparisons and the knowledge slots are copies. They can be restored from an earlier state or rebuilt. Each read checks the live records as well, so a copy from before a revocation or deletion serves nothing that was stopped since.
+The search index with its vectors, the catalogue, the latest gate, and stored package requests and comparisons are copies. They can be restored from an earlier state or rebuilt. Each read checks the live records as well, so a copy from before a revocation or deletion serves nothing that was stopped since.
 
 After putting a copy back:
 
@@ -93,7 +93,10 @@ After putting a copy back:
 3. Register again each type binding that was added after the copy was taken.
 4. Propose again any item whose evidence was derived after the copy was taken. That evidence gets new identifiers, and what rested on the old ones is refused.
 
-These are not copies. Never put one of them back alone: the immutable records, the audit, the record heads with their deletion marks, notices, flags, holds, and `context_item_texts`, whose rows also mark what was erased. An older `context_item_texts` would make a model output readable again that a deletion had closed. Restore them only with the whole database.
+These are not copies. Never put one of them back alone: the immutable records, the audit, the record heads with their deletion marks, notices, flags, holds, the knowledge slots (`knowledge_active`), and `context_item_texts`, whose rows also mark what was erased. Restore them only with the whole database.
+
+- An older `context_item_texts` would make a model output readable again that a deletion had closed.
+- From older knowledge slots nothing stopped is served, and every stop still works. But the current item of a series is not served either, and the series takes no new item until the whole database is restored. If a slot comes back empty, a new item can be published while the earlier one is still active. [Issue 134](https://github.com/FBAMBOO/eaief-product/issues/134)
 
 ## What is recorded
 

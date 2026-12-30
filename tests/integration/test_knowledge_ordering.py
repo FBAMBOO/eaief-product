@@ -470,6 +470,36 @@ async def test_an_item_out_of_use_is_deleted_without_a_second_transition(case):
     assert len(await deletions(w)) == count
 
 
+@pytest.mark.case("knowledge-slot")
+@pytest.mark.parametrize("kind", [m.RevokeKnowledge, m.QuarantineKnowledge, m.DeleteKnowledge])
+async def test_a_stop_goes_through_whatever_the_slot_names(case, kind):
+    """229.18, 314.5: the slot was put back from before the item replaced another. Raw: the item
+    leaves use, its dependants are told and the slot is as it was. Delivered: nothing is served
+    from it. Controls: an untouched slot is cleared, and the stale one takes no publication."""
+    w, use = case.w, KnowledgeUse(case.w.service, RULES)
+    old = await case.promote(await case.ready(), 2)
+    item = await case.promote(await case.ready(), 2, replaces=ref(old))
+    task = w.target("task", "tsk")
+    assert (await use.use(w.request(), task, item.scope, item.series)).item == item
+    untouched = await case.promote(await case.ready("untouched"), 2)
+    async with transaction(w.database.store, w.ctx) as unit:
+        await (await knowledge_data(unit)).swap(item.scope, item.series, ref(item), ref(old))
+    await stop(case, kind, item)
+    final = "quarantined" if kind is m.QuarantineKnowledge else "revoked"
+    states, told, slots = await lifecycle(w, item)
+    assert states[0][-1] == final and slots == [ref(old)]
+    assert told == [{(task.id, "invalidate")}]
+    with pytest.raises(MissingRecord, match="not active"):
+        await use.use(w.request(), task, item.scope, item.series)
+    candidate = await case.ready()
+    for prior in (None, ref(old), ref(item)):
+        with pytest.raises(StorageConflict):
+            await case.promote(candidate, 2, replaces=prior)
+    await stop(case, kind, untouched)
+    states, _, slots = await lifecycle(w, untouched)
+    assert states[0][-1] == final and slots == [None]
+
+
 @pytest.mark.case("knowledge-refusal-replay")
 async def test_replayed_refusal_stays_refused_after_release_and_a_new_command_deletes(case):
     """236.7 item 2: a refusal is the stored outcome of that command, not a pending one."""
