@@ -77,9 +77,10 @@ For a restart use `tasks.recover()` for one bounded sweep or run
 `tasks.serve()` as a managed worker. A sweep enumerates the configured
 tenants. A successor needs a valid lease and the same pipeline.
 Finish or cancel open tasks before an upgrade that changes the
-pipeline. A run opened before such an upgrade cannot be continued:
-a resume is refused with a storage conflict (`Incompatible
-pipeline.`) and each recovery sweep reports the run as failed. The
+pipeline. A run opened before such an upgrade cannot be continued.
+A resume of a blocked task is refused as a policy denial, any other
+with a storage conflict (`Incompatible pipeline.`), and each recovery
+sweep reports the run as failed. The
 run can still be read, and `tasks.cancel` closes it.
 Choose positive durations in seconds for leases, renewal, stages,
 tasks, retries and ticks. Renewal plus the stage duration must be

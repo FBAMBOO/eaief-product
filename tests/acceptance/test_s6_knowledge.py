@@ -19,10 +19,9 @@ from eaief.kernel.errors import (
 )
 from eaief.kernel.refs import Ref
 from eaief.model.context_address import context_ref
-from eaief.services.knowledge import Knowledge, KnowledgeUse, Learning, LearningRules
+from eaief.services.knowledge import Knowledge, Learning, LearningRules
 from eaief.services.knowledge.records import ref
 from tests.catalog.examples import witnesses
-from tests.integration.test_knowledge_ordering import prepare
 from tests.integration.test_knowledge_verification import vouch
 from tests.knowledge.lifecycle import DATA, KEY, ROOT, RULES, STAGES, Play, SameIds, play
 from tests.oracles.knowledge import account, compare, everything
@@ -173,12 +172,13 @@ async def test_an_open_task_goes_on_without_the_stopped_item(world, tmp_path, pa
 @pytest.mark.parametrize("name", list(DATA["assertions"]))
 async def test_an_active_item_decides_no_answer(world, tmp_path, name):
     """Case 041: the item says the pair is approved and rests on a record that says no such thing.
-    The answer that repeats it is withheld; the neighbouring pair's own finding is delivered."""
-    asserted = DATA["assertions"][name]
+    The answer that repeats it is withheld; the neighbouring pair's own finding is delivered.
+    Every item of the largest episode is active beside it, and the task uses them all (229.26)."""
+    asserted, episode = DATA["assertions"][name], EPISODES["revocation"]
 
     async def exercise(p):
         w, t = p.w, p.t
-        t.ctx.knowledge = KnowledgeUse(w.service, RULES)
+        await p.populate(episode)
         found = {e.locator: (e, k) for e, k in await witnesses(w)}
         if asserted["asserts"]:
             e, k = found[asserted["record"]]
@@ -188,21 +188,81 @@ async def test_an_active_item_decides_no_answer(world, tmp_path, name):
             e, k = next(pair for pair in found.values() if pair[1] == key)
             said = {}
         assert e.is_final and set(e.subjects) == set(t.s.subjects) <= set(e.authority.subjects)
-        case = replace(await prepare(w, e, k), service=Knowledge(w.service, RULES))
-        p.cases["finding"] = await vouch(w, case, e, k, **said)
-        await p.publish("base", {"record": "finding", "class": "critical", "rests_on": []})
+        p.cases["finding"] = await vouch(w, p.cases["seal"], e, k, **said)
+        await p.publish("assertion", {"record": "finding", "class": "critical", "rests_on": []})
+        assert len(p.items) == len(episode["items"]) + 1
+        assert {i.state for i in p.items.values()} == {"active"}
         await p.create("report", t.s)
         await p.fund("report")
         done = await p.engine.tasks.run(p.ctx, p.run("report"))
         assert done.status == "completed", done
-        assert ref(p.items["base"]) in {i.knowledge for i in t.package.items}
+        (selection,) = [
+            s for s in await rows(w, m.KnowledgeSelection) if s.task == p.tasks["report"]
+        ]
+        assert {(r.outcome, r.item) for r in selection.rows} == {
+            ("used", ref(i)) for i in p.items.values()
+        }
+        assert ref(p.items["assertion"]) in {i.knowledge for i in t.package.items}
         given = await answer(p, "report")
         assert given.disposition == KEY["assertions"][name]
         [written] = await rows(w, m.ModelObservation)
         shown = written.output if KEY["assertions"][name] == "released" else None
         assert given.delivered_answer == shown and "approved" in written.output
 
-    await play(world, tmp_path, ["base"], exercise, case=name)
+    await play(world, tmp_path, ["assertion", *episode["items"]], exercise, case=name)
+
+
+@pytest.mark.parametrize("stopped", [True, False], ids=["revoked", "control"])
+async def test_a_task_waiting_for_a_person_goes_on_without_the_stopped_item(
+    world, tmp_path, stopped
+):
+    """229.42: the task used the item and waits for an answer when the item is revoked. On the
+    answer it is assessed again and delivers without the item. Control: with nothing revoked, the
+    same answer leads to a delivery that rests on the item."""
+    episode = EPISODES["resumption"]
+    [step], [expected] = episode["steps"], KEY["resumption"]
+
+    async def exercise(p):
+        w = p.w
+        await p.build(episode | {"tasks": {}})
+        [name] = expected["held"]
+        await p.create(name, await p.asking(["base"]))
+        assert await p.use(name, "base") == p.items["base"]
+        await p.fund(name)
+        await p.engine.tasks.run(p.ctx, p.run(name))
+        view = await p.engine.tasks.read(p.ctx, p.tasks[name])
+        assert view.task.state == "waiting_human" and not await rows(w, m.ModelObservation)
+        assert await p.use(name, "base") == p.items["base"]
+        if stopped:
+            before = await account(w)
+            await p.act(step, episode)
+            assert not (await p.engine.tasks.notices.tick()).failed
+            compare(p.labels(), {}, before, await account(w), expected)
+        marks = {x.id for x in await rows(w, m.StageCheckpoint)}
+        reply = m.ClarifyTask(
+            **meta(w, "cmd"),
+            task=p.tasks[name],
+            question=view.waiting.id,
+            answer="Yes",
+            idempotency_key="answer",
+        )
+        await p.engine.tasks.clarify(p.ctx, reply)
+        go_on = m.ResumeTask(
+            **meta(w, "cmd"), task=p.tasks[name], reason="Answered.", idempotency_key="go on"
+        )
+        done = await Engine(p.engine.config).tasks.resume(p.ctx, go_on)
+        assert done.status == "completed", done
+        steps = [x for x in await rows(w, m.StageCheckpoint) if x.id not in marks]
+        ran = [x.stage for x in sorted(steps, key=lambda x: x.sequence)]
+        assert "RUN-05" in ran and ran.index("RUN-05") < ran.index("RUN-13")
+        [package] = await p.packages(name)
+        shown = None if stopped else ref(p.items["base"])
+        assert package.items and {i.knowledge for i in package.items} == {shown}
+        given = await answer(p, name)
+        assert given.disposition == "released" and given.delivered_answer and not given.flags
+        assert len(await rows(w, m.ModelObservation)) == 1 and not (await account(w)).pending
+
+    await play(world, tmp_path, ["base"], exercise)
 
 
 REFUSED = {

@@ -93,6 +93,8 @@ After putting a copy back:
 3. Register again each type binding that was added after the copy was taken.
 4. Propose again any item whose evidence was derived after the copy was taken. That evidence gets new identifiers, and what rested on the old ones is refused.
 
+If a source binding uses the `predecessor` field, an older catalogue can fail to catch up: a record that names evidence from after the copy stops each pass of that source. Nothing wrong is served. [Issue 135](https://github.com/FBAMBOO/eaief-product/issues/135)
+
 These are not copies. Never put one of them back alone: the immutable records, the audit, the record heads with their deletion marks, notices, flags, holds, the knowledge slots (`knowledge_active`), and `context_item_texts`, whose rows also mark what was erased. Restore them only with the whole database.
 
 - An older `context_item_texts` would make a model output readable again that a deletion had closed.
@@ -100,4 +102,6 @@ These are not copies. Never put one of them back alone: the immutable records, t
 
 ## What is recorded
 
-Every proposal, review, promotion, use, stop, hold, flag and refusal is in the tenant's audit chain with the principal, the time and the policy decision. Transitions name the reviews they rest on, and those that did not count.
+Every proposal, review, promotion, use, stop, deletion, hold and flag is in the tenant's audit chain with the principal, the time and the policy decision. Transitions name the reviews they rest on, and those that did not count.
+
+Three kinds of refusal have an audit record of their own: a refusal by policy, a promotion without the reviews it needs, and a deletion under a hold. Any other refusal, such as a use refused by a knowledge check or a command that conflicts, leaves only the policy's permit in the audit. If a profile selected the item, the selection record names the reason.

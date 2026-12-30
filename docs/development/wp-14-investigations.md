@@ -316,8 +316,8 @@ became a revision. Two further searches covered that stage:
 - Containment search `registry pull by digest of previous manifest quarantined
   tag newer clean push per artifact release test source code`. Read
   ismoilovdevml/hangar pull request 24, merged as `bcdd62d` (Apache-2.0):
-  `buildQuarantineView` in `internal/formats/docker/quarantine.go` and
-  `TestQuarantineByDigestAndBlobs` in `quarantine_test.go`. Content addressed by
+  [`buildQuarantineView`](https://github.com/ismoilovdevml/hangar/blob/bcdd62d366aaeb5d81cd790a179b89c53d3a68c4/internal/formats/docker/quarantine.go#L129-L243) and
+  [`TestQuarantineByDigestAndBlobs`](https://github.com/ismoilovdevml/hangar/blob/bcdd62d366aaeb5d81cd790a179b89c53d3a68c4/internal/formats/docker/quarantine_test.go#L129-L195). Content addressed by
   digest is blocked while a quarantined tag reaches it and no clean tag does,
   whatever newer tag exists, and the release of that tag serves it again.
   Taken: the decision is made from the quarantine record of the capture asked
@@ -407,13 +407,13 @@ changed here.
 
 Searches (2026-12-22):
 - Failure point: `site:github.com anyio periodic worker graceful shutdown cancel
-  only the sleep not the running iteration`. AnyIO cancellation docs (scopes and
-  shielding); taskvisor and cf-mini-chat (Rust workers that stop at the wait and
-  abort after a deadline). The design matches the deadline-then-abort pattern;
-  the in-repository precedent is `Tasks.close`.
+  only the sleep not the running iteration`. It returned AnyIO's documentation on
+  scopes and shielding, and two small projects that are not pinned here and
+  therefore not cited. The design follows the in-repository precedent
+  `Tasks.close`: a deadline, then the end.
 - Containment point: `site:github.com aiosqlite close hangs after task cancelled
-  during transaction thread`. sqlx #2057 (a cancelled begin leaves the
-  connection's transaction state wrong) and encode/databases #554 (wait for an
+  during transaction thread`. [sqlx #2057](https://github.com/launchbadge/sqlx/issues/2057) (a cancelled begin leaves the
+  connection's transaction state wrong) and [encode/databases #554](https://github.com/encode/databases/issues/554) (wait for an
   open transaction before shutting down) describe the same class. No aiosqlite
   issue for this exact symptom turned up. It is not adopted here beyond avoiding
   the cancellation.
@@ -495,8 +495,8 @@ Searches (2026-12-22):
 - Failure point: `github data lineage downstream propagation quarantine derived
   datasets when upstream revoked cycle detection max depth implementation`.
   DataHub and Datadog impact analysis only give depth-limited queries. The
-  `antigen` crate 0.6.0 (antigen-rs/antigen, commit 8b2e0402,
-  `src/scan/lineage.rs`, `detect_lineage_failures`) uses iterative DFS with
+  `antigen` crate 0.6.0 ([`detect_lineage_failures`](https://github.com/antigen-rs/antigen/blob/8b2e0402c9c03b0f8e66820af44c270936b17f0d/antigen/src/scan/lineage.rs#L108-L247))
+  uses iterative DFS with
   white, grey and black marks and a hard `max_depth`, and reports one failure
   per cycle and per chain that is too deep instead of truncating. Adopted for
   the check at proposal: reject a cycle or an over-deep chain, report it, and
@@ -692,8 +692,9 @@ pipeline past the 60 s limit.
 Searches, run in parallel:
 - Failure point. Terms: "github durable workflow engine re-run step when
   upstream input invalidated replay new iteration checkpoint source code".
-  - Read dotflow-io/dotflow a5d80fa4: `Workflow._enforce_input_fingerprint`
-    in `dotflow/core/workflow.py`, with `tests/core/test_workflow_input_change.py`.
+  - Read dotflow-io/dotflow a5d80fa4:
+    [`Workflow._enforce_input_fingerprint`](https://github.com/dotflow-io/dotflow/blob/a5d80fa43e0e5282025645c6e495f7c287bca1f8/dotflow/core/workflow.py#L187-L224),
+    with [the tests of its three policies](https://github.com/dotflow-io/dotflow/blob/a5d80fa43e0e5282025645c6e495f7c287bca1f8/tests/core/test_workflow_input_change.py#L60-L112).
   - The technique is a stored fingerprint compared when a run resumes, with a
     reuse, raise or reset policy.
   - Its limits: it is checked only at the start, and reset clears every
@@ -703,10 +704,11 @@ Searches, run in parallel:
 - Containment point. Terms: "github fencing check inside commit transaction
   refuse side effect while invalidation pending outbox guard implementation".
   - Read gruelbox/transaction-outbox 6ef22532:
-    `TransactionOutboxImpl.processNowInternal`, which locks the entry in the
+    [`processNowInternal`](https://github.com/gruelbox/transaction-outbox/blob/6ef22532fcb2df8762eb2947035eedfdc59dcdef/transactionoutbox-core/src/main/java/com/gruelbox/transactionoutbox/TransactionOutboxImpl.java#L325-L359),
+    which locks the entry in the
     transaction that invokes it and skips it when the lock fails. Blocked
     entries are not processed until unblocked; see
-    `AbstractAcceptanceTest.blockAndThenUnblockForRetry`.
+    [`blockAndThenUnblockForRetry`](https://github.com/gruelbox/transaction-outbox/blob/6ef22532fcb2df8762eb2947035eedfdc59dcdef/transactionoutbox-testing/src/main/java/com/gruelbox/transactionoutbox/testing/AbstractAcceptanceTest.java#L845-L877).
   - Taken: the recheck inside the effect's own transaction.
   - Its limit: the lock covers only the entry's own row, so the dependency
     lookup here is added.
@@ -806,9 +808,8 @@ Searches, run in parallel:
 - Failure point. Terms: "github datahub incident raise resolve dataset
   upstream assertion failure resolution note source code".
   - Read datahub-project/datahub 07537630:
-    `UpdateIncidentStatusResolver.get` in
-    `datahub-graphql-core/.../resolvers/incident/`, with
-    `UpdateIncidentResolverTest`.
+    [`UpdateIncidentStatusResolver.get`](https://github.com/datahub-project/datahub/blob/07537630f48e6e98219ba4883cc71acee291fd81/datahub-graphql-core/src/main/java/com/linkedin/datahub/graphql/resolvers/incident/UpdateIncidentStatusResolver.java#L37-L94).
+    A search of the repository found no test of that class.
   - The technique: an incident is a separate record that names the asset,
     and the asset itself is not changed. A resolution sets the state with an
     actor and time stamp and an optional message, checked against the
@@ -822,8 +823,9 @@ Searches, run in parallel:
 - Containment point. Terms: "github optimistic concurrency close review flag
   expected version idempotency key audit log implementation".
   - Read tyevans/eventsource-py e239ec5b:
-    `check_expected` in `src/eventsource/adapters/_common/expected_version.py`,
-    with `tests/unit/ports/test_expected_version.py`.
+    [`check_expected`](https://github.com/tyevans/eventsource-py/blob/e239ec5bdca4076488ca64e0e2f7b805346e6618/src/eventsource/adapters/_common/expected_version.py#L24-L56)
+    and [a test that appends at an outdated version](https://github.com/tyevans/eventsource-py/blob/e239ec5bdca4076488ca64e0e2f7b805346e6618/tests/unit/adapters/test_memory_store.py#L43-L55)
+    through [the store that calls it](https://github.com/tyevans/eventsource-py/blob/e239ec5bdca4076488ca64e0e2f7b805346e6618/src/eventsource/adapters/memory/store.py#L70-L78).
   - The technique: one shared check that the stored version equals the
     asserted one before an append, raising a conflict otherwise.
   - Taken: the close compares the flag's current revision with the one in the
@@ -949,8 +951,9 @@ Searches, run in parallel:
   these.
 - Failure point, catalogue. Terms: "github derived index tombstone source
   deleted filter at read before compaction deleted lookup tests".
-  - Read apache/lucene, tag releases/lucene/9.0.0: `KnnVectorQuery.searchLeaf`
-    with `TestKnnVectorQuery.testDeletes` and `testAllDeletes`. This is the
+  - Read apache/lucene, tag releases/lucene/9.0.0:
+    [`KnnVectorQuery.searchLeaf`](https://github.com/apache/lucene/blob/releases/lucene/9.0.0/lucene/core/src/java/org/apache/lucene/search/KnnVectorQuery.java#L73-L85)
+    with [`testDeletes` and `testAllDeletes`](https://github.com/apache/lucene/blob/releases/lucene/9.0.0/lucene/core/src/test/org/apache/lucene/search/TestKnnVectorQuery.java#L458-L523). This is the
     fix for LUCENE-10040, where nearest-neighbour search had returned
     deleted documents.
   - The technique: the derived structure is searched with the segment's
@@ -962,11 +965,6 @@ Searches, run in parallel:
     while it builds the answer, rather than waiting for the derivation pass.
   - Its limits: the live set belongs to an immutable segment opened by the
     reader. Here the mark is read in the same transaction as the witness.
-  - Also reviewed: sochdb-vector 2.0.5, `src/tombstones.rs`
-    (`TombstoneManager.filter_deleted`, `compact`). It keeps an in-memory
-    deleted set, filters results after the search and over-fetches to make
-    up the count. Not taken: the in-memory set is lost on restart unless
-    its file is replayed, and the post-filter can return fewer results.
 - Containment point. Terms: "github lucene liveDocs deleted documents
   filtered at search before merge source code test".
   - The same Lucene release. The technique: deleted documents are kept as
@@ -1049,16 +1047,15 @@ red on SQLite, PostgreSQL 14 and PostgreSQL 19:
   sees `citation_unavailable`.
 
 Limits and interpretations:
-- The knowledge reviews accept a claim whose subjects differ from its
-  witness's. Verification catches it at delivery, but the reviews could
-  refuse it earlier. That is a design question for the Architect and is
-  not changed here.
+- At this checkpoint the knowledge reviews accepted a claim whose subjects
+  differ from its witness's, and only verification caught it, at delivery.
+  They refuse it since `c534e6f` (244.5, below).
 - Package items carry the item's projected subjects but the witness's own
   text, so the conclusion stays captured. A package item carrying the
   claim text in place of the record text would fail the capture check
   (`unavailable_conclusion`); that is not exercised here.
-- Each 041 test has one active item rather than the full S6 set. The full
-  set arrives with S6 in checkpoint 3.
+- Each 041 test here has one active item. The S6 suite runs the case and its
+  positive control with the items of an episode active beside it (314.6).
 
 Research:
 - Reused: case 041's subjects, authority and record construction
@@ -1068,16 +1065,15 @@ Research:
   pair.
 - Failure point. Terms: "github in-toto attestation verify subject digest
   matches artifact not trusting attestation claims source code test".
-  - Read sigstore/sigstore-python, tag v4.6.0: `Verifier.verify_artifact` in
-    `sigstore/verify/verifier.py` and `test_verifier_digest_mismatch` in
-    `test/unit/verify/test_verifier.py`.
+  - Read sigstore/sigstore-python, tag v4.6.0:
+    [`Verifier.verify_artifact`](https://github.com/sigstore/sigstore-python/blob/v4.6.0/sigstore/verify/verifier.py#L445-L478)
+    and [`test_verifier_digest_mismatch`](https://github.com/sigstore/sigstore-python/blob/v4.6.0/test/unit/verify/test_verifier.py#L99-L109).
   - The technique: the digest is recomputed from the actual input, and a
     digest that the bundle documents is compared with it, never trusted
     ("Bundle message digest mismatch").
-  - `verify_dsse` states that it validates nothing in the payload, so the
-    caller must check the subject itself. The GitLab advisory for the Ruby
-    sigstore gem records a verifier that ignored the subject mismatch,
-    which let an attestation for one artifact pass for another.
+  - [`verify_dsse`](https://github.com/sigstore/sigstore-python/blob/v4.6.0/sigstore/verify/verifier.py#L384-L404)
+    states that it validates nothing in the payload, so the caller must
+    check the subject itself.
   - Taken: the verifier keeps deriving identity, authority, standing and
     value from the record it reads, never from the package's projection of
     knowledge.
@@ -1086,10 +1082,9 @@ Research:
 - Containment point. Terms: "github python-tuf delegated role target outside
   delegation paths rejected is_delegated_path test".
   - Read theupdateframework/python-tuf, tag v7.0.1:
-    `DelegatedRole.is_delegated_path` and `_is_target_in_pathpattern` in
-    `tuf/api/_payload.py`, `Delegations.get_roles_for_target`, and the
-    cases "two-level ignores all branches not matching 'paths'" in
-    `tests/test_updater_delegation_graphs.py`.
+    [`_is_target_in_pathpattern` and `is_delegated_path`](https://github.com/theupdateframework/python-tuf/blob/v7.0.1/tuf/api/_payload.py#L1188-L1239),
+    [`Delegations.get_roles_for_target`](https://github.com/theupdateframework/python-tuf/blob/v7.0.1/tuf/api/_payload.py#L1518-L1536)
+    and [the case "two-level ignores all branches not matching 'paths'"](https://github.com/theupdateframework/python-tuf/blob/v7.0.1/tests/test_updater_delegation_graphs.py#L202-L209).
   - The technique: a signed statement from a delegated role counts only for
     the paths its delegation grants. A role trusted for other paths is not
     consulted, while the role trusted for the path is still used.
@@ -1173,7 +1168,8 @@ execution, which names its plan.
   verify.
 - Raw: the stored execution keeps its reply. Delivered: the execution without
   `output`, with the stored revision's digest. The digest no longer matches the
-  content that is returned, so a reader can tell that something is held back.
+  content that is returned, so the record does not parse again. Nothing in it
+  marks the reply as withheld (309.3, #132).
 - Control: with the package intact, all ten calls return the stored revision
   unchanged.
 - Not covered: a plan proposed directly through `Planning.propose`, outside a
@@ -1219,8 +1215,8 @@ Searches, run in parallel:
   controller implementation tests". The results were mostly about
   controller-runtime.
   - Read kubernetes-sigs/controller-runtime, tag v0.20.0,
-    `pkg/internal/controller/controller.go` lines 320 to 332, and the
-    `reconcile_total` cases in `controller_test.go`. The loop that calls the
+    [the branch for a returned error](https://github.com/kubernetes-sigs/controller-runtime/blob/v0.20.0/pkg/internal/controller/controller.go#L320-L332)
+    and [the error case of `reconcile_total`](https://github.com/kubernetes-sigs/controller-runtime/blob/v0.20.0/pkg/internal/controller/controller_test.go#L599-L628). The loop that calls the
     reconciler counts and logs every returned error, in the same branch that
     puts the request back with a growing wait.
   - Taken: the loop that owns the pass reports the failure, once per attempt,
@@ -1232,8 +1228,9 @@ Searches, run in parallel:
   warning implementation test". It returned articles and runbooks on queue
   monitoring, and no implementation to read.
   - Read instead, from a project already known to do this:
-    prometheus/prometheus, tag v2.53.0, `Send` in `notifier/notifier.go` and
-    `TestHandlerQueuing`. When the queue is full the service goes on, logs a
+    prometheus/prometheus, tag v2.53.0,
+    [`Send`](https://github.com/prometheus/prometheus/blob/v2.53.0/notifier/notifier.go#L349-L379) and
+    [`TestHandlerQueuing`](https://github.com/prometheus/prometheus/blob/v2.53.0/notifier/notifier_test.go#L437-L558). When the queue is full the service goes on, logs a
     warning with the number held back and counts it. The test checks the
     queue, not the warning.
   - Taken: gates go on refusing while the operator is told.
@@ -1286,7 +1283,8 @@ deletion, through an engine that is still warm and through a fresh one:
 | Catalogue | the same | the check of the deletion mark |
 | Latest gate | the same | six checks removed together, the last at context assembly |
 | Stored comparison | the same | none possible: it stores positions and no text |
-| Knowledge slot | the same | the state check at use |
+| Stored request | the same request is refused, the control returns its package | its package check together with the erasure of the text |
+| Knowledge slot, no copy (314.5) | nothing stopped | the state check at use |
 
 One or two of the index checks, or fewer than all six for the gate, can go
 without a failing test, because the others still refuse.
@@ -1297,6 +1295,11 @@ Limits:
 - A type binding registered after the copy has to be registered again.
 - An index put back without its position misses newer records until
   `rebuild_from_store`.
+- A source whose later record names its predecessor (the binding's
+  `predecessor` field) stays behind: the replay derives the predecessor under a
+  new identifier, and the record still names the old one. The pass then fails
+  each time. Nothing wrong is served. Read from the code; the correction is
+  #135.
 - `context_item_texts` also marks what was erased. Put back alone, the package
   text stays withheld, but a model output that a deletion had closed is
   readable again (seen on SQLite). These marks are denials and no copy. The
@@ -1368,6 +1371,12 @@ Searches, run in parallel:
 - The answer of a task whose package held a deleted record stays readable when
   it cites other evidence only. Its raw text and the model output do not. This
   is the reading rule of `docs/user/verification.md`.
+- Case 041 and its positive control run with the five items of the revocation
+  episode active beside the asserting item, and the task uses all six (229.26,
+  314.6). It has the most items, as many as the supersession episode.
+- A task that waits for a person's answer when the item it used is revoked is
+  assessed again on the answer and delivers without the item. Its control, with
+  nothing revoked, delivers with it (229.42, 314.6).
 - The mutations found three weak tests. They are named in
   [the mutation table](wp-14-mutations.md).
 

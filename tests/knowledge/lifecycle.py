@@ -16,11 +16,12 @@ from eaief.ports.context_storage import context_data
 from eaief.services.knowledge import Holds, Knowledge, KnowledgeRules, KnowledgeUse
 from eaief.services.knowledge.records import ref
 from eaief.services.requirements.store import reference
+from eaief.services.verification import ProfilePolicy
 from tests.catalog.examples import finding, witnesses
 from tests.integration.test_budget_ledger import definition
 from tests.integration.test_knowledge_derived import support
 from tests.integration.test_knowledge_ordering import command, prepare, row
-from tests.requirements.examples import meta, slots, source, spec
+from tests.requirements.examples import meta, profile, requirement, slots, source, spec
 from tests.workflow.active_knowledge import activate
 from tests.workflow.embedded import embedded_analysis
 
@@ -60,9 +61,10 @@ class Play:
         """Register the records the scene does not hold yet, then the people who review them."""
         w, t = self.w, self.t
         t.ctx.knowledge = KnowledgeUse(w.service, RULES)
+        held = {(tuple(sorted(e.subjects)), e.predicate) for e, _ in await witnesses(w)}
         for name in names:
             r = RECORDS[name]
-            if name != "seal":
+            if (tuple(sorted(r["subjects"])), r["predicate"]) not in held:
                 body = finding(r["subjects"], r["conclusion"]) | {"predicate": r["predicate"]}
                 await source(t.catalogue, {name: body}, r["subjects"], r["predicate"])
         t.catalogue.later()
@@ -129,6 +131,20 @@ class Play:
         self.tasks[name] = op.task
         return op
 
+    async def asking(self, series):
+        """A specification whose profile needs a person's word before its evidence counts."""
+        w, t = self.w, self.t
+        asked = spec(w, "Confirmed inspection")
+        word = m.Predicate(field="compare", operator="eq", operand="Yes")
+        members = (requirement(w, priority="conditional", condition=word),)
+        chosen = slots(*series, scope=RULES.default_scope)
+        policy = profile(w, asked, members, knowledge=chosen)
+        await t.ctx.requirements.profiles.install(w.request(), policy, members)
+        t.verify.policies[reference(policy), asked.task_type] = ProfilePolicy(
+            m.StrategyVersion(name="Test profile", version="1"), "routine"
+        )
+        return asked
+
     async def fund(self, name):
         ledger, w = self.engine.budget, self.w
         for level in ("task", "stage", "tenant"):
@@ -170,22 +186,8 @@ class Play:
         assert (await self.engine.tasks.cancel(self.ctx, cancel)).status == "cancelled"
 
     async def build(self, episode):
-        """The graph before anything happens to it.
-
-        The items a step names go through every review. The rest are proposed and then activated
-        as `active_knowledge` does it, which test_knowledge_tasks compares with a review.
-        """
-        named = {s["target"] for s in episode["steps"] if "target" in s}
-        records = dict.fromkeys(["seal", *(i["record"] for i in episode["items"].values())])
-        await self.records(*records)
-        waiting = dict(episode["items"])
-        while waiting:
-            name = next(n for n, i in waiting.items() if not waiting.keys() & set(i["rests_on"]))
-            item = waiting.pop(name)
-            if name in named:
-                await self.publish(name, item)
-            else:
-                self.items[name] = await activate(self.w, await self.propose(name, item))
+        """The graph before anything happens to it."""
+        await self.populate(episode)
         for name, task in episode["tasks"].items():
             await self.create(name)
             if task["state"] == "delivered":
@@ -198,6 +200,24 @@ class Play:
                 assert await self.use(name, item) == self.items[item]
             if task["state"] == "cancelled":
                 await self.cancel(name)
+
+    async def populate(self, episode):
+        """The episode's records and its items, each active.
+
+        The items a step names go through every review. The rest are proposed and then activated
+        as `active_knowledge` does it, which test_knowledge_tasks compares with a review.
+        """
+        records = dict.fromkeys(["seal", *(i["record"] for i in episode["items"].values())])
+        await self.records(*records)
+        named = {s["target"] for s in episode["steps"] if "target" in s}
+        waiting = dict(episode["items"])
+        while waiting:
+            name = next(n for n, i in waiting.items() if not waiting.keys() & set(i["rests_on"]))
+            item = waiting.pop(name)
+            if name in named:
+                await self.publish(name, item)
+            else:
+                self.items[name] = await activate(self.w, await self.propose(name, item))
 
     async def act(self, step, episode):
         """One change of the script. A refusal is raised as the service raises it."""

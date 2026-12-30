@@ -1,10 +1,12 @@
 """A copy put back from an earlier state serves nothing that was stopped since (229.40, 231.10).
 
 The copies that can be put back or rebuilt: the retrieval index with its vectors, the catalogue's
-postings and progress, the latest gate, the stored package comparisons and the knowledge slots.
+postings and progress, the latest gate, and the stored package requests and comparisons.
 Each is taken before a source object is deleted and a knowledge item is revoked, and written back
 afterwards as the database owner would. The denials themselves (object heads, transitions, stops,
-notices) and every immutable record are no copies: they stay as they are.
+notices) and every immutable record are no copies: they stay as they are. A knowledge slot is no
+copy either but the head of its series (314.5). It is put back here all the same, to show that
+nothing stopped is served from it.
 """
 
 from dataclasses import replace
@@ -66,22 +68,24 @@ COPIES = {
     ),
     "gate": (state("gate-latest", "gate-report", "requirement-request"),),
     "comparison": (state("context-comparison", "context-diff-details"),),
-    "knowledge": (rows("knowledge_active"),),
+    "request": (state("context-request", "context-request-id"),),
 }
-# Every case puts back every copy, in this order. The reads are shared out to keep each case short.
+SLOTS = {"slot": (rows("knowledge_active"),)}
+PUT_BACK = COPIES | SLOTS
+# Every case puts all of it back, in this order. The reads are shared out to keep each case short.
 READ = {
     "sources": ("index", "catalogue", "gate"),
-    "results": ("comparison", "knowledge"),
+    "results": ("comparison", "request", "slot"),
 }
-assert tuple(copy for part in READ.values() for copy in part) == tuple(COPIES)
+assert tuple(copy for part in READ.values() for copy in part) == tuple(PUT_BACK)
 
 
 async def taken(w):
-    """Every row of every copy, read as the database owner."""
+    """Every row of every copy and of the slots, read as the database owner."""
     async with w.database.admin.begin() as con:
         await bind_admin(con, w.ctx)
         saved = {}
-        for copy, parts in COPIES.items():
+        for copy, parts in PUT_BACK.items():
             saved[copy] = []
             for table, own in parts:
                 mine = and_(table.c.tenant == w.ctx.tenant, own)
@@ -144,8 +148,9 @@ async def control(w, t):
 class Reads:
     """What each copy serves about the stopped side and about the untouched one."""
 
-    def __init__(self, w, t, pairs, items, embedder):
-        self.w, self.t, self.pairs, self.items, self.embedder = w, t, pairs, items, embedder
+    def __init__(self, w, t, pairs, asked, items, embedder):
+        self.w, self.t, self.pairs, self.asked = w, t, pairs, asked
+        self.items, self.embedder = items, embedder
 
     async def index(self, engine, sources, gates, context, delivery):
         served = GovernedIndex(engine, embedder=self.embedder)
@@ -187,7 +192,11 @@ class Reads:
             for a, b in self.pairs
         ]
 
-    async def knowledge(self, engine, sources, gates, context, delivery):
+    async def request(self, engine, sources, gates, context, delivery):
+        """The same request again: its stored outcome is redeemed, no package is built."""
+        return [await outcome(context.project(ctx, cmd)) for ctx, cmd in self.asked]
+
+    async def slot(self, engine, sources, gates, context, delivery):
         use, out = KnowledgeUse(engine, RULES), []
         for row in self.items:
             call = use.use(self.w.request(), self.pairs[1][0].task, row.scope, row.series)
@@ -205,6 +214,8 @@ class Reads:
             assert [i.text for i in seen[1].items] == [KEPT]
         elif copy == "comparison":
             assert VALUE not in repr(seen[0]) and KEPT in repr(seen[1])
+        elif copy == "request":
+            assert seen == ["MissingRecord", self.pairs[1][1]]
         else:
             stranded, revoked, standing = seen
             assert stranded == "UseRefused" and revoked in ("UseRefused", None)
@@ -231,9 +242,10 @@ async def test_a_copy_put_back_serves_nothing_that_was_stopped_since(world, part
     # A second version of each package, so that a stored comparison exists.
     wider = replace(t.ctx.destinations[t.adapter], budget=m.ContextBudget(maximum=64000))
     t.ctx.destinations[t.adapter] = wider
-    pairs = []
+    pairs, asked = [], []
     for first in (t.package, kept):
-        newer = await t.ctx.project(w.request(), project(w, first.task, first.stage, t.adapter))
+        asked.append((w.request(), project(w, first.task, first.stage, t.adapter)))
+        newer = await t.ctx.project(*asked[-1])
         assert context_ref(newer) != context_ref(first)
         pairs.append((first, newer))
     _, stranded = await in_use(w, t.task, "stranded", subjects=t.s.subjects)
@@ -242,7 +254,8 @@ async def test_a_copy_put_back_serves_nothing_that_was_stopped_since(world, part
     able = await capability(w.database, w.ctx)
     embedder = DeterministicEmbedder("copies", 16) if able else None
     await GovernedIndex(w.service, embedder=embedder).consume(w.request())
-    reads, warm = Reads(w, t, pairs, (stranded, revoked, standing), embedder), restarted(w, t)
+    items, warm = (stranded, revoked, standing), restarted(w, t)
+    reads = Reads(w, t, pairs, asked, items, embedder)
     for copy in READ[part]:
         seen = await getattr(reads, copy)(*warm)
         with pytest.raises(AssertionError):
@@ -251,7 +264,7 @@ async def test_a_copy_put_back_serves_nothing_that_was_stopped_since(world, part
 
     await gone()
     await revoke(w, case, revoked)
-    for copy in COPIES:
+    for copy in PUT_BACK:
         await put_back(w, saved[copy])
         if copy not in READ[part]:
             continue
