@@ -71,6 +71,8 @@ An item quarantined because its record was quarantined at the source does not co
 
 A hold is no permission to use. A held item can be revoked and is then never served. If the source itself removes a held record, the record is unreachable at once, and only `Holds.inspect` returns the preserved copy until the hold ends.
 
+`DeleteKnowledge` takes an item out of use exactly as a revocation does, and a deletion record keeps the reason. A hold refuses it until the hold is released or has expired. Nothing is removed: the item's history, its reviews and the audit stay readable. The claim and the evidence are records of their own; only the deletion of their source closes them. An item that is already revoked or quarantined gets the record only, and a rejected item cannot be deleted.
+
 `Holds.delete_source` deletes a source record. From that commit no product read returns the record or a text derived from it, to any reader, including one with audit rights:
 
 - searches, the catalogue, packages and knowledge that rest on it;

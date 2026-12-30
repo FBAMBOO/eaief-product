@@ -11,6 +11,7 @@ from eaief.model import (
     DeleteKnowledge,
     Event,
     JsonObject,
+    KnowledgeDeletion,
     KnowledgeItem,
     KnowledgeTransition,
     ProposeKnowledge,
@@ -243,7 +244,7 @@ class Knowledge:
             if isinstance(command, DeleteKnowledge):
                 if await (await knowledge_data(w.unit)).holds(command.item, w.now):
                     return None
-                raise InvalidValue("Removal is unavailable.")
+                return await self._delete(w, item, command.reason)
             if isinstance(command, RevokeKnowledge):
                 return await move(w, item, State.REVOKED, command.reason)
             if isinstance(command, QuarantineKnowledge):
@@ -293,6 +294,21 @@ class Knowledge:
         await (await knowledge_data(w.unit)).link(parents, result)
         await footed(w, result)
         return result
+
+    @staticmethod
+    async def _delete(w: Writer, item: KnowledgeItem, reason: str) -> Ref:
+        """Take the item out of use as a revocation does, and record that it was a deletion.
+
+        A quarantine or an earlier revocation told every dependant and lets nothing rest on the
+        item again, so the record alone is added. A replaced item is still revoked: an item marked
+        for review can go on resting on it. No byte is removed (231.5).
+        """
+        if item.state == State.REJECTED:
+            raise InvalidValue("A rejected item was never in use.")
+        target = ref(item)
+        if item.state not in (State.REVOKED, State.QUARANTINED):
+            target = await move(w, item, State.REVOKED, reason)
+        return await w.append(KnowledgeDeletion(**w.envelope("kdl"), item=target, reason=reason))
 
     async def _promote(self, w: Writer, rows: tuple[KnowledgeItem, ...], command: Promotion) -> Ref:
         item = rows[-1]

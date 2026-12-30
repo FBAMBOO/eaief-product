@@ -1495,3 +1495,43 @@ Searches:
   - Its limits: the test has one stored step. Here the key is the exact plan.
 - Containment: the research for issue 63 above (a record derived from an erased
   input, read later). No new search.
+
+### Deleting a knowledge item (final review F2, 229.39, ruling 314.4)
+
+- Trigger: `DeleteKnowledge` on an active item with no hold.
+- Expected: the item leaves use as it does on a revocation.
+- Observed at `39640d2`, on SQLite, PostgreSQL 14 and 19: `Removal is
+  unavailable.` This is a functional gap: 236.4 opened the deletion for
+  checkpoint 2, and it was not delivered or reported.
+- Point of failure: the command had no path. It now takes the path of a
+  revocation, with the same transition, notice and effects, and writes a
+  `KnowledgeDeletion` with the reason in the same commit. The audit entry of
+  `knowledge.delete` names that record.
+- Point of containment: use and the task gates, unchanged. They refuse the item
+  from the commit of its transition, as after a revocation.
+- An item that is revoked or quarantined gets the record only. Its dependants
+  were told, and nothing can rest on it since. A replaced item is still revoked:
+  an item marked for review can go on resting on it.
+- A rejected item has no move to `revoked`. Its deletion is refused as before,
+  until the Architect has ruled on that state (314.4 item 3).
+- Raw: the item's history, its reviews, the claim and the evidence stay stored.
+  Delivered: no use is admitted, and the pass quarantines what rests on it.
+- Controls: a revocation of the same graph gives the same states, notices and
+  slots, and leaves no deletion record. Under a hold the deletion is refused.
+  After the release, or once the hold has expired, it goes through.
+
+Research: the records above on holds and externally initiated deletion, and on
+dependencies and propagation, cover the refusal under a hold and the way down.
+Searched for what was not covered, a deletion of something already out of use.
+Terms: "github source kubernetes finalizer delete already terminating object
+idempotent delete same cleanup path as deactivate tests soft delete record
+reason". It returned the finalizer documentation. Read:
+- Kubernetes v1.32.0,
+  [`BeforeDelete`](https://github.com/kubernetes/kubernetes/blob/v1.32.0/staging/src/k8s.io/apiserver/pkg/registry/rest/delete.go#L107-L128).
+  A second deletion does not start the shutdown again.
+- Vault v1.10.0,
+  [a test that revokes the same token twice](https://github.com/hashicorp/vault/blob/v1.10.0/vault/token_store_test.go#L928-L946).
+  The second call succeeds with a warning.
+- Taken: a later deletion is accepted and repeats no transition.
+- Their limits: neither keeps a record of the second request. Here each deletion
+  has its own reason, so each is recorded.

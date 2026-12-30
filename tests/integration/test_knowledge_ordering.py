@@ -1,7 +1,9 @@
 """Authenticated human votes, competing publications, withdrawal and preservation."""
 
+import contextlib
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -14,7 +16,13 @@ from eaief.kernel.refs import Ref
 from eaief.model.information import EpistemicStatus, LifecycleStatus
 from eaief.ports import transaction
 from eaief.ports.knowledge_storage import knowledge_data
-from eaief.services.knowledge import Holds, Knowledge, KnowledgeRules
+from eaief.services.knowledge import (
+    Holds,
+    Knowledge,
+    KnowledgeRules,
+    KnowledgeUse,
+    Propagation,
+)
 from eaief.services.knowledge.records import ref
 from tests.catalog.examples import Workshop, finding, witnesses
 from tests.requirements.examples import meta, revise, source
@@ -323,6 +331,143 @@ async def test_overlapping_holds_preserve_support_and_do_not_stop_revocation(cas
             == 3
         )
     assert await w.chain() > 0
+
+
+async def dependants(case, series):
+    """An active item that a task uses, and an item resting on it that another task uses."""
+    w, use = case.w, KnowledgeUse(case.w.service, RULES)
+    base = await case.promote(await case.ready(series), 2)
+    child = await case.propose(series + " above", dependencies=(ref(base),))
+    for index, stage in enumerate(("verified", "accepted", "active")):
+        await case.vote(child, stage, case.actors[index])
+        child = await case.promote(child, index)
+    tasks = [w.target("task", "tsk") for _ in range(2)]
+    for task, item in zip(tasks, (base, child), strict=True):
+        assert (await use.use(w.request(), task, item.scope, item.series)).item == item
+    return base, child, tasks
+
+
+async def lifecycle(w, *items):
+    """The states of each item, and what the notices of each say about which target."""
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        histories = [await (await unit.repository(m.KnowledgeItem)).history(i.id) for i in items]
+        notices = await (await unit.repository(m.InvalidationNotice)).list()
+        slots = [await (await knowledge_data(unit)).active(i.scope, i.series) for i in items]
+    told = [
+        {(e.target.id, e.operation) for n in notices if n.cause.id == i.id for e in n.effects}
+        for i in items
+    ]
+    return [[r.state.value for r in h] for h in histories], told, slots
+
+
+async def deletions(w):
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        return await (await unit.repository(m.KnowledgeDeletion)).list()
+
+
+async def committed(w, action):
+    """The details of every committed audit entry of the action."""
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        wires = await unit.scope.db.scalars(
+            select(audit_entries.c.wire).filter_by(tenant=w.ctx.tenant)
+        )
+        rows = [json.loads(wire) for wire in wires]
+    return [r["details"] for r in rows if r["action"] == action + ".committed"]
+
+
+def stop(case, kind, item, reason="Withdrawn."):
+    w = case.w
+    return case.service.execute(w.request(), command(w, w.ctx, kind, item=ref(item), reason=reason))
+
+
+@pytest.mark.case("knowledge-deletion")
+async def test_a_deletion_stops_an_item_exactly_as_a_revocation_does(case):
+    """229.39, 314.4. Raw: the same states, notice and slot as a revocation of the same graph, and
+    a deletion record with its reason in the same commit. Delivered: no use is admitted, and the
+    pass quarantines what rests on the item. Nothing is removed. Control: the revocation leaves
+    no deletion record."""
+    w, use, seen = case.w, KnowledgeUse(case.w.service, RULES), {}
+    for kind in (m.RevokeKnowledge, m.DeleteKnowledge):
+        base, child, tasks = await dependants(case, kind.__name__)
+        assert not await deletions(w)
+        result = await stop(case, kind, base, "No longer wanted.")
+        names = {base.id: "base", child.id: "child", tasks[0].id: "user", tasks[1].id: "reader"}
+        for item in (base, child):
+            with contextlib.suppress(MissingRecord):
+                assert await use.use(w.request(), tasks[0], item.scope, item.series) is None
+        states, told, slots = await lifecycle(w, base, child)
+        first = [states, [{(names[k], op) for k, op in x} for x in told], slots[0]]
+        assert not (await Propagation(w.service, (w.ctx,)).tick()).failed
+        states, told, slots = await lifecycle(w, base, child)
+        seen[kind] = (first, states, [{(names[k], op) for k, op in x} for x in told], slots)
+    assert seen[m.DeleteKnowledge] == seen[m.RevokeKnowledge]
+    (first, states, told, slots) = seen[m.DeleteKnowledge]
+    assert [s[-1] for s in states] == ["revoked", "quarantined"] and slots == [None, None]
+    assert first[1] == [{("user", "invalidate"), ("child", "invalidate")}, set()]
+    assert ("reader", "invalidate") in told[1]
+    (record,) = await deletions(w)
+    assert (record.item.id, record.item.revision) == (base.id, base.revision + 1)
+    assert record.reason == "No longer wanted." and result == ref(record)
+    named = [d for d in await committed(w, "knowledge.delete") if d.get("result")]
+    assert [(d["result"], d["reason"]) for d in named] == [(asdict(result), record.reason)]
+    # The history, the reviews, the claim and the evidence stay.
+    assert await case.service.read(w.request(), ref(base)) == base
+    for kind, key in ((m.Claim, case.claim), (m.Evidence, case.evidence)):
+        assert (await row(w, kind, key)).id == key.id
+    async with transaction(w.database.store, w.ctx, False) as unit:
+        reviews = await (await unit.repository(m.KnowledgeReview)).list()
+    assert len([r for r in reviews if r.item.id == base.id]) == 3
+    assert await w.chain() > 0
+
+
+@pytest.mark.case("knowledge-deletion")
+@pytest.mark.parametrize("ends", ["release", "expiry"])
+async def test_a_hold_refuses_a_deletion_until_it_ends(case, ends):
+    w, holds = case.w, Holds(case.w.service)
+    item = await case.promote(await case.ready(), 2)
+    until = w.database.clock.now() + timedelta(days=1) if ends == "expiry" else None
+    keep = command(w, w.ctx, m.PlaceHold, target=ref(item), reason="Keep it.", expires_at=until)
+    hold = await holds.place(w.request(), keep)
+    with pytest.raises(StorageConflict, match="legal hold"):
+        await stop(case, m.DeleteKnowledge, item)
+    assert not await deletions(w) and (await lifecycle(w, item))[0][0][-1] == "active"
+    if ends == "release":
+        done = command(w, w.ctx, m.ReleaseHold, hold=hold, reason="Done.")
+        await holds.release(w.request(), done)
+    else:
+        w.database.clock.advance(timedelta(days=1))
+    await stop(case, m.DeleteKnowledge, item)
+    assert len(await deletions(w)) == 1 and (await lifecycle(w, item))[0][0][-1] == "revoked"
+
+
+@pytest.mark.case("knowledge-deletion")
+async def test_an_item_out_of_use_is_deleted_without_a_second_transition(case):
+    """A revoked, a quarantined and a deleted item get the record only. A replaced one is still
+    revoked, because an item marked for review can go on resting on it."""
+    w = case.w
+    for kind in (m.RevokeKnowledge, m.QuarantineKnowledge, m.DeleteKnowledge):
+        item = await case.promote(await case.ready(kind.__name__), 2)
+        await stop(case, kind, item)
+        current = await row(w, m.KnowledgeItem, replace(ref(item), revision=item.revision + 1))
+        before, count = await lifecycle(w, item), len(await deletions(w))
+        await stop(case, m.DeleteKnowledge, current)
+        assert await lifecycle(w, item) == before and len(await deletions(w)) == count + 1
+        assert [d.item for d in await deletions(w)].count(ref(current)) == (
+            2 if kind is m.DeleteKnowledge else 1
+        )
+    old = await case.promote(await case.ready(), 2)
+    new = await case.promote(await case.ready(), 2, replaces=ref(old))
+    superseded = await row(w, m.KnowledgeItem, replace(ref(old), revision=old.revision + 1))
+    await stop(case, m.DeleteKnowledge, superseded)
+    states, _, slots = await lifecycle(w, old, new)
+    assert states[0][-2:] == ["superseded", "revoked"] and slots == [ref(new), ref(new)]
+    # A rejected item has no move to `revoked` and was never in use: refused, nothing written.
+    count, turned_down = len(await deletions(w)), await case.propose("turned down")
+    await stop(case, m.RejectKnowledge, turned_down)
+    rejected = replace(ref(turned_down), revision=turned_down.revision + 1)
+    with pytest.raises(InvalidValue, match="never in use"):
+        await stop(case, m.DeleteKnowledge, await row(w, m.KnowledgeItem, rejected))
+    assert len(await deletions(w)) == count
 
 
 @pytest.mark.case("knowledge-refusal-replay")

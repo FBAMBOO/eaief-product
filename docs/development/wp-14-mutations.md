@@ -54,6 +54,9 @@ three columns count the test cases that fail with the mutation.
 | 41 | A restored copy serving a revoked item | 1 | `acceptance/test_restored_copies.py::test_a_copy_put_back_serves_nothing_that_was_stopped_since` | 1 | 1 | 1 |
 | 42 | The other tenant's dependant touched | 2 | `acceptance/test_s6_knowledge.py::test_a_tenant_with_the_same_identifiers_is_never_touched` | 1 | none | none |
 | 43 | The iterations of a run are counted to find a plan's package (314.3) | 1 | `integration/test_workflow_effects.py::test_a_reply_is_withheld_whichever_iteration_proposed_its_plan` | 3 | 3 | 3 |
+| 44 | An item deleted under a hold (314.4) | 1 | `integration/test_knowledge_ordering.py::test_a_hold_refuses_a_deletion_until_it_ends` | 2 | 2 | 2 |
+| 45 | A deleted item left in use (314.4) | 1 | `integration/test_knowledge_ordering.py::test_a_deletion_stops_an_item_exactly_as_a_revocation_does` | 1 | 1 | 1 |
+| 46 | A deletion without its record (314.4) | 1 | `integration/test_knowledge_ordering.py::test_a_deletion_stops_an_item_exactly_as_a_revocation_does` | 1 | 1 | 1 |
 
 Rows that PostgreSQL does not let happen, shown from the code:
 
