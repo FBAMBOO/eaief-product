@@ -7,27 +7,38 @@ import sqlite3
 import subprocess
 import sys
 import threading
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 from functools import partial
 from math import inf, nan
 from pathlib import Path
 from time import get_clock_info, monotonic
+from types import SimpleNamespace
 
 import anyio
 import pytest
 from aiosqlite import core
+from pydantic import SecretStr
+from sqlalchemy import event
 from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from eaief.adapters.storage import SQLStore
+from eaief import Engine
+from eaief.adapters import storage
+from eaief.adapters.storage import SQLStore, sqlite
 from eaief.adapters.storage.connection import (
     database_engine,
     default_disposal,
     dispose_engine,
     driver_module,
 )
+from eaief.adapters.storage.operations import operator_store
+from eaief.adapters.tools import sql as sql_tool
+from eaief.adapters.tools.sql import SQLTool
 from eaief.kernel.clock import SystemClock
-from eaief.kernel.errors import ConfigurationError, StorageError
+from eaief.kernel.config import Settings
+from eaief.kernel.errors import ConfigurationError, OperationTimeout, StorageError
+from eaief.services.execution.journal import execution_ref
+from tests.simulators.actions.scenario import scenario
 
 pytestmark = [pytest.mark.integration, pytest.mark.ac("WP03-A6"), pytest.mark.case("sqlite-close")]
 ROOT = Path(__file__).resolve().parents[2]
@@ -184,7 +195,9 @@ async def test_a_repeated_stop_gets_the_answer_of_the_first(counter):
 
 @pytest.mark.anyio
 async def test_disposal_waits_for_a_cancelled_statement_that_ends(counter):
-    """The pool has given the connection up, and the disposal still returns after its worker."""
+    """The pool has given the connection up, and the disposal still returns after its worker. In
+    asyncio's debug mode a worker that wakes the waiter without the thread-safe call wakes none."""
+    asyncio.get_running_loop().set_debug(True)
     connection, driver = await counter.connect()
     held = await counter.hold(driver, "INSERT")
     insert = partial(connection.exec_driver_sql, "INSERT INTO counter VALUES (1)")
@@ -203,7 +216,215 @@ async def test_disposal_waits_for_a_cancelled_statement_that_ends(counter):
         await anyio.wait_all_tasks_blocked()
         assert not disposal.is_set()
         counter.release()
+        with anyio.fail_after(10):
+            await disposal.wait()
     assert await counter.ended() and counter.rows() == []
+
+
+@pytest.mark.anyio
+async def test_a_worker_that_settles_during_the_read_does_not_fail_the_disposal():
+    """324.3 item 1. The set changes between two elements of a read, as when a collection stops a
+    driver there. Control: a worker that still runs keeps the disposal waiting."""
+    workers = sqlite.Workers(5)
+
+    class Read(set):
+        def __iter__(self):
+            for worker in super().__iter__():
+                workers._stopping.discard(worker)
+                yield worker
+
+    def stopped(finished):
+        return type("Stopped", (), {"finished": finished})()
+
+    workers._stopping = Read(stopped(True) for _ in range(25))
+    with pytest.raises(RuntimeError, match="changed size"):
+        tuple(workers._stopping)
+    workers._stopping = Read(stopped(True) for _ in range(25))
+    with anyio.fail_after(5):
+        await workers.idle()
+    workers._stopping = {stopped(True), stopped(False)}
+    with anyio.move_on_after(0.05) as waited:
+        await workers.idle()
+    assert waited.cancelled_caught
+
+
+class Host(Engine):
+    """An opened engine without a pipeline. Its workers end, or pass `close_seconds`."""
+
+    def __init__(self, config):
+        self.config = config
+
+    async def close(self):
+        if self.config.workers_late:
+            raise OperationTimeout("Worker shutdown exceeded the configured deadline.")
+
+
+@asynccontextmanager
+async def opened(entry, path, workers_late=False):
+    """Open the store as an operator command does, or as a host of the engine does."""
+    if entry == "operator":
+        async with operator_store(str(path), SystemClock()) as store:
+            yield store
+        return
+    settings = Settings()
+
+    async def configure(policy):
+        return SimpleNamespace(
+            location=str(path),
+            settings=settings,
+            delivery=SimpleNamespace(policy=policy),
+            workers_late=workers_late,
+        )
+
+    async with Host.open(settings, str(path), configure) as engine:
+        yield engine.config.delivery.policy.store
+
+
+async def leave_a_held_statement(counter, store):
+    """Give one connection up while its statement runs, so that a short disposal passes its bound."""
+    store.dispose_seconds = SHORT
+    connection = await store.engine.connect()
+    driver = (await connection.get_raw_connection()).driver_connection
+    counter.workers.append(driver._thread)
+    held = await counter.hold(driver, "SELECT")
+    assert not await interrupted(held, partial(connection.exec_driver_sql, "SELECT 1"))
+    await connection.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("entry", ["operator", "engine"])
+@pytest.mark.parametrize("cancel", ["scope", "task", "during-disposal", "none"])
+async def test_a_late_disposal_never_replaces_a_cancellation(counter, monkeypatch, entry, cancel):
+    """324.3 item 2. The host is cancelled and the disposal passes its bound: the host receives
+    its cancellation. Control: without a cancellation it receives the storage error."""
+    ready, disposals = asyncio.Event(), []
+    scope = anyio.CancelScope()
+
+    async def observed(engine, seconds):
+        disposals.append(monotonic())
+        if cancel == "during-disposal":
+            scope.cancel()
+        try:
+            await dispose_engine(engine, seconds)
+        except StorageError as late:
+            disposals.append(late)
+            raise
+
+    monkeypatch.setattr(storage, "dispose_engine", observed)
+
+    async def host():
+        with scope:
+            async with opened(entry, counter.path) as store:
+                await leave_a_held_statement(counter, store)
+                ready.set()
+                if cancel == "scope":
+                    scope.cancel()
+                if cancel in ("scope", "task"):
+                    await anyio.sleep_forever()
+
+    running = asyncio.create_task(host())
+    await ready.wait()
+    if cancel == "task":
+        await anyio.wait_all_tasks_blocked()
+        running.cancel()
+    (delivered,) = await asyncio.gather(running, return_exceptions=True)
+    # Raw: the one disposal passed its bound while the worker still ran.
+    started, late = disposals
+    assert monotonic() - started >= not_before(SHORT) and counter.workers[0].is_alive()
+    assert type(late) is StorageError
+    if cancel == "none":
+        assert type(delivered) is StorageError and str(delivered) == str(late)
+    elif cancel == "task":
+        assert type(delivered) is asyncio.CancelledError
+    else:
+        assert delivered is None and scope.cancelled_caught
+    assert await counter.ended()
+
+
+@pytest.mark.anyio
+async def test_a_late_disposal_keeps_the_worker_timeout_as_its_context(counter):
+    """324.3 item 6. Both bounds of a shutdown pass: the host sees the second error."""
+    with pytest.raises(StorageError, match=EXPIRED) as seen:
+        async with opened("engine", counter.path, workers_late=True) as store:
+            await leave_a_held_statement(counter, store)
+    assert type(seen.value.__context__) is OperationTimeout
+    with pytest.raises(OperationTimeout):  # Control: only the workers are late.
+        async with opened("engine", counter.path, workers_late=True):
+            pass
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("cancelled", [True, False])
+async def test_a_cancelled_sql_tool_call_is_recorded_as_interrupted(
+    world, counter, tmp_path, monkeypatch, cancelled
+):
+    """324.3 item 2. The target is locked, so the cancelled statement outlives the bound: the
+    broker receives the cancellation and records it. Control: a disposal that is late without a
+    cancellation is an uncertain outcome. Asyncio's own cancel cannot pass the bound here, because
+    SQLAlchemy then waits for the worker before the disposal begins."""
+    s = await scenario(world, tmp_path / "instrument", approval=False)
+    address = URL.create("sqlite+aiosqlite", database=str(counter.path))
+    statement = "INSERT INTO counter SELECT 1 WHERE :key IS NOT NULL AND :fence IS NOT NULL"
+    capability = s.case.registry.tool(s.case.ref("adapter", s.case.manifest)).capability
+    tool = SQLTool(
+        descriptor=capability,
+        statements=dict.fromkeys(("submit", *capability.supported_operations), statement),
+        store_database=str(tmp_path / "store.sqlite"),
+        target_database=str(counter.path),
+    )
+    loop, scope, engines, late = asyncio.get_running_loop(), anyio.CancelScope(), [], []
+
+    def create(*args, **options):
+        engine = create_async_engine(*args, **options)
+        if cancelled:
+            # The next step of the loop runs after the statement has gone to its worker.
+            event.listen(
+                engine.sync_engine,
+                "before_cursor_execute",
+                lambda *_: loop.call_soon(scope.cancel),
+            )
+        engines.append(engine)
+        return engine
+
+    async def dispose(engine):
+        try:
+            await dispose_engine(engine, SHORT if cancelled else AMPLE)
+            if not cancelled:
+                raise StorageError("The database connections did not close within the time.")
+        except StorageError as error:
+            late.append(error)
+            raise
+
+    async def exchange(hand):
+        if hand.phase == "submit":
+            await tool._exchange(
+                SimpleNamespace(
+                    phase="submit",
+                    idempotency_key=hand.idempotency_key,
+                    fence=hand.fence,
+                    execution=hand.execution,
+                    intent=hand.intent,
+                    credentials={"database": SecretStr(address.render_as_string())},
+                )
+            )
+
+    monkeypatch.setattr(sql_tool, "create_async_engine", create)
+    monkeypatch.setattr(sql_tool, "dispose_engine", dispose)
+    s.instrument.after = exchange
+
+    with closing(sqlite3.connect(counter.path, isolation_level=None)) as other:
+        if cancelled:
+            other.execute("BEGIN IMMEDIATE")
+        with scope:
+            await s.submit()
+        assert len(late) == 1  # Raw: the disposal passed its bound.
+        if cancelled:
+            other.execute("ROLLBACK")
+    await dispose_engine(engines[0], AMPLE)
+    recorded = await s.broker.read(world.request(), execution_ref(s.queued))
+    assert scope.cancelled_caught == cancelled
+    assert recorded.state == "unknown_effect"
+    assert counter.rows() == ([] if cancelled else [1])
 
 
 @pytest.mark.anyio

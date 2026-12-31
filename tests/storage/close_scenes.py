@@ -18,7 +18,7 @@ from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from eaief.adapters.storage import sqlite
-from eaief.adapters.storage.connection import database_engine
+from eaief.adapters.storage.connection import database_engine, dispose_engine
 
 
 def create(kind, path):
@@ -46,7 +46,12 @@ async def cancelled_statement(engine, gate, workers, *, release, dispose):
     if release == "before-close":
         gate.set()
     await connection.close()
-    if dispose:
+    if dispose and release == "before-close":
+        # The statement can end, so nothing of the close may be left. Raw: the tasks by name.
+        await dispose_engine(engine, 30)
+        left = [t.get_coro().__qualname__ for t in asyncio.all_tasks() - {asyncio.current_task()}]
+        assert not left, left
+    elif dispose:
         await engine.dispose()
 
 

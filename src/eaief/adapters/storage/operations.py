@@ -18,7 +18,7 @@ from eaief.kernel.errors import ConfigurationError, StorageError
 from eaief.ports import transaction
 
 from . import SQLStore
-from .connection import connection_errors, database_engine
+from .connection import connection_errors, database_engine, disposing
 
 
 async def migrate(engine: AsyncEngine, action: str) -> str:
@@ -71,10 +71,8 @@ async def operator_store(database: str, clock: Clock) -> AsyncIterator[SQLStore]
             else URL.create("sqlite", database=str(Path(database).resolve()))
         )
     store = SQLStore(engine, clock)
-    try:
+    async with disposing(store.dispose):
         yield store
-    finally:
-        await store.dispose()
 
 
 async def operate(action: str, database: str, tenant: str | None) -> str:

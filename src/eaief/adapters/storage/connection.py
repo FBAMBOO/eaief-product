@@ -1,7 +1,7 @@
 """Connection creation, SQL error translation and transaction lifetime."""
 
 import sqlite3
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from functools import partial
 from math import inf
@@ -101,6 +101,28 @@ async def dispose_engine(engine: AsyncEngine, seconds: float | None = None) -> N
             await engine.dispose()
     await engine.dispose(close=False)
     raise StorageError("The database connections did not close within the configured time.")
+
+
+@asynccontextmanager
+async def disposing(dispose: Callable[[], Awaitable[None]]) -> AsyncIterator[None]:
+    """Dispose when the block ends, and never let a late disposal replace a cancellation.
+
+    A StorageError of the disposal is raised only if the caller is not cancelled, neither when
+    the block ended nor while the disposal ran. A cancelled caller receives its cancellation.
+    """
+    cancelled = False
+    try:
+        yield
+    except anyio.get_cancelled_exc_class():
+        cancelled = True
+        raise
+    finally:
+        try:
+            await dispose()
+        except StorageError:
+            if not cancelled:
+                await anyio.lowlevel.checkpoint_if_cancelled()
+                raise
 
 
 def storage_problem(error: SQLAlchemyError | OSError) -> StorageError:

@@ -274,7 +274,9 @@ class Workers:
 
     async def idle(self) -> None:
         """Wait until no stopped worker runs and no close of a connection is in progress."""
-        await self.until(lambda: all(worker.finished for worker in tuple(self._stopping)))
+        # A set copies itself in one step. Any other read can allocate between two elements, and a
+        # collection or another thread that changes the set there makes it raise RuntimeError.
+        await self.until(lambda: all(worker.finished for worker in self._stopping.copy()))
 
 
 class _Worker:

@@ -86,6 +86,34 @@ Mutations of the change, one at a time, in a copy of the source:
 | No bound | the watchdog, in `test_storage_close.py` |
 | The default is 6 s whatever the writer wait | `test_the_default_bound_outlasts_the_writer_wait` and `test_a_disposal_without_a_value_uses_the_wait_of_its_engine` |
 
+## Corrections after the review (ruling 324)
+
+"Before" is `125aff7`.
+
+**A read of the stopping workers that fails (finding 3).** `Workers.idle` read the set with `tuple()`. For more than 20 workers that allocates a tuple after the set's iterator exists. A collection at that allocation can stop an abandoned driver, which changes the set, and the read raises `RuntimeError: Set changed size during iteration`. A smaller tuple usually comes from a free list and needs none. The read now uses `set.copy()`, which runs no other code between two elements.
+
+| Forced reproduction, 300 reads, 25 stopped workers, a collection at each allocation in turn, each one stopping one more driver | Before | After |
+|---|---|---|
+| CPython 3.11.18 | 20 fail | 0 fail |
+| CPython 3.15.2, which collects between instructions only | 0 fail | 0 fail |
+
+`test_a_worker_that_settles_during_the_read_does_not_fail_the_disposal` holds this without a collection and without a sleep: its set changes itself while it is iterated.
+
+**A late disposal that replaces a cancellation (findings 1 and 6).** The error of a disposal over its bound was raised from `finally`, over a cancellation in flight. `disposing` now raises it only if the caller is not cancelled, neither before nor during the disposal. The SQL tool and `operator_store`, and with it `Engine.open`, use it.
+
+| Cancelled, bound passed | Before | After |
+|---|---|---|
+| Execution behind the SQL tool | stays `submitted` | `unknown_effect` |
+| Operator store and `Engine.open`, cancelled by a scope, by the task, or during the disposal | `storage-error` in 6 of 6 cases | the cancellation in 6 of 6 |
+| Control: not cancelled, bound passed | tool uncertain, store `storage-error` | the same |
+
+**What a disposal leaves (finding 5).** The scene now asserts that no task but its own is left after a disposal of a statement that can end. The test of a waiting disposal runs in asyncio's debug mode, where a wake-up without the thread-safe call wakes nobody.
+
+| Planted fault | Tests of `125aff7` | Tests now |
+|---|---|---|
+| The close leaves a task behind | not caught | caught by the scene, 2 cases |
+| A waiter is woken without the thread-safe call | not caught | caught by `test_disposal_waits_for_a_cancelled_statement_that_ends` on every run, and by the scene when the loop is already asleep |
+
 ## Searches
 
 Reused: WP-03 (worker, queue, stop and handoff of aiosqlite 0.22.0 and 0.22.1, SQLAlchemy #13039), WP-04 (a failed open), the WP-14 record of this stall, and #42. They cover the open, the handoff and the worker loop. They found no case of a second stop and no bound on a disposal.
@@ -99,7 +127,7 @@ Reused: WP-03 (worker, queue, stop and handoff of aiosqlite 0.22.0 and 0.22.1, S
 | [SQLAlchemy `rel_2_1_10`](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_1_10/lib/sqlalchemy/dialects/sqlite/aiosqlite.py) against `rel_2_1_9` | Closes the cursor of a cancelled statement | The stop sequence is unchanged, so an upgrade does not correct this defect |
 | [bambuddy](https://github.com/maziggy/bambuddy/blob/9a1cbfddc732226728182000e5e3b6ac8fb470ce/backend/app/core/database.py) `9a1cbfd`, with `test_cancelled_sqlite_close_3515.py` | Replaces `stop` on the driver class for the whole process. A repeat returns the first future | Changes every user of the driver in the process. A cancelled waiter cancels the shared future. The closed loop is not covered |
 
-Adopted: one stop per connection. Not adopted: a lock, a change to the driver's class for the process, a shared future.
+Adopted: one stop per connection. A repeated stop returns the first future, as in that project. The close does not wait on it, so a cancelled waiter of the future holds up no close. Not adopted: a lock, and a change to the driver's class for the process.
 
 **Containment.** Terms: "AsyncEngine.dispose timeout hang cancelled connection", "wait_for(engine.dispose()".
 
@@ -114,5 +142,7 @@ Adopted: one budget, then give up what is left. Added: the error, every pooled c
 ## Limits
 
 - `AsyncEngine.dispose()` called directly has no bound.
+- The SQL source, and a host that calls `store.dispose()` or `dispose_engine` itself, can still receive the error of a late disposal over a cancellation.
+- If a host task is cancelled by asyncio and the workers also pass `close_seconds`, their timeout replaces the cancellation before the disposal begins.
 - A native call that never returns keeps its daemon thread until the process exits.
 - An engine that is built without the adapter's driver module keeps the driver's own behaviour.
