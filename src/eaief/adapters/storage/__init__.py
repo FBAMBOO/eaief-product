@@ -32,7 +32,7 @@ from .audit import AuditChain
 from .budget import SQLBudgetData
 from .catalogue import SQLCatalogueData, reserve_sqlite_snapshot
 from .connection import (
-    DISPOSE_SECONDS,
+    DISPOSE_MARGIN_SECONDS,
     Scope,
     connection_errors,
     disposal_bound,
@@ -141,9 +141,14 @@ class SQLStore(SecurityStore):
         timeout_ms: int = 5000,
         claim_capacity: int = 15,
         registry: PayloadRegistry | None = None,
-        dispose_seconds: float = DISPOSE_SECONDS,
+        dispose_seconds: float | None = None,
     ) -> None:
-        self.dispose_seconds = disposal_bound(dispose_seconds)
+        # A shorter explicit bound is safe. Without one, outlast the store's own writer wait.
+        self.dispose_seconds = disposal_bound(
+            timeout_ms / 1000 + DISPOSE_MARGIN_SECONDS
+            if dispose_seconds is None
+            else dispose_seconds
+        )
         self.blobs = SQLBlobStore(self)
         self.engine = engine
         self.clock = clock

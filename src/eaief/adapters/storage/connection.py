@@ -28,9 +28,9 @@ from eaief.ports.storage_timing import StorageTiming, current_timing
 
 from . import sqlite
 
-# One second more than the default writer wait: a cancelled statement can hold its worker for
-# all of that wait, and SQLite ends it a few milliseconds late.
-DISPOSE_SECONDS = 6.0
+# A cancelled statement can hold its worker for all of the writer wait, and SQLite ends it a few
+# milliseconds late. A disposal without a bound of its own therefore waits this much longer.
+DISPOSE_MARGIN_SECONDS = 1.0
 
 
 def driver_module(address: URL) -> dict[str, Any]:
@@ -47,7 +47,7 @@ def database_engine(url: str | URL, timeout_ms: int = 5000) -> AsyncEngine:
         if address.drivername in {"sqlite", "sqlite+aiosqlite"}:
             engine = create_async_engine(
                 address.set(drivername="sqlite+aiosqlite"),
-                module=sqlite.dbapi(),
+                module=sqlite.dbapi(timeout_ms / 1000),
                 connect_args={"timeout": timeout_ms / 1000},
                 hide_parameters=True,
             )
@@ -72,18 +72,25 @@ def disposal_bound(seconds: float) -> float:
     return seconds
 
 
-async def dispose_engine(engine: AsyncEngine, seconds: float = DISPOSE_SECONDS) -> None:
+def default_disposal(engine: AsyncEngine) -> float:
+    """Return the engine's writer wait plus one second. Without a SQLite wait that is 6 seconds."""
+    workers = sqlite.stopped_workers(engine)
+    wait = sqlite.DEFAULT_WRITER_WAIT if workers is None else workers.writer_wait
+    return wait + DISPOSE_MARGIN_SECONDS
+
+
+async def dispose_engine(engine: AsyncEngine, seconds: float | None = None) -> None:
     """Close the pooled connections and wait until every stopped SQLite worker has ended.
 
-    A connection that left the pool with a running statement is waited for as well. One bound
-    covers all of it, and a cancelled caller still waits no longer than that. On expiry every
+    A connection that left the pool with a running statement is waited for as well. One bound,
+    by default the engine's writer wait plus one second, covers all of it, and a cancelled caller still waits no longer than that. On expiry every
     pooled connection is told to stop, none returns to a pool, and StorageError is raised. The
     outcome of a statement that is still running is then unknown to the caller: SQLite commits
     or rolls back when it ends. A connection that is checked out stays with its holder.
     """
-    disposal_bound(seconds)
+    bound = default_disposal(engine) if seconds is None else disposal_bound(seconds)
     workers = sqlite.stopped_workers(engine)
-    with anyio.move_on_after(seconds, shield=True):
+    with anyio.move_on_after(bound, shield=True):
         await engine.dispose()
         if workers is not None:
             await workers.idle()

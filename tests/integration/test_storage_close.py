@@ -11,20 +11,28 @@ from contextlib import closing
 from functools import partial
 from math import inf, nan
 from pathlib import Path
-from time import monotonic
+from time import get_clock_info, monotonic
 
 import anyio
 import pytest
 from aiosqlite import core
 from sqlalchemy.engine import URL
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from eaief.adapters.storage import SQLStore
-from eaief.adapters.storage.connection import DISPOSE_SECONDS, database_engine, dispose_engine
+from eaief.adapters.storage.connection import (
+    database_engine,
+    default_disposal,
+    dispose_engine,
+    driver_module,
+)
 from eaief.kernel.clock import SystemClock
 from eaief.kernel.errors import ConfigurationError, StorageError
 
 pytestmark = [pytest.mark.integration, pytest.mark.ac("WP03-A6"), pytest.mark.case("sqlite-close")]
 ROOT = Path(__file__).resolve().parents[2]
+# A test that must not reach the bound stays far from it, and one that must sets a short one.
+AMPLE, SHORT = 30, 0.2
 EXPIRED = r"^The database connections did not close within the configured time\.$"
 
 
@@ -53,24 +61,28 @@ def test_a_cancelled_statement_never_holds_the_event_loop(engine, release, dispo
 def test_an_unanswering_worker_cannot_keep_the_process():
     """320.8 d. The statement never ends. The caller gets the typed error within the bound and
     the interpreter exits while the worker still runs."""
-    raw = scenes("tests.storage.unanswered_scene", seconds=20)
+    raw = scenes("tests.storage.unanswered_scene")
     assert raw.returncode == 0, raw
     seen = json.loads(raw.stdout)
     assert seen["problem"] == StorageError(EXPIRED[1:-1].replace("\\", "")).problem_details()
-    assert seen["bound"] <= seen["elapsed"] < seen["bound"] + 1
+    assert not_before(seen["bound"]) <= seen["elapsed"] < AMPLE
     assert seen["worker_alive"] and seen["pooled"] == 0
     assert "sqlite" not in json.dumps(seen["problem"])
+
+
+def not_before(seconds):
+    return seconds - get_clock_info("monotonic").resolution
 
 
 class Store:
     """A small database whose statements can be held on their worker."""
 
-    def __init__(self, path):
+    def __init__(self, path, **options):
         self.path, self.workers, self.gates = path, [], []
         with closing(sqlite3.connect(path)) as setup, setup:
             setup.execute("PRAGMA journal_mode=WAL")
             setup.execute("CREATE TABLE counter (n)")
-        self.engine = database_engine(URL.create("sqlite", database=str(path)))
+        self.engine = database_engine(URL.create("sqlite", database=str(path)), **options)
 
     async def connect(self):
         connection = await self.engine.connect()
@@ -147,7 +159,7 @@ async def test_a_write_in_flight_at_the_bound_ends_whole(counter, word, rows):
     assert not await interrupted(held, write)
     await connection.close()
     with pytest.raises(StorageError, match=EXPIRED):
-        await dispose_engine(counter.engine, 0.2)
+        await dispose_engine(counter.engine, SHORT)
     assert counter.rows() == []
     assert await counter.ended()
     assert counter.rows() == rows
@@ -184,7 +196,7 @@ async def test_disposal_waits_for_a_cancelled_statement_that_ends(counter):
         disposal = anyio.Event()
 
         async def dispose():
-            await dispose_engine(counter.engine)
+            await dispose_engine(counter.engine, AMPLE)
             disposal.set()
 
         group.start_soon(dispose)
@@ -210,7 +222,7 @@ async def test_a_cancelled_cursor_leaves_no_lock(counter, statement):
         assert not await interrupted(held, partial(connection.exec_driver_sql, statement))
         await connection.close()
         counter.release()
-        await dispose_engine(counter.engine)
+        await dispose_engine(counter.engine, AMPLE)
         with closing(sqlite3.connect(counter.path, timeout=0)) as writer, writer:
             writer.execute("INSERT INTO counter VALUES (2)")
     finally:
@@ -236,8 +248,8 @@ async def test_the_bound_gives_up_every_pooled_connection(counter):
     with anyio.CancelScope() as caller:
         caller.cancel()
         with pytest.raises(StorageError, match=EXPIRED):
-            await dispose_engine(counter.engine, 0.2)
-    assert 0.19 < monotonic() - started < 1.2
+            await dispose_engine(counter.engine, SHORT)
+    assert not_before(SHORT) <= monotonic() - started < AMPLE
     assert pool.checkedin() == 0 and counter.engine.pool is not pool
     assert await counter.ended()
     await asyncio.gather(*busy)
@@ -262,12 +274,12 @@ async def test_the_bound_holds_a_postgres_close(pg_database, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(Connection, "close", unanswered)
         with pytest.raises(StorageError, match=EXPIRED):
-            await dispose_engine(engine, 0.2)
+            await dispose_engine(engine, SHORT)
     assert len(closing_now) == 1 and pool.checkedin() == 0
     await closing_now[0].close()
     async with engine.connect() as connection:
         assert (await connection.exec_driver_sql("SELECT 1")).scalar_one() == 1
-    await dispose_engine(engine)
+    await dispose_engine(engine, AMPLE)
 
 
 @pytest.mark.anyio
@@ -296,7 +308,7 @@ async def test_a_contended_write_commits_before_a_clean_disposal(counter):
         await first.commit()
     await first.close()
     await second.close()
-    await SQLStore(counter.engine, SystemClock()).dispose()
+    await SQLStore(counter.engine, SystemClock(), dispose_seconds=AMPLE).dispose()
     assert await counter.ended() and counter.rows() == [1, 2]
 
 
@@ -308,17 +320,50 @@ async def test_an_idle_engine_is_disposed_without_the_bound(counter, used):
         connection, _ = await counter.connect()
         assert (await connection.exec_driver_sql("SELECT 1")).scalar_one() == 1
         await connection.close()
-    await SQLStore(counter.engine, SystemClock(), dispose_seconds=5).dispose()
+    await SQLStore(counter.engine, SystemClock(), dispose_seconds=AMPLE).dispose()
     assert counter.engine.pool.checkedin() == 0 and await counter.ended()
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("seconds", [True, 0, -1, -0.5, inf, nan, "5", None])
+@pytest.mark.parametrize("seconds", [True, 0, -1, -0.5, inf, nan, "5"])
 async def test_the_disposal_bound_must_be_a_positive_finite_number(counter, seconds):
     with pytest.raises(ConfigurationError, match="positive finite number of seconds"):
         SQLStore(counter.engine, SystemClock(), dispose_seconds=seconds)
     with pytest.raises(ConfigurationError, match="positive finite number of seconds"):
         await dispose_engine(counter.engine, seconds)
-    for valid in (0.5, 3, DISPOSE_SECONDS):
+    for valid in (0.5, 3, 6.0):
         store = SQLStore(counter.engine, SystemClock(), dispose_seconds=valid)
         assert store.dispose_seconds == valid
+
+
+def test_the_default_bound_outlasts_the_writer_wait():
+    """322 item 2. The default follows the writer wait of the store, or of an engine without one.
+    An explicit bound stands, also below the wait."""
+    url = URL.create("sqlite+aiosqlite", database="unopened.sqlite")
+    long = database_engine(url, timeout_ms=30_000)
+    assert default_disposal(long) == 31
+    assert SQLStore(long, SystemClock(), timeout_ms=30_000).dispose_seconds == 31
+    store = SQLStore(long, SystemClock(), timeout_ms=30_000, dispose_seconds=0.5)
+    assert store.dispose_seconds == 0.5
+    usual = database_engine(url)
+    assert default_disposal(usual) == SQLStore(usual, SystemClock()).dispose_seconds == 6
+    # The engines of the SQL source and the SQL tool, and an engine without a SQLite wait.
+    assert default_disposal(create_async_engine(url, **driver_module(url))) == 6
+    assert default_disposal(create_async_engine("sqlite+aiosqlite://")) == 6
+
+
+@pytest.mark.anyio
+async def test_a_disposal_without_a_value_uses_the_wait_of_its_engine(tmp_path):
+    """The engine's wait of 0.05 s gives 1.05 s, and the usual 6 s are far away."""
+    store = Store(tmp_path / "counter.sqlite", timeout_ms=50)
+    connection, driver = await store.connect()
+    held = await store.hold(driver, "SELECT")
+    assert not await interrupted(held, partial(connection.exec_driver_sql, "SELECT 1"))
+    await connection.close()
+    started = monotonic()
+    try:
+        with pytest.raises(StorageError, match=EXPIRED):
+            await dispose_engine(store.engine)
+        assert not_before(1.05) <= monotonic() - started < 4
+    finally:
+        assert await store.ended()

@@ -31,6 +31,7 @@ from eaief.kernel.errors import ConfigurationError, StorageWorkerUnavailable
 from eaief.ports import storage_timing
 
 FAILED_OPEN_WAIT_SECONDS = 1.0
+DEFAULT_WRITER_WAIT = 5.0  # The timeout of sqlite3 when a connection names none.
 _OPEN_TIMEOUT = "The SQLite connection open timed out."
 _DRIVER_LAYOUT = "The SQLite driver connection layout is unsupported."
 
@@ -244,7 +245,8 @@ class Workers:
     a waiter looks again after it has registered.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, writer_wait: float) -> None:
+        self.writer_wait = writer_wait
         self._stopping: set[_Worker] = set()
         self._watchers: deque[asyncio.Future[None]] = deque()
 
@@ -495,9 +497,9 @@ class _OpenFile:
 class _Driver(ModuleType):
     """Keep SQLAlchemy's SQLite adaptation and guard the lifetime of each worker."""
 
-    def __init__(self) -> None:
+    def __init__(self, writer_wait: float) -> None:
         super().__init__("aiosqlite")
-        self.workers = Workers()
+        self.workers = Workers(writer_wait)
 
     @property
     def Connection(self) -> type[Any]:
@@ -551,9 +553,12 @@ class _Driver(ModuleType):
         return driver
 
 
-def dbapi() -> AsyncAdapt_aiosqlite_dbapi:
-    """Use SQLAlchemy's DB-API adapter with per-connection native ownership."""
-    return AsyncAdapt_aiosqlite_dbapi(_Driver(), sqlite3)
+def dbapi(writer_wait: float = DEFAULT_WRITER_WAIT) -> AsyncAdapt_aiosqlite_dbapi:
+    """Use SQLAlchemy's DB-API adapter with per-connection native ownership.
+
+    Pass the timeout of the engine's connections in seconds. Its disposal has to outlast it.
+    """
+    return AsyncAdapt_aiosqlite_dbapi(_Driver(writer_wait), sqlite3)
 
 
 def stopped_workers(engine: AsyncEngine) -> Workers | None:

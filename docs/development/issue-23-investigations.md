@@ -46,7 +46,9 @@ Correction, in `src/eaief/adapters/storage/sqlite/__init__.py`:
 
 A failed open is not waited for again. It has its own bound, and two existing tests hold that.
 
-**The default is 6 s, not 5 s.** 20 writers waited behind a held lock, each was cancelled 10 ms after it began and each engine was then disposed:
+**The default is the writer wait plus one second** (ruling 322): 6 s with the usual wait of 5 s. A store takes its own `timeout_ms`. Without a store the engine's driver module carries the wait that `database_engine` was given. An explicit bound stands, also a shorter one.
+
+The reason, measured before `5034fc1` with a fixed bound: 20 writers waited behind a held lock, each was cancelled 10 ms after it began and each engine was then disposed:
 
 | Bound | Ended | Over the bound | Slowest that ended |
 |---|---|---|---|
@@ -82,6 +84,7 @@ Mutations of the change, one at a time, in a copy of the source:
 | Pooled connections stay after the expiry | `test_the_bound_gives_up_every_pooled_connection` |
 | The caller's cancellation ends the wait | `test_the_bound_gives_up_every_pooled_connection` |
 | No bound | the watchdog, in `test_storage_close.py` |
+| The default is 6 s whatever the writer wait | `test_the_default_bound_outlasts_the_writer_wait` and `test_a_disposal_without_a_value_uses_the_wait_of_its_engine` |
 
 ## Searches
 

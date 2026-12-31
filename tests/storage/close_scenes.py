@@ -59,10 +59,12 @@ def main(kind, release, dispose, repetitions):
             setup.execute("INSERT INTO counter VALUES (1)")
         for _ in range(int(repetitions)):
             gate = threading.Event()
+            # Asyncio's debug mode would report every loop step over 0.1 s, which measures the host.
             asyncio.run(
                 cancelled_statement(
                     create(kind, path), gate, workers, release=release, dispose=dispose == "yes"
-                )
+                ),
+                debug=False,
             )
             ended += 1
             gate.set()
