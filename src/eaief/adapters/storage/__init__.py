@@ -31,7 +31,13 @@ from .actions import SQLActionData
 from .audit import AuditChain
 from .budget import SQLBudgetData
 from .catalogue import SQLCatalogueData, reserve_sqlite_snapshot
-from .connection import Scope, connection_errors
+from .connection import (
+    DISPOSE_SECONDS,
+    Scope,
+    connection_errors,
+    disposal_bound,
+    dispose_engine,
+)
 from .context import SQLContextData
 from .coordination import FencedLeases, RequestBindings
 from .delivery import SQLDeliveryData
@@ -135,7 +141,9 @@ class SQLStore(SecurityStore):
         timeout_ms: int = 5000,
         claim_capacity: int = 15,
         registry: PayloadRegistry | None = None,
+        dispose_seconds: float = DISPOSE_SECONDS,
     ) -> None:
+        self.dispose_seconds = disposal_bound(dispose_seconds)
         self.blobs = SQLBlobStore(self)
         self.engine = engine
         self.clock = clock
@@ -144,6 +152,11 @@ class SQLStore(SecurityStore):
         self._sqlite_writer_turn = anyio.Lock()
         # Bound the detached PostgreSQL sessions independently of transaction checkouts.
         self._claim_slots = anyio.Semaphore(claim_capacity)
+
+    async def dispose(self) -> None:
+        """Close the store's engine within dispose_seconds or raise StorageError."""
+        async with connection_errors():
+            await dispose_engine(self.engine, self.dispose_seconds)
 
     @asynccontextmanager
     async def target_claim(self, key: str) -> AsyncIterator[None]:

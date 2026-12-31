@@ -70,11 +70,11 @@ async def operator_store(database: str, clock: Clock) -> AsyncIterator[SQLStore]
             if "://" in database
             else URL.create("sqlite", database=str(Path(database).resolve()))
         )
+    store = SQLStore(engine, clock)
     try:
-        yield SQLStore(engine, clock)
+        yield store
     finally:
-        async with connection_errors():
-            await engine.dispose()
+        await store.dispose()
 
 
 async def operate(action: str, database: str, tenant: str | None) -> str:

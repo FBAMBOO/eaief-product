@@ -13,8 +13,9 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from eaief.adapters.storage.connection import dispose_engine, driver_module
 from eaief.kernel.canonical import canonical_json
-from eaief.kernel.errors import ConfigurationError
+from eaief.kernel.errors import ConfigurationError, StorageError
 from eaief.ports.tool_dispatch import ToolHandoff, ToolOutcomeUnknown
 
 from .base import BoundTool, arguments, operation
@@ -66,7 +67,9 @@ class SQLTool(BoundTool):
                 target.exists() and store.exists() and target.samefile(store)
             ):
                 raise ToolOutcomeUnknown()
-        engine = create_async_engine(url, poolclass=NullPool, hide_parameters=True)
+        engine = create_async_engine(
+            url, poolclass=NullPool, hide_parameters=True, **driver_module(url)
+        )
         params = arguments(hand)
         params["parameters"] = canonical_json(params["parameters"]).decode()
         try:
@@ -74,5 +77,8 @@ class SQLTool(BoundTool):
                 result = await conn.execute(text(self.statements[operation(hand)]), params)
                 value = result.scalar_one_or_none() if result.returns_rows else None
         finally:
-            await engine.dispose()
+            try:
+                await dispose_engine(engine)
+            except StorageError:
+                raise ToolOutcomeUnknown() from None
         return None if value is None else cast(JsonValue, json.loads(value))

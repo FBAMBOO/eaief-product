@@ -4,12 +4,15 @@ import sqlite3
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from functools import partial
+from math import inf
+from typing import Any
 
 import anyio
 from sqlalchemy import event
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError, IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+from sqlalchemy.pool import QueuePool
 
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
@@ -24,6 +27,15 @@ from eaief.model import PayloadRegistry
 from eaief.ports.storage_timing import StorageTiming, current_timing
 
 from . import sqlite
+
+# One second more than the default writer wait: a cancelled statement can hold its worker for
+# all of that wait, and SQLite ends it a few milliseconds late.
+DISPOSE_SECONDS = 6.0
+
+
+def driver_module(address: URL) -> dict[str, Any]:
+    """Return the engine option that selects the guarded SQLite driver, or none."""
+    return {"module": sqlite.dbapi()} if address.drivername == "sqlite+aiosqlite" else {}
 
 
 def database_engine(url: str | URL, timeout_ms: int = 5000) -> AsyncEngine:
@@ -51,6 +63,37 @@ def database_engine(url: str | URL, timeout_ms: int = 5000) -> AsyncEngine:
     except (ArgumentError, ValueError, ImportError) as error:
         raise ConfigurationError("Check the database URL and install its driver extra.") from error
     raise ConfigurationError("Select a SQLite or PostgreSQL database.")
+
+
+def disposal_bound(seconds: float) -> float:
+    """Return a positive finite number of seconds or raise ConfigurationError."""
+    if type(seconds) not in (int, float) or not 0 < seconds < inf:
+        raise ConfigurationError("Choose a positive finite number of seconds for disposal.")
+    return seconds
+
+
+async def dispose_engine(engine: AsyncEngine, seconds: float = DISPOSE_SECONDS) -> None:
+    """Close the pooled connections and wait until every stopped SQLite worker has ended.
+
+    A connection that left the pool with a running statement is waited for as well. One bound
+    covers all of it, and a cancelled caller still waits no longer than that. On expiry every
+    pooled connection is told to stop, none returns to a pool, and StorageError is raised. The
+    outcome of a statement that is still running is then unknown to the caller: SQLite commits
+    or rolls back when it ends. A connection that is checked out stays with its holder.
+    """
+    disposal_bound(seconds)
+    workers = sqlite.stopped_workers(engine)
+    with anyio.move_on_after(seconds, shield=True):
+        await engine.dispose()
+        if workers is not None:
+            await workers.idle()
+        return
+    # A cancelled close gives its connection up at once. Each pass takes one from the pool.
+    while isinstance(engine.pool, QueuePool) and engine.pool.checkedin():
+        with anyio.move_on_after(0, shield=True):
+            await engine.dispose()
+    await engine.dispose(close=False)
+    raise StorageError("The database connections did not close within the configured time.")
 
 
 def storage_problem(error: SQLAlchemyError | OSError) -> StorageError:

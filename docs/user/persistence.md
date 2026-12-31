@@ -28,7 +28,19 @@ Each queued open looks again at the first deadline among the holder and the open
 
 ## Handoff and cleanup
 
-A handle refused at handoff is closed once on its creating thread, even if the caller’s event loop has closed. If the worker finishes before handoff, the adapter refuses its handle. Once handoff succeeds, the pool owns the connection, including subsequent SQLAlchemy setup. A native call that never returns cannot be interrupted. While the event loop can run, the adapter ends its wait for physical handoff within the configured timeout and the shared cleanup window. An incompatible driver raises `ConfigurationError` before open if it lacks a per-connection thread with a replaceable run method, a writable native connection slot or a synchronous stop method. Opening a new database can leave an empty file. The driver can report `RuntimeError: Event loop is closed` when its final notification outlives the caller. [Open deadline](https://github.com/FBAMBOO/eaief-product/issues/70#issuecomment-7618716553) · [Handoff decision](https://github.com/FBAMBOO/eaief-product/pull/72#issuecomment-7623968357)
+A handle refused at handoff is closed once on its creating thread, even if the caller’s event loop has closed. If the worker finishes before handoff, the adapter refuses its handle. Once handoff succeeds, the pool owns the connection, including subsequent SQLAlchemy setup. A native call that never returns cannot be interrupted. While the event loop can run, the adapter ends its wait for physical handoff within the configured timeout and the shared cleanup window. An incompatible driver raises `ConfigurationError` before open if it lacks a per-connection thread with a replaceable run method, a writable native connection slot, a synchronous stop method or an awaitable statement queue. Opening a new database can leave an empty file. A worker that finishes after its caller’s event loop has closed reports nothing, because nobody is left to receive the result. It closes its handle and ends. [Open deadline](https://github.com/FBAMBOO/eaief-product/issues/70#issuecomment-7618716553) · [Handoff decision](https://github.com/FBAMBOO/eaief-product/pull/72#issuecomment-7623968357)
+
+## Closing a store
+
+Close a store with `await store.dispose()`, or an engine without a store with `await dispose_engine(engine)`. Both close the pooled connections. On SQLite they also wait for the worker of every connection that was given up while its statement was running. A cancelled statement cannot be interrupted: its worker finishes it, closes the connection and ends. A write that had committed stays committed, and any other write is rolled back.
+
+`dispose_seconds` bounds this wait. It is a setting of `SQLStore` next to `timeout_ms`, a positive finite number of seconds, and it defaults to 6. `dispose_engine` takes it as its second argument. One budget covers one disposal, whatever the number of connections. The default is one second more than the default writer wait, because a cancelled statement can hold its worker for all of that wait. If you raise `timeout_ms`, raise `dispose_seconds` with it. A boolean, zero, a negative, an infinite or a non-numeric value raises `ConfigurationError`.
+
+If the bound expires, `dispose` raises `StorageError` (`storage-error`) with the detail “The database connections did not close within the configured time.” Every pooled connection has then been given up and none returns to a pool. A SQLite statement that is still running ends later, committed or rolled back as above, and the error says nothing about which. Read the record again before you repeat a write. The process can exit while such a worker runs. A cancelled caller still waits for the disposal, up to the bound. A connection that is checked out stays with its holder and is not waited for.
+
+Closing an engine is two bounds one after the other: the workers of the engine within `close_seconds`, then the disposal within `dispose_seconds`. The longest a shutdown can take is the sum of the two. `Engine.open` and the operator commands (`eaief migrate`, `eaief audit`) have no setting for the disposal and use the default of 6 seconds. So do the built-in SQL source and the built-in SQL tool. A source that does not close in time is a failed read. A tool that does not close in time has an uncertain outcome, which reconciliation resolves.
+
+`AsyncEngine.dispose()` of SQLAlchemy still works. It has no bound and does not wait for the worker of a cancelled statement.
 
 ## Operating a database
 
@@ -44,7 +56,7 @@ from pathlib import Path
 from sqlalchemy.engine import URL
 
 from eaief.adapters.storage import SQLStore
-from eaief.adapters.storage.connection import database_engine
+from eaief.adapters.storage.connection import database_engine, dispose_engine
 from eaief.adapters.storage.operations import migrate
 from eaief.kernel.clock import Clock
 from eaief.kernel.context import RequestContext
@@ -67,12 +79,12 @@ async def persist_prompt(
         async with transaction(store, caller, write=False) as unit:
             return await (await unit.repository(OriginalPrompt)).get(ref)
     finally:
-        await engine.dispose()
+        await dispose_engine(engine)
 ```
 
 `repository(model)` accepts every registered v3 `Revision` type. `append(record, expected_revision)` inserts the next revision. A stale precondition raises `storage-conflict`. `get(ref)` reads one typed tenant/ID/revision identity. `history(identifier)` orders revisions by number, `list()` returns the latest revision of each identity in ID order and `count()` counts distinct identities. Physical revision rows are append-only in both databases. A missing or foreign reference raises `record-not-found`. An inconsistent canonical record raises `storage-integrity`. Registered payloads resolve against their exact tenant-local definition on each read and append. A store can also supply an explicit `PayloadRegistry` for definitions provisioned outside the registry service. [Type registry](type-registry.md)
 
-SQLite uses WAL, foreign keys and `BEGIN IMMEDIATE` for writers. Its default busy timeout is 5000 milliseconds. Pass a different positive `timeout_ms` to both `database_engine` and `SQLStore` to select a different bound. A writer lock timeout raises the retryable `storage-busy` problem. Stopping an engine while one of its SQLite statements is running may not return: the event loop can wait for ever for that connection to close ([#23](https://github.com/FBAMBOO/eaief-product/issues/23)). PostgreSQL writers acquire a transaction-scoped lock for the tenant. Ordinary readers share that tenant lock. Retrieval snapshots use PostgreSQL repeatable read or a SQLite WAL read transaction without taking the tenant writer lock. This serializes allocation of revisions, sequence numbers and request effects, including concurrent first inserts. Tenants can progress independently. A hash collision on a lock can add contention. All data access still compares explicit tenant identities.
+SQLite uses WAL, foreign keys and `BEGIN IMMEDIATE` for writers. Its default busy timeout is 5000 milliseconds. Pass a different positive `timeout_ms` to both `database_engine` and `SQLStore` to select a different bound. A writer lock timeout raises the retryable `storage-busy` problem. [Closing a store](#closing-a-store) describes what happens to a statement that is still running. PostgreSQL writers acquire a transaction-scoped lock for the tenant. Ordinary readers share that tenant lock. Retrieval snapshots use PostgreSQL repeatable read or a SQLite WAL read transaction without taking the tenant writer lock. This serializes allocation of revisions, sequence numbers and request effects, including concurrent first inserts. Tenants can progress independently. A hash collision on a lock can add contention. All data access still compares explicit tenant identities.
 
 Each `SQLStore` queues SQLite writers in arrival order at transaction start. The turn covers the wait for `BEGIN IMMEDIATE` and ends as soon as the transaction starts. Ordinary readers bypass the queue. The queue covers one store object only. SQLite arbitrates between stores and processes. The store counts queueing and reservation against the same writer timeout. If the deadline passes during a writer setup statement, the store finishes that statement and checks for cancellation before sending more SQL. If that deadline passes during a native busy wait, the store lets the busy handler finish and closes the connection before returning `StorageBusy`. Allow up to one further busy timeout plus connection and scheduling overhead. In a file-backed WAL test with a 600 ms timeout, the first blocked writer received the error 612 ms after calling the store. A separate 400 ms test allows a 250 ms scheduling margin for a cancellable start.
 

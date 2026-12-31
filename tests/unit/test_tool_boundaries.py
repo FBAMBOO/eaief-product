@@ -1,6 +1,7 @@
 """Fixed installation data, no address changes, and the declared business refusal."""
 
-from contextlib import asynccontextmanager
+import sqlite3
+from contextlib import asynccontextmanager, closing
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -8,10 +9,11 @@ import pytest
 from pydantic import SecretStr
 
 from eaief.adapters.http import HTTPPost
-from eaief.adapters.tools import mcp, plugins
+from eaief.adapters.storage.connection import dispose_engine
+from eaief.adapters.tools import mcp, plugins, sql
 from eaief.adapters.tools.http import HTTPTool
 from eaief.adapters.tools.sql import SQLTool
-from eaief.kernel.errors import ConfigurationError
+from eaief.kernel.errors import ConfigurationError, StorageError
 from eaief.model import JsonObject
 from eaief.ports.tool_dispatch import (
     ToolObservationUnavailable,
@@ -90,6 +92,47 @@ async def test_sql_target_cannot_alias_store(tmp_path, samples):
                     credentials={"database": SecretStr("sqlite+aiosqlite:///" + str(path))}
                 )
             )
+
+
+@pytest.mark.parametrize("answered", [True, False])
+async def test_a_target_that_does_not_close_leaves_the_outcome_uncertain(
+    tmp_path, samples, monkeypatch, answered
+):
+    """320.5: a disposal over its bound is not reported as a known result. Control: in time, the
+    same exchange returns the value of its committed statement."""
+    target = tmp_path / "target.db"
+    with closing(sqlite3.connect(target)) as setup, setup:
+        setup.execute("CREATE TABLE calls (key, fence)")
+    tool = SQLTool(
+        descriptor=descriptor(samples),
+        store_database=str(tmp_path / "store.db"),
+        target_database=str(target),
+        statements={
+            "submit": "INSERT INTO calls VALUES (:key, :fence) RETURNING CAST(fence AS TEXT)"
+        },
+    )
+
+    async def late(engine):
+        await dispose_engine(engine)
+        raise StorageError("The database connections did not close within the configured time.")
+
+    if not answered:
+        monkeypatch.setattr(sql, "dispose_engine", late)
+    hand = SimpleNamespace(
+        phase="submit",
+        idempotency_key="sample",
+        fence=2,
+        execution=SimpleNamespace(id="synthetic", revision=2),
+        intent=SimpleNamespace(parameters=JsonObject({})),
+        credentials={"database": SecretStr("sqlite+aiosqlite:///" + str(target))},
+    )
+    if answered:
+        assert await tool._exchange(hand) == 2
+    else:
+        with pytest.raises(ToolOutcomeUnknown):
+            await tool._exchange(hand)
+    with closing(sqlite3.connect(target)) as check:
+        assert check.execute("SELECT fence FROM calls").fetchall() == [(2,)]
 
 
 async def test_installed_connector_checks_complete_listing_and_deadline(samples, monkeypatch):

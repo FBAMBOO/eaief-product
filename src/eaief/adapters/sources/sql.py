@@ -17,9 +17,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 from sqlalchemy.sql import quoted_name
 
+from eaief.adapters.storage.connection import dispose_engine, driver_module
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import DeliveryFailed, InvalidValue
+from eaief.kernel.errors import DeliveryFailed, InvalidValue, StorageError
 from eaief.kernel.source_errors import SourceRefused, SourceRule
 from eaief.model import JsonObject
 from eaief.ports.source_manifest import Capture
@@ -87,7 +88,7 @@ class SQLConnector(SnapshotConnector):
     @asynccontextmanager
     async def _async_reader(self, url: URL) -> AsyncIterator[AsyncConnection]:
         dialect = url.get_backend_name()
-        engine = create_async_engine(url, hide_parameters=True)
+        engine = create_async_engine(url, hide_parameters=True, **driver_module(url))
         try:
             with anyio.fail_after(self.sql.timeout_ms / 1000):
                 async with engine.connect() as con, con.begin():
@@ -111,7 +112,7 @@ class SQLConnector(SnapshotConnector):
                             )
                     yield con
         finally:
-            await engine.dispose()
+            await dispose_engine(engine)
 
     @asynccontextmanager
     async def read_connection(self) -> AsyncIterator[AsyncConnection]:
@@ -222,7 +223,7 @@ class SQLConnector(SnapshotConnector):
             else:
                 with anyio.fail_after(options.timeout_ms / 1000):
                     await anyio.to_thread.run_sync(self._sync_rows, address, query, observe)
-        except (SQLAlchemyError, ValueError, OSError, TimeoutError, sqlite3.Error):
+        except (SQLAlchemyError, StorageError, ValueError, OSError, TimeoutError, sqlite3.Error):
             pass
         else:
             if previous:

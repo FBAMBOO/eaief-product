@@ -36,6 +36,11 @@ specification from the model, provide its call budget at creation.
 Synchronous hosts can use `engine.sync` from outside an event loop.
 Inside an event loop, await the operation directly.
 
+Leaving the context manager first stops the workers, within
+`close_seconds`, and then closes the store, within 6 seconds. The two
+bounds add up. Past the second one it raises `storage-error`. See
+[Closing a store](persistence.md#closing-a-store).
+
 Choose a model adapter and workflow manifest from the installed tenant.
 Configure the requirements profile, projected destinations, verification
 policy, stage label, budget bounds, maximum rounds, reviewer and human
