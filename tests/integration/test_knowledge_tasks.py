@@ -402,7 +402,7 @@ async def test_a_refused_notice_pass_is_reported_to_the_operator(closing, world,
         seen.append(said)
 
     await embedded_analysis(world, "cancelled", tmp_path, interruption=exercise)
-    assert seen
+    assert seen and closing.sentinel is not None
 
 
 LOCATOR = "inspection.json"

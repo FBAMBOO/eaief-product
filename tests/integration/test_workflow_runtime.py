@@ -302,6 +302,7 @@ async def test_runtime_entry_points_refuse_foreign_or_unbound_targets(closing, w
                 await stage.apply(None)
 
     await embedded_analysis(world, "041-statement", tmp_path, interruption=check)
+    assert closing.sentinel is not None
 
 
 class _Driver:

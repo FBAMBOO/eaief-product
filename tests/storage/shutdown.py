@@ -67,8 +67,9 @@ def until_loop_end():
     """A fixture body. Request it before any asynchronous fixture, so that it ends after the event loop."""
     case = Closing()
     yield case
-    held = case.release.is_set()
+    # Without a close there is nothing to check: a skipped case never reaches its body.
+    ended_by_loop = case.sentinel is None or case.release.is_set()
     case.release.set()
     for worker in case.workers:
         worker.join(5)
-    assert held and not any(worker.is_alive() for worker in case.workers)
+    assert ended_by_loop and not any(worker.is_alive() for worker in case.workers)
