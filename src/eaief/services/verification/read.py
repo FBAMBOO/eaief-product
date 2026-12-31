@@ -1,18 +1,28 @@
 """Return only answer fields authorised against the delivery's present dependencies."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import MissingRecord, PolicyDenied
 from eaief.kernel.refs import Ref
-from eaief.model import BlankOutputDelivery, JsonObject
+from eaief.model import BlankOutputDelivery, InvalidationNotice, JsonObject, KnowledgeFlag
 from eaief.model.verification import Disposition
-from eaief.ports import transaction
+from eaief.ports import SecurityUnit, transaction
 from eaief.ports.delivery_storage import Decision, delivery_data
+from eaief.ports.knowledge_storage import knowledge_data
 from eaief.services.catalog.witnesses import audience
 from eaief.services.context import ContextService
 from eaief.services.context.inspection import VisibleItem
 from eaief.services.policy.enforcement import authority
+
+
+@dataclass(frozen=True)
+class FlagView:
+    """A review flag on this delivery: its current revision, status and the stop's reason."""
+
+    reference: Ref
+    status: str
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -21,6 +31,8 @@ class DeliveryView:
     disposition: Disposition
     reasons: tuple[str, ...]
     delivered_answer: str | None
+    # A read projection (229.32): the stored delivery and its wire are unchanged.
+    flags: tuple[FlagView, ...] = field(default=(), kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -30,6 +42,26 @@ class RawDeliveryView(DeliveryView):
 
 def address(row: Decision) -> Ref:
     return Ref("other_registered", row.id, row.revision, row.tenant)
+
+
+async def flags(unit: SecurityUnit, target: Ref, disclosed: bool) -> tuple[FlagView, ...]:
+    """Every flag on the exact delivery version, open or closed, in notice order.
+
+    The stop's reason is free text from its reviewer: like the gate's own reasons, it is shown only
+    to a reader who may see all of the delivery's dependencies.
+    """
+    found = []
+    for key in await (await knowledge_data(unit)).marks(target):
+        flag = (await (await unit.repository(KnowledgeFlag)).history(key.id))[-1]
+        notice = await (await unit.repository(InvalidationNotice)).get(flag.notice)
+        found.append(
+            FlagView(
+                Ref("other_registered", flag.id, flag.revision, flag.tenant),
+                flag.status,
+                notice.reason if disclosed else "knowledge_notice",
+            )
+        )
+    return tuple(found)
 
 
 class DeliveryReader:
@@ -119,9 +151,12 @@ class DeliveryReader:
             # reason when answer dependencies cannot all be shown to this reader.
             if not complete_access:
                 reasons = (row.disposition,)
+            marks = await flags(unit, target, complete_access)
             if raw and raw_allowed:
-                return RawDeliveryView(target, row.disposition, reasons, delivered, raw_text)
-            return DeliveryView(target, row.disposition, reasons, delivered)
+                return RawDeliveryView(
+                    target, row.disposition, reasons, delivered, raw_text, flags=marks
+                )
+            return DeliveryView(target, row.disposition, reasons, delivered, flags=marks)
 
     async def versions(self, ctx: RequestContext, task: Ref) -> tuple[Ref, ...]:
         if task.tenant != ctx.tenant or task.kind != "task":

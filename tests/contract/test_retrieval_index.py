@@ -1,5 +1,6 @@
 """Exercise the public Index behaviour kit through each native adapter and governed entry point."""
 
+from dataclasses import asdict
 from datetime import datetime
 from hashlib import sha256
 
@@ -144,6 +145,77 @@ async def test_history_marks_standing_but_never_restores_a_withdrawal(database):
         (ref(w.ctx.tenant, n), (standing,))
         for n, standing in ((8, "superseded"), (9, "expired"), (10, "revoked"), (12, "superseded"))
     ]
+
+
+@pytest.mark.parametrize("recorded", [True, False], ids=["deletion-recorded", "head-before-record"])
+@pytest.mark.parametrize("method", ["lexical", "vector"])
+async def test_rows_of_withdrawn_revisions_take_no_place_in_the_limit(database, method, recorded):
+    """261.4 note 2. A projection written before the withdrawal rule keeps rows of revisions a
+    deletion followed. They rank above the one readable row and outnumber the limit; none of them
+    may use up a place. Controls: the re-admitted revision is found, and an earlier revision of an
+    object that was never deleted keeps its place in history."""
+    from eaief.model import InformationObject
+    from eaief.ports import transaction
+    from eaief.ports.index_storage import index_data
+    from eaief.ports.source_storage import source_data
+    from eaief.services.catalog.witnesses import audience
+    from eaief.services.sources.objects import object_head, save_head
+    from tests.contract.test_retrieval_vectors import capability
+    from tests.requirements.examples import revise
+
+    w = await workshop(database, 1)
+    space = {"embedder": "stale-rows@1", "dimension": 2} if method == "vector" else {}
+    ask = {"text": "amber", "limit": 2, "as_of": database.clock.now(), "history": True}
+    ask |= {"method": method} | space | ({"vector": (1.0, 0.0)} if space else {})
+    query = SearchQuery(**ask)
+    if space and not await capability(database, w.ctx):
+        # A cell without the native extension refuses the method, so it has no limit to share.
+        async with transaction(database.store, w.ctx, write=False) as unit:
+            view = await audience(unit, w.ctx)
+            with pytest.raises(ConfigurationError, match="unavailable"):
+                await (await index_data(unit)).vector(view, query)
+        return
+    near, far = ({"vector": v} if space else {} for v in ((1.0, 0.0), (0.0, 1.0)))
+    strong, weak = "amber amber amber amber", "amber lamp"
+    # Object 1: four revisions with a strong match, a deletion (5), a re-admission (6) without a
+    # match. Object 2: an edit without a deletion, whose earlier revision is a weak match.
+    first = await store_documents(w, [{"id": 1, "text": strong, "head_revision": 4}])
+    second = await store_documents(w, [{"id": 2, "text": weak, "head_revision": 2}])
+    async with transaction(database.store, w.ctx) as unit:
+        repository = await unit.repository(InformationObject)
+        last = await repository.get(ref(w.ctx.tenant, 1, 4))
+        gone = revise(last, revision=5, lifecycle_status="revoked")
+        await repository.append(gone, 4)
+        await repository.append(revise(last, revision=6), 5)
+        sources = await source_data(unit)
+        head = await object_head(sources, last.provenance.source, last.provenance.locator)
+        await save_head(
+            sources,
+            last.provenance.source,
+            revise(
+                head,
+                object_ref=asdict(ref(w.ctx.tenant, 1, 6)),
+                erased=[5] if recorded else None,
+            ),
+        )
+        data = await index_data(unit)
+        generation = (await data.state()).generation
+        stale = [
+            IndexEntry(**(first[0].model_dump() | {"revision_ref": r} | space | near))
+            for r in (ref(w.ctx.tenant, 1, n) for n in (1, 2, 3, 4, 5))
+        ]
+        last_ref = {"revision_ref": second[0].revision_ref}
+        kept = IndexEntry(**(second[0].model_dump() | last_ref | space | far))
+        for entry in (*stale, kept):
+            await data.put(generation, entry)
+    async with transaction(database.store, w.ctx, write=False) as unit:
+        view = await audience(unit, w.ctx)
+        data = await index_data(unit)
+        hits = await (data.vector if space else data.lexical)(view, query)
+        listed = await data.candidates(view, query, 2)
+    assert [(h.revision_ref, h.standing) for h in hits] == [(kept.revision_ref, ("superseded",))]
+    # The pre-retrieval enumeration has the same limit, in the database.
+    assert [r for r, _ in listed] == [kept.revision_ref]
 
 
 async def test_refusals_and_interrupted_rebuild_keep_the_positive_control(database):

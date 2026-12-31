@@ -111,6 +111,21 @@ class SQLWorkflowData:
                 )
             )
 
+    async def steps(self, run: Ref, stage: str) -> tuple[Ref, ...]:
+        """The checkpoints this stage wrote for the run, in order, whatever their iterations."""
+        if run.tenant != self.scope.tenant or run.kind != "other_registered":
+            raise MissingRecord("Workflow unavailable.")
+        with self.scope.operation():
+            query = (
+                select(steps.c.checkpoint)
+                .filter_by(tenant=self.scope.tenant, run=run.id, stage=stage)
+                .order_by(steps.c.sequence)
+            )
+            return tuple(
+                Ref("other_registered", identifier, 1, self.scope.tenant)
+                for identifier in await self.scope.db.scalars(query)
+            )
+
     async def withdraw(self, run: Ref) -> None:
         """Revoke a live worker in the same transaction as an authorised cancellation."""
         leases = FencedLeases(self.scope)

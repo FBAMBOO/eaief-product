@@ -24,11 +24,17 @@ PARTS = (
     "workflow-recovery",
     "workflow-human",
     "workflow-actions",
+    "workflow-repeats",
+    "workflow-effects",
     "workflow-ballots",
     "workflow-interruptions",
     "workflow-reversals",
     "workflow-receipts",
     "workflow-reviews",
+    "knowledge-store",
+    "knowledge-use-a",
+    "knowledge-use-b",
+    "knowledge-lifecycle",
 )
 
 REQUIRED = {

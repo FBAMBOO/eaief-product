@@ -77,4 +77,6 @@ The [research export](legacy/README.md) and [v2 contracts](contracts/v2/README.m
 
 For evidence bindings, two-clock queries and witness access, see the [catalogue guide](docs/user/catalogue.md).
 
+For reviewed knowledge, its use, its withdrawal, holds and deletion, see the [knowledge guide](docs/user/knowledge.md).
+
 For tenant-scoped schemas, compatibility, governed previews and resumable migrations, see the [type registry guide](docs/user/type-registry.md).

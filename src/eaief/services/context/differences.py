@@ -35,7 +35,7 @@ class Change:
 class Replacement:
     before: int
     after: int
-    replacement_kind: Literal["revision", "text"]
+    replacement_kind: Literal["revision", "text", "knowledge"]
     evidence: Ref
     locator: str
     before_steps: tuple[str, ...]
@@ -58,6 +58,15 @@ class DiffView:
     changes: tuple[Change | Replacement | WithheldChange, ...]
 
 
+def _relabelled(before: StoredSegment, after: StoredSegment) -> bool:
+    """Whether the same cited text stands under another knowledge revision, or under none now."""
+    return (
+        before.item is not None
+        and after.item is not None
+        and before.item.knowledge != after.item.knowledge
+    )
+
+
 def classify(
     old: tuple[StoredSegment, ...],
     new: tuple[StoredSegment, ...],
@@ -67,7 +76,7 @@ def classify(
     """Match exact segment identities first, then pair revisions at the same evidence locator."""
 
     def replacement(
-        i: int, j: int, kind: Literal["text", "revision"], successor: Ref | None = None
+        i: int, j: int, kind: Literal["text", "revision", "knowledge"], successor: Ref | None = None
     ) -> Replacement:
         before, after = old[i], new[j]
         return Replacement(
@@ -90,10 +99,12 @@ def classify(
         j = remaining.pop((item.evidence, item.locator), None)
         if j is None:
             unmatched.append((i, item))
-        elif item.text_digest == new[j].text_digest:
-            changes.append(Change("retention", i, j))
-        else:
+        elif item.text_digest != new[j].text_digest:
             changes.append(replacement(i, j, "text"))
+        elif _relabelled(item, new[j]):
+            changes.append(replacement(i, j, "knowledge"))
+        else:
+            changes.append(Change("retention", i, j))
     by_locator: dict[tuple[str, str], list[int]] = defaultdict(list)
     for j in remaining.values():
         by_locator[new[j].evidence.id, new[j].locator].append(j)

@@ -76,11 +76,69 @@ Use `tasks.cancel` with a `CancelTask` for a cancellation request.
 For a restart use `tasks.recover()` for one bounded sweep or run
 `tasks.serve()` as a managed worker. A sweep enumerates the configured
 tenants. A successor needs a valid lease and the same pipeline.
+Finish or cancel open tasks before an upgrade that changes the
+pipeline. A run opened before such an upgrade cannot be continued.
+A resume of a blocked task is refused as a policy denial, any other
+with a storage conflict (`Incompatible pipeline.`), and each recovery
+sweep reports the run as failed. The
+run can still be read, and `tasks.cancel` closes it.
 Choose positive durations in seconds for leases, renewal, stages,
 tasks, retries and ticks. Renewal plus the stage duration must be
 strictly shorter than the lease. Configure the retry count, tenant
 limit and work limit per tick. Check a failed stage's diagnostic code
 and audit trail without copying stage content into a log.
+
+### What a resume does with an action that already ran
+
+A blocked task can be resumed after one of its actions ran. The engine
+plans again and compares the new plan with the task's earlier executions.
+
+| Earlier execution of the task | Action that needs an approval | Action the policy permits without one |
+|---|---|---|
+| Compensated, cancelled before submission or failed before submission | Waits for its own approval | Runs |
+| Verified, and not compensated | Waits for a new approval; the earlier approval does not carry over | RUN-15 blocks the task |
+| Not settled, or its compensation is open | RUN-15 blocks the task | RUN-15 blocks the task |
+
+A block stores a failed validation on the plan. Its detail names the
+earlier execution by identifier and revision. The queue write checks
+the same rule again. Each such resume spends one planning call.
+
+To let the action run again, compensate the earlier execution through
+the broker **before** you resume the task. The resume stores a new plan,
+and the broker then refuses to reverse an action of the earlier one. If
+RUN-15 has already blocked the task, two ways remain: have the policy
+require an approval for the action and resume, or create a new task.
+
+An irreversible action cannot be compensated. A request to do so makes
+the broker record that a person has to correct the effect. The engine
+does not know whether that has happened, so the task admits no further
+action, approved or not. Create a new task to go on.
+
+### When knowledge or evidence is lost under a task
+
+An open task that used a stopped [knowledge item](knowledge.md) is held
+until it has been assessed again. The engine does this by itself at the
+next stage: it returns to RUN-05 and builds a new package without the
+item. If the item only rests on the one that was stopped, the notice pass
+has to reach it first. Until then a resumed run is refused at its next
+model call, with a storage conflict, and keeps its lease. Wait for the
+pass, then resume. That takes at most the pass interval
+(`Runtime.notices`, 60 seconds by default) plus the lease.
+
+If a source record of the plan's package is deleted before the action
+ran, the task blocks and nothing runs. If the action has already run, it
+stays recorded as verified, because a deletion does not undo an external
+effect. The task blocks and delivers no result. To reverse the effect,
+request a compensation of its own.
+
+In hybrid mode an agent of the host can propose the plan. The engine
+then records no package as the basis of that plan, so a deletion of what
+the agent read does not stop the action. The approval and the policy
+decision still apply. The tool's reply is withheld after such a deletion
+all the same, because the run's steps name both the package and the
+plan. A plan proposed outside a task run has no package, and its reply
+stays readable.
+[Issue 112](https://github.com/FBAMBOO/eaief-product/issues/112)
 
 ### What a restart repeats
 

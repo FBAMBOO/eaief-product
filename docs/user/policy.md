@@ -44,6 +44,21 @@ Every otherwise applicable rule has its operands checked, including terms follow
 
 The safe loader limits input and expanded scalar content to 65,536 UTF-8 bytes, nesting to 24 and nodes to 4,096. These bounds also apply during alias expansion. Each bundle has at most 128 rules, each with at most 16 comparisons and 16 obligations. The finite order supports up to 64 levels, and the bundle can name up to 128 destinations. Parse or validation failure leaves the active policy intact.
 
+Each use of a knowledge item needs a permit for `knowledge.use` for the principal of the task that uses it. The packaged bundle does not grant it. An installation upgraded with its old policy therefore uses no knowledge, unless one of its rules already permits the action (for example `*` or `knowledge.*`), until a rule such as `{id: use-knowledge, effect: permit, action: knowledge.use}` is added.
+
+The pass that carries the loss of a knowledge item on to what rests on it needs a second permit, `knowledge.notice.apply`, for the principal it runs under: the tenant's coordinator, or its entry in `Runtime.notice_contexts`. The packaged bundle does not grant this one either. Add both rules when you permit the use of knowledge:
+
+```yaml
+  - {id: use-knowledge, action: knowledge.use, effect: permit}
+  - id: carry-losses-on
+    action: knowledge.notice.apply
+    effect: permit
+    when:
+      - {attribute: principal.id, op: equals, value: pri_01941f29-7c00-7000-8000-000000000001}
+```
+
+Without the second permit, tasks and deliveries that used the lost item itself are told in the commit of the loss. Those that used an item resting on it are told only once the pass may run. Until then nothing wrong is delivered: the items keep the state `active`, but every new use and the gate of an open task refuse them. Each refused attempt is in the audit, and `Tasks.serve` reports it as the warning `eaief.knowledge.notice.refused` with the action and the principal. The wait between attempts doubles up to one day. A changed policy makes the next attempt due at once.
+
 ## Classification and risk
 
 For each level, list the levels immediately below it. The graph must be acyclic and every edge must resolve. The `default` applies when the resource omits its classification. An explicit unknown level denies. To configure egress, put the destination's `dst_` UUIDv7 identifier in `destinations` as a key and its classification ceiling as the value. Pass its `other_registered` reference to `egress` or `egress.*`. The resource classification must be equal to or below that ceiling. A missing destination, wrong reference kind or incomparable pair denies, including when a permit rule matches.

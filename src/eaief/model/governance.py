@@ -390,6 +390,12 @@ class KnowledgeItem(Revision):
     evidence: tuple[EvidenceRef, ...]
     dependencies: tuple[Ref, ...]
     state: KnowledgeState
+    series: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    scope: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    knowledge_class: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    valid_from: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    valid_until: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    content_digest: Digest | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class KnowledgeTransition(Revision):
@@ -418,6 +424,14 @@ class Feedback(Revision):
     evidence: tuple[EvidenceRef, ...]
 
 
+class InvalidationEffect(Value):
+    """Track application of a notice to one exact target."""
+
+    target: Ref
+    operation: Text
+    status: Text
+
+
 class InvalidationNotice(Revision):
     """Name the affected revisions, triggering dependency and reason."""
 
@@ -425,15 +439,21 @@ class InvalidationNotice(Revision):
     cause: Ref
     affected: tuple[Ref, ...]
     reason: Text
+    effects: tuple[InvalidationEffect, ...] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class Hold(Revision):
-    """Prevent ordinary use or removal of a revision while a hold applies."""
+    """Prevent removal of the target and required support while the hold applies."""
 
     prefix = "hld"
     target: Ref
     reason: Text
     expires_at: Instant | None = None
+    released_at: Instant | None = Field(default=None, exclude_if=lambda v: v is None)
+    released_by: Text | None = Field(default=None, exclude_if=lambda v: v is None)
+    release_reason: Text | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Handoff(Revision):
@@ -625,3 +645,46 @@ class Principal(Revision):
     name: Text
     roles: tuple[Text, ...]
     attributes: JsonObject
+
+
+class KnowledgeReview(Revision):
+    """Bind a person's vote to a destination, content and supporting records."""
+
+    prefix = "krv"
+    item: KnowledgeRef
+    destination: KnowledgeState
+    content_digest: Digest
+    reviewer: Text
+    policy: PolicyRef
+    proofs: tuple[Ref, ...]
+    decision: Text
+
+
+class KnowledgeFlag(Revision):
+    """Record a review obligation and its resolution."""
+
+    prefix = "kfl"
+    target: Ref
+    notice: Ref
+    status: Text
+    outcome: Text | None = None
+
+
+class KnowledgeDeletion(Revision):
+    """Retain the basis of removal separately from lifecycle history."""
+
+    prefix = "kdl"
+    item: KnowledgeRef
+    reason: Text
+
+
+class LearnRecord(Revision):
+    """Record the outcome of learning from one terminal delivery."""
+
+    prefix = "klr"
+    task: TaskRef
+    delivery: DeliveryRef
+    feedback: tuple[Ref, ...]
+    proposals: tuple[KnowledgeRef, ...]
+    status: Text
+    evaluation: Text

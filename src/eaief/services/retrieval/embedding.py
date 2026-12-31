@@ -10,7 +10,7 @@ from eaief.ports.embedding import SegmentContent
 from eaief.ports.source_storage import SourceData, source_data
 from eaief.ports.storage import Repository, UnitOfWork
 from eaief.services.catalog.witnesses import audience
-from eaief.services.sources.objects import object_head
+from eaief.services.sources.objects import object_head, withdrawn
 
 
 async def _content(
@@ -21,6 +21,11 @@ async def _content(
         return None
     head = await object_head(sources, obj.provenance.source, obj.provenance.locator)
     if head is None or head.object_ref.id != obj.id or head.deleted or head.withheld:
+        return None
+    # An earlier revision is read by the rule fetch applies (239.3, 245.4.1).
+    if head.object_ref != part.object_ref and withdrawn(
+        await repo.history(obj.id), part.object_ref.revision, head.erased
+    ):
         return None
     current = obj if head.object_ref == part.object_ref else await repo.get(head.object_ref)
     if not readable(view, current):

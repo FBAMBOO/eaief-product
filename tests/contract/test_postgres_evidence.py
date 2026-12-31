@@ -202,7 +202,7 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     assert set(matrix) == {"database", "python", "part"}
     assert evidence["strategy"]["matrix"] == {axis: matrix[axis] for axis in ("database", "python")}
     parts = [part["name"] for part in matrix["part"]]
-    assert len(parts) == len(set(parts)) == 22
+    assert len(parts) == len(set(parts)) == 28
     assert Counter(parts) == Counter(PARTS)
 
     steps = postgres["steps"]
@@ -269,11 +269,32 @@ def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
         "workflow-recovery",
         "workflow-human",
         "workflow-actions",
+        "workflow-repeats",
+        "workflow-effects",
         "workflow-ballots",
         "workflow-interruptions",
         "workflow-receipts",
         "workflow-reviews",
     )
+    assert parts["knowledge-store"] == [
+        "tests/integration/test_knowledge_storage.py",
+        "tests/integration/test_knowledge_ordering.py",
+    ]
+    # Knowledge use stays under the default item deadline (ruling 231.12). PostgreSQL runs it
+    # in two parts (ruling 249.3).
+    use = {
+        "a": ("context", "derived", "preservation", "reviews", "use", "verification"),
+        "b": ("deletion", "feedback", "flags", "learning", "notices", "restart", "tasks"),
+    }
+    knowledge = (
+        {"knowledge-use": sorted((*use["a"], *use["b"]))}
+        if family == "core-parts"
+        else {f"knowledge-use-{key}": names for key, names in use.items()}
+    )
+    assert {name: part for name, part in parts.items() if name.startswith("knowledge-use")} == {
+        name: [f"tests/integration/test_knowledge_{n}.py" for n in names]
+        for name, names in knowledge.items()
+    }
     dedicated = ("workflow-kit", *scenarios, "workflow-reversals")
     assert parts["workflow-reversals"] == [
         "tests/integration/test_workflow_reversals.py",

@@ -117,7 +117,7 @@ async def store_documents(w, documents, *, publish=False):
                     ),
                 )
                 if publish:
-                    writer = ObjectWriter(ctx, w.service.ids, source, prov.access_decision, now)
+                    writer = ObjectWriter(ctx, w.service, source, prov.access_decision, now)
                     await writer.append(unit, obj, "Synthetic captured revision.")
                 else:
                     await repository.append(obj, revision - 1)

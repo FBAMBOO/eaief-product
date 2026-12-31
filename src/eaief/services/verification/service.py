@@ -179,9 +179,11 @@ class Verification:
         )
 
     async def prepare(
-        self, ctx: RequestContext, task: Ref, observation: Ref
+        self, ctx: RequestContext, task: Ref, observation: Ref, *, withholds: bool = False
     ) -> Callable[[SecurityUnit], Awaitable[AssessmentBasis]]:
-        resolve = await self.context.inspector.prepare_assessment(ctx, task, observation)
+        resolve = await self.context.inspector.prepare_assessment(
+            ctx, task, observation, withholds=withholds
+        )
 
         async def collect(unit: SecurityUnit) -> AssessmentBasis:
             source = await resolve(unit)

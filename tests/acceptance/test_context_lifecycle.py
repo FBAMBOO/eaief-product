@@ -15,11 +15,12 @@ from eaief.kernel.refs import Ref
 from eaief.model import (
     ContextDiff,
     ContextPackage,
+    DeleteSourceObject,
     EvaluateGate,
     Evidence,
-    Hold,
     InformationObject,
     ModelInputRecord,
+    PlaceHold,
     PolicyDecision,
 )
 from eaief.model.context import ContextItemState
@@ -29,6 +30,7 @@ from eaief.ports import transaction
 from eaief.ports.source_manifest import ManifestEntry
 from eaief.services.context import ContextService
 from eaief.services.context.inspection import VisibleItem
+from eaief.services.knowledge.holds import Holds
 from tests.acceptance.test_context_projection import command, service
 from tests.catalog.examples import Workshop, finding, local_source
 from tests.contract.test_model_observation_recovery import EXCHANGE, MODEL, TEXT, provider
@@ -290,21 +292,37 @@ async def test_present_access_and_erasure_from_input(world, tmp_path, monkeypatc
             "after": keep,
             "reason": None,
         }
-        async with transaction(w.database.store, w.ctx) as unit:
-            await (await unit.repository(Hold)).append(
-                Hold(
-                    **meta(w, "hld"),
-                    target=pack.items[index].object_ref,
-                    reason="Keep the workshop manual.",
-                    expires_at=w.database.clock.now() + timedelta(seconds=10),
-                ),
-                0,
-            )
+        holds = Holds(w.service, maintenance=w.ctx.principal)
+        target = pack.items[index].object_ref
+        hold = await holds.place(
+            w.request(),
+            PlaceHold(
+                **meta(w, "cmd"),
+                idempotency_key="preserve",
+                target=target,
+                reason="Keep the workshop manual.",
+                expires_at=w.database.clock.now() + timedelta(seconds=10),
+            ),
+        )
         path.unlink()
+        local = DeleteSourceObject(
+            **meta(w, "cmd"),
+            idempotency_key="remove",
+            target=target,
+            reason="Withdraw the workshop manual.",
+        )
         with pytest.raises(StorageConflict, match="legal hold"):
-            await cat.ingest(src)
+            await holds.delete_source(w.request(), local)
         assert await raw_rows(w) == original and not await events(w)
+        await cat.ingest(src)
+        assert await events(w) == [asdict(ref)]
+        assert (await context.reopen(w.request(), task, ref)).invalidated
+        assert manual.encode() in (await holds.inspect(w.request(), hold)).segments
         w.database.clock.advance(timedelta(seconds=11))
+        assert await holds.expire(w.request(), w.tenant, 10) == 1
+        assert await holds.expire(w.request(), w.tenant, 10) == 0
+        with pytest.raises(MissingRecord):
+            await holds.inspect(w.request(), hold)
         await cat.ingest(await cat.sources.current(w.request(), src))
         after = await raw_rows(w)
         current_blobs = await blob_rows(w)

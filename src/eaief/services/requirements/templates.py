@@ -3,10 +3,13 @@
 from dataclasses import asdict
 from pathlib import Path
 
+from pydantic import Field
+
 from eaief.kernel.canonical import canonical_json
 from eaief.model import Requirement, RequirementProfile
 from eaief.model.base import Positive, Text, Value
 from eaief.model.information import LifecycleStatus
+from eaief.model.tasks import KnowledgeSelector
 
 from .proposals import RequirementDraft
 from .store import reference
@@ -23,6 +26,7 @@ class ProfileTemplate(Value):
     task_type: Text
     lifecycle_status: LifecycleStatus
     requirements: tuple[ConfiguredRequirement, ...]
+    knowledge: tuple[KnowledgeSelector, ...] = Field(default=(), exclude_if=lambda v: not v)
 
     @classmethod
     def read(cls, path: Path) -> "ProfileTemplate":

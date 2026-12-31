@@ -206,7 +206,7 @@ async def test_stored_embedding_refusal_deletion_and_sibling(world, monkeypatch)
         now = world.database.clock.now()
         writer = ObjectWriter(
             ctx,
-            world.service.ids,
+            world.service,
             obj.provenance.source,
             Ref("policy_decision", decision.id, 1, ctx.tenant),
             now,
@@ -505,7 +505,7 @@ async def test_two_real_tenants_and_quarantined_source_keep_separate_inputs(worl
         ruling = await world.service.enforce(world.request(), "source.ingest", src)
         writer = ObjectWriter(
             world.ctx,
-            world.service.ids,
+            world.service,
             src,
             Ref("policy_decision", ruling.id, 1, world.ctx.tenant),
             world.database.clock.now(),

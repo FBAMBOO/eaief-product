@@ -72,7 +72,7 @@ The other entries identify additions, invalidations and removals, with a reason 
 
 Withdrawal or supersession of catalogue evidence, revocation of a source, and deletion of an object invalidate dependent packages. The original version stays available for inspection. A model call needs a valid version. Evaluate the current evidence and build again to obtain the new version. A caller with administrative permission can invalidate a dependency through `service.invalidate(ctx, cause, reason)`.
 
-Withholding and changes of access take effect on the next read. They preserve the stored bytes. A source tombstone clears that object's item text in every dependent package. A legal hold prevents the tombstone and the erasure. A reader who retains access sees the state `erased`, the surviving items and the original identity, digest and accounting. Whole-package verification reports `not verifiable: erased item`. The surviving bytes still have individual integrity checks.
+Withholding and changes of access take effect on the next read. They preserve the stored bytes. A source tombstone clears that object's item text in every dependent package. A legal hold prevents the tombstone and the erasure. A deletion refused by a hold stays refused: repeating that command with the same request identifier or the same idempotency key returns the original refusal, also after the hold has ended. Send a new command to delete. A reader who retains access sees the state `erased`, the surviving items and the original identity, digest and accounting. Whole-package verification reports `not verifiable: erased item`. The surviving bytes still have individual integrity checks.
 
 ## Inspecting a model call
 

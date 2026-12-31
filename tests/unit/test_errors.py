@@ -44,7 +44,10 @@ from eaief.ports.tool_dispatch import (
     ToolTargetRefused,
     ToolUnsupported,
 )
+from eaief.services.knowledge.records import ReviewRefusal
+from eaief.services.knowledge.use import UseRefused
 from eaief.services.planning.intents import ExecutionAppeared
+from eaief.services.task_actions import ActionRan, ErasedBasis
 
 pytestmark = pytest.mark.unit
 
@@ -52,6 +55,7 @@ CASES = [
     (CommitOutcomeUnknown, "commit-outcome-unknown", "Commit outcome unknown", 504),
     (OperationTimeout, "operation-timeout", "Operation timed out", 504),
     (PolicyDenied, "policy-denied", "Access denied", 403),
+    (ReviewRefusal, "policy-denied", "Access denied", 403),
     (AuthenticationFailed, "authentication-failed", "Authentication failed", 401),
     (DeliveryFailed, "delivery-failed", "Event delivery failed", 503),
     (StorageError, "storage-error", "Storage failure", 500),
@@ -60,6 +64,9 @@ CASES = [
     (StorageConflict, "storage-conflict", "Storage conflict", 409),
     (TargetClaimBusy, "storage-conflict", "Storage conflict", 409),
     (ExecutionAppeared, "record-not-found", "Record unavailable", 404),
+    (ErasedBasis, "record-not-found", "Record unavailable", 404),
+    (ActionRan, "storage-conflict", "Storage conflict", 409),
+    (UseRefused, "record-not-found", "Record unavailable", 404),
     (SnapshotConflict, "storage-conflict", "Storage conflict", 409),
     (StorageIntegrity, "storage-integrity", "Stored data failed verification", 500),
     (IllegalTransition, "illegal-transition", "Illegal state transition", 409),
@@ -237,7 +244,7 @@ def test_invalid_model_output_problem_preserves_raw_text_only_on_the_exception()
 
 @pytest.mark.parametrize(("cls", "code", "title", "status"), CASES)
 def test_problem_details(cls, code, title, status):
-    error = cls("Public detail.")
+    error = cls(*(["support-lost"] if cls is UseRefused else []), "Public detail.")
     expected = {
         "type": f"urn:eaief:problem:{code}",
         "title": title,

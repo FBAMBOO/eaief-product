@@ -77,6 +77,8 @@ class Profiles:
             raise InvalidValue("Supply an author-bound profile in this tenant.")
         if len(set(profile.requirements)) != len(profile.requirements):
             raise InvalidValue("A profile cannot repeat a requirement.")
+        if len(set(profile.knowledge)) != len(profile.knowledge):
+            raise InvalidValue("A profile cannot repeat a knowledge selector.")
         repo = await unit.repository(RequirementProfile)
         if profile.revision > 1:
             history = await repo.history(profile.id)
@@ -209,6 +211,7 @@ class Profiles:
                 task_type=p.task_type,
                 requirements=p.requirements,
                 lifecycle_status=Status.ACCEPTED,
+                knowledge=p.knowledge,
             )
             return await self._store(unit, ctx, promoted, ())
 

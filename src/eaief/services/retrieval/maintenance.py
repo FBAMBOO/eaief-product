@@ -5,7 +5,7 @@ from eaief.model import IndexEntry, InformationObject
 from eaief.model.payloads import SOURCE_DOCUMENT
 from eaief.ports import SecurityUnit
 from eaief.ports.source_storage import source_data
-from eaief.services.sources.objects import object_head
+from eaief.services.sources.objects import object_head, withdrawn
 
 
 async def object_entries(
@@ -23,8 +23,15 @@ async def object_entries(
     result = []
     for obj in history:
         if (
-            through is not None and obj.revision > through
-        ) or obj.payload.type_id != SOURCE_DOCUMENT:
+            (through is not None and obj.revision > through)
+            or obj.payload.type_id != SOURCE_DOCUMENT
+            # A withdrawal revision and every revision a deletion follows leave the index (239.3);
+            # the head's own revision is decided by the head's flags, checked above.
+            or (
+                obj.revision != head.object_ref.revision
+                and withdrawn(history, obj.revision, head.erased)
+            )
+        ):
             continue
         items = obj.payload.content.unpack().get("segments")
         if isinstance(items, list):

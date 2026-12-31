@@ -167,6 +167,31 @@ def test_named_comparisons(labels, left, right):
     compare(labels, left, right)
 
 
+@pytest.mark.case("knowledge-relabelled-segment")
+def test_a_segment_under_another_knowledge_revision_is_a_replacement():
+    """The same cited text gains, changes or loses its knowledge label; unchanged is retained."""
+    plain = item("Recorded finding.", 1)
+    labels = [
+        None,
+        *(Ref("knowledge", identifier("knw", 1), n, "synthetic-tenant") for n in (1, 2)),
+    ]
+
+    def stored(label):
+        value = revise(plain, knowledge=asdict(label)) if label else plain
+        address = byte_address(value.text.encode())
+        source = Ref("information", identifier("obj", 1), 1, "synthetic-tenant")
+        return StoredSegment(value.evidence, source, value.locator, address, value, (), True)
+
+    for before in labels:
+        for after in labels:
+            (change,) = classify((stored(before),), (stored(after),), {}, {})
+            assert (change.before, change.after) == (0, 0)
+            if before == after:
+                assert change.kind == "retention"
+            else:
+                assert (change.kind, change.replacement_kind) == ("replacement", "knowledge")
+
+
 async def require_manual(w, case):
     requirements = case.context.requirements
     report = await requirements.evaluate(w.request(), case.gate)

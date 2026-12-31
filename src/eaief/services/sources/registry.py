@@ -47,10 +47,11 @@ from eaief.ports.source_manifest import ManifestEntry, byte_address
 from eaief.ports.source_runtime import SourceBinding, check_locator
 from eaief.ports.source_storage import source_data
 from eaief.services.policy import Enforcement
-from eaief.services.policy.enforcement import active_address
+from eaief.services.policy.enforcement import GovernedWrite, active_address
 
 from .archive import StoredArchive, require_lease
 from .documents import IntakeRules
+from .objects import reachable
 from .settings import load_options, save_settings
 
 
@@ -188,7 +189,25 @@ class Sources:
         """Read an exact registered revision after an ordinary source.read decision."""
         await self.policy.enforce(context, "source.read", target)
         async with transaction(self.policy.store, context, False) as unit:
-            return await self._read(unit, target)
+            record = await self._read(unit, target)
+            options = record.configuration.unpack()
+            settings = await (await source_data(unit)).get(
+                "source_settings", target.id, str(target.revision)
+            )
+            records = options.get("records")
+            if settings is None or "memory_inputs" not in settings.unpack():
+                return record
+            if not isinstance(records, dict):
+                raise StorageIntegrity(
+                    "Memory inputs disagree with their registered configuration."
+                )
+            # A withdrawn memory input leaves the historical registration; the others stay.
+            options["records"] = {
+                locator: value
+                for locator, value in records.items()
+                if await reachable(unit, target, locator, registration=target.revision)
+            }
+            return Registration(record.source, JsonObject(options), record.secrets)
 
     async def check_locator(
         self, ctx: RequestContext, target: Ref, locator: str, *, verify: bool
@@ -250,6 +269,7 @@ class Sources:
         target: Ref,
         operation: Callable[[SourceConnector], Awaitable[Result]],
         archived: Callable[[], Awaitable[Result]] | None = None,
+        guard: Callable[[SecurityUnit, Result | None], Awaitable[Result | None]] | None = None,
     ) -> Result:
         await self.policy.enforce(ctx, "source.read", target)
         async with transaction(self.policy.store, ctx, False) as unit:
@@ -272,19 +292,28 @@ class Sources:
                 or (not archived_read and revision != target.revision)
             ):
                 raise StorageConflict("The source is no longer active at this revision.")
+            if guard is not None:
+                await guard(unit, None)
             record = None if archived_read else await self._read(unit, target)
         try:
             if record is None:
                 assert archived is not None
-                return await archived()
-            async with self._connector(ctx, record) as connector:
-                result = await _observed(operation(connector))
-                reject_authority(result)
+                result = await archived()
+            else:
+                async with self._connector(ctx, record) as connector:
+                    result = await _observed(operation(connector))
+                    reject_authority(result)
         except SourceRefused as failure:
             await self._refusal(ctx, target, "source.read", failure.rule)
             raise
         async with transaction(self.policy.store, ctx, False) as unit:
-            await self.archive._active(unit, target)
+            if record is not None:
+                await self.archive._active(unit, target)
+            if guard is not None:
+                # A second look at delivery: a withdrawal recorded during the read still counts.
+                delivered = await guard(unit, result)
+                assert delivered is not None
+                result = delivered
         return result
 
     async def snapshot(self, ctx: RequestContext, target: Ref) -> Snapshot:
@@ -328,7 +357,12 @@ class Sources:
             entry = await self.archive.entry(ctx, target, snapshot, locator)
             return await entry.record(ctx, snapshot, self.archive.blobs)
 
-        return await self._observe(ctx, target, read, retained)
+        async def guard(unit: SecurityUnit, record: SourceRecord | None) -> SourceRecord | None:
+            if not await reachable(unit, target, locator, snapshot=snapshot):
+                raise MissingRecord("Locator unavailable in this snapshot.")
+            return record
+
+        return await self._observe(ctx, target, read, retained, guard)
 
     @staticmethod
     def _check_record(record: SourceRecord, snapshot: Ref, source: Ref) -> None:
@@ -422,7 +456,19 @@ class Sources:
                     records.append(record)
             return SourcePage(records=tuple(records), next_cursor=page.next_cursor)
 
-        return await self._observe(ctx, target, read)
+        async def guard(unit: SecurityUnit, page: SourcePage | None) -> SourcePage | None:
+            # A suppressed record is left out, not replaced: the page may be shorter than its limit.
+            if page is None:
+                return None
+            kept = [
+                r
+                for r in page.records
+                if r.refusal is not None
+                or await reachable(unit, target, r.locator, snapshot=snapshot)
+            ]
+            return SourcePage(records=tuple(kept), next_cursor=page.next_cursor)
+
+        return await self._observe(ctx, target, read, guard=guard)
 
     async def _refusal(
         self, ctx: RequestContext, target: Ref, action: str, rule: SourceRule
@@ -451,10 +497,10 @@ class Sources:
         target: Ref,
         action: str,
         arguments: JsonObject,
-        operation: Callable[[SecurityUnit], Awaitable[JsonObject]],
+        operation: GovernedWrite,
     ) -> Ref:
         try:
-            outcome = await self.policy.change(ctx, action, target, arguments, operation)
+            outcome = await self.policy.change_governed(ctx, action, target, arguments, operation)
         except SourceRefused as refusal:
             await self._refusal(ctx, target, action, refusal.rule)
             raise
@@ -464,7 +510,12 @@ class Sources:
         return Ref("source", target.id, rev, ctx.tenant)
 
     async def _save(
-        self, ctx: RequestContext, unit: SecurityUnit, record: Registration, previous: Source | None
+        self,
+        ctx: RequestContext,
+        unit: SecurityUnit,
+        decision: PolicyDecision,
+        record: Registration,
+        previous: Source | None,
     ) -> JsonObject:
         source = record.source
         ref = source_ref(source)
@@ -499,11 +550,11 @@ class Sources:
         )
         if previous and previous.state != source.state:
             if source.state == SourceState.REVOKED:
-                from eaief.services.context.invalidation import invalidate
+                from eaief.services.knowledge.footing import lose
+                from eaief.services.knowledge.records import Writer
 
-                await invalidate(
-                    unit, ctx, ref, "revoked", self.policy.ids, self.policy.clock.now()
-                )
+                writer = Writer(self.policy, ctx, unit, decision, self.policy.clock.now())
+                await lose(writer, ref, "revoked")
             name = previous.state.value + "_to_" + source.state.value
             change = StateChange(
                 kind="transition",
@@ -540,7 +591,7 @@ class Sources:
     ) -> Ref:
         """Register public settings and named credential references under an administrative permit."""
 
-        async def apply(unit: SecurityUnit) -> JsonObject:
+        async def apply(unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
             if target.kind != "source" or target.revision != 1:
                 raise InvalidValue("Register the first revision of a source.")
             source = Source(
@@ -561,7 +612,7 @@ class Sources:
             )
             record = Registration(source, configuration, secrets)
             self._factory(record)
-            return await self._save(ctx, unit, record, None)
+            return await self._save(ctx, unit, decision, record, None)
 
         args = JsonObject(
             {
@@ -587,7 +638,7 @@ class Sources:
         state: SourceState | None = None,
         lease: Lease | None = None,
     ) -> Ref:
-        async def apply(unit: SecurityUnit) -> JsonObject:
+        async def apply(unit: SecurityUnit, decision: PolicyDecision) -> JsonObject:
             if lease is not None:
                 await require_lease(unit, lease)
             old = await self._read(unit, target)
@@ -638,7 +689,11 @@ class Sources:
                             raise InvalidValue("Unhealthy source.")
                         fields["capabilities"] = caps
             return await self._save(
-                ctx, unit, Registration(Source.model_validate(fields), options, refs), old.source
+                ctx,
+                unit,
+                decision,
+                Registration(Source.model_validate(fields), options, refs),
+                old.source,
             )
 
         return await self._change(ctx, target, action, arguments, apply)

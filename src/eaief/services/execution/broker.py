@@ -1,9 +1,10 @@
 """Govern external tool calls from admitted intent through independently observed receipt."""
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
-from typing import Literal
+from functools import wraps
+from typing import Any, Concatenate, Literal, ParamSpec
 
 import anyio
 from pydantic import JsonValue, SecretStr
@@ -43,6 +44,7 @@ from eaief.model.policy import reference
 from eaief.model.state_machines import ExecutionState as State
 from eaief.ports import SecurityUnit, transaction
 from eaief.ports.action_storage import ActionClaims, ActionLink, TargetClaimBusy, action_data
+from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.tool_dispatch import (
     BindableTool,
     Discoverable,
@@ -61,6 +63,7 @@ from eaief.services.planning.intents import ExecutionAppeared, validation_profil
 from eaief.services.planning.service import current_plan, profile_document
 from eaief.services.policy.risk import SubmissionRisk
 
+from .basis import erased_basis, withheld
 from .discovery import DiscoveryFailure, SchemaGate
 from .dispatch import ToolRoute, TransferGate
 from .journal import (
@@ -125,6 +128,27 @@ class Assessment:
 QueueCheck = Callable[[SecurityUnit, PolicyDecision], Awaitable[None]]
 
 
+P = ParamSpec("P")
+
+
+def _shown(
+    call: Callable[Concatenate["ExecutionBroker", RequestContext, P], Awaitable[Execution]],
+) -> Callable[Concatenate["ExecutionBroker", RequestContext, P], Coroutine[Any, Any, Execution]]:
+    """What a caller may see (229.36). Inside the broker the stored revision is used, reply included."""
+
+    @wraps(call)
+    async def shown(
+        broker: "ExecutionBroker", ctx: RequestContext, /, *args: P.args, **kwargs: P.kwargs
+    ) -> Execution:
+        row = await call(broker, ctx, *args, **kwargs)
+        if row.output is None:
+            return row
+        async with transaction(broker.policy.store, ctx, write=False) as unit:
+            return withheld(row) if await erased_basis(unit, row.plan) else row
+
+    return shown
+
+
 class ExecutionBroker:
     """The sole service that invokes bound Tool methods."""
 
@@ -153,7 +177,12 @@ class ExecutionBroker:
         if self.after_commit is not None:
             self.after_commit(point)
 
+    @_shown
     async def read(self, ctx: RequestContext, target: Ref) -> Execution:
+        """The current revision, without the tool's reply once the basis of its plan is erased."""
+        return await self._read(ctx, target)
+
+    async def _read(self, ctx: RequestContext, target: Ref) -> Execution:
         permit = await permission(self.policy, ctx, "execution.read", target)
         async with transaction(self.policy.store, ctx, write=False) as unit:
             await require_current(unit, ctx, (permit,))
@@ -347,6 +376,8 @@ class ExecutionBroker:
                     1, execution_ref(row), JsonObject({"session": self.session, "cutoff": 0})
                 ),
             )
+            # A task finds the executions of its earlier plans through this edge (#114).
+            await (await knowledge_data(unit)).link({row.plan}, execution_ref(row))
             created = True
             return JsonObject({"execution": asdict(execution_ref(row))})
 
@@ -491,6 +522,7 @@ class ExecutionBroker:
         )
         return cutoff
 
+    @_shown
     async def resume(self, ctx: RequestContext, target: Ref) -> Execution:
         """Record which requests predate this broker before soliciting fresh approvals."""
         row = await self.read(ctx, target)
@@ -625,6 +657,7 @@ class ExecutionBroker:
             except StorageConflict:
                 pass
 
+    @_shown
     async def submit(
         self, ctx: RequestContext, target: Ref, approval: Ref | None = None
     ) -> Execution:
@@ -646,7 +679,7 @@ class ExecutionBroker:
             permit = await self.policy.enforce(ctx, "execution.read", target, bind_identity=True)
         try:
             async with self.claims.target_claim(subject.claim):
-                row = await self.read(ctx, target)
+                row = await self._read(ctx, target)
                 if row.state != State.QUEUED:
                     return row
                 async with transaction(self.policy.store, ctx) as unit:
@@ -817,7 +850,7 @@ class ExecutionBroker:
         except PolicyDenied as denied:
             # A commit acknowledgement can be lost. Dispatch only on a confirmed
             # commit and never turn a durable submission entry into a fresh attempt.
-            head = await self.read(ctx, execution_ref(row))
+            head = await self._read(ctx, execution_ref(row))
             if head.state != State.QUEUED:
                 raise
             await self._settle(ctx, subject, prepared, dispatched=False)
@@ -1230,6 +1263,7 @@ class ExecutionBroker:
             ctx, permit, authorized, lease, Point.STATUS_OBSERVED, state, details
         )
 
+    @_shown
     async def reconcile(
         self, ctx: RequestContext, command: ReconcileExecution, *, replay: bool = False
     ) -> Execution:
@@ -1241,7 +1275,7 @@ class ExecutionBroker:
             raise MissingRecord("The execution is unavailable.")
         subject = await self._subject(ctx, row.intent)
         async with self.claims.target_claim(subject.claim):
-            row = await self.read(ctx, command.execution)
+            row = await self._read(ctx, command.execution)
             async with transaction(self.policy.store, ctx) as unit:
                 await require_current(unit, ctx, (permit,))
                 begin = await bind_operation(
@@ -1375,12 +1409,13 @@ class ExecutionBroker:
                 continue
         return tuple(result)
 
+    @_shown
     async def cancel(self, ctx: RequestContext, target: Ref) -> Execution:
         row = await self.read(ctx, target)
         decision = await self.policy.enforce(ctx, "execution.cancel", target, bind_identity=True)
         subject = await self._subject(ctx, row.intent)
         async with self.claims.target_claim(subject.claim):
-            row = await self.read(ctx, target)
+            row = await self._read(ctx, target)
             async with transaction(self.policy.store, ctx) as reader:
                 await require_current(reader, ctx, (decision,))
                 await bind_operation(
@@ -1489,6 +1524,7 @@ class ExecutionBroker:
             raise InvalidValue("The receipt does not establish the required effect.")
         return receipt
 
+    @_shown
     async def compensation(
         self,
         ctx: RequestContext,
@@ -1531,7 +1567,7 @@ class ExecutionBroker:
         if manual:
             if original.state == State.EFFECT_MISMATCH:
                 async with self.claims.target_claim(subject.claim):
-                    current = await self.read(ctx, command.execution)
+                    current = await self._read(ctx, command.execution)
                     if current.state == State.EFFECT_MISMATCH:
                         current, lease = await self._lease(ctx, current, subject, decision)
                         try:
@@ -1556,7 +1592,7 @@ class ExecutionBroker:
         )
         if original.state in (State.EFFECT_MISMATCH, State.MANUAL):
             async with self.claims.target_claim(subject.claim):
-                head = await self.read(ctx, command.execution)
+                head = await self._read(ctx, command.execution)
                 if head.state in (State.EFFECT_MISMATCH, State.MANUAL):
                     head, lease = await self._lease(ctx, head, subject, decision)
                     try:
@@ -1583,7 +1619,7 @@ class ExecutionBroker:
         child = await self.submit(ctx, execution_ref(child), approval)
         if original.state in (State.EFFECT_MISMATCH, State.MANUAL, State.COMPENSATING):
             async with self.claims.target_claim(subject.claim):
-                head = await self.read(ctx, command.execution)
+                head = await self._read(ctx, command.execution)
                 if head.state == State.COMPENSATING:
                     head, lease = await self._lease(ctx, head, subject, decision)
                     try:

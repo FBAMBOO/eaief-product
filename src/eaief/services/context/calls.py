@@ -26,6 +26,7 @@ from eaief.services.policy.enforcement import authority
 from eaief.services.requirements import Requirements
 from eaief.services.requirements.intake import require_task
 from eaief.services.sources.registry import Sources
+from eaief.services.task_knowledge import require_current
 
 from .inspection import ContextInspector
 from .publication import ContextDestination
@@ -109,6 +110,7 @@ async def prepare(
         )
         if invalid is not None:
             raise MissingRecord("The package is invalidated.")
+        await require_current(unit, package.task)
         if await data.erased(reference):
             raise MissingRecord("The package contains erased evidence.")
         current = await data.get(reference)

@@ -201,7 +201,7 @@ async def test_soft_evidence_and_weak_rules_do_not_waive_a_hard_gap(world, scena
             updated = revise(original, revision=2, lifecycle_status="verified")
             writer = ObjectWriter(
                 w.ctx,
-                w.service.ids,
+                w.service,
                 original_source,
                 original.provenance.access_decision,
                 w.database.clock.now(),

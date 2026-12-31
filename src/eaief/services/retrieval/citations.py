@@ -24,7 +24,7 @@ from eaief.services.catalog.witnesses import (
     in_span,
     observation,
 )
-from eaief.services.sources.objects import object_head
+from eaief.services.sources.objects import admitted, object_head
 
 from .embedding import read_embedding_segments
 
@@ -52,6 +52,8 @@ async def current_object(
         or not readable(view, obj)
         or (head.object_ref != reference and not readable(view, await repo.get(head.object_ref)))
         or at < obj.validity.valid_from
+        # An earlier revision is read by the rule fetch applies (239.3, finding A).
+        or (head.object_ref != reference and not await admitted(unit, reference))
     ):
         raise MissingRecord("Retrieval result unavailable.")
     labels: list[Standing] = []

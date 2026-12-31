@@ -325,6 +325,11 @@ class Enforcement:
             # An exporter failure must never replace the public refusal.
             pass
 
+    async def warn(self, ctx: RequestContext, name: str, attributes: JsonObject) -> None:
+        """Tell the operator, through the telemetry that also carries enforcement failures."""
+        deadline = asyncio.get_running_loop().time() + self.timeout
+        await self._report_failure(ctx, name, attributes, deadline)
+
     async def record(
         self,
         unit: SecurityUnit,
@@ -535,6 +540,26 @@ class Enforcement:
                     "The chosen recovery policy does not restore policy administration."
                 )
 
+    async def eligible(
+        self, unit: SecurityUnit, ctx: RequestContext, action: str, target: Ref
+    ) -> bool:
+        """Recheck a prior voter's rights without authorising a new action for that person."""
+        current = await authority(unit, ctx)
+        if current.caller is None or current.address is None:
+            return False
+        bundle = await (await unit.security()).bundle(current.address)
+        result = await self._evaluate(
+            ctx,
+            PolicyRequest(action=action, resource=target, attributes=JsonObject({})),
+            current,
+            bundle,
+            ctx.tenant == target.tenant,
+            frozenset(),
+            anyio.current_time() + self.timeout,
+            self.ids.new("pol"),
+        )
+        return result.decision.effect == "permit"
+
     async def enforce(
         self,
         ctx: RequestContext,
@@ -680,6 +705,8 @@ class Enforcement:
                         decision = result.decision
                         if (
                             bind_identity
+                            or action == "source.delete"
+                            or action.startswith(("knowledge.", "hold."))
                             or action.startswith(
                                 (
                                     "admin.",
@@ -825,7 +852,29 @@ class Enforcement:
         *,
         acknowledge_lockout: bool = False,
     ) -> JsonObject:
-        """Apply an idempotent administrative change while the authorising revision and identity still hold."""
+        """A governed change whose operation does not need the decision that admitted it."""
+
+        async def undecided(unit: SecurityUnit, _: PolicyDecision) -> JsonObject:
+            return await operation(unit)
+
+        return await self.change_governed(
+            ctx, action, resource, arguments, undecided, acknowledge_lockout=acknowledge_lockout
+        )
+
+    async def change_governed(
+        self,
+        ctx: RequestContext,
+        action: str,
+        resource: Ref,
+        arguments: JsonObject,
+        operation: GovernedWrite,
+        *,
+        acknowledge_lockout: bool = False,
+    ) -> JsonObject:
+        """Apply an idempotent administrative change while the authorising revision and identity still hold.
+
+        The operation receives the stored decision that admitted it, for the records it writes.
+        """
         if not action.startswith("admin."):
             raise InvalidValue("Choose a registered administrative action.")
         fingerprint = digest(
@@ -877,7 +926,7 @@ class Enforcement:
                         phases.enter("savepoint")
                         async with unit.savepoint():
                             phases.enter("operation")
-                            outcome = await operation(unit)
+                            outcome = await operation(unit, decision)
                             # Administrative changes alone need to see their own uncommitted state.
                             phases.enter("staged_evaluation")
                             checked = await self._evaluate_staged(

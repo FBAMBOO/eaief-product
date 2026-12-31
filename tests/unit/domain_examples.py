@@ -132,6 +132,31 @@ VERIFICATION_EXTENSIONS = {
         "claim_presence",
     ),
 }
+KNOWLEDGE_EXTENSIONS = {
+    "KnowledgeItem": (
+        "series",
+        "scope",
+        "knowledge_class",
+        "valid_from",
+        "valid_until",
+        "content_digest",
+    ),
+    "Hold": ("released_at", "released_by", "release_reason"),
+    "KnowledgeSelection": ("profile", "context", "previous"),
+    "RequirementProfile": ("knowledge",),
+    "InvalidationNotice": ("effects",),
+    "ContextItem": ("knowledge",),
+    "SubmitFeedback": ("category",),
+    "PublishKnowledge": ("replaces",),
+    "ProposeKnowledge": (
+        "series",
+        "scope",
+        "knowledge_class",
+        "valid_from",
+        "valid_until",
+        "dependencies",
+    ),
+}
 WORKFLOW_EXTENSIONS = {
     "Task": (
         "run",
@@ -374,6 +399,14 @@ def object_value(draw, schema, definitions):
             data[key] = field_value(draw, field, definitions)
     if name == "VerifierResult":
         data["applies"] = data["outcome"] is not None
+    if name == "SelectedKnowledge":
+        # A used slot names its item, a refused one its reason, an empty one neither.
+        kept = {"used": "item", "refused": "reason"}.get(data["outcome"])
+        for key in {"item", "reason", "decision"} - {kept}:
+            data.pop(key, None)
+        if kept is not None:
+            options = [c for c in schema["properties"][kept]["anyOf"] if c.get("type") != "null"]
+            data[kept] = field_value(draw, options[0], definitions)
     if name == "ClaimAssessment" and data["outcome"] == "supported":
         data.pop("gap_witness", None)
         witness = {
@@ -483,6 +516,7 @@ def wire_instance(draw, model):
     for field in (
         *VERIFICATION_EXTENSIONS.get(model.__name__, ()),
         *GOVERNED_EXTENSIONS.get(model.__name__, ()),
+        *KNOWLEDGE_EXTENSIONS.get(model.__name__, ()),
         *WORKFLOW_EXTENSIONS.get(model.__name__, ()),
     ):
         wire[field] = draw(present_budget_field(model, field))

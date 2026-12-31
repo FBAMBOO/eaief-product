@@ -224,7 +224,12 @@ class TypeRegistry(Catalog):
                 await save_head(
                     data,
                     original.provenance.source,
-                    Head(locator=head.locator, address=head.address, object_ref=result),
+                    Head(
+                        locator=head.locator,
+                        address=head.address,
+                        object_ref=result,
+                        erased=head.erased,
+                    ),
                 )
             await notice(
                 unit,

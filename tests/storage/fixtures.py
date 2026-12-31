@@ -202,6 +202,7 @@ async def postgres_database(addresses, clock):
                 catalogue_indexes,
                 context_indexes,
                 delivery_indexes,
+                knowledge_indexes,
                 retrieval_indexes,
                 source_indexes,
             )
@@ -218,6 +219,10 @@ async def postgres_database(addresses, clock):
                 *delivery_indexes,
                 "action_links",
                 "workflow_steps",
+                "knowledge_dependencies",
+                "knowledge_reviews",
+                "knowledge_feedback",
+                "knowledge_stops",
             )
             projections = [
                 name for name in (*source_indexes, *catalogue_indexes) if name not in append_only
@@ -229,6 +234,7 @@ async def postgres_database(addresses, clock):
                 "security_state",
                 "action_recovery",
                 "workflow_work",
+                *[name for name in knowledge_indexes if name not in append_only],
                 *projections,
                 *budget_indexes,
                 *[name for name in context_indexes if name not in append_only],

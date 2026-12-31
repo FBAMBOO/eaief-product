@@ -24,6 +24,7 @@ from eaief.ports.context_storage import context_data
 from eaief.services.budget import BudgetedCalls, BudgetLedger, CallBudget
 from eaief.services.context.citation_call import CitationVerdict, render_question
 from eaief.services.context.render import render_package
+from eaief.services.knowledge import KnowledgeUse
 from eaief.services.requirements import Requirements
 from eaief.services.requirements.store import reference
 from eaief.services.retrieval.citations import evidence_segments
@@ -45,6 +46,7 @@ from tests.contract.test_model_observation_recovery import MODEL
 from tests.contract.test_scripted_provider import provider as scripted_provider
 from tests.integration.test_budget_ledger import definition as budget_definition
 from tests.integration.test_budget_ledger import expiry, quantity
+from tests.integration.test_knowledge_ordering import RULES
 from tests.oracles.s1_verification import EDITION
 from tests.oracles.verification_delivery import parts_from_wire
 from tests.policy.examples import permit
@@ -76,12 +78,13 @@ async def configure_format(t, numeric=False):
     t.verify.formats = (FormatVersion(fmt.name, fmt.version, digest),)
 
 
-async def case_041(w, root, definition):
+async def case_041(w, root, definition, knowledge):
     cat, questions = await source_case(w, root)
     pair = tuple(definition["subjects"])
     predicate = definition["predicate"]
     gates = Requirements(w.service, cat.catalogue)
     ctx, adapter = await service(w, gates)
+    ctx.knowledge = KnowledgeUse(w.service, RULES) if knowledge else None
     ctx.destinations[adapter] = replace(ctx.destinations[adapter], model=MODEL)
     await w.install(
         permit("*"),
@@ -102,7 +105,7 @@ async def case_041(w, root, definition):
         protocol,
     )
     cat.later()
-    profile = await register(w, gates, task, s, (requested, mandatory))
+    profile = await register(w, gates, task, s, (requested, mandatory), knowledge=knowledge)
     g = gate(w, task)
     await gates.evaluate(w.request(), g)
     package = await ctx.project(w.request(), command(w, task, g.stage, adapter))
@@ -117,6 +120,7 @@ async def case_041(w, root, definition):
     return SimpleNamespace(
         w=w,
         task=task,
+        stage=g.stage,
         s=s,
         ctx=ctx,
         adapter=adapter,
@@ -130,8 +134,9 @@ async def case_041(w, root, definition):
 
 
 @asynccontextmanager
-async def prepare(w, root, definition):
+async def prepare(w, root, definition, knowledge=()):
     typ = definition["type"]
+    assert not knowledge or typ == "case-041"
     if typ == "entailment":
         t = await scene(w, value=definition["passage"])
         ledger = BudgetLedger(w.service)
@@ -149,7 +154,7 @@ async def prepare(w, root, definition):
         yield t
         return
     if typ == "case-041":
-        t = await case_041(w, root, definition)
+        t = await case_041(w, root, definition, knowledge)
     elif typ == "numeric":
         t = await scene(w, value=definition["value"], configure_type=numeric_type)
     else:

@@ -284,13 +284,17 @@ _ROWS = (
         "view outcome",
         "reader.read reviews.prepare",
     ),
+    # The terminal step closes a waiting review or reads the delivery and decides the outcome,
+    # and in the same transaction schedules a learning batch for a delivered result. The learning
+    # worker runs afterwards under its own principal (knowledge.learn): it takes in feedback,
+    # proposes candidates through knowledge.propose and records evaluation as deferred to WP-18.
     _row(
         21,
         "learn",
         "validating completed partial",
         "outcome",
-        "deferral",
-        "workflow.defer_learning",
+        "outcome learning.batch",
+        "reader.read reviews.close knowledge.schedule",
     ),
 )
 STAGES = MappingProxyType({row.name: row for row in _ROWS})

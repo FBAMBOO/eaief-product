@@ -10,7 +10,13 @@ from pydantic import TypeAdapter
 
 from eaief.kernel.canonical import canonical_json, digest
 from eaief.kernel.context import RequestContext
-from eaief.kernel.errors import DeliveryFailed, MissingRecord, PolicyDenied, SnapshotConflict
+from eaief.kernel.errors import (
+    DeliveryFailed,
+    MissingRecord,
+    PolicyDenied,
+    SnapshotConflict,
+    StorageIntegrity,
+)
 from eaief.kernel.refs import Ref
 from eaief.model import (
     ContextItem,
@@ -18,6 +24,8 @@ from eaief.model import (
     EmbeddingSegment,
     InformationObject,
     JsonObject,
+    KnowledgeSelection,
+    KnowledgeSelector,
     ModelInputRecord,
     ModelObservation,
     PolicyDecision,
@@ -76,6 +84,26 @@ class CallView:
     state: str
     prompt_tokens: TokenUsage
     completion_tokens: TokenUsage
+
+
+@dataclass(frozen=True)
+class SelectorView:
+    """One selector's outcome. A refusal's code reads `knowledge_notice` without full access."""
+
+    selector: KnowledgeSelector
+    outcome: Literal["used", "empty", "refused"]
+    item: Ref | None = None
+    reason: str | None = None
+    decision: Ref | None = None
+
+
+@dataclass(frozen=True)
+class SelectionView:
+    reference: Ref
+    stage: str
+    profile: Ref | None
+    context: Ref | None
+    rows: tuple[SelectorView, ...]
 
 
 async def _locations(
@@ -246,9 +274,14 @@ class ContextInspector:
             return await self._finish(unit, ctx, check)
 
     async def prepare_assessment(
-        self, ctx: RequestContext, task: Ref, observation: Ref
+        self, ctx: RequestContext, task: Ref, observation: Ref, *, withholds: bool = False
     ) -> Callable[[SecurityUnit], Awaitable[AssessmentInput]]:
-        """Bind access decisions once and recheck stored inputs in each consuming transaction."""
+        """Bind access decisions once and recheck stored inputs in each consuming transaction.
+
+        The output of a call whose package holds an erased item is refused, as every other read of
+        it is (229.36). Only the delivery gate passes `withholds`: it returns no text, and records
+        such a result as not verifiable.
+        """
         if observation.kind != "model_observation" or observation.tenant != ctx.tenant:
             raise MissingRecord("Assessment input unavailable.")
         async with self._read(ctx, task, observation) as (unit, _):
@@ -289,6 +322,9 @@ class ContextInspector:
             obs = await (await unit.repository(ModelObservation)).get(observation)
             inp = await (await unit.repository(ModelInputRecord)).get(obs.input_record)
             view = await self._finish(unit, ctx, check)
+            # The view alone does not say it: a masked package reads as withheld, erased or not.
+            if not withholds and await (await context_data(unit)).erased(view.reference):
+                raise MissingRecord("Assessment input unavailable.")
             if (
                 obs != observed
                 or inp != record
@@ -318,6 +354,71 @@ class ContextInspector:
         resolve = await self.prepare_assessment(ctx, task, observation)
         async with self._read(ctx, task, observation) as (unit, _):
             yield unit, await resolve(unit)
+
+    async def selections(self, ctx: RequestContext, task: Ref) -> tuple[SelectionView, ...]:
+        """Each projection's selections. Refusal codes and items need every item of its package.
+
+        A reader who may not see the whole package learns only that a slot was used, empty or
+        refused (245.5). The policy decision behind a denial also needs `policy.explain`.
+        """
+        records: list[KnowledgeSelection] = []
+        async with self._read(ctx, task, task) as (unit, _):
+            repo = await unit.repository(KnowledgeSelection)
+            head = await (await unit.security()).get("knowledge-selection", task.id)
+            reference = (
+                TypeAdapter(Ref).validate_json(canonical_json(head.unpack())) if head else None
+            )
+            while reference is not None:
+                record = await repo.get(reference)
+                if record.task != task:
+                    raise StorageIntegrity("A knowledge selection names another task.")
+                records.append(record)
+                reference = record.previous
+        complete: dict[Ref, bool] = {}
+        for record in records:
+            if record.context is not None and record.context not in complete:
+                try:
+                    view = await self.reopen(ctx, task, record.context)
+                except MissingRecord:
+                    complete[record.context] = False
+                else:
+                    complete[record.context] = view.verification == "verified" and all(
+                        isinstance(item, VisibleItem) for item in view.items
+                    )
+        found = []
+        for record in reversed(records):
+            disclosed = record.context is not None and complete[record.context]
+            rows = []
+            for row in record.rows:
+                decision = row.decision if disclosed else None
+                if decision is not None:
+                    try:
+                        await self.requirements.policy.enforce(ctx, "policy.explain", decision)
+                    except PolicyDenied:
+                        decision = None
+                rows.append(
+                    SelectorView(
+                        row.selector,
+                        row.outcome,
+                        row.item if disclosed else None,
+                        None
+                        if row.reason is None
+                        else row.reason
+                        if disclosed
+                        else "knowledge_notice",
+                        decision,
+                    )
+                )
+            found.append(
+                SelectionView(
+                    Ref("other_registered", record.id, record.revision, record.tenant),
+                    record.stage,
+                    record.profile,
+                    record.context,
+                    tuple(rows),
+                )
+            )
+        return tuple(found)
 
     async def versions(self, ctx: RequestContext, task: Ref) -> tuple[Ref, ...]:
         async with self._read(ctx, task, task) as (unit, _):

@@ -73,3 +73,16 @@ async def load_options(data: SourceData, source_id: str, settings: JsonObject) -
         raise StorageIntegrity("Memory inputs disagree with their registered configuration.")
     options["records"] = records
     return JsonObject(options)
+
+
+async def registered_value(
+    data: SourceData, source_id: str, revision: int, locator: str
+) -> str | None:
+    """The reference of the memory input one source revision registers at a locator, if any."""
+    settings = await data.get("source_settings", source_id, str(revision))
+    version = settings.unpack().get("memory_inputs") if settings else None
+    if not isinstance(version, str):
+        return None
+    entry = await data.get("source_settings", source_id + "/" + version, digest(locator))
+    ref = entry.unpack().get("value_ref") if entry else None
+    return ref if isinstance(ref, str) else None

@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from importlib.metadata import distribution
 from typing import Any, Protocol, cast, runtime_checkable
 
@@ -55,11 +55,15 @@ from eaief.model.context_address import context_ref
 from eaief.ports.adapters import PolicyEngine, WorkflowEngine
 from eaief.ports.context_call import ContextProvider
 from eaief.ports.delivery_storage import delivery_data
+from eaief.ports.knowledge_storage import knowledge_data
 from eaief.ports.storage import SecurityUnit, require_lease
 from eaief.ports.workflow import Advance as Advance
 from eaief.ports.workflow import Invocation, Publish, Stage, Step
 from eaief.ports.workflow_storage import dispatch_status, proposed_action, workflow_data
 from eaief.services.budget import BudgetedCalls, CallBudget
+from eaief.services.knowledge.learning import scheduling
+from eaief.services.knowledge.propagation import ACTION as NOTICE_ACTION
+from eaief.services.knowledge.propagation import NoticeSettings, Propagation
 from eaief.services.policy import Enforcement as Enforcement
 from eaief.services.requirements import Enrichment
 from eaief.services.requirements.profiles import select_profile
@@ -68,6 +72,7 @@ from eaief.services.requirements.store import reference
 from eaief.services.task_actions import DISPATCH_STAGE, ActionSettings, ActionSteps
 from eaief.services.task_clarification import Clarifications, close_clarification
 from eaief.services.task_intake import TaskIntake, select_mode
+from eaief.services.task_knowledge import ROUTED, outstanding, reevaluation
 from eaief.services.task_review import Reviews, close_review
 from eaief.services.task_spans import StageSpans, error_outcome
 from eaief.services.verification.gate import DeliveryGate
@@ -103,7 +108,12 @@ class _Local(WorkflowEngine, Protocol):
 
 @dataclass(frozen=True)
 class Runtime:
-    """Host configuration for one installed analysis pipeline. No implicit model."""
+    """Host configuration for one installed analysis pipeline. No implicit model.
+
+    `Tasks.serve` runs the knowledge notice pass with the `notices` settings, under one of
+    `notice_contexts` per served tenant or, when none are given, under the workflow coordinators.
+    That principal needs a permit for `knowledge.notice.apply`.
+    """
 
     settings: Settings
     location: str
@@ -127,6 +137,13 @@ class Runtime:
     actions: ActionSettings | None = None
     telemetry: str = "logging"
     telemetry_seconds: float = 1.0
+    notices: NoticeSettings = field(default_factory=NoticeSettings)
+    notice_contexts: tuple[RequestContext, ...] = ()
+
+
+def terminal(name: str, publish: Publish) -> Publish:
+    """RUN-21 keeps its terminal operation and schedules learning in the same transaction."""
+    return scheduling(publish) if name == "RUN-21" else publish
 
 
 @asynccontextmanager
@@ -169,6 +186,19 @@ class TaskView:
 
 async def _close(step: Step) -> Advance:
     raise InvalidValue("The workflow requires service preparation.")
+
+
+# Stages that may return a task to RUN-05: an answer, a replan, or a knowledge re-evaluation.
+RETURNS = frozenset({*ROUTED, "RUN-17"})
+REFUSED_PASS = "eaief.knowledge.notice.refused"
+
+
+@dataclass(frozen=True)
+class _Reevaluated:
+    """RUN-05's result, with the last notice position it closes when it publishes."""
+
+    advance: Advance
+    through: int
 
 
 def _task(row: WorkflowRun) -> Ref:
@@ -266,6 +296,10 @@ class Tasks:
             self.access, self.requirements, lifetime=c.clarification_seconds
         )
         self.reviews = Reviews(self.access, self.gate.reader)
+        keepers = c.notice_contexts or self.access.coordinators
+        if {k.tenant for k in keepers} != {k.tenant for k in self.access.coordinators}:
+            raise ConfigurationError("Configure one notice context per served tenant.")
+        self.notices = Propagation(self.gate.policy, keepers, c.notices)
         self._active: dict[anyio.CancelScope, anyio.Event] = {}
         self._closed = False
         self._interval = options.tick_seconds
@@ -279,9 +313,7 @@ class Tasks:
                     "1",
                     _close,
                     prepare=self._prepare(name),
-                    after_answer=stages.index("RUN-05")
-                    if name in ("RUN-12", "RUN-14", "RUN-15", "RUN-17")
-                    else None,
+                    after_answer=stages.index("RUN-05") if name in RETURNS else None,
                     resume_question=name == "RUN-15",
                     settles=DISPATCH_STAGE if name == "RUN-17" else None,
                     proposal="RUN-14" if name == "RUN-17" else None,
@@ -340,24 +372,49 @@ class Tasks:
             return await self.workflow.tick(self.access.ids.new("req"), sweep=self._sweep)
 
     async def serve(self) -> None:
-        """Recover on startup and on each configured tick until the host closes."""
+        """Recover on startup and on each configured tick until the host closes.
+
+        The knowledge notice pass runs beside the recovery sweeps on its own interval, so a long
+        stage does not hold it back. This is its caller in production (251.4): a deployment that
+        only calls `recover` also calls `notices.tick`.
+        """
         try:
             async with self._work():
-                holder = self.access.ids.new("req")
-                while not self._closed:
-                    await self.workflow.tick(holder, sweep=self._sweep)
-                    await self.spans.flush()
-                    await anyio.sleep(self._interval)
+                try:
+                    async with anyio.create_task_group() as group:
+                        scope = group.cancel_scope
+                        group.start_soon(self._serve_notices)
+                        holder = self.access.ids.new("req")
+                        while not self._closed:
+                            await self.workflow.tick(holder, sweep=self._sweep)
+                            await self.spans.flush()
+                            await anyio.sleep(self._interval)
+                        scope.cancel()
+                except BaseExceptionGroup as failures:
+                    raise failures.exceptions[0] from None
         except OperationTimeout:
             if not self._closed:
                 raise
+
+    async def _serve_notices(self) -> None:
+        """A refusal is in the audit already; the operator hears of each one as well."""
+        while not self._closed:
+            applied = await self.notices.tick()
+            for keeper in self.notices.contexts:
+                for code in applied.failed.get(keeper.tenant, ()):
+                    if code == PolicyDenied.code:
+                        about = JsonObject({"action": NOTICE_ACTION, "principal": keeper.principal})
+                        await self.gate.policy.warn(keeper, REFUSED_PASS, about)
+            await anyio.sleep(self.config.notices.interval_seconds)
 
     def _prepare(self, name: str) -> Callable[[Invocation], Awaitable[Publish]]:
         async def prepare(item: Invocation) -> Publish:
             started = self.spans.start()
             outcome = "cancelled"
             try:
-                result = await self._drive(name, item)
+                driven = await self._drive(name, item)
+                through = driven.through if isinstance(driven, _Reevaluated) else None
+                result = driven.advance if isinstance(driven, _Reevaluated) else driven
                 if isinstance(result, Advance):
                     outcome = (
                         "waiting"
@@ -366,9 +423,9 @@ class Tasks:
                         if result.outcome is not None
                         else "advanced"
                     )
-                    return self._commit(item, result)
+                    return terminal(name, self._commit(item, result, through))
                 outcome = "closing"
-                return result
+                return terminal(name, result)
             except Exception as exc:
                 outcome = error_outcome(exc)
                 raise
@@ -390,7 +447,7 @@ class Tasks:
 
         return prepare
 
-    def _commit(self, item: Invocation, result: Advance) -> Publish:
+    def _commit(self, item: Invocation, result: Advance, through: int | None = None) -> Publish:
         row = item.run
         task = _task(row)
 
@@ -402,11 +459,14 @@ class Tasks:
                 and await (await delivery_data(step.unit)).head(task) != result.delivery
             ):
                 raise StorageConflict("A newer delivery exists.")
+            if through is not None:
+                # The re-evaluation commits with the closing of what it re-evaluated (229.31).
+                await (await knowledge_data(step.unit)).settle(task, through)
             return result
 
         return publish
 
-    async def _drive(self, name: str, item: Invocation) -> Advance | Publish:
+    async def _drive(self, name: str, item: Invocation) -> Advance | Publish | _Reevaluated:
         c = self.config
         ctx, row, run = item.context, item.run, item.lease.resource
         task = _task(row)
@@ -436,6 +496,12 @@ class Tasks:
                 raise PolicyDenied("This pipeline can no longer honor the active control mode.")
             if name == "RUN-12" and item.task.state == TaskState.WAITING_HUMAN:
                 return close_clarification
+            if name in ROUTED and await outstanding(unit, task):
+                # A knowledge item this task used was stopped (229.31).
+                back = reevaluation(item.task.state)
+                if back is not None:
+                    return back
+            through = await (await knowledge_data(unit)).through(task) if name == "RUN-05" else None
             if has_command:
                 state = await unit.security()
                 # Replaying this stage must submit byte-identical command metadata.
@@ -514,7 +580,8 @@ class Tasks:
             request = EvaluateGate(**fields(), stage=c.label)
             if name == "RUN-05":
                 assessment = await self.requirements.evaluate(ctx, request)
-                return Advance(outputs=((reference(assessment), assessment.digest),))
+                evaluated = Advance(outputs=((reference(assessment), assessment.digest),))
+                return evaluated if through is None else _Reevaluated(evaluated, through)
             outcome = await c.enrichment.run(
                 ctx, request, round_limit=c.rounds, deadline=row.deadline, lease=item.lease
             )
@@ -537,12 +604,14 @@ class Tasks:
                 )
             return Advance(outputs=((reference(report), report.digest),))
         if name == "RUN-12":
-            result = await self.context.project(
+            # The selection record precedes the package: later stages read the last output.
+            built = await self.context.projection(
                 ctx, ProjectContext(**fields(), stage=c.label, adapter=adapter)
             )
+            result = built.result
             if isinstance(result, ContextBlock):
-                return Advance(TaskState.BLOCKED)
-            return Advance(outputs=((context_ref(result), result.digest),))
+                return Advance(TaskState.BLOCKED, outputs=built.recorded)
+            return Advance(outputs=(*built.recorded, (context_ref(result), result.digest)))
         if self.actions is not None and c.actions is not None:
             if name == "RUN-14":
                 assert previous and command_id
@@ -566,34 +635,45 @@ class Tasks:
                     recorded = await (await unit.repository(ModelObservation)).get(observation)
                 if recorded.output is None or recorded.output != reply[-1].text:
                     raise InvalidValue("Missing recorded plan.")
-                proposed = await self.actions.propose(item, recorded.output, command_id)
+                proposed = await self.actions.propose(item, recorded.output, command_id, previous)
                 return replace(
                     proposed, outputs=((observation, recorded.digest), *proposed.outputs)
                 )
-            if name in ("RUN-15", "RUN-16", "RUN-17"):
+            if name in ("RUN-15", "RUN-16", "RUN-17", "RUN-18"):
                 async with self.access.open(ctx, "query", run, write=False) as (unit, _):
                     plan_stage = await _result(unit, row, "RUN-14", iteration)
                     action = await proposed_action(unit, plan_stage, task)
-                    if name != "RUN-15":
+                    # RUN-14 checked the package of its model call; the admission, the dispatch
+                    # and the final answer check the same package again (249.4, 261.4 a).
+                    basis = None
+                    if plan_stage.outputs[1][0].kind == "model_observation":
+                        basis = (await _result(unit, row, "RUN-13", iteration)).outputs[-1][0]
+                    if name in ("RUN-16", "RUN-17"):
                         admission = await _result(unit, row, "RUN-15", 2 * iteration)
                     if name == "RUN-17":
                         dispatch = await _result(unit, row, DISPATCH_STAGE, iteration)
+                        reevaluate = await outstanding(unit, task)
                 if name == "RUN-15":
                     assert command_id
                     if row.waiting:
-                        return await self.actions.after_ballot(item, action)
+                        return await self.actions.after_ballot(item, action, basis)
                     return await self.actions.prepare(
-                        item, action, installed, source.control_mode, command_id
+                        item, action, installed, source.control_mode, command_id, basis
                     )
                 if name == "RUN-16":
-                    return await self.actions.execute(item, action, admission)
-                return await self.actions.disposition(item, action, dispatch)
-            if name == "RUN-18":
-                package = await self.context.project(
+                    return await self.actions.execute(item, action, admission, basis)
+                if name == "RUN-17":
+                    return await self.actions.disposition(item, action, dispatch, reevaluate)
+                # The action ran and stays verified. No result is composed on an erased basis,
+                # even when what is left would still pass the gate.
+                if refused := await self.actions.admissible(item, action, basis):
+                    return refused
+                built = await self.context.projection(
                     ctx, ProjectContext(**fields(), stage=c.label, adapter=c.adapter)
                 )
+                package = built.result
                 if isinstance(package, ContextBlock):
-                    return Advance(TaskState.BLOCKED)
+                    return Advance(TaskState.BLOCKED, outputs=built.recorded)
                 answer = await c.calls.complete_context(
                     ctx,
                     CallBudget(task, c.label, c.bounds, row.deadline),
@@ -608,6 +688,7 @@ class Tasks:
                     recorded = await (await unit.repository(ModelObservation)).get(observation)
                 return Advance(
                     outputs=(
+                        *built.recorded,
                         (context_ref(package), package.digest),
                         (observation, recorded.digest),
                     )
@@ -620,21 +701,20 @@ class Tasks:
             rebuilt: tuple[tuple[Ref, str], ...] = ()
             if view.invalidated:
                 child = replace(ctx, request_id=digest([ctx.request_id, "reproject"]))
-                refreshed = await self.context.project(
+                built = await self.context.projection(
                     child, ProjectContext(**fields(), stage=c.label, adapter=adapter)
                 )
+                refreshed = built.result
                 if isinstance(refreshed, ContextBlock):
-                    return Advance(TaskState.BLOCKED)
+                    return Advance(TaskState.BLOCKED, outputs=built.recorded)
                 previous = context_ref(refreshed)
-                rebuilt = ((previous, refreshed.digest),)
+                prior_digest = refreshed.digest
+                rebuilt = (*built.recorded, (previous, prior_digest))
                 view = await self.context.reopen(ctx, task, previous)
             if view.invalidated or view.verification != "verified":
                 return Advance(TaskState.BLOCKED, outputs=rebuilt)
             if c.actions:
-                return Advance(
-                    TaskState.PLANNING,
-                    outputs=((previous, rebuilt[0][1] if rebuilt else prior_digest),),
-                )
+                return Advance(TaskState.PLANNING, outputs=rebuilt or ((previous, prior_digest),))
             answer = await c.calls.complete_context(
                 ctx, CallBudget(task, c.label, c.bounds, row.deadline), c.model, c.adapter, previous
             )
