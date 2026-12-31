@@ -444,7 +444,15 @@ def exercise(tmp_path, monkeypatch, schedule, timeout_ms, entry, *, report=False
 
 @pytest.mark.parametrize("entry", ["raw", "store"])
 @pytest.mark.parametrize(
-    "layout", ["missing-thread", "read-only-run", "missing-stop", "async-stop", "read-only-native"]
+    "layout",
+    [
+        "missing-thread",
+        "read-only-run",
+        "missing-stop",
+        "async-stop",
+        "read-only-native",
+        "missing-queue",
+    ],
 )
 def test_unsupported_driver_layout_fails_before_open(tmp_path, monkeypatch, entry, layout):
     path = tmp_path / "private-layout.sqlite"
@@ -467,6 +475,9 @@ def test_unsupported_driver_layout_fails_before_open(tmp_path, monkeypatch, entr
         def stop(self):
             attempts.append("stop")
 
+        async def _execute(self, function):
+            attempts.append("execute")
+
     class ReadOnlyNative(Proxy):
         @property
         def _connection(self):
@@ -483,6 +494,8 @@ def test_unsupported_driver_layout_fails_before_open(tmp_path, monkeypatch, entr
             attempts.append("async stop")
 
         proxy.stop = async_stop
+    if layout == "missing-queue":
+        proxy._execute = None
     monkeypatch.setattr(adapter.aiosqlite, "connect", lambda *args, **kwargs: proxy)
 
     async def check():

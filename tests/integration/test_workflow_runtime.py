@@ -6,11 +6,13 @@ from eaief import model as m
 from eaief.services.knowledge.records import ref
 from tests.integration.test_knowledge_tasks import route
 from tests.requirements.examples import slots
+from tests.storage.shutdown import until_loop_end
 from tests.workflow.active_knowledge import in_use
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
+closing = pytest.fixture(until_loop_end)
 
 
 COHERENT = "Configure one coherent tenant and service pipeline."
@@ -163,7 +165,7 @@ async def test_runtime_refuses_an_incoherent_installation(world, tmp_path, monke
 
 @pytest.mark.ac("WP13-A1", "WP13-A4")
 @pytest.mark.case("runtime-entry-points")
-async def test_runtime_entry_points_refuse_foreign_or_unbound_targets(world, tmp_path):
+async def test_runtime_entry_points_refuse_foreign_or_unbound_targets(closing, world, tmp_path):
     """185.7: create, run, cancel, delivered, operation reads, serve and close each refuse."""
 
     async def check(w, ctx, engine, t, action, create, prompt, envelope, sent):
@@ -273,23 +275,26 @@ async def test_runtime_entry_points_refuse_foreign_or_unbound_targets(world, tmp
         with anyio.fail_after(15):
             async with anyio.create_task_group() as group:
                 group.start_soon(serving.tasks.serve)
-                await anyio.sleep(0.5)
-                await serving.close()
+                # The cancelled statement ends only with the event loop (#23).
+                await closing.during_notice(serving, w.database)
         # 315: a worker that outlives close_seconds; an idle engine closes at once.
         stuck = Engine(replace(engine.config, close_seconds=1))
-        entered = anyio.Event()
+        entered, release = anyio.Event(), anyio.Event()
 
         async def worker():
             async with stuck.tasks._work():
                 entered.set()
                 with anyio.CancelScope(shield=True):
-                    await anyio.sleep(1.5)
+                    await release.wait()
 
         async with anyio.create_task_group() as group:
             group.start_soon(worker)
             await entered.wait()
-            with pytest.raises(OperationTimeout, match="Worker shutdown exceeded"):
-                await stuck.close()
+            try:
+                with pytest.raises(OperationTimeout, match="Worker shutdown exceeded"):
+                    await stuck.close()
+            finally:
+                release.set()
         await Engine(engine.config).close()
         # 165: a bound stage never runs without its service preparation.
         for stage in tasks.workflow.stages:
