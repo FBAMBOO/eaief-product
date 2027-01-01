@@ -147,27 +147,45 @@ jobs:
             selection: >-
               tests/integration/test_knowledge_storage.py
               tests/integration/test_knowledge_ordering.py
-          - name: knowledge-use
+          - name: knowledge-use-a
             selection: >-
               tests/integration/test_knowledge_context.py
-              tests/integration/test_knowledge_deletion.py
               tests/integration/test_knowledge_derived.py
+              tests/integration/test_knowledge_preservation.py
+              tests/integration/test_knowledge_reviews.py
+              tests/integration/test_knowledge_use.py
+              tests/integration/test_knowledge_verification.py
+          - name: knowledge-use-b
+            selection: >-
+              tests/integration/test_knowledge_deletion.py
               tests/integration/test_knowledge_feedback.py
               tests/integration/test_knowledge_flags.py
               tests/integration/test_knowledge_learning.py
               tests/integration/test_knowledge_notices.py
-              tests/integration/test_knowledge_preservation.py
               tests/integration/test_knowledge_restart.py
-              tests/integration/test_knowledge_reviews.py
               tests/integration/test_knowledge_tasks.py
-              tests/integration/test_knowledge_use.py
-              tests/integration/test_knowledge_verification.py
           - name: knowledge-lifecycle
             selection: >-
               tests/acceptance/test_s6_knowledge.py
               -o faulthandler_timeout=150
+          - name: selected-integration
+            selection: >-
+              tests/integration/test_default_requirements.py
+              tests/integration/test_enrichment.py
+              tests/integration/test_execution_observations.py
+              tests/integration/test_execution_recovery.py
+              tests/integration/test_mcp_discovery.py
+              tests/integration/test_requirement_gates.py
+              tests/integration/test_source_deletion_reach.py
           - name: other-tests
             selection: >-
+              --ignore=tests/integration/test_default_requirements.py
+              --ignore=tests/integration/test_enrichment.py
+              --ignore=tests/integration/test_execution_observations.py
+              --ignore=tests/integration/test_execution_recovery.py
+              --ignore=tests/integration/test_mcp_discovery.py
+              --ignore=tests/integration/test_requirement_gates.py
+              --ignore=tests/integration/test_source_deletion_reach.py
               --ignore=tests/integration/test_workflow_authority.py
               --ignore=tests/integration/test_workflow_indexes.py
               --ignore=tests/integration/test_workflow_processes.py
@@ -287,11 +305,11 @@ jobs:
           PRODUCER: ${{ needs.core-parts.result }}
           REPORTS: >-
             core-contract-resilience.xml core-selected-acceptance.xml
-            core-remaining-acceptance.xml core-other-tests.xml core-pinned.xml
+            core-remaining-acceptance.xml core-selected-integration.xml core-other-tests.xml core-pinned.xml
             core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml
             core-workflow-human.xml core-workflow-actions.xml core-workflow-repeats.xml core-workflow-effects.xml core-workflow-ballots.xml
             core-workflow-interruptions.xml core-workflow-reversals.xml core-workflow-receipts.xml
-            core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use.xml core-knowledge-lifecycle.xml
+            core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use-a.xml core-knowledge-use-b.xml core-knowledge-lifecycle.xml
         run: &check-reports |
           python - <<'PY'
           import os
@@ -321,17 +339,17 @@ jobs:
           python -c 'import sys, xml.etree.ElementTree as ET;
           sys.exit(any(ET.parse(path).find(".//testcase") is None for path in sys.argv[1:]))'
           core-contract-resilience.xml core-selected-acceptance.xml core-remaining-acceptance.xml
-          core-other-tests.xml core-pinned.xml
+          core-selected-integration.xml core-other-tests.xml core-pinned.xml
           core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml
           core-workflow-human.xml core-workflow-actions.xml core-workflow-repeats.xml core-workflow-effects.xml core-workflow-ballots.xml
           core-workflow-interruptions.xml core-workflow-reversals.xml core-workflow-receipts.xml
-          core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use.xml core-knowledge-lifecycle.xml
+          core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use-a.xml core-knowledge-use-b.xml core-knowledge-lifecycle.xml
       - run: >-
           python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
-          coverage.remaining-acceptance coverage.other-tests coverage.pinned
+          coverage.remaining-acceptance coverage.selected-integration coverage.other-tests coverage.pinned
           coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery
           coverage.workflow-human coverage.workflow-actions coverage.workflow-repeats coverage.workflow-effects coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals coverage.workflow-receipts
-          coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use coverage.knowledge-lifecycle
+          coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use-a coverage.knowledge-use-b coverage.knowledge-lifecycle
       - run: python -m coverage report --fail-under=85
       - name: Enforce coverage of each implemented package
         shell: bash
@@ -508,7 +526,18 @@ jobs:
               -o faulthandler_timeout=150
           - name: workflow-actions
             selection: >-
-              tests/integration/test_workflow_actions.py
+              tests/integration/test_workflow_actions.py::test_submission_assessment_does_not_queue_or_consume_approval
+              tests/integration/test_workflow_actions.py::test_action_plan_boundaries
+              tests/integration/test_workflow_actions.py::test_no_proposal_is_stored_from_a_package_with_an_erased_item
+              tests/integration/test_workflow_actions.py::test_a_proposal_from_an_intact_package_is_stored
+              tests/integration/test_workflow_actions.py::test_no_execution_is_admitted_from_a_package_with_an_erased_item
+              tests/integration/test_workflow_actions.py::test_an_approval_from_an_intact_package_is_dispatched
+              tests/integration/test_workflow_actions.py::test_a_stop_at_submission_refuses_the_queue_and_returns_the_task_to_reassessment
+              -o faulthandler_timeout=150
+          - name: workflow-action-publication
+            selection: >-
+              tests/integration/test_workflow_actions.py::test_action_at_the_task_boundary
+              tests/integration/test_workflow_actions.py::test_action_refusal_at_publication
               -o faulthandler_timeout=150
           - name: workflow-repeats
             selection: >-
@@ -554,12 +583,14 @@ jobs:
           - name: knowledge-use-b
             selection: >-
               tests/integration/test_knowledge_deletion.py
+              tests/integration/test_knowledge_learning.py
+              tests/integration/test_knowledge_tasks.py
+          - name: knowledge-use-c
+            selection: >-
               tests/integration/test_knowledge_feedback.py
               tests/integration/test_knowledge_flags.py
-              tests/integration/test_knowledge_learning.py
               tests/integration/test_knowledge_notices.py
               tests/integration/test_knowledge_restart.py
-              tests/integration/test_knowledge_tasks.py
           - name: knowledge-lifecycle
             selection: >-
               tests/acceptance/test_s6_knowledge.py
@@ -715,9 +746,9 @@ jobs:
             postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
             postgres-action-acceptance.xml postgres-action-resilience.xml postgres-pinned-acceptance.xml
             postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
-            postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-repeats.xml postgres-workflow-effects.xml postgres-workflow-ballots.xml
+            postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-action-publication.xml postgres-workflow-repeats.xml postgres-workflow-effects.xml postgres-workflow-ballots.xml
             postgres-workflow-interruptions.xml postgres-workflow-reversals.xml postgres-workflow-receipts.xml
-            postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml postgres-knowledge-lifecycle.xml
+            postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml postgres-knowledge-use-c.xml postgres-knowledge-lifecycle.xml
         run: *check-reports
       - run: >-
           uv run --no-sync python tools/check_postgres_run.py
@@ -725,17 +756,17 @@ jobs:
           postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
           postgres-action-acceptance.xml postgres-action-resilience.xml postgres-pinned-acceptance.xml
           postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
-          postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-repeats.xml postgres-workflow-effects.xml postgres-workflow-ballots.xml
+          postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-action-publication.xml postgres-workflow-repeats.xml postgres-workflow-effects.xml postgres-workflow-ballots.xml
           postgres-workflow-interruptions.xml postgres-workflow-reversals.xml postgres-workflow-receipts.xml
-          postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml postgres-knowledge-lifecycle.xml
+          postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml postgres-knowledge-use-c.xml postgres-knowledge-lifecycle.xml
       - run: >-
           uv run --no-sync python -W error -m coverage combine
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
           coverage.suites-and-requirements coverage.governed-integration coverage.other-tests coverage.pinned
           coverage.action-acceptance coverage.action-resilience coverage.pinned-acceptance
           coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery
-          coverage.workflow-human coverage.workflow-actions coverage.workflow-repeats coverage.workflow-effects coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals coverage.workflow-receipts
-          coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use-a coverage.knowledge-use-b coverage.knowledge-lifecycle
+          coverage.workflow-human coverage.workflow-actions coverage.workflow-action-publication coverage.workflow-repeats coverage.workflow-effects coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals coverage.workflow-receipts
+          coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use-a coverage.knowledge-use-b coverage.knowledge-use-c coverage.knowledge-lifecycle
       - run: uv run --no-sync coverage report --show-missing --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/model/*" --fail-under=85
       - run: uv run --no-sync coverage report --include="*/eaief/adapters/storage/postgres/*" --fail-under=85

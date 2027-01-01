@@ -24,6 +24,7 @@ PARTS = (
     "workflow-recovery",
     "workflow-human",
     "workflow-actions",
+    "workflow-action-publication",
     "workflow-repeats",
     "workflow-effects",
     "workflow-ballots",
@@ -34,6 +35,7 @@ PARTS = (
     "knowledge-store",
     "knowledge-use-a",
     "knowledge-use-b",
+    "knowledge-use-c",
     "knowledge-lifecycle",
 )
 

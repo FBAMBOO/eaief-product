@@ -6,6 +6,7 @@ import shlex
 import subprocess
 import sys
 import tomllib
+from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 
@@ -51,27 +52,57 @@ KNOWLEDGE_USE_A = tuple(
     f"tests/integration/test_knowledge_{name}.py"
     for name in ("context", "derived", "preservation", "reviews", "use", "verification")
 )
-KNOWLEDGE_USE_B = tuple(
-    f"tests/integration/test_knowledge_{name}.py"
-    for name in ("deletion", "feedback", "flags", "learning", "notices", "restart", "tasks")
+POSTGRES_KNOWLEDGE_USE_B = tuple(
+    f"tests/integration/test_knowledge_{name}.py" for name in ("deletion", "learning", "tasks")
 )
+POSTGRES_KNOWLEDGE_USE_C = tuple(
+    f"tests/integration/test_knowledge_{name}.py"
+    for name in ("feedback", "flags", "notices", "restart")
+)
+KNOWLEDGE_USE_B = tuple(sorted((*POSTGRES_KNOWLEDGE_USE_B, *POSTGRES_KNOWLEDGE_USE_C)))
 KNOWLEDGE_USE = tuple(sorted((*KNOWLEDGE_USE_A, *KNOWLEDGE_USE_B)))
-# Linux Core runs knowledge use as one part; PostgreSQL runs it in two (ruling 249.3).
+CORE_SELECTED_INTEGRATION = (
+    "tests/integration/test_default_requirements.py",
+    "tests/integration/test_enrichment.py",
+    "tests/integration/test_execution_observations.py",
+    "tests/integration/test_execution_recovery.py",
+    "tests/integration/test_mcp_discovery.py",
+    "tests/integration/test_requirement_gates.py",
+    "tests/integration/test_source_deletion_reach.py",
+)
 # Ruling 311.2: the S6 suite runs in a part of its own, with the watchdog of a scenario part.
 KNOWLEDGE_LIFECYCLE = ("tests/acceptance/test_s6_knowledge.py",)
 EXTENDED = ("-o", "faulthandler_timeout=150")
 KNOWLEDGE_PARTS = {
     "core-parts": {
         "knowledge-store": KNOWLEDGE_STORE,
-        "knowledge-use": KNOWLEDGE_USE,
+        "knowledge-use-a": KNOWLEDGE_USE_A,
+        "knowledge-use-b": KNOWLEDGE_USE_B,
         "knowledge-lifecycle": KNOWLEDGE_LIFECYCLE + EXTENDED,
     },
     "postgres": {
         "knowledge-lifecycle": KNOWLEDGE_LIFECYCLE + EXTENDED,
         "knowledge-store": KNOWLEDGE_STORE,
         "knowledge-use-a": KNOWLEDGE_USE_A,
-        "knowledge-use-b": KNOWLEDGE_USE_B,
+        "knowledge-use-b": POSTGRES_KNOWLEDGE_USE_B,
+        "knowledge-use-c": POSTGRES_KNOWLEDGE_USE_C,
     },
+}
+ACTION_MODULE = "tests/integration/test_workflow_actions.py"
+POSTGRES_ACTIONS = {
+    "workflow-actions": (
+        "test_submission_assessment_does_not_queue_or_consume_approval",
+        "test_action_plan_boundaries",
+        "test_no_proposal_is_stored_from_a_package_with_an_erased_item",
+        "test_a_proposal_from_an_intact_package_is_stored",
+        "test_no_execution_is_admitted_from_a_package_with_an_erased_item",
+        "test_an_approval_from_an_intact_package_is_dispatched",
+        "test_a_stop_at_submission_refuses_the_queue_and_returns_the_task_to_reassessment",
+    ),
+    "workflow-action-publication": (
+        "test_action_at_the_task_boundary",
+        "test_action_refusal_at_publication",
+    ),
 }
 WORKFLOW_PARTS = {
     "workflow-kit": (
@@ -92,7 +123,7 @@ WORKFLOW_PARTS = {
         "tests/integration/test_workflow_human.py",
         "tests/integration/test_workflow_s2.py",
     ),
-    "workflow-actions": ("tests/integration/test_workflow_actions.py",),
+    "workflow-actions": (ACTION_MODULE,),
     # Ruling 302.3: the resumes after an action leave workflow-actions for a part of their own.
     "workflow-repeats": ("tests/integration/test_workflow_repeats.py",),
     # Ruling 309.4: the cases of rulings 303 and 309 leave workflow-repeats for a part of their own.
@@ -131,6 +162,14 @@ ITEM_TIMEOUTS = {**WORKFLOW_TIMEOUTS, "knowledge-lifecycle": EXTENDED}
 WORKFLOW_SELECTIONS = {
     name: paths + WORKFLOW_TIMEOUTS.get(name, ()) for name, paths in WORKFLOW_PARTS.items()
 }
+POSTGRES_WORKFLOW_SELECTIONS = {
+    **WORKFLOW_SELECTIONS,
+    **{
+        name: tuple(f"{ACTION_MODULE}::{function}" for function in functions) + EXTENDED
+        for name, functions in POSTGRES_ACTIONS.items()
+    },
+}
+POSTGRES_TIMEOUTS = {**ITEM_TIMEOUTS, "workflow-action-publication": EXTENDED}
 WORKFLOW_CONTRACT, *WORKFLOW_INTEGRATION = (
     path for group in WORKFLOW_PARTS.values() for path in group
 )
@@ -186,8 +225,24 @@ def collected(*selection: str) -> set[str]:
     return set(node_ids)
 
 
+def assert_action_ownership(assigned, default):
+    """Name missing or repeated functions before checking the exact lists (ruling 327)."""
+    nodes = collected(ACTION_MODULE)
+    functions = {node.partition("[")[0] for node in nodes}
+    owners = Counter(
+        arg for name in POSTGRES_ACTIONS for arg in assigned.get(name, ()) if "::" in arg
+    )
+    missing = functions - owners.keys()
+    repeated = {function for function, count in owners.items() if count > 1}
+    assert not missing, f"Unassigned action functions: {sorted(missing)}"
+    assert not repeated, f"Repeated action functions: {sorted(repeated)}"
+    assert owners.keys() == functions
+    assert nodes == nodes_by_module(default)[ACTION_MODULE]
+    assert len(nodes) == 52
+
+
 @pytest.mark.parametrize("family", ["core-parts", "postgres"])
-def test_all_workflow_modules_are_explicitly_assigned(family):
+def test_all_workflow_modules_are_explicitly_assigned(family, default_collection):
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     parts = jobs[family]["strategy"]["matrix"]["part"]
     assigned = {
@@ -195,7 +250,11 @@ def test_all_workflow_modules_are_explicitly_assigned(family):
         for p in parts
         if p["name"].startswith("workflow-")
     }
-    assert assigned == WORKFLOW_SELECTIONS
+    if family == "postgres":
+        assert_action_ownership(assigned, default_collection)
+        assert assigned == POSTGRES_WORKFLOW_SELECTIONS
+    else:
+        assert assigned == WORKFLOW_SELECTIONS
     assert {
         p["name"]: tuple(shlex.split(p["selection"]))
         for p in parts
@@ -242,17 +301,18 @@ def test_only_the_scenario_knowledge_and_reversal_entries_extend_the_item_timeou
         producer = workflow["jobs"][family]
         (command,) = [s["run"] for s in producer["steps"] if "pytest" in s.get("run", "")]
         assert command.count("${{ matrix.part.selection }}") == 1
+        timeouts = POSTGRES_TIMEOUTS if family == "postgres" else ITEM_TIMEOUTS
         overridden = []
         for part in producer["strategy"]["matrix"]["part"]:
             args = shlex.split(command.replace("${{ matrix.part.selection }}", part["selection"]))
-            if part["name"] in ITEM_TIMEOUTS:
-                assert tuple(args[-2:]) == ITEM_TIMEOUTS[part["name"]], part
+            if part["name"] in timeouts:
+                assert tuple(args[-2:]) == timeouts[part["name"]], part
                 overridden.append(part["name"])
-        assert sorted(overridden) == sorted(ITEM_TIMEOUTS)
+        assert sorted(overridden) == sorted(timeouts)
     # Also catch a shared option or an environment override outside the matrix.
-    assert str(workflow).count("faulthandler_timeout=150") == 26
+    assert str(workflow).count("faulthandler_timeout=150") == 27
     assert str(workflow).count("faulthandler_timeout=300") == 2
-    assert str(workflow).count("faulthandler") == 28
+    assert str(workflow).count("faulthandler") == 29
 
 
 def test_postgres_parts_partition_the_default_collection(default_collection) -> None:
@@ -279,7 +339,7 @@ def test_postgres_parts_partition_the_default_collection(default_collection) -> 
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 28
+    assert len(parts) == 30
     contract_modules = (
         "tests/acceptance/test_context_projection.py",
         "tests/acceptance/test_catalogue_identity.py",
@@ -313,7 +373,7 @@ def test_postgres_parts_partition_the_default_collection(default_collection) -> 
     pinned = (*PINNED_INTEGRATION, *POSTGRES_ONLY_PINS)
     # Bind each selection to its report name. A swap can preserve the full partition.
     expected_selections = {
-        **WORKFLOW_SELECTIONS,
+        **POSTGRES_WORKFLOW_SELECTIONS,
         **KNOWLEDGE_PARTS["postgres"],
         "contract-and-selected-acceptance": (
             "tests/contract",
@@ -360,20 +420,41 @@ def default_collection():
     return collected()
 
 
+# Keep the existing guard node IDs. Each split pair shares its original guard item.
+POSTGRES_SPLITS = {
+    "workflow-actions": "workflow-action-publication",
+    "knowledge-use-b": "knowledge-use-c",
+}
+
+
 @pytest.mark.parametrize("index", range(28))
 def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_path):
-    """Run each real part separately to keep the item deadline independent of part count."""
+    """Collect each real command and compare its nodes with the independently partitioned set."""
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     job = jobs["postgres"]
-    part = job["strategy"]["matrix"]["part"][index]
+    parts = {p["name"]: p for p in job["strategy"]["matrix"]["part"]}
+    roots = [name for name in parts if name not in POSTGRES_SPLITS.values()]
+    assert len(roots) == 28
+    root = roots[index]
+    names = (root, POSTGRES_SPLITS[root]) if root in POSTGRES_SPLITS else (root,)
     (command,) = [step["run"] for step in job["steps"] if "pytest" in step.get("run", "")]
-    run = command.replace("${{ matrix.part.name }}", part["name"])
-    args = shlex.split(run.replace("${{ matrix.part.selection }}", part["selection"]))
-    assert args[:4] == ["uv", "run", "--no-sync", "pytest"]
-    report = tmp_path / f"{part['name']}.xml"
-    selected = collected(*args[4:], f"--junitxml={report}")
-    assert selected, part["name"]
-    assert selected == selected_nodes(nodes_by_module(default_collection), part)
+    modules = nodes_by_module(default_collection)
+    seen: set[str] = set()
+    for name in names:
+        part = parts[name]
+        run = command.replace("${{ matrix.part.name }}", name)
+        args = shlex.split(run.replace("${{ matrix.part.selection }}", part["selection"]))
+        assert args[:4] == ["uv", "run", "--no-sync", "pytest"]
+        report = tmp_path / f"{name}.xml"
+        selected = collected(*args[4:], f"--junitxml={report}")
+        assert selected, name
+        assert selected == selected_nodes(modules, part)
+        assert seen.isdisjoint(selected)
+        seen.update(selected)
+        if name in POSTGRES_ACTIONS:
+            assert len(selected) == 26, name
+    if root == "workflow-actions":
+        assert seen == modules[ACTION_MODULE]
 
 
 def configured_coverage_floor() -> Decimal:
@@ -447,7 +528,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
                 assert "if" not in block, block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 22
+    assert len(parts) == len({part["name"] for part in parts}) == 24
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
@@ -456,7 +537,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
     for module in (*CORE_PINNED_ACCEPTANCE, *PINNED_ACCEPTANCE):
         path = (ROOT / module).resolve()
         assert path.is_file() and path.parent == (ROOT / acceptance).resolve(), path
-    for module in PINNED_INTEGRATION:
+    for module in (*PINNED_INTEGRATION, *CORE_SELECTED_INTEGRATION):
         path = (ROOT / module).resolve()
         assert path.is_file() and path.parent == (ROOT / "tests/integration").resolve(), path
 
@@ -466,7 +547,9 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
         [contract, resilience, *ignores(WORKFLOW_CONTRACT)],
         *WORKFLOW_SELECTIONS.values(),
         KNOWLEDGE_STORE,
-        KNOWLEDGE_USE,
+        KNOWLEDGE_USE_A,
+        KNOWLEDGE_USE_B,
+        CORE_SELECTED_INTEGRATION,
         list(CORE_PINNED_ACCEPTANCE),
         [
             acceptance,
@@ -475,6 +558,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
         [*KNOWLEDGE_LIFECYCLE, *EXTENDED],
         ignores(
             *directories,
+            *CORE_SELECTED_INTEGRATION,
             *PINNED_INTEGRATION,
             *WORKFLOW_INTEGRATION,
             *KNOWLEDGE_STORE,
@@ -482,8 +566,10 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
         ),
         [*PINNED_INTEGRATION, *PINNED_ACCEPTANCE],
     ]
-    selections = [shlex.split(part["selection"]) for part in parts]
-    assert sorted(map(sorted, selections)) == sorted(map(sorted, expected_selections))
+    by_name = {part["name"]: shlex.split(part["selection"]) for part in parts}
+    assert sorted(map(sorted, by_name.values())) == sorted(map(sorted, expected_selections))
+    assert tuple(by_name["selected-integration"]) == CORE_SELECTED_INTEGRATION
+    assert set(ignores(*CORE_SELECTED_INTEGRATION)) <= set(by_name["other-tests"])
 
     needs = consumer["needs"]
     assert "core-parts" in ([needs] if isinstance(needs, str) else needs)
@@ -598,9 +684,11 @@ def nodes_by_module(default):
 
 def selected_nodes(modules, part):
     args = shlex.split(part["selection"])
-    if part["name"] in ITEM_TIMEOUTS:
-        assert tuple(args[-2:]) == ITEM_TIMEOUTS[part["name"]]
+    if part["name"] in POSTGRES_TIMEOUTS:
+        assert tuple(args[-2:]) == POSTGRES_TIMEOUTS[part["name"]]
         args = args[:-2]
+    if part["name"] in POSTGRES_ACTIONS and args != [ACTION_MODULE]:
+        return {node for node in modules[ACTION_MODULE] if node.partition("[")[0] in args}
     include = {Path(arg) for arg in args if not arg.startswith("--")}
     exclude = {Path(arg.removeprefix("--ignore=")) for arg in args if arg.startswith("--ignore=")}
     selected: set[str] = set()
