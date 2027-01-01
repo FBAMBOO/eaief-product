@@ -202,7 +202,7 @@ def test_postgres_evidence_files_match_matrix_parts() -> None:
     assert set(matrix) == {"database", "python", "part"}
     assert evidence["strategy"]["matrix"] == {axis: matrix[axis] for axis in ("database", "python")}
     parts = [part["name"] for part in matrix["part"]]
-    assert len(parts) == len(set(parts)) == 28
+    assert len(parts) == len(set(parts)) == 30
     assert Counter(parts) == Counter(PARTS)
 
     steps = postgres["steps"]
@@ -280,17 +280,23 @@ def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
         "tests/integration/test_knowledge_storage.py",
         "tests/integration/test_knowledge_ordering.py",
     ]
-    # Knowledge use stays under the default item deadline (ruling 231.12). PostgreSQL runs it
-    # in two parts (ruling 249.3).
-    use = {
-        "a": ("context", "derived", "preservation", "reviews", "use", "verification"),
-        "b": ("deletion", "feedback", "flags", "learning", "notices", "restart", "tasks"),
+    # PostgreSQL splits the second Core selection by measured case seconds (ruling 327).
+    knowledge = {
+        "knowledge-use-a": ("context", "derived", "preservation", "reviews", "use", "verification"),
+        "knowledge-use-b": (
+            "deletion",
+            "feedback",
+            "flags",
+            "learning",
+            "notices",
+            "restart",
+            "tasks",
+        ),
     }
-    knowledge = (
-        {"knowledge-use": sorted((*use["a"], *use["b"]))}
-        if family == "core-parts"
-        else {f"knowledge-use-{key}": names for key, names in use.items()}
-    )
+    if family == "postgres":
+        knowledge["knowledge-use-b"] = ("deletion", "learning", "tasks")
+        knowledge["knowledge-use-c"] = ("feedback", "flags", "notices", "restart")
+        scenarios += ("workflow-action-publication",)
     assert {name: part for name, part in parts.items() if name.startswith("knowledge-use")} == {
         name: [f"tests/integration/test_knowledge_{n}.py" for n in names]
         for name, names in knowledge.items()
@@ -306,18 +312,29 @@ def test_workflow_producers_and_evidence_are_complete(family, consumer, prefix):
         assert parts[name][-2:] == ["-o", "faulthandler_timeout=150"]
         parts[name] = parts[name][:-2]
     sources = [p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").rglob("test_workflow_*.py")]
-    assert Counter(path for name in dedicated for path in parts[name]) == Counter(sources)
+    # The PostgreSQL action module has two owners, each with distinct function selectors.
+    action_module = "tests/integration/test_workflow_actions.py"
+    split = {"workflow-actions", "workflow-action-publication"} if family == "postgres" else set()
+    for name in split:
+        assert parts[name] and all(arg.startswith(action_module + "::test_") for arg in parts[name])
+    whole = Counter(path for name in dedicated if name not in split for path in parts[name])
+    if split:
+        whole[action_module] += 1
+    assert whole == Counter(sources)
     for path in sources:
         module = Path(path)
         owners = []
         for name, selection in parts.items():
-            include = [arg for arg in selection if not arg.startswith("--")]
+            include = [arg.partition("::")[0] for arg in selection if not arg.startswith("--")]
             ignore = [arg.split("=", 1)[1] for arg in selection if arg.startswith("--ignore=")]
             if (not include or any(module.is_relative_to(root) for root in include)) and not any(
                 module.is_relative_to(root) for root in ignore
             ):
                 owners.append(name)
-        assert len(owners) == 1 and owners[0] in dedicated
+        if split and path == action_module:
+            assert set(owners) == split
+        else:
+            assert len(owners) == 1 and owners[0] in dedicated
     commands = [shlex.split(step["run"]) for step in jobs[consumer]["steps"] if "run" in step]
     (reports,) = [c for c in commands if any(arg.endswith(".xml") for arg in c)]
     (coverage,) = [c for c in commands if ("coverage", "combine") in pairwise(c)]

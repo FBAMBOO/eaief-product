@@ -72,8 +72,8 @@ Binding for every work package. Read together with `docs/architecture/architectu
   CI, only `workflow-limits`, `workflow-runtime`, `workflow-spans`, `workflow-recovery`, `workflow-human`,
   `workflow-actions`, `workflow-repeats`, `workflow-effects`, `workflow-ballots`,
   `workflow-interruptions`, `workflow-receipts`, `workflow-reviews` and `knowledge-lifecycle`
-  pass `-o faulthandler_timeout=150` (26 entries, diagnostics at
-  120 seconds). The two
+  pass `-o faulthandler_timeout=150`. PostgreSQL also uses that setting for
+  `workflow-action-publication` (27 entries in total, diagnostics at 120 seconds). The two
   `workflow-reversals` entries use `-o faulthandler_timeout=300` with diagnostics at
   240 seconds (rulings 198.5 and 204.5). Use `-o faulthandler_timeout=240` for the local
   full default suite.
@@ -88,7 +88,7 @@ Binding for every work package. Read together with `docs/architecture/architectu
   rejects the configuration at startup. [Issue 18 measurements and controls](issue-18-policy-schedule-stall.md).
 - Before publication, apply the local ceilings to every item the push adds or affects
   (ruling 246.4). In Core and PostgreSQL, allow 30 seconds in `workflow-kit` and in
-  every non-workflow part except `knowledge-lifecycle`, 75 seconds in the thirteen parts with a
+  every non-workflow part except `knowledge-lifecycle`, 75 seconds in the parts with a
   150-second watchdog, `knowledge-lifecycle` among them (ruling 311.2), and 150 seconds
   in `workflow-reversals`. An item is affected if
   the push changes its module, any helper, fixture, `conftest` or configuration it uses,
@@ -142,10 +142,11 @@ Binding for every work package. Read together with `docs/architecture/architectu
 
 ### PostgreSQL partitions
 
-[Foundation CI](../../.github/workflows/ci.yml) runs 28 parts per PostgreSQL cell
-(ruling 278 on #98, rulings 249.3, 302.3, 309.4 and 311.2 on #99). PostgreSQL 14 and 19 each run on Python 3.11 and 3.15,
-giving 112 producer jobs and four evidence jobs. Fourteen parts use the
-`workflow-` prefix. The other fourteen divide the default collection as follows.
+[Foundation CI](../../.github/workflows/ci.yml) runs 30 parts per PostgreSQL cell
+(ruling 278 on #98, rulings 249.3, 302.3, 309.4 and 311.2 on #99, rulings 326 and 327 on #141).
+PostgreSQL 14 and 19 each run on Python 3.11 and 3.15,
+giving 120 producer jobs and four evidence jobs. Fifteen parts use the
+`workflow-` prefix. The other fifteen divide the default collection as follows.
 Module names in the table omit `test_` and `.py`.
 
 | Part | Selection |
@@ -161,18 +162,41 @@ Module names in the table omit `test_` and `.py`.
 | `pinned` | The ten `PINNED_INTEGRATION` modules plus `enrichment` and `requirement_gates` |
 | `knowledge-store` | Integration `knowledge_storage` and `knowledge_ordering` |
 | `knowledge-use-a` | Integration `knowledge_context`, `_derived`, `_preservation`, `_reviews`, `_use` and `_verification` |
-| `knowledge-use-b` | Integration `knowledge_deletion`, `_feedback`, `_flags`, `_learning`, `_notices`, `_restart` and `_tasks` |
+| `knowledge-use-b` | Integration `knowledge_deletion`, `_learning` and `_tasks` |
+| `knowledge-use-c` | Integration `knowledge_feedback`, `_flags`, `_notices` and `_restart` |
 | `knowledge-lifecycle` | Acceptance `s6_knowledge` |
-| `other-tests` | All default tests outside the other 27 selections |
+| `other-tests` | All default tests outside the other 29 selections |
+
+PostgreSQL splits `tests/integration/test_workflow_actions.py` by function. Each
+`path::function` selects all parameters. Core runs the whole module in `workflow-actions`.
+
+| PostgreSQL part | Functions | Cases |
+|---|---|---:|
+| `workflow-action-publication` | `test_action_at_the_task_boundary` and `test_action_refusal_at_publication` | 26 |
+| `workflow-actions` | The seven functions for assessment, planning, erasure and submission listed in `POSTGRES_ACTIONS` | 26 |
 
 [Selection guards](../../tests/contract/test_proof_selection.py) bind names to
-paths and compare each command's collection with its expected nodes. Each
+paths and compare each PostgreSQL command's collection with its expected nodes.
+They check both action lists against the collected module and reject missing or repeated
+functions. Assign each new action function to one list and update the counts. Each
 default node has one owner per family. The [evidence guards](../../tests/contract/test_postgres_evidence.py)
 check each part's XML and coverage paths. The delivery step checks all reports
 and producer status. The [PostgreSQL checker](../../tools/check_postgres_run.py)
-then reads each of the 28 reports once, and coverage combines one input per
-part before applying the three 85% floors. Core has its own 22 selections
-and runs the two `knowledge-use` parts as one.
+then reads each of the 30 reports once, and coverage combines one input per
+part before applying the three 85% floors.
+
+### Core partitions
+
+Core runs 24 parts on each of Python 3.11 through 3.15 (120 producers and five combining
+jobs). The four parts of ruling 326 use these selections. Both families keep the default
+60-second watchdog for these modules.
+
+| Core part | Selection |
+|---|---|
+| `knowledge-use-a` | Integration `knowledge_context`, `_derived`, `_preservation`, `_reviews`, `_use` and `_verification` |
+| `knowledge-use-b` | Integration `knowledge_deletion`, `_feedback`, `_flags`, `_learning`, `_notices`, `_restart` and `_tasks` |
+| `selected-integration` | Integration `default_requirements`, `enrichment`, `execution_observations`, `execution_recovery`, `mcp_discovery`, `requirement_gates` and `source_deletion_reach` |
+| `other-tests` | All default tests outside the other 23 selections. The command uses only `--ignore` paths so new files outside those selections run here. |
 
 ### Test environment for partitioned Linux jobs
 
