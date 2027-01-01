@@ -36,6 +36,11 @@ specification from the model, provide its call budget at creation.
 Synchronous hosts can use `engine.sync` from outside an event loop.
 Inside an event loop, await the operation directly.
 
+Leaving the context manager first stops the workers, within
+`close_seconds`, and then closes the store, within 6 seconds. The two
+bounds add up. Past the second one it raises `storage-error`. See
+[Closing a store](persistence.md#closing-a-store).
+
 Choose a model adapter and workflow manifest from the installed tenant.
 Configure the requirements profile, projected destinations, verification
 policy, stage label, budget bounds, maximum rounds, reviewer and human
@@ -80,8 +85,12 @@ Finish or cancel open tasks before an upgrade that changes the
 pipeline. A run opened before such an upgrade cannot be continued.
 A resume of a blocked task is refused as a policy denial, any other
 with a storage conflict (`Incompatible pipeline.`), and each recovery
-sweep reports the run as failed. The
-run can still be read, and `tasks.cancel` closes it.
+sweep reports the run as failed. You can still read every run.
+Use `tasks.cancel` to close a run in `blocked` or `awaiting_approval`.
+The new version cannot close a run caught mid-action in `executing`,
+`reconciling` or `validating`, even if cancellation moves it to
+`cancel_requested`. Close it with the version that opened it. That
+version can also close it on the upgraded store.
 Choose positive durations in seconds for leases, renewal, stages,
 tasks, retries and ticks. Renewal plus the stage duration must be
 strictly shorter than the lease. Configure the retry count, tenant

@@ -7,8 +7,16 @@ from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from eaief.adapters.sources import sql as sql_source
 from eaief.adapters.sources.local import MemoryConnector
-from eaief.kernel.errors import ConfigurationError, DeliveryFailed, InvalidValue, MissingRecord
+from eaief.adapters.storage.connection import dispose_engine
+from eaief.kernel.errors import (
+    ConfigurationError,
+    DeliveryFailed,
+    InvalidValue,
+    MissingRecord,
+    StorageError,
+)
 from eaief.kernel.refs import Ref
 from eaief.kernel.source_errors import SourceRefused, SourceRule
 from eaief.model import AdapterManifest, JsonObject, PolicyAuditRecord, SourceCapabilities
@@ -175,7 +183,9 @@ async def test_filesystem_only_returns_regular_confined_files(world, tmp_path, o
     assert (await limited.snapshot(world.ctx)).version != snap.version
 
 
-async def test_sql_connection_refuses_write_and_the_connector_select_succeeds(world, tmp_path):
+async def test_sql_connection_refuses_write_and_the_connector_select_succeeds(
+    world, tmp_path, monkeypatch
+):
     options = SQL_OPTIONS
     if world.database.name == "sqlite":
         path = tmp_path / "rows.sqlite"
@@ -203,6 +213,15 @@ async def test_sql_connection_refuses_write_and_the_connector_select_succeeds(wo
         json.loads((await adapter.fetch(world.ctx, ref, "notices/one")).raw_bytes(200))["body"]
         == "First text"
     )
+
+    async def late(engine):
+        await dispose_engine(engine)
+        raise StorageError("The database connections did not close within the configured time.")
+
+    # 320.5: a source that does not close within its bound is a refused read, not a snapshot.
+    monkeypatch.setattr(sql_source, "dispose_engine", late)
+    with pytest.raises(DeliveryFailed, match="could not be read"):
+        await adapter.snapshot(world.ctx)
 
 
 async def test_git_uses_only_the_pinned_tree_and_ignores_worktree_configuration(world, tmp_path):

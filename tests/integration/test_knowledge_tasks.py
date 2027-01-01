@@ -37,11 +37,14 @@ from tests.integration.test_knowledge_use import publish as promoted
 from tests.oracles.workflow_history import ANALYSIS
 from tests.policy.examples import permit
 from tests.requirements.examples import meta, source
+from tests.storage.shutdown import until_loop_end
 from tests.workflow.active_knowledge import in_use, parents
 from tests.workflow.embedded import embedded_analysis
 from tests.workflow.examples import OPTIONS, rows
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio, pytest.mark.ac("AC-15")]
+closing = pytest.fixture(until_loop_end)
+
 HELD = f"^{OUTSTANDING}$"
 
 
@@ -269,8 +272,7 @@ async def test_a_final_task_is_not_reopened(world, tmp_path):
 
 async def close_between_passes(serving):
     """Close a serving engine while its notice pass holds no connection. The engine's own loop
-    says so: it has left the pass before, and the next one waits here instead of starting. On
-    SQLite a close that cancels a statement may never return (#23)."""
+    says so: it has left the pass before, and the next one waits here instead of starting."""
     outside = anyio.Event()
 
     async def held():
@@ -344,11 +346,12 @@ async def test_a_serving_engine_runs_the_notice_pass_on_its_own_interval(world, 
 
 
 @pytest.mark.case("knowledge-pass-served")
-async def test_a_refused_notice_pass_is_reported_to_the_operator(world, tmp_path):
+async def test_a_refused_notice_pass_is_reported_to_the_operator(closing, world, tmp_path):
     """303.2 R2. Policy permits everything but the pass. The task that used the lost item hears of
     the loss at once; the one that used an item resting on it does not, until the pass may run.
     Each refusal in the audit reaches the operator once, naming the action and the principal.
-    Control: with the permit the pass does its work and reports nothing more."""
+    Control: with the permit the pass does its work and reports nothing more. The engine closes
+    while the pass is in the store, and the statement ends only with the event loop (#23)."""
     seen = []
 
     async def exercise(w, ctx, engine, t, action, create, prompt, envelope, sent):
@@ -394,12 +397,12 @@ async def test_a_refused_notice_pass_is_reported_to_the_operator(world, tmp_path
                 while not await pending(w, indirect):
                     await anyio.sleep(0.05)
                 assert (await history(w, item))[-1].state == "quarantined"
-                await close_between_passes(serving)
+                await closing.during_notice(serving, w.database)
         assert reports == [said] * 2
         seen.append(said)
 
     await embedded_analysis(world, "cancelled", tmp_path, interruption=exercise)
-    assert seen
+    assert seen and closing.sentinel is not None
 
 
 LOCATOR = "inspection.json"

@@ -1,7 +1,8 @@
 """File-backed WAL transactions on SQLite.
 
 The adapter requires a replaceable worker run method, a writable native slot and a
-synchronous stop method, or raises ConfigurationError before starting the worker.
+synchronous stop method and an awaitable statement queue, or raises ConfigurationError
+before starting the worker.
 """
 
 import asyncio
@@ -9,19 +10,20 @@ import sqlite3
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
-from functools import partial
+from functools import lru_cache, partial
 from inspect import iscoroutinefunction
 from threading import Event, Lock, Thread, current_thread
 from time import monotonic
 from types import ModuleType
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
+from weakref import WeakSet
 
 import aiosqlite
 import anyio
 from sqlalchemy.dialects.sqlite.aiosqlite import AsyncAdapt_aiosqlite_dbapi
 from sqlalchemy.engine import AdaptedConnection, CursorResult, Dialect
 from sqlalchemy.engine.interfaces import DBAPIConnection
-from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from sqlalchemy.pool import ConnectionPoolEntry
 from sqlalchemy.util import await_only, greenlet_spawn
 
@@ -29,6 +31,7 @@ from eaief.kernel.errors import ConfigurationError, StorageWorkerUnavailable
 from eaief.ports import storage_timing
 
 FAILED_OPEN_WAIT_SECONDS = 1.0
+DEFAULT_WRITER_WAIT = 5.0  # The timeout of sqlite3 when a connection names none.
 _OPEN_TIMEOUT = "The SQLite connection open timed out."
 _DRIVER_LAYOUT = "The SQLite driver connection layout is unsupported."
 
@@ -195,6 +198,189 @@ def _stop_method(driver: aiosqlite.Connection) -> Callable[[], object]:
     return stop
 
 
+if TYPE_CHECKING:
+    _NativeMethods = sqlite3.Connection
+else:
+    _NativeMethods = object
+
+
+class _ClosesCursors(_NativeMethods):
+    """Make the close of a native connection end its open statements as well.
+
+    SQLite keeps a closed connection, its transaction and its locks for as long as a statement
+    is open, and Python closes none of them. A cancelled statement leaves its cursor to the
+    garbage collector, so another writer found the database locked until a collection ran.
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self._cursors: WeakSet[sqlite3.Cursor] = WeakSet()
+        super().__init__(*args, **kwargs)
+
+    def cursor(self, *args: Any, **kwargs: Any) -> Any:
+        cursor = super().cursor(*args, **kwargs)
+        self._cursors.add(cursor)
+        return cursor
+
+    def close(self) -> None:
+        for cursor in tuple(self._cursors):
+            cursor.close()
+        super().close()
+
+
+def _native() -> type[sqlite3.Connection]:
+    """Build the default handle on the class that sqlite3 provides at the open."""
+
+    class Native(_ClosesCursors, sqlite3.Connection):
+        pass
+
+    return Native
+
+
+class Workers:
+    """The workers of one engine's opened connections that were told to stop and still run.
+
+    A cancelled statement keeps running on its worker, and its connection has already left the
+    pool. Only this record lets a disposal wait for it. There is no lock, because the garbage
+    collector can stop a driver at any allocation. Every change is one atomic operation, and
+    a waiter looks again after it has registered.
+    """
+
+    def __init__(self, writer_wait: float) -> None:
+        self.writer_wait = writer_wait
+        self._stopping: set[_Worker] = set()
+        self._watchers: deque[asyncio.Future[None]] = deque()
+
+    def stopping(self, worker: "_Worker") -> None:
+        self._stopping.add(worker)
+        self.settle(worker)
+
+    def settle(self, worker: "_Worker") -> None:
+        """Drop a finished worker and wake every waiter. Any thread may call this."""
+        if worker.finished:
+            self._stopping.discard(worker)
+        with suppress(IndexError):
+            while True:
+                watcher = self._watchers.popleft()
+                with suppress(RuntimeError):  # A closed loop has no waiter left.
+                    watcher.get_loop().call_soon_threadsafe(_wake, watcher)
+
+    async def until(self, done: Callable[[], bool]) -> None:
+        while not done():
+            watcher: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+            self._watchers.append(watcher)
+            if done():
+                return
+            await watcher
+
+    async def idle(self) -> None:
+        """Wait until no stopped worker runs and no close of a connection is in progress."""
+        # A set copies itself in one step. Any other read can allocate between two elements, and a
+        # collection or another thread that changes the set there makes it raise RuntimeError.
+        await self.until(lambda: all(worker.finished for worker in self._stopping.copy()))
+
+
+class _Worker:
+    """One driver thread: the native handle it owns, its only stop and its end."""
+
+    def __init__(self, workers: Workers) -> None:
+        self.workers = workers
+        self.loop = asyncio.get_running_loop()
+        self.thread: Thread | None = None
+        self.native: sqlite3.Connection | None = None
+        self.stop_requested = False
+        self.reply: object = None
+        self.closes = 0
+        self.ended = False
+
+    @property
+    def gone(self) -> bool:
+        # A thread that died in bootstrap never reports its end.
+        return self.ended or self.thread is None or not self.thread.is_alive()
+
+    @property
+    def finished(self) -> bool:
+        return self.gone and not self.closes
+
+    def opening(
+        self, factory: Callable[..., sqlite3.Connection]
+    ) -> Callable[..., sqlite3.Connection]:
+        def opened(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+            self.native = factory(*args, **kwargs)
+            return self.native
+
+        return opened
+
+    def close_native(self) -> None:
+        """Close the handle once, on the thread that created it. SQLite rolls back open work."""
+        native, self.native = self.native, None
+        if native is not None:
+            native.close()
+
+    def run(self, target: Callable[[], None]) -> None:
+        try:
+            target()
+        except RuntimeError:
+            # Only a delivery to the caller's loop raises here. The caller of a closed loop
+            # stopped waiting, so no result is lost. The handle is closed below.
+            if not self.loop.is_closed():
+                raise
+        finally:
+            try:
+                self.close_native()
+            finally:
+                self.ended = True
+                self.workers.settle(self)
+
+
+@lru_cache
+def _single_stop(layout: type[Any]) -> type[Any]:
+    """Extend a driver connection so that closing it never waits for a stopped worker (#23).
+
+    The driver queues a stop each time it is asked and its worker leaves at the first. SQLAlchemy
+    closes a connection whose statement was cancelled and, cancelled again, also stops it. The
+    close then queued a second stop and waited for an answer that no thread was left to give.
+    """
+
+    class SingleStop(layout):  # type: ignore[misc]
+        _worker: _Worker
+        _connection: sqlite3.Connection | None
+
+        def stop(self) -> object:
+            """Ask the worker to leave after the work already queued. A repeat adds nothing."""
+            worker = self._worker
+            if worker.stop_requested:
+                return worker.reply
+            opened = self._connection is not None
+            self._connection = None  # The worker alone owns the native close from here.
+            # aiosqlite 0.22.0 has only the private method, and awaits what it returns.
+            request = getattr(super(), "stop", None) or super()._stop_running
+            worker.reply = request()
+            worker.stop_requested = True
+            if opened:  # A failed open has had its own bounded wait for this worker.
+                worker.workers.stopping(worker)
+            return worker.reply
+
+        _stop_running = stop
+
+        async def close(self) -> None:
+            """Return when the worker has ended. Cancelled, leave the end to the worker."""
+            worker = self._worker
+            worker.closes += 1
+            try:
+                if self._connection is not None:
+                    try:
+                        await self._execute(worker.close_native)
+                    finally:
+                        self.stop()
+                if worker.stop_requested:
+                    await worker.workers.until(lambda: worker.gone)
+            finally:
+                worker.closes -= 1
+                worker.workers.settle(worker)
+
+    return SingleStop
+
+
 class _OpenFile:
     """Own the native handle until SQLAlchemy accepts it or the opening worker exits."""
 
@@ -281,14 +467,12 @@ class _OpenFile:
 
     def run_worker(self, run: Callable[[], None]) -> None:
         # The connect notification may never reach the loop, or the loop may already
-        # be closed. The native thread still owns any handle that was never claimed.
+        # be closed. Refuse a late handoff before the worker closes the handle it owns.
         try:
             run()
         finally:
             with self.lock:
-                handle, self.handle = self.handle, None
-            if handle is not None:
-                handle.close()
+                self.handle = None
 
     def handoff(self) -> bool:
         with self.lock:
@@ -313,49 +497,76 @@ class _OpenFile:
 
 
 class _Driver(ModuleType):
-    """Keep SQLAlchemy's SQLite adaptation and guard the lifetime of each opening worker."""
+    """Keep SQLAlchemy's SQLite adaptation and guard the lifetime of each worker."""
+
+    def __init__(self, writer_wait: float) -> None:
+        super().__init__("aiosqlite")
+        self.workers = Workers(writer_wait)
+
+    @property
+    def Connection(self) -> type[Any]:
+        # SQLAlchemy looks here for a stop before it relies on one.
+        return _single_stop(aiosqlite.Connection)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(aiosqlite, name)
 
     def connect(self, *args: Any, **kwargs: Any) -> aiosqlite.Connection:
-        driver = aiosqlite.connect(*args, **kwargs)
-        factory = kwargs.get("factory")
-        if isinstance(factory, _OpenFile):
-            # Both supported driver versions construct the thread here and start it
-            # only on await. Decorate this one instance before a queue item can run.
-            try:
-                thread = driver._thread
-                if (
-                    not isinstance(thread, Thread)
-                    or thread.ident is not None
-                    or not callable(thread.run)
-                    or driver._connection is not None
-                ):
-                    raise ConfigurationError(_DRIVER_LAYOUT)
-                driver._connection = None  # Discard needs a writable native slot.
-                _stop_method(driver)
-                factory.driver_thread = thread
-                run = thread.run
-                overrides = vars(thread)
+        factory = kwargs.get("factory") or _native()
+        worker = _Worker(self.workers)
+        driver = aiosqlite.connect(*args, **{**kwargs, "factory": worker.opening(factory)})
+        # Both supported driver versions construct the thread here and start it
+        # only on await. Decorate this one instance before a queue item can run.
+        try:
+            thread = driver._thread
+            if (
+                not isinstance(thread, Thread)
+                or thread.ident is not None
+                or not callable(thread.run)
+                or driver._connection is not None
+                or not iscoroutinefunction(driver._execute)
+            ):
+                raise ConfigurationError(_DRIVER_LAYOUT)
+            driver._connection = None  # Discard needs a writable native slot.
+            _stop_method(driver)
+            run = thread.run
+            overrides = vars(thread)
 
-                def guarded_run() -> None:
+            def guarded_run() -> None:
+                target = run
+                if isinstance(factory, _OpenFile):
                     factory.enter()
-                    # Release the per-instance override and its bound thread reference.
-                    del overrides["run"]
-                    factory.run_worker(run)
+                    target = partial(factory.run_worker, run)
+                # Release the per-instance override and its bound thread reference.
+                del overrides["run"]
+                worker.run(target)
 
-                thread.run = guarded_run  # type: ignore[method-assign]
-                if overrides.get("run") is not guarded_run or thread.run is not guarded_run:
-                    raise ConfigurationError(_DRIVER_LAYOUT)
-            except (AttributeError, TypeError):
-                raise ConfigurationError(_DRIVER_LAYOUT) from None
+            thread.run = guarded_run  # type: ignore[method-assign]
+            if overrides.get("run") is not guarded_run or thread.run is not guarded_run:
+                raise ConfigurationError(_DRIVER_LAYOUT)
+            worker.thread = thread
+            if isinstance(factory, _OpenFile):
+                factory.driver_thread = thread
+            layout: Any = type(driver)
+            driver.__class__ = _single_stop(layout)
+            driver._worker = worker  # type: ignore[attr-defined]
+        except (AttributeError, TypeError):
+            raise ConfigurationError(_DRIVER_LAYOUT) from None
         return driver
 
 
-def dbapi() -> AsyncAdapt_aiosqlite_dbapi:
-    """Use SQLAlchemy's DB-API adapter with per-connection native ownership."""
-    return AsyncAdapt_aiosqlite_dbapi(_Driver("aiosqlite"), sqlite3)
+def dbapi(writer_wait: float = DEFAULT_WRITER_WAIT) -> AsyncAdapt_aiosqlite_dbapi:
+    """Use SQLAlchemy's DB-API adapter with per-connection native ownership.
+
+    Pass the timeout of the engine's connections in seconds. Its disposal has to outlast it.
+    """
+    return AsyncAdapt_aiosqlite_dbapi(_Driver(writer_wait), sqlite3)
+
+
+def stopped_workers(engine: AsyncEngine) -> Workers | None:
+    """Return the record of an engine that was created with dbapi()."""
+    driver = getattr(engine.dialect.dbapi, "aiosqlite", None)
+    return driver.workers if isinstance(driver, _Driver) else None
 
 
 class CommitStamp:
@@ -376,7 +587,7 @@ def connect(
         stamp = CommitStamp()
         record.info["eaief_commit"] = stamp
 
-        class TimedConnection(sqlite3.Connection):
+        class TimedConnection(_ClosesCursors, sqlite3.Connection):
             def commit(self) -> None:
                 try:
                     super().commit()
@@ -412,9 +623,7 @@ async def _open(
         turn = await startup.acquire(open_by)
     except TimeoutError:
         raise TimeoutError(_OPEN_TIMEOUT) from None
-    opening = _OpenFile(
-        params.get("factory", sqlite3.Connection), open_by, partial(startup.release, turn)
-    )
+    opening = _OpenFile(params["factory"], open_by, partial(startup.release, turn))
     try:
         if not startup.holds(turn):
             raise TimeoutError(_OPEN_TIMEOUT)
