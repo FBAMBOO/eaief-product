@@ -265,13 +265,13 @@ class Local:
         self, unit: SecurityUnit, pos: Position
     ) -> DispatchStatus | None:
         """Read only the dispatch of this run and round, never an earlier execution."""
-        if not self._has_settlement or pos.task.state not in (
-            TaskState.RECONCILING,
-            TaskState.VALIDATING,
-        ):
+        if pos.task.state not in (TaskState.RECONCILING, TaskState.VALIDATING):
             return None
+        # Only the opening pipeline can say that it has no settlement stage.
         if pos.run.pipeline_digest != self.pipeline:
             raise StorageConflict("Incompatible pipeline.")
+        if not self._has_settlement:
+            return None
         if not 0 < pos.run.cursor < len(self.stages):
             raise StorageConflict("Missing previous stage.")
         previous = self.stages[pos.run.cursor - 1]
