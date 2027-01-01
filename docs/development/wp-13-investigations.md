@@ -3207,3 +3207,104 @@ the control.
 * Mutation rows, on SQLite, PostgreSQL 14 and 19, are in
   `docs/development/wp-13-action-mutations.md`, *Span export after the
   adapter call (217.4)*.
+
+## Cancellation after the pipeline changes (#137 and #144, rulings 331 and 332)
+
+### Trigger and expected boundary
+
+An English embedded inspection opens a run, proposes an action and reaches a durable
+boundary. A replacement engine uses the same store with a different pipeline digest.
+In one series only `tick_seconds` changes from 10 to 11. In the other, the replacement
+has actions disabled. The old run keeps its original digest. The replacement must
+neither run a stage nor infer that an action is settled from the absence of a
+settlement stage in its **own** configuration. A request to stop execution may be
+recorded. A task that needs no settlement must still be cancellable.
+
+The [original investigation](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8291378977)
+used `5e6959e`. The regression cases in `test_cancel_after_pipeline_change` use
+the same stage boundaries, controlled clock, real broker and an independent
+simulator ledger on SQLite and PostgreSQL 19. All operations were running on
+handover. The following are observations before containment.
+
+| Task at handover | Stored evidence | Cancellation by the replacement |
+|---|---|---|
+| `executing` | Broker returned verified with receipt. Interrupted before RUN-16 published. | First cancel withdrew the lease and recorded `cancel_requested`. The reply remained running with problem `cancelled`. A new key met the outstanding execution conflict. |
+| `cancel_requested` | Same gap, first cancel already recorded by the opening engine. | Replay returned the original operation. A fresh key met the same conflict. |
+| `reconciling` | RUN-16 published. Lost reply, `unknown_effect`, no receipt. | Incompatible pipeline. |
+| `validating` | RUN-16 published. Verified with receipt. | Incompatible pipeline. |
+| `blocked` | Approval revoked before queue. Refused request, no execution. | Cancelled, deadline timer cancelled. |
+| `awaiting_approval` | Open question before dispatch, no execution. | Cancelled, human timer and step cancelled. |
+| `reconciling` or `validating`, actions disabled on replacement | Same dispatch evidence as above. | **Both incorrectly closed.** A cancelled operation was returned and the task and operation were stored as cancelled. |
+
+In each mid-action case the simulator recorded one submission and one effect.
+It recorded zero of each in both controls. A missing workflow checkpoint can
+coexist with a real effect. A verified execution for the wrong round, or a verified
+parent with a pending reversal, cannot justify closure either. See the earlier
+[deadline investigation](#cancellation-and-deadline-while-an-execution-is-outstanding),
+[settlement declaration](#dispatch-and-settlement) and
+[proposal substitution](#binding-a-dispatch-to-the-proposal-of-its-round-198).
+
+### Cause and containment
+
+`Local._pending_disposition` returned early when the replacement had no settlement
+stage. For the two affected states this bypassed the digest check. `Changes.stop`
+protects `executing` and `cancel_requested`, leaving the other two states dependent
+on that earlier check. The journal survived the incorrect closure. The disabled
+task view also omitted the pending reference.
+
+Check the state first, then the digest, then whether this pipeline declares
+settlement. A mismatched digest now raises `Incompatible pipeline.` before
+withdrawal, timer changes or publication. Both the task service and direct
+workflow cancel use this check. Both disabled rows failed on both stores in the tests-only commit
+`3b1090c` and passed with the guard in `2c79436`. The other six rows kept their outcomes,
+including
+`Reconcile outstanding execution before ending a task.` on the fresh second cancel. Same-pipeline cancellation without declared settlement still works.
+
+On refusal the workflow position, execution, receipts and checkpoints stayed
+unchanged. No result was delivered, no new submission or effect appeared and the
+audit chain verified. Recovery of each due held run reported `storage-conflict`
+immediately and again after 30 simulated days. The two cancelled controls left
+the due set. Access decisions, audit records and budget sweeps have their own
+writes. An unchanged workflow does not imply a read-only recovery pass.
+
+### Earlier definitions and administrative termination
+
+The two parallel searches for ruling 331 covered completing work after changes
+and ending it without running more work. These are readings of source and tests.
+
+**Finishing across a change**
+
+* [temporalio/temporal at 22c7b92](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/workflow/mutable_state_impl.go#L10633-L10649) refuses to redirect a pinned workflow. [No eligible poller](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/tests/versioning_3_test.go#L73-L96) and [completion through an activity](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/tests/versioning_3_test.go#L241-L284) illustrate both sides. Keeping a compatible worker supports a drain. Pinning alone leaves stranded runs when that worker disappears.
+* [dbos-inc/dbos-transact-py at d4418f4](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L6741-L6774) conditionally requeues pending work on the dead executor without replacing its version. [Changing the function](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_dbos.py#L2236-L2308) leaves it queued on the old version. With a deliberately shared version, [patch markers](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L7678-L7702) and [old and new histories](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_patch.py#L18-L94) distinguish branches by durable evidence. This requires maintained semantics. A missing checkpoint alone cannot tell EAIEF whether a submission happened.
+
+**Ending without continuing**
+
+* Temporal [checks the live target](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/api/terminateworkflow/api.go#L45-L75), [fails any started workflow task and appends termination with reason, details, identity and links](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/workflow/util.go#L128-L155). The [in-flight Nexus test](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/tests/nexus_workflow_test.go#L586-L648) retains scheduling, omits late completion and checks one handler call and cleared tasks. This is a specific operation implementation. An external effect can survive closure.
+* DBOS [changes status and clears ownership](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/dbos/_sys_db.py#L2061-L2103). [Cancellation between steps](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_workflow_management.py#L38-L99) and [after the last step](https://github.com/dbos-inc/dbos-transact-py/blob/d4418f43ce306b8538d2f45772f19480c263977d/tests/test_workflow_management.py#L179-L219) withhold success and preserve recorded work for explicit resume. The old worker can still be exiting. EAIEF needs the broker journal for the gap before a step is recorded and must keep a cancelled task closed.
+
+### Choice and limits
+
+[Ruling 332](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8291493030)
+separates this containment from the later settlement design.
+
+* **B, settlement from recorded evidence**, was chosen because it can use existing
+  authority and journal evidence without invoking a foreign stage. A later card
+  will recognise built-in checkpoint layouts using numbered descriptors in code,
+  check the current journal in the writer and share the evidence reader with
+  the task view. Unknown layouts and unproved dispositions must remain held.
+  The reader and the task view correction are outside this change.
+* **A, administrative termination**, would create a new permission and a lasting
+  obligation to account for an unresolved effect. No release carries these runs.
+  The next contract decision tracks this in #145. For now retain the opening
+  engine and reconcile with the broker where possible.
+* **C, a pre-upgrade check**, can warn or block before the change. It cannot
+  settle an existing run. Who freezes writes and whether the check is mandatory
+  belong to WP-19 (#146).
+* **D, retaining the existing behaviour**, would leave the unsafe closure in #144.
+
+These trials changed configuration on one Linux code and schema revision at a
+time. They did not exercise a binary or schema migration, a mixed worker fleet,
+a real instrument, or the upstream suites. The lost reply in the original
+SQLite control could be reconciled by status and readback using the opening
+configuration. That does not establish a way to settle every queued or
+permanently unknown action. Recovery ordering and audit growth are unchanged.
