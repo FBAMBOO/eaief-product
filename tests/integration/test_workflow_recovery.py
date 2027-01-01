@@ -263,3 +263,27 @@ async def test_s4_readback_disposition(world, tmp_path, script):
     from tests.workflow.outcomes import outcome
 
     await embedded_analysis(world, "action-" + script, tmp_path, exercise=outcome)
+
+
+@pytest.mark.ac("WP13-A3", "WP13-A4", "WP13-A8")
+@pytest.mark.case("cancel-after-pipeline-change")
+@pytest.mark.parametrize(
+    ("state", "actions"),
+    [
+        ("executing", True),
+        ("cancel_requested", True),
+        ("reconciling", True),
+        ("validating", True),
+        ("blocked", True),
+        ("awaiting_approval", True),
+        pytest.param("reconciling", False, id="reconciling-disabled"),
+        pytest.param("validating", False, id="validating-disabled"),
+    ],
+)
+async def test_cancel_after_pipeline_change(world, tmp_path, state, actions):
+    """A new pipeline must hold mid-action runs even when it has no settlement stage."""
+    from tests.workflow.upgrade import after_upgrade
+
+    await embedded_analysis(
+        world, "action-approved", tmp_path, exercise=after_upgrade(state, actions)
+    )
