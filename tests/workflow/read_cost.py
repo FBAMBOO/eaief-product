@@ -244,11 +244,15 @@ async def altered_histories(w, ctx, old, new, op, command):
     await check((own, before, target), MissingRecord)
     await check((own, initial, after), Settlement(Ref("execution", initial.id, 1, ctx.tenant)))
 
+    # PostgreSQL cannot bind this revision. The first execution already matches.
+    beyond = revise(last, plan=asdict(replace(execution.plan, revision=2**31)))
+    found = Settlement(Ref("execution", initial.id, 1, ctx.tenant))
+    await check((own, initial, beyond), found)
+
     # UTC conversion of this damaged row underflows. Only an ordered read can
     # decide whether that error is observable, even when the key was prefetched.
     broken = revise(last, plan=asdict(other.plan))
     earlier = revise(first, plan=asdict(other.plan))
-    found = Settlement(Ref("execution", initial.id, 1, ctx.tenant))
     await check((own, unrelated, initial, broken), found, overflow=unrelated)
     await check((own, unrelated, earlier, target), OverflowError, overflow=unrelated)
 
