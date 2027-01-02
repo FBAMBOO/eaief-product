@@ -263,3 +263,55 @@ async def test_s4_readback_disposition(world, tmp_path, script):
     from tests.workflow.outcomes import outcome
 
     await embedded_analysis(world, "action-" + script, tmp_path, exercise=outcome)
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("recovery-continuation")
+async def test_full_page_of_failed_claims_reaches_later_work_on_second_sweep(world):
+    from sqlalchemy import select
+
+    from eaief.adapters.storage.schema import leases, workflow_indexes
+    from eaief.model import PolicyDecision, WorkflowRun
+    from eaief.ports import transaction
+    from eaief.ports.workflow_storage import workflow_data
+
+    w = world
+    service, ctx = await setup(w)
+    calls = []
+    old = engine(w, service, pipeline(calls), tick_seconds=11)
+    live = engine(w, service, pipeline(calls), tick_limit=2, tenant_limit=2)
+    held = [(await old.start(ctx, await intake(w, ctx), str(i))).run for i in range(2)]
+    w.database.clock.advance(timedelta(seconds=1))
+    last = (await live.start(ctx, await intake(w, ctx), "ready")).run
+
+    async def snapshot():
+        work = workflow_indexes["workflow_work"]
+        async with transaction(w.database.store, ctx, write=False) as unit:
+            page = await (await workflow_data(unit)).due(w.database.clock.now(), 3)
+            db = unit.scope.db
+            keys = (
+                await db.execute(
+                    select(work).filter_by(tenant=ctx.tenant).order_by(work.c.due, work.c.run)
+                )
+            ).all()
+            claims = (await db.execute(select(leases).filter_by(tenant=ctx.tenant))).all()
+        print("discovery", keys, claims)
+        return page, keys, claims, await rows(w, WorkflowTimer), await rows(w, WorkflowRun)
+
+    before = await snapshot()
+    page = before[0]
+    assert set(page[:2]) == set(held) and page[2:] == (last,)
+    decisions, chain = len(await rows(w, PolicyDecision)), await w.chain()
+    first = await live.tick("replacement")
+    print("first", first)
+    assert not first.processed and not calls
+    assert first.failed == tuple((run, "storage-conflict") for run in page[:2])
+    assert await snapshot() == before
+    assert (len(await rows(w, PolicyDecision)), await w.chain()) == (decisions + 3, chain + 3)
+    second = await live.tick("replacement")
+    print("second", second)
+    assert second.processed == (last,) and not second.failed and len(calls) == 1
+    assert (await snapshot())[0] == page[:2]
+    assert await live.tick("wrap") == first
+    control = await old.tick("original")
+    assert control.processed == page[:2] and not control.failed and len(calls) == 3
