@@ -359,7 +359,13 @@ class Local:
             if closed_timer and closed_timer.kind == "human":
                 question = await (await change.unit.repository(HumanStep)).get(closed_timer.target)
                 await change.revise(question, state="cancelled")
-            if pos.task.state == TaskState.EXECUTING:
+            if change.proof and pos.task.state in (TaskState.EXECUTING, TaskState.CANCEL_REQUESTED):
+                task = pos.task
+                if task.state == TaskState.EXECUTING:
+                    task = await change.move(task, run, TaskState.CANCEL_REQUESTED, "cancellation")
+                    self.barrier("intermediate", ref(task))
+                task = await change.move(task, run, TaskState.CANCELLED, "cancellation")
+            elif pos.task.state == TaskState.EXECUTING:
                 task = await change.move(pos.task, run, TaskState.CANCEL_REQUESTED, "cancellation")
             else:
                 task = await change.stop(pos.task, run, "cancellation")

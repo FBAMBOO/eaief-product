@@ -1,12 +1,13 @@
 """Read cancellation evidence without reconstructing a worker or invoking a stage."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 from eaief.kernel.errors import MissingRecord, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import (
     ActionIntent,
     Execution,
+    Receipt,
     StageCheckpoint,
     Task,
     WorkflowRun,
@@ -16,7 +17,7 @@ from eaief.ports.action_storage import action_data
 from eaief.ports.workflow import Settlement
 from eaief.ports.workflow_storage import proposed_action
 from eaief.services.execution.effects import standing_effects
-from eaief.services.execution.journal import execution_ref
+from eaief.services.execution.journal import Point, execution_ref
 from eaief.services.planning import action_digest
 from eaief.services.planning.service import current_plan
 from eaief.services.requirements.store import reference
@@ -118,7 +119,13 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
         return Settlement(execution_ref(reversal))
     if await data.get("compensation-manual", parent.id, 1):
         return held
-    return held
+    if _settle in steps:
+        return held
+    proof = ((reference(request), request.digest), (execution_ref(parent), parent.digest))
+    receipt = await _receipt(unit, parent)
+    if receipt is None:
+        return held
+    return Settlement(proof=(*proof, receipt))
 
 
 async def _head(unit: SecurityUnit, target: Ref) -> Execution:
@@ -151,3 +158,35 @@ async def _published(unit: SecurityUnit, step: StageCheckpoint, parent: Executio
         and saved.idempotency_key == parent.idempotency_key
         and not saved.compensates
     )
+
+
+async def _receipt(unit: SecurityUnit, row: Execution) -> tuple[Ref, str] | None:
+    """Match the verified journal entry to its readback and the admitted intent."""
+    if row.state != "verified":
+        return None
+    data = await action_data(unit)
+    latest = await data.latest("execution-receipt", row.id)
+    if latest is None:
+        return None
+    receipt = await (await unit.repository(Receipt)).get(latest.target)
+    bound = await (await unit.repository(ActionIntent)).get(row.intent)
+    observed = await data.get("execution-journal", row.id, receipt.execution.revision + 1)
+    settled = await data.get("execution-journal", row.id, receipt.execution.revision + 2)
+    if (
+        receipt.execution != replace(execution_ref(row), revision=receipt.execution.revision)
+        or latest.target != Ref("receipt", receipt.id, receipt.revision, receipt.tenant)
+        or receipt.comparison != "match"
+        or not receipt.evidence
+        or not receipt.effect_digest == receipt.expected_effect == bound.expected_effect
+        or observed is None
+        or settled is None
+        or observed.document.unpack().get("point") != Point.READBACK_OBSERVED
+        or settled.document.unpack().get("point") != Point.SETTLED
+        or any(
+            link.document.unpack().get("detail") != {"receipt": asdict(latest.target)}
+            for link in (observed, settled)
+        )
+        or settled.target != execution_ref(row)
+    ):
+        return None
+    return latest.target, receipt.digest

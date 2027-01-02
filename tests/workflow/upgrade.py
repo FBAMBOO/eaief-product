@@ -162,34 +162,41 @@ def after_upgrade(state, actions):
             assert closed == answer and stopped.state == closed.status == "cancelled"
             timers = await rows(w, m.WorkflowTimer)
             assert next(t for t in timers if t.id == run.timer.id).state == "cancelled"
+        elif state == "settled":
+            assert original.stages[run.cursor] == "RUN-18"
+            await held_cancel(w, ctx, tasks, op, cancel("fresh"))
         else:
             if state == "cancel_requested":
-                assert operation == accepted
-                assert await tasks.cancel(ctx, first) == accepted
-            message = "Reconcile outstanding execution before ending a task."
-            if state == "settled":
-                assert original.stages[run.cursor] == "RUN-18"
-            before = await snapshot(w, ctx, op, digest(["cancel", "fresh"]))
-            try:
-                answer = await tasks.cancel(ctx, cancel("fresh"))
-            except StorageConflict as error:
-                assert str(error) == message
-            else:
-                _, ended, result = await position(w, op)
-                pytest.fail(
-                    f"Unexpected cancel {answer.status}, stored {ended.state}/{result.status}"
+                assert operation == accepted and await tasks.cancel(ctx, first) == accepted
+            if state == "reconciling":
+                await held_cancel(w, ctx, tasks, op, cancel("fresh"))
+                assert (
+                    await rows(w, m.Execution) == executions
+                    and await rows(w, m.Receipt) == receipts
                 )
-            assert await snapshot(w, ctx, op, digest(["cancel", "fresh"])) == before
-            await direct_refusal(w, w.request(ctx), tasks.workflow, op, message)
+                assert external(action.instrument.path) == ledger
+                await recovery(w, tasks.workflow, op)
+                from tests.integration.test_execution_recovery import reconcile, restart
 
+                execution = await restart(action).reconcile(
+                    w.request(), reconcile(action, execution)
+                )
+                assert execution.state == "verified"
+                executions = await rows(w, m.Execution)
+                receipts = await rows(w, m.Receipt)
+                ledger = external(action.instrument.path)
+                assert len(receipts) == 1 and ledger[1] == effects
+                assert [call[1] for call in ledger[0] if call[0] == "submit"] == [execution.id]
+            await missing_receipt(w, ctx, tasks, op, execution)
+            await closed_once(w, ctx, tasks, op, cancel("proved"), execution)
+            if state == "cancel_requested":
+                assert await tasks.cancel(ctx, first) == accepted
         expected = await position(w, op)
         for elapsed in (1, 30):
             w.database.clock.advance(timedelta(days=elapsed))
             tick = await tasks.recover()
             assert tick.processed == ()
-            assert tick.failed == (
-                () if control or state == "refused" else ((op.run, "storage-conflict"),)
-            )
+            assert tick.failed == (() if state != "settled" else ((op.run, "storage-conflict"),))
             assert await position(w, op) == expected
         assert await rows(w, m.Execution) == executions
         assert await rows(w, m.Receipt) == receipts
@@ -395,4 +402,38 @@ async def closed_once(w, ctx, tasks, op, command, evidence, review_wait=False):
         assert all(
             any(ref["id"] == event.id for ref in record["records"])
             for event in events[-len(expected) :]
+        )
+
+
+async def held_cancel(w, ctx, tasks, op, command):
+    message = "Reconcile outstanding execution before ending a task."
+    key = digest(["cancel", command.idempotency_key])
+    before = await snapshot(w, ctx, op, key)
+    assert before["binding"] is None
+    with pytest.raises(StorageConflict) as error:
+        await tasks.cancel(ctx, command)
+    assert str(error.value) == message
+    assert await snapshot(w, ctx, op, key) == before
+    await direct_refusal(w, w.request(ctx), tasks.workflow, op, message)
+
+
+async def missing_receipt(w, ctx, tasks, op, execution):
+    from eaief.adapters.storage.actions import SQLActionData
+
+    latest = SQLActionData.latest
+
+    async def without(self, relation, owner):
+        if relation == "execution-receipt" and owner == execution.id:
+            return None
+        return await latest(self, relation, owner)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(SQLActionData, "latest", without)
+        assert (await tasks.read(ctx, op.task)).pending_execution.id == execution.id
+        await direct_refusal(
+            w,
+            w.request(ctx),
+            tasks.workflow,
+            op,
+            "Reconcile outstanding execution before ending a task.",
         )
