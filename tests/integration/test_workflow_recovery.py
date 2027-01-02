@@ -508,11 +508,49 @@ async def test_serving_and_recovery_share_one_traversal(world, tmp_path, monkeyp
     await embedded_analysis(world, "supported", tmp_path, interruption=check)
 
 
+async def _sweep_through_second_engine(w):
+    """A can sweep B, but B's stage must still see A's active sweep."""
+    from dataclasses import replace
+
+    import anyio
+
+    from eaief.kernel.errors import ConfigurationError
+
+    service, ctx = await setup(w)
+    first, *rest = pipeline([], wait=None)
+    visited = []
+
+    async def sweep_second(invocation):
+        visited.append(invocation.run.id)
+        inner = await second_engine.tick("inner")
+        assert len(inner.processed) == 1 and not inner.failed
+        return first.apply
+
+    async def sweep_first(invocation):
+        with anyio.fail_after(2), pytest.raises(ConfigurationError, match="same engine"):
+            await first_engine.tick("nested")
+        visited.append(invocation.run.id)
+        return first.apply
+
+    def worker(prepare):
+        return engine(w, service, (replace(first, prepare=prepare), *rest), tick_limit=1)
+
+    first_engine = worker(sweep_second)
+    second_engine = worker(sweep_first)
+    runs = [(await first_engine.start(ctx, await intake(w, ctx), str(i))).run for i in range(2)]
+    outer = await first_engine.tick("outer")
+    assert len(outer.processed) == 1 and not outer.failed
+    assert sorted(visited) == sorted(run.id for run in runs)
+    for run in runs:
+        op = await first_engine.query(ctx, run)
+        assert op.task.revision == 2 and op.status == "running"
+
+
 @pytest.mark.ac("WP13-A3")
 @pytest.mark.case("nested-recovery")
-@pytest.mark.parametrize("child", [False, True], ids=["same-and-outside", "child-and-outliving"])
+@pytest.mark.parametrize("caller", ["same-and-outside", "child-and-outliving", "cross-engine"])
 async def test_recovery_refuses_only_the_running_sweeps_own_callers(
-    world, tmp_path, monkeypatch, child
+    world, tmp_path, monkeypatch, caller
 ):
     from dataclasses import replace
 
@@ -520,6 +558,11 @@ async def test_recovery_refuses_only_the_running_sweeps_own_callers(
 
     from eaief import Engine
     from eaief.kernel.errors import ConfigurationError
+
+    if caller == "cross-engine":
+        await _sweep_through_second_engine(world)
+        return
+    child = caller == "child-and-outliving"
 
     async def check(w, ctx, host, *args):
         (service,) = host.config.access.coordinators

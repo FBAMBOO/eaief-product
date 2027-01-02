@@ -4,7 +4,7 @@ import json
 from collections.abc import Mapping
 from typing import TypeVar
 
-from sqlalchemy import RowMapping, and_, distinct, func, insert, select
+from sqlalchemy import RowMapping, and_, distinct, func, insert, select, tuple_
 
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.errors import (
@@ -117,7 +117,17 @@ class RevisionRepository(Repository[R]):
         self.model = model
         self.filter = and_(revisions.c.tenant == scope.tenant, revisions.c.model == model.__name__)
 
-    async def _decode(self, raw: bytes) -> R:
+    async def _decode(self, raw: bytes, *, prefetch: bool = False) -> R:
+        def from_wire(registry: PayloadRegistry | None = None) -> R:
+            # Only synchronous model decoding is speculative. Registry reads,
+            # deadlines and SQL execution stay outside this exception boundary.
+            try:
+                return decode(self.model, raw, self.scope, registry)
+            except Exception:
+                if not prefetch:
+                    raise
+                raise StorageIntegrity("Undecodable prefetched revision.") from None
+
         if self.model is InformationObject:
             try:
                 payload = json.loads(raw)["payload"]
@@ -130,16 +140,16 @@ class RevisionRepository(Repository[R]):
                         name,
                         revision,
                     )
-                    return decode(self.model, raw, self.scope, registry)
+                    return from_wire(registry)
             except (ValueError, KeyError, TypeError, RecursionError):
                 raise StorageIntegrity("Invalid information payload envelope.") from None
-        return decode(self.model, raw, self.scope)
+        return from_wire()
 
-    async def _read(self, row: Mapping[str, object] | RowMapping) -> R:
+    async def _read(self, row: Mapping[str, object] | RowMapping, *, prefetch: bool = False) -> R:
         raw = row["wire"]
         if not isinstance(raw, bytes):
             raise StorageIntegrity("Invalid stored wire bytes.")
-        record = await self._decode(raw)
+        record = await self._decode(raw, prefetch=prefetch)
         if (record.id, record.revision, record.digest) != (
             row["identifier"],
             row["revision"],
@@ -152,11 +162,14 @@ class RevisionRepository(Repository[R]):
             raise StorageIntegrity("The stored state disagrees with the revision.")
         return record
 
+    def _visible(self, ref: Ref) -> bool:
+        return ref.tenant == self.scope.tenant and ref.kind == KINDS.get(
+            self.model.prefix, "other_registered"
+        )
+
     async def get(self, ref: Ref) -> R:
         with self.scope.operation():
-            if ref.tenant != self.scope.tenant or ref.kind != KINDS.get(
-                self.model.prefix, "other_registered"
-            ):
+            if not self._visible(ref):
                 raise MissingRecord("Revision unavailable.")
             query = select(revisions).where(
                 self.filter, revisions.c.identifier == ref.id, revisions.c.revision == ref.revision
@@ -165,6 +178,30 @@ class RevisionRepository(Repository[R]):
             if row is None:
                 raise MissingRecord("Revision unavailable.")
             return await self._read(row)
+
+    async def get_many(self, refs: tuple[Ref, ...]) -> dict[Ref, R]:
+        """Fetch exact visible revisions. Leave invalid rows to the ordered get path."""
+        with self.scope.operation():
+            # Two parameters per key plus tenant and model, well below SQLite's limit.
+            # Defer revisions outside the portable SQL integer range to a single get.
+            keys = {
+                (ref.id, ref.revision): ref
+                for ref in refs
+                if self._visible(ref) and ref.revision <= 2**31 - 1
+            }
+            ordered = list(keys)
+            result = {}
+            pair = tuple_(revisions.c.identifier, revisions.c.revision)
+            for start in range(0, len(ordered), 100):
+                query = select(revisions).where(self.filter, pair.in_(ordered[start : start + 100]))
+                for row in (await self.scope.db.execute(query)).mappings():
+                    ref = keys[row["identifier"], row["revision"]]
+                    try:
+                        result[ref] = await self._read(row, prefetch=True)
+                    except StorageIntegrity:
+                        # An earlier match may stop the caller before this record.
+                        continue
+            return result
 
     async def append(self, record: R, expected_revision: int) -> None:
         with self.scope.operation(write=True):

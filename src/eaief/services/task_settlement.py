@@ -1,6 +1,8 @@
 """Read cancellation evidence without reconstructing a worker or invoking a stage."""
 
+from collections.abc import Iterable
 from dataclasses import asdict, replace
+from typing import TypeVar
 
 from eaief.kernel.errors import MissingRecord, StorageConflict
 from eaief.kernel.refs import Ref
@@ -15,8 +17,9 @@ from eaief.model import (
     Task,
     WorkflowRun,
 )
-from eaief.ports import SecurityUnit
+from eaief.ports import Repository, SecurityUnit
 from eaief.ports.action_storage import ActionLink, action_data
+from eaief.ports.storage import BulkReader
 from eaief.ports.workflow import Settlement
 from eaief.ports.workflow_storage import proposed_action
 from eaief.services.execution.effects import standing_effects
@@ -248,6 +251,33 @@ async def _receipt(
     return latest.target, receipt.digest
 
 
+_Record = TypeVar("_Record", Plan, Execution)
+
+
+async def _prefetch(repo: Repository[_Record], refs: Iterable[Ref]) -> dict[Ref, _Record]:
+    if not isinstance(repo, BulkReader):
+        return {}
+    keys = tuple(dict.fromkeys(refs))
+    if not keys:
+        return {}
+    rows: dict[Ref, _Record] = await repo.get_many(keys)
+    hits: dict[Ref, _Record] = {}
+    for ref in keys:
+        row = rows.get(ref)
+        if not isinstance(row, (Plan, Execution)):
+            continue
+        kind = "plan" if isinstance(row, Plan) else "execution"
+        if Ref(kind, row.id, row.revision, row.tenant) == ref:
+            hits[ref] = row
+    return hits
+
+
+async def _exact(repo: Repository[_Record], hits: dict[Ref, _Record], ref: Ref) -> _Record:
+    if ref in hits:
+        return hits[ref]
+    return await repo.get(ref)
+
+
 async def _analysis(unit: SecurityUnit, history: History, task: Task) -> Settlement:
     """Only a recognised no-action path can establish structural absence."""
     validation = history.steps.get("RUN-18")
@@ -259,18 +289,31 @@ async def _analysis(unit: SecurityUnit, history: History, task: Task) -> Settlem
         return Settlement()
     plans = await unit.repository(Plan)
     executions = await unit.repository(Execution)
-    for row in await executions.list():
-        if (await plans.get(row.plan)).task.id == task.id:
+    # Keep list order and short circuits. An omitted key is never evidence of absence.
+    rows = await executions.list()
+    plans_by_ref = await _prefetch(plans, (row.plan for row in rows))
+    for row in rows:
+        if (await _exact(plans, plans_by_ref, row.plan)).task.id == task.id:
             return Settlement(execution_ref(row))
-    for receipt in await (await unit.repository(Receipt)).list():
-        saved = await executions.get(receipt.execution)
-        if (await plans.get(saved.plan)).task.id == task.id:
+
+    receipts = await (await unit.repository(Receipt)).list()
+    saved_by_ref = await _prefetch(executions, (receipt.execution for receipt in receipts))
+    plans_by_ref = await _prefetch(plans, (saved.plan for saved in saved_by_ref.values()))
+    for receipt in receipts:
+        saved = await _exact(executions, saved_by_ref, receipt.execution)
+        if (await _exact(plans, plans_by_ref, saved.plan)).task.id == task.id:
             return Settlement()
-    for ballot in await (await unit.repository(ApprovalRequest)).list():
-        if (await plans.get(ballot.binding.plan)).task.id == task.id:
+
+    ballots = await (await unit.repository(ApprovalRequest)).list()
+    plans_by_ref = await _prefetch(plans, (ballot.binding.plan for ballot in ballots))
+    for ballot in ballots:
+        if (await _exact(plans, plans_by_ref, ballot.binding.plan)).task.id == task.id:
             return Settlement()
-    for approval in await (await unit.repository(Approval)).list():
-        if (await plans.get(approval.binding.plan)).task.id == task.id:
+
+    approvals = await (await unit.repository(Approval)).list()
+    plans_by_ref = await _prefetch(plans, (approval.binding.plan for approval in approvals))
+    for approval in approvals:
+        if (await _exact(plans, plans_by_ref, approval.binding.plan)).task.id == task.id:
             return Settlement()
     return Settlement(proof=((reference(validation), validation.digest),))
 

@@ -90,6 +90,23 @@ Each `SQLStore` queues SQLite writers in arrival order at transaction start. The
 
 A PostgreSQL action claim uses a dedicated session for the duration of a transfer. The session leaves the ordinary transaction pool before the advisory lock is taken. Allow capacity for up to `claim_capacity` additional sessions per store (default 15), in addition to the engine pool and its overflow. Saturation raises `TargetClaimBusy` without starting another transfer. SQLite uses a file lock per target for this purpose. Neither mechanism keeps a store write transaction open during the transfer.
 
+A revision repository can implement the optional `BulkReader` protocol in
+`eaief.ports.storage`. Its `get_many` method takes a tuple of exact references
+and returns a dictionary of visible records keyed by those references.
+The SQL stores fetch up to 100 distinct keys per query. A missing entry
+does not establish absence. Check the returned identity and use `get` for
+each omitted or mismatched reference when the caller reaches it. A repository
+that provides only `Repository` continues to work through single reads.
+
+On PostgreSQL without current statistics, each batch can scan all of the
+tenant's rows of that kind. The result is still correct. After a large load,
+collect statistics with `ANALYZE revisions` to restore direct lookups.
+
+A replacement engine still scans the tenant's action records before it
+can establish that a validating analysis run has no conflicting action.
+Batching reduces the number of queries. The number of rows still grows
+with the tenant, including during the second read inside cancellation.
+
 ## Table design
 
 | Table | Identity and stored data |

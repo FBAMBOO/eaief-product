@@ -19,6 +19,15 @@ from .security import SecurityState
 Record = TypeVar("Record", bound=Revision)
 
 
+@runtime_checkable
+class BulkReader(Protocol[Record]):
+    """Optional exact-revision prefetch within the repository's transaction."""
+
+    async def get_many(self, refs: tuple[Ref, ...]) -> dict[Ref, Record]:
+        """Return visible, decodable hits only. Resolve omitted keys with get at use."""
+        ...
+
+
 class Repository(Protocol[Record]):
     """Tenant-filtered revision history within its owning transaction."""
 
