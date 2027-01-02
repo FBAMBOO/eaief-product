@@ -123,18 +123,27 @@ and audit trail without copying stage content into a log.
 
 Keep one engine running with `tasks.serve()` or call `tasks.recover()`
 repeatedly on that engine. Use the latter to inspect each sweep's result.
-An engine belongs to one event loop because releasing the sweep lock
-does not wake a caller waiting in a second live loop.
 The worker discards that result. A permit for `workflow.acquire` in the
 audit records permission to try. It does not tell you whether the claim succeeded.
+An engine belongs to one event loop because releasing the sweep lock
+does not wake a caller waiting in a second live loop.
 
-A stage must not start recovery on its own engine. During a sweep,
-`tasks.recover()` from that stage or a task it starts raises
-`ConfigurationError` immediately. If the stage lets the error escape,
-its run fails with `invalid-configuration` and the engine does not retry
-the stage. The sweep continues with the other runs. An independent
-`tasks.recover()` alongside `tasks.serve()` waits for the current sweep
-to finish. A child task can recover normally once its original sweep ends.
+A stage must never wait for a sweep on its own engine, however the sweep
+started. During recovery, `tasks.recover()` from that stage or a child
+that inherits its context raises `ConfigurationError` immediately, even
+through another engine. Without that context the call can wait for the
+lock until the stage deadline and fail the run with `operation-timeout`.
+
+If a stage without an action lets the refusal escape directly, its run
+fails with `invalid-configuration` and the engine does not retry the stage.
+If a child in a task group lets it escape, the group wraps the error and
+the run fails with `internal-error`. Instruments, connectors and model
+adapters must never start recovery on their own engine. An interrupted
+action can require reconciliation or manual work.
+
+An independent `tasks.recover()` alongside `tasks.serve()` waits for the
+current sweep to finish. A child task can recover normally once its
+original sweep ends.
 
 For each tenant, the engine visits due runs in order of due time and then
 run ID, up to the last key due when that traversal began. It resumes after
