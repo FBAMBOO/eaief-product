@@ -3376,3 +3376,53 @@ generic declaration for custom stages. A new built-in layout requires its own
 descriptor. The digest check on acquisition and the ordering of recovery
 remain unchanged. A permanently unprovable action can remain due (#148).
 No upstream test suite, real instrument or site data was used.
+
+## Reading and cancelling across pipeline versions (#137, correction round)
+
+[Ruling 338.3](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8297471529)
+addresses four findings from the [review of #152](https://github.com/FBAMBOO/eaief-product/pull/152#issuecomment-8297423448).
+The baseline is `d733700`. The checks use synthetic English tasks on SQLite
+and PostgreSQL 19. They vary what the store returns for the missing or
+misdirected records, leaving the underlying immutable rows intact.
+
+| Trigger | Expected | Observed at the baseline | Correction and control |
+|---|---|---|---|
+| Custom validation stages or one missing RUN-08 checkpoint position | Return the stored task and operation, with no pending execution. Refuse cancellation. | Both replacement configurations refused the read with “Incompatible pipeline.” | An unrecognised history now has an explicit empty recognition result. Both configurations read the stored view. The writer still refuses the same request. A recognised lost reply still has a pending execution. |
+| Plan revision 2 proposed after dispatch under revision 1 | Accept a verified effect and show an unknown effect as pending, as on the opening engine. | The verified action stayed open and the unknown effect had no pending reference. | The reader follows the intent's exact plan revision and checks its task. The opening writer reached the first cancellation edge for the verified effect. The test interrupted it there to let the replacement close the same run. Both held the unknown effect until reconciliation. |
+| Journal position 3 missing, position 4 naming another execution or execution revision 2 missing | Hold the task and identify the pending execution, including a reversal. | Ten of twelve cases allowed cancellation. The two missing reversal revisions prevented cancellation but hid the reversal. | Every position from 1 through the head must have its execution revision and a journal entry naming that revision. The same entries supply the receipt and pre-submit checks. Restoring the complete history allowed cancellation in each case. |
+| RUN-09 added to the engine's action list in an isolated copy | Fail the guard and name the affected descriptor. | The guard repeated the old formula and passed. | The guard compares both built pipelines with their descriptors. The temporary addition failed the actions descriptor assertion. Both unmodified pipelines passed. |
+
+The journal and checkpoint checks compare the stored workflow position, lease,
+due work, timers, human steps, cancellation key and task events across a refusal.
+The original authority checks on new proposals and submissions are unchanged.
+The layout mutation is absent from the branch.
+
+**Limit.** As recorded in the review, a manual-compensation mark on an earlier,
+already verified action of the same task does not hold closure of the current
+verified action. The opening engine behaves the same way. This correction
+leaves that rule unchanged.
+
+### Evidence behind the corrections
+
+The [#137 investigation](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8291378977)
+covered pinning and termination. Two additional searches covered how to
+present an unrecognised object and where to reject an incomplete history.
+
+* Kubernetes [apimachinery, f063842](https://github.com/kubernetes/apimachinery/blob/f063842c6ab9ac1e4c4cc55a48cfc4daa74407c9/pkg/runtime/serializer/json/json.go#L160-L165)
+  preserves the original bytes when decoding into an unknown object. Its
+  [tests](https://github.com/kubernetes/apimachinery/blob/f063842c6ab9ac1e4c4cc55a48cfc4daa74407c9/pkg/runtime/serializer/json/json_test.go#L495-L526)
+  cover empty and populated objects. This separates access to stored data from
+  interpretation. It cannot establish that a workflow is safe to close.
+* Temporal [22c7b92](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/common/persistence/versionhistory/version_history.go#L230-L249)
+  resolves the version covering a specific event. Its
+  [tests](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/common/persistence/versionhistory/version_history_test.go#L413-L460)
+  span multiple versions and reject out-of-range IDs. EAIEF has an exact
+  revision reference and must also bind the plan to the task.
+* Temporal's [backfill check](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/ndc/workflow_state_replicator.go#L2155-L2183)
+  tests each event against its expected position and version before advancing.
+  The [tests](https://github.com/temporalio/temporal/blob/22c7b922eb321415ad54ddabd67d7ec4d19c3b53/service/history/ndc/workflow_state_replicator_test.go#L477-L514)
+  include an early end, a gap and a wrong version. EAIEF cannot fetch missing
+  events from another cluster. It holds the request and checks the receipt
+  separately. The layout guard uses the built engine as its independent source
+  for the stage sequence. An internally consistent descriptor alone cannot
+  establish agreement with a new engine.
