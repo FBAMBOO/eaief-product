@@ -1,5 +1,6 @@
 """Cancel on either side of a change to the embedded action pipeline."""
 
+import json
 from dataclasses import replace
 from datetime import timedelta
 
@@ -56,7 +57,7 @@ async def reach(w, ctx, tasks, op, command, action, state):
         if hand.phase == "submit":
             action.instrument.script[hand.idempotency_key, "submit"] = "lost_reply"
 
-    if state == "blocked":
+    if state in ("blocked", "refused"):
         await revoke(w, action, vote)
     with pytest.MonkeyPatch.context() as patch:
         if state == "reconciling":
@@ -107,7 +108,7 @@ def after_upgrade(state, actions):
         if state not in ("blocked", "awaiting_approval"):
             await check_layout(w, original, op, run, task)
         assert (
-            task.state == ("validating" if state == "settled" else state)
+            task.state == ("validating" if state in ("settled", "refused") else state)
             and operation.status == "running"
         )
         view = await tasks.read(ctx, op.task)
@@ -118,7 +119,7 @@ def after_upgrade(state, actions):
         ledger = external(action.instrument.path)
         calls, effects = ledger
         control = state in ("blocked", "awaiting_approval")
-        if control:
+        if control or state == "refused":
             assert not executions and not receipts and not calls and not effects
         else:
             (execution,) = executions
@@ -129,7 +130,31 @@ def after_upgrade(state, actions):
             if state == "reconciling":
                 assert view.pending_execution.id == execution.id
 
-        if control:
+        if state == "refused":
+            (request,) = await rows(w, m.RequestExecution)
+            (dispatch,) = [step for step in checkpoints if step.stage == "RUN-16"]
+            assert dispatch.outputs[-1][0].id == request.id
+            from eaief.adapters.storage.actions import SQLActionData
+            from eaief.ports.action_storage import ActionLink
+
+            get = SQLActionData.get
+
+            async def conflicting(self, relation, owner, sequence):
+                if relation == "intent-execution" and owner == request.intent.id:
+                    return ActionLink(1, w.target("execution", "exe"), m.JsonObject({}))
+                return await get(self, relation, owner, sequence)
+
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(SQLActionData, "get", conflicting)
+                await direct_refusal(
+                    w,
+                    w.request(ctx),
+                    tasks.workflow,
+                    op,
+                    "Reconcile outstanding execution before ending a task.",
+                )
+            await closed_once(w, ctx, tasks, op, cancel("fresh"), request)
+        elif control:
             answer = await tasks.cancel(ctx, first)
             head, stopped, closed = await position(w, op)
             assert head.revision == run.revision + 1 and head.pipeline_digest == run.pipeline_digest
@@ -162,7 +187,9 @@ def after_upgrade(state, actions):
             w.database.clock.advance(timedelta(days=elapsed))
             tick = await tasks.recover()
             assert tick.processed == ()
-            assert tick.failed == (() if control else ((op.run, "storage-conflict"),))
+            assert tick.failed == (
+                () if control or state == "refused" else ((op.run, "storage-conflict"),)
+            )
             assert await position(w, op) == expected
         assert await rows(w, m.Execution) == executions
         assert await rows(w, m.Receipt) == receipts
@@ -309,3 +336,63 @@ async def check_layout(w, original, op, run, task):
     )
     async with transaction(w.database.store, w.ctx, write=False) as unit:
         assert (await recognise(unit, run, task)).layout == layout
+
+
+async def closed_once(w, ctx, tasks, op, command, evidence, review_wait=False):
+    """Check the actual transaction, including every task revision, event and audit binding."""
+    from eaief.adapters.storage.schema import audit_entries
+
+    run, task, operation = await position(w, op, review_wait=review_wait)
+    reply = await tasks.cancel(ctx, command)
+    head, stopped, closed = await position(w, op, review_wait=review_wait)
+    assert reply == closed and closed.status == stopped.state == "cancelled"
+    assert closed.revision == operation.revision + 1 and head.revision == run.revision + 1
+    assert head.pipeline_digest == run.pipeline_digest and head.timer is head.waiting is None
+    assert await tasks.cancel(ctx, command) == reply
+    assert (await tasks.read(ctx, op.task)).pending_execution is None
+    expected = {
+        "executing": ["cancel_requested", "cancelled"],
+        "validating": ["blocked", "cancelled"],
+    }.get(task.state, ["cancelled"])
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        history = await (await unit.repository(m.Task)).history(task.id)
+        assert [t.state for t in history[task.revision :]] == expected
+        assert all(t.transition_reason == "cancellation" for t in history[task.revision :])
+        db = unit.scope.db
+        events = [
+            m.Event.model_validate_json(wire)
+            for wire in await db.scalars(
+                select(outbox.c.wire)
+                .filter_by(tenant=ctx.tenant, subject=task.id)
+                .order_by(outbox.c.sequence)
+            )
+        ]
+        assert [
+            (event.data.previous, event.data.current) for event in events[-len(expected) :]
+        ] == list(zip([task.state, *expected[:-1]], expected, strict=True))
+        assert (
+            await db.execute(select(work.c.due).filter_by(tenant=ctx.tenant, run=op.run.id))
+        ).scalar_one() is None
+        assert not await db.scalar(
+            select(leases.c.holder).filter_by(tenant=ctx.tenant, identifier=op.run.id)
+        )
+        audits = [
+            m.PolicyAuditRecord.model_validate_json(wire)
+            for wire in await db.scalars(select(audit_entries.c.wire).filter_by(tenant=ctx.tenant))
+            if json.loads(wire).get("action") == "workflow.cancel.committed"
+        ]
+        (record,) = [
+            a.details.unpack()
+            for a in audits
+            if a.action == "workflow.cancel.committed" and a.details.unpack().get("settlement")
+        ]
+        assert any(
+            item["reference"]["id"] == evidence.id
+            and item["reference"]["revision"] == evidence.revision
+            and item["digest"] == evidence.digest
+            for item in record["settlement"]
+        )
+        assert all(
+            any(ref["id"] == event.id for ref in record["records"])
+            for event in events[-len(expected) :]
+        )

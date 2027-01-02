@@ -15,6 +15,7 @@ from eaief.ports import SecurityUnit
 from eaief.ports.action_storage import action_data
 from eaief.ports.workflow import Settlement
 from eaief.ports.workflow_storage import proposed_action
+from eaief.services.execution.effects import standing_effects
 from eaief.services.execution.journal import execution_ref
 from eaief.services.planning import action_digest
 from eaief.services.planning.service import current_plan
@@ -77,6 +78,26 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
 
     link = await data.get("intent-execution", bound.id, bound.revision)
     if link is None:
+        # Only a published refusal binds the proposal without a broker execution.
+        # The proposal alone is also present on the way into an unfinished queue call.
+        if (
+            step
+            and step.outcome == "advanced"
+            and task.state == "validating"
+            and _settle not in steps
+            and step.outputs == ((run.task, task.digest), (reference(request), request.digest))
+            and not any(
+                row.intent == key.target or row.idempotency_key == request.idempotency_key
+                for row in await (await unit.repository(Execution)).list()
+            )
+            and not any(
+                not prior.settled
+                for prior in await standing_effects(unit, anchor, request.idempotency_key)
+            )
+        ):
+            return Settlement(
+                proof=((reference(request), request.digest), (reference(step), step.digest))
+            )
         return Settlement()
     parent = await _head(unit, link.target)
     if (
