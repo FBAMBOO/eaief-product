@@ -474,3 +474,72 @@ async def test_interrupted_page_continues_after_the_last_attempt(world, monkeypa
             await live.tick("interrupted")
     tick = await live.tick("next")
     assert tick.failed == ((second, "storage-conflict"), (third, "storage-conflict"))
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("held-run-visibility")
+async def test_serve_discards_held_run_result_after_audited_permit(
+    world, tmp_path, caplog, monkeypatch
+):
+    """Observe a single serving sweep, including the tick that the service discards."""
+    import logging
+    from dataclasses import replace
+
+    import anyio
+
+    from eaief import Engine
+
+    async def check(w, ctx, engine, t, action, create, prompt, envelope, sent):
+        original = engine.tasks
+        tasks = Engine(replace(engine.config, actions=None)).tasks
+        # Embedded analysis and governed action pipelines built at 4fd7b05.
+        assert tasks.workflow.pipeline == (
+            "sha256:8c0bca8aaf635a283a9bb79e31ac83ec9e6818df4ee24fd032351d14c2b547ea"
+        )
+        assert original.workflow.pipeline == (
+            "sha256:439184935c4c99b7e40289d6953aaa1d67c338150f7d71077010187a3c6f4f71"
+        )
+        with caplog.at_level(logging.INFO, logger="eaief"):
+            op = await original.create(ctx, create, prompt, envelope, t.s)
+        assert any(op.run.id in r.getMessage() for r in caplog.records)
+        checkpoints = await rows(w, StageCheckpoint)
+        before = {r.id for r in await rows(w, PolicyAuditRecord)}
+        tick, flush = tasks.workflow.tick, tasks.spans.flush
+        ticks, returned = [], []
+        flushed = anyio.Event()
+
+        async def observe(*args, **kwargs):
+            ticks.append(await tick(*args, **kwargs))
+            return ticks[-1]
+
+        async def exported():
+            await flush()
+            if ticks:
+                flushed.set()
+
+        async def serve():
+            returned.append(await tasks.serve())
+
+        monkeypatch.setattr(tasks.workflow, "tick", observe)
+        monkeypatch.setattr(tasks.spans, "flush", exported)
+        caplog.clear()
+        with caplog.at_level(logging.DEBUG, logger="eaief"), anyio.fail_after(20):
+            async with anyio.create_task_group() as group:
+                group.start_soon(serve)
+                await flushed.wait()
+                await tasks.close()
+        messages = [r.getMessage() for r in caplog.records if r.name.startswith("eaief")]
+        audit = [r for r in await rows(w, PolicyAuditRecord) if r.id not in before]
+        print("serve", ticks, returned, messages, [(r.action, r.outcome) for r in audit])
+        (result,) = ticks
+        assert result.failed == ((op.run, "storage-conflict"),) and not result.processed
+        assert returned == [None]
+        assert not any(op.run.id in m or "storage-conflict" in m for m in messages)
+        assert [(r.action, r.outcome) for r in audit if r.resource == op.run] == [
+            ("workflow.acquire", "permit")
+        ]
+        assert await rows(w, StageCheckpoint) == checkpoints
+        # Direct recovery delivers the failure on the same hold.
+        assert await Engine(tasks.config).tasks.recover() == result
+
+    await embedded_analysis(world, "action-approved", tmp_path, interruption=check)
