@@ -315,3 +315,162 @@ async def test_full_page_of_failed_claims_reaches_later_work_on_second_sweep(wor
     assert await live.tick("wrap") == first
     control = await old.tick("original")
     assert control.processed == page[:2] and not control.failed and len(calls) == 3
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("ordered-recovery-control")
+async def test_all_good_pages_keep_due_order_as_claims_move_keys(world):
+    from eaief.ports import transaction
+    from eaief.ports.workflow_storage import workflow_data
+
+    w = world
+    service, ctx = await setup(w)
+    calls = []
+    live = engine(w, service, pipeline(calls), tick_limit=3, tenant_limit=2)
+    for i in range(4):
+        await live.start(ctx, await intake(w, ctx), str(i))
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        ordered = await (await workflow_data(unit)).due(w.database.clock.now(), 4)
+    assert len(set(ordered)) == 4
+    for expected in (ordered[:2], ordered[2:], ()):
+        tick = await live.tick("live")
+        assert tick.processed == expected and not tick.failed
+    assert len(calls) == 4
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("recovery-moving-boundary")
+@pytest.mark.parametrize("vanished", [False, True])
+async def test_recovery_keeps_the_discovered_bounds_across_changes(world, monkeypatch, vanished):
+    from sqlalchemy import delete, text, update
+
+    from eaief.adapters.storage.schema import workflow_indexes
+    from eaief.adapters.storage.workflow import SQLWorkflowData, ticks
+    from eaief.kernel.errors import StorageConflict
+    from eaief.ports import transaction
+
+    w = world
+    service, ctx = await setup(w)
+    old = engine(w, service, pipeline([]))
+    live = engine(w, service, pipeline([]), tick_limit=2)
+    clock = w.database.clock
+    original = ticks(clock.now())
+    runs = [(await old.start(ctx, await intake(w, ctx), str(i))).run for i in range(4)]
+    a, b, c, upper = sorted(runs, key=lambda run: run.id)
+
+    async def expect(*attempted):
+        tick = await live.tick("live")
+        assert tick.failed == tuple((r, "storage-conflict") for r in attempted)
+        assert not tick.processed
+
+    await expect(a, b)
+    clock.advance(timedelta(seconds=1))
+    early, late = [
+        (await old.start(ctx, await intake(w, ctx), name)).run for name in ("early", "late")
+    ]
+    work = workflow_indexes["workflow_work"]
+    # Change the projection only. The saved last and upper keys no longer exist.
+    async with transaction(w.database.store, ctx) as unit:
+        for run, due in ((early, original - 1), (b, original + 1)):
+            await unit.scope.db.execute(
+                update(work).filter_by(tenant=ctx.tenant, run=run.id).values(due=due)
+            )
+    # Only the fixture owner can simulate a physically missing row on PostgreSQL.
+    async with w.database.admin.begin() as conn:
+        if w.database.name == "postgres":
+            await conn.execute(text("SELECT eaief_bind_tenant(:tenant)"), {"tenant": ctx.tenant})
+        for run in [upper, c] if vanished else [upper]:
+            removed = await conn.execute(delete(work).filter_by(tenant=ctx.tenant, run=run.id))
+            assert removed.rowcount == 1
+
+    async def unavailable(*args, **kwargs):
+        raise StorageConflict("Discovery unavailable.")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(SQLWorkflowData, "due_page", unavailable)
+        failed = await live.tick("live")
+        assert not failed.processed and len(failed.failed) == 1
+        assert failed.failed[0][0].id == ctx.tenant
+    if not vanished:
+        await expect(c)  # Short page ends this traversal. No refill or tail extension.
+    await expect(early, a)  # Empty suffix wraps on the same visit.
+    if vanished:
+        await expect(b, late)
+    else:
+        await expect(c, b)
+        await expect(late)
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("overlapping-recovery")
+async def test_serving_and_recovery_share_one_traversal(world, tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    import anyio
+
+    from eaief import Engine
+
+    async def check(w, ctx, host, *args):
+        (service,) = host.config.access.coordinators
+        old = engine(w, service, pipeline([]))
+        runs = [(await old.start(ctx, await intake(w, ctx), str(i))).run for i in range(5)]
+        ordered = sorted(runs, key=lambda run: run.id)
+        options = host.config.options | {"tick_limit": 2, "tenant_limit": 2, "tick_seconds": 120}
+        tasks = Engine(replace(host.config, options=options)).tasks
+        claimed, entered = anyio.Event(), anyio.Event()
+        attempts, results = [], []
+        tick, acquire = tasks.workflow.tick, tasks.workflow.acquire
+
+        async def record(holder, *, sweep):
+            if claimed.is_set():
+                entered.set()
+            result = await tick(holder, sweep=sweep)
+            results.append(result)
+            return result
+
+        async def pause(run, holder):
+            attempts.append(run)
+            if len(attempts) == 1:
+                claimed.set()
+                await entered.wait()
+            return await acquire(run, holder)
+
+        monkeypatch.setattr(tasks.workflow, "tick", record)
+        monkeypatch.setattr(tasks.workflow, "acquire", pause)
+        with anyio.fail_after(60):
+            async with anyio.create_task_group() as group:
+                group.start_soon(tasks.serve)
+                await claimed.wait()
+                for _ in range(5):
+                    await tasks.recover()
+                await tasks.close()
+        assert attempts == ordered * 2
+        assert [tick.failed for tick in results] == [
+            tuple((run, "storage-conflict") for run in page)
+            for page in (ordered[:2], ordered[2:4], ordered[4:]) * 2
+        ]
+        assert all(not tick.processed for tick in results)
+
+    await embedded_analysis(world, "supported", tmp_path, interruption=check)
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("recovery-interrupted-page")
+async def test_interrupted_page_continues_after_the_last_attempt(world, monkeypatch):
+    w = world
+    service, ctx = await setup(w)
+    old = engine(w, service, pipeline([]))
+    live = engine(w, service, pipeline([]), tick_limit=2)
+    runs = [(await old.start(ctx, await intake(w, ctx), str(i))).run for i in range(3)]
+    first, second, third = sorted(runs, key=lambda run: run.id)
+
+    async def interrupted(run, holder):
+        assert run == first
+        raise InterruptedError("Worker stopped")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(live, "acquire", interrupted)
+        with pytest.raises(InterruptedError):
+            await live.tick("interrupted")
+    tick = await live.tick("next")
+    assert tick.failed == ((second, "storage-conflict"), (third, "storage-conflict"))
