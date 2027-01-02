@@ -1,6 +1,6 @@
 """Portable behavioral conformance cases for third-party store and blob adapters."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import MissingRecord, StorageConflict
@@ -61,8 +61,13 @@ async def check_storage(store: Store, example: StorageExample) -> None:
             "Revision did not round trip.",
         )
         if isinstance(repo, BulkReader):
-            hits = await repo.get_many((ref, ref))
+            missing = replace(ref, revision=ref.revision + 1)
+            hits = await repo.get_many((ref, ref, missing))
+            require(missing not in hits, "Prefetch returned a missing revision.")
             require(not hits or hits == {ref: record}, "Prefetch disagrees with get.")
+            other_kind = "execution" if ref.kind == "plan" else "plan"
+            wrong = replace(ref, kind=other_kind)
+            require(not await repo.get_many((wrong,)), "Prefetch ignored the reference kind.")
             require(not await repo.get_many(()), "Empty prefetch returned a record.")
         require(
             record in await repo.list() and await repo.count() >= 1,
