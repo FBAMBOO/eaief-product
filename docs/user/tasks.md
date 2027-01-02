@@ -79,8 +79,8 @@ review can leave the task partial with no answer released.
 
 Use `tasks.cancel` with a `CancelTask` for a cancellation request.
 For a restart use `tasks.recover()` for one bounded sweep or run
-`tasks.serve()` as a managed worker. A sweep enumerates the configured
-tenants. A successor needs a valid lease and the same pipeline.
+`tasks.serve()` as a managed worker. Sweeps rotate through the configured
+tenants within the work limit. A successor needs a valid lease and the same pipeline.
 Finish or cancel open tasks before an upgrade that changes the pipeline.
 A replacement can read a run opened by a different pipeline, but it cannot
 resume it. If the replacement does not recognise the history, the view shows
@@ -118,6 +118,37 @@ tasks, retries and ticks. Renewal plus the stage duration must be
 strictly shorter than the lease. Configure the retry count, tenant
 limit and work limit per tick. Check a failed stage's diagnostic code
 and audit trail without copying stage content into a log.
+
+### Recovering past held runs
+
+Keep one engine running with `tasks.serve()` or call `tasks.recover()`
+repeatedly on that engine. Use the latter to inspect each sweep's result.
+The worker discards that result. A permit for `workflow.acquire` in the
+audit records permission to try. It does not tell you whether the claim succeeded.
+
+For each tenant, the engine visits due runs in order of due time and then
+run ID, up to the last key due when that traversal began. It resumes after
+the last attempt. Every attempted claim uses a slot, including a refusal.
+Every continuously held run with an unchanged key is attempted and reported
+once per traversal. `Tick.failed` reports only failures from the current
+sweep. A new earlier key or a key beyond the upper bound waits for the
+next traversal.
+
+With one tenant, let P be the smaller of `tick_limit` and `tenant_limit`.
+Starting at the front, work behind H held runs gets its turn within
+`ceil((H + 1) / P)` sweeps. For example, after a full page of P refusals,
+the next runnable run gets its turn on sweep two. With N tenants the
+conservative bound is `N × (H + 1)` sweeps because a visit may have only
+one slot left. A fixed set of M due runs takes at most `ceil(M / P)`
+sweeps for one tenant or `N × M` for several, where M counts that tenant's
+runs. These bounds assume completed sweeps, successful discovery, stable
+keys and no competing changes. Work that must wait for wrap also needs
+time for the remaining part of the current traversal.
+
+Rebuilding the engine before each sweep resets the position and tenant
+rotation. A full page of refusals can then keep later work out indefinitely.
+Continuity across restarts is tracked in
+[#150](https://github.com/FBAMBOO/eaief-product/issues/150).
 
 ### What a resume does with an action that already ran
 

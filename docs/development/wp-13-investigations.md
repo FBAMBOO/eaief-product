@@ -3426,3 +3426,98 @@ present an unrecognised object and where to reject an incomplete history.
   separately. The layout guard uses the built engine as its independent source
   for the stage sequence. An internally consistent descriptor alone cannot
   establish agreement with a new engine.
+
+## Registry failures and bounded recovery (ruling 340)
+
+### PostgreSQL setup (#154)
+
+A registry error before pytest should permit a later successful pull of
+the selected image while keeping exhausted setup failures distinct from
+test failures. In [224.1](https://github.com/FBAMBOO/eaief-product/actions/runs/53212216363/attempts/1)
+the PostgreSQL 14 / Python 3.15 reversals pull got HTTP 502 during registry
+authorization. In [225.1](https://github.com/FBAMBOO/eaief-product/actions/runs/53230050491/attempts/1)
+the 19 / 3.11 limits pull got HTTP 502 fetching a blob. Both exited on
+attempt one. Neither ran pytest. In each run the affected evidence job
+named its missing report (`postgres-workflow-reversals.xml` or
+`postgres-workflow-limits.xml`). All four reported
+`upstream test matrix did not succeed`. The three with complete reports
+gave no further cause. Suggested wording for the shared delivery step is
+"Upstream matrix failed. Check producer setup, pytest and upload steps
+across all cells." The step runs before `tools/check_postgres_run.py`, so
+changing the checker cannot clarify this failure. Left the step unchanged.
+
+Two parallel searches covered the pull and the job result separately.
+
+* [actions/runner 55f52e5, container setup](https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ContainerOperationProvider.cs#L198-L226)
+  stops at success, backs off between failures and throws after three.
+  Its [health checks](https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ContainerOperationProviderL0.cs#L35-L100)
+  cover healthy and failed startup. They do not exercise this shell loop.
+  The runner handles managed containers with jitter. Our explicit pull
+  needs its own retry with the prescribed 15 s and 30 s pauses.
+* [actions/runner 55f52e5, step outcomes](https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L231-L280)
+  propagates a failed step into job status. The
+  [condition tests](https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L145-L174)
+  show the next success-dependent step is skipped while diagnostic steps
+  can still run. Keep a separate named pull with a failing exit. Matrix
+  dependency status alone cannot locate a producer or classify its failure.
+
+Ran the extracted step under Bash with stand-ins recording Docker and
+sleep calls for all three fixture images. With two initial failures, the
+old step failed immediately and the new step logged three attempts and
+passed. Three failures exhausted the retries and exited 1. Immediate
+success took one pull and no pause. Removing retry, either image tag or
+final failure, or changing the delay broke the contract guard. This tests
+the actual shell and arguments without timing a registry outage.
+
+### Recovery continuation (#148)
+
+On SQLite and PostgreSQL 19, two foreign received runs tied at the front
+of a two-slot page kept a runnable third run out. Both sweeps returned
+the same two conflicts. The third should advance on sweep two. The
+original `due(now, limit)` always returned the first page. Refusals leave
+its keys intact. Dropping the saved position in a throwaway copy of the
+repair reproduced both failures.
+
+The two [design searches](https://github.com/FBAMBOO/eaief-product/issues/148#issuecomment-8293126977)
+cover reaching later work and retaining a refusal. The code and tests at
+oban-bg/oban `6f92030` order claims and reschedule failures, which requires
+write authority. temporalio/temporal `22c7b92` separates iteration from
+capacity. Here even a refusal costs a slot. hibiken/asynq `b40eda4`
+separates archived failures for inspection, but expiry or removal would
+lose live work. dbos-inc/dbos-transact-py `d4418f4` preserves the version
+binding, which alone cannot make the next row reachable.
+For the fixed upper bound, [rails/rails 2d46958](https://github.com/rails/rails/blob/2d469586333a0d31f9dcf5392c3a08cb3be29ee2/activerecord/lib/active_record/relation/batches.rb#L348-L378)
+applies an inclusive finish and uses row comparisons on like-ordered
+columns. Its [composite cursor cases](https://github.com/rails/rails/blob/2d469586333a0d31f9dcf5392c3a08cb3be29ee2/activerecord/test/cases/batches_test.rb#L1442-L1451)
+check both endpoints. A mutable due time still needs the original key,
+an exclusive restart and a later traversal for arrivals behind it.
+
+The local engine requires an ordered reader at construction. It remembers
+the last attempted pair and initial upper pair per tenant. An AnyIO lock
+serializes ticks on that engine, including rotation. The read transaction
+ends before claims. Failed discovery preserves the position. A vanished
+suffix permits one fresh read before any attempt. A short page or reaching
+the upper pair ends a traversal. Each full visit passes at least its
+quota of stable keys, even if every claim fails. This gives the bounds in
+[the guide](../user/tasks.md#recovering-past-held-runs). The position is
+lost on reconstruction (#150). No new scheduling writes or options.
+
+On both stores the third run advanced alone on sweep two, both holds
+returned on wrap and the opening engine processed them in order.
+The first direct tick kept work rows, leases, timers and revisions intact
+and added three policy decisions and three audit entries for discovery
+and two attempts. A repeated per-run policy denial also yielded to later
+work. Tests exercise ties, moving and missing keys, a failed read,
+interruption, overlapping service calls, a one-slot remainder and restart.
+The real upper, front and continuation queries used `ix_workflow_due`
+on both stores. PostgreSQL included the lower and upper row comparisons
+in the index condition. Both embedded pipeline digests and the exported
+schema and event catalogue match `4fd7b05`.
+
+**Operator finding, unchanged.** On the base and the repair, the internal
+tick held a foreign run with `storage-conflict`. The serving loop discarded
+the result. The default telemetry recorded intake but emitted no run log
+or stage span for that refusal. The audit recorded a permit for
+`workflow.acquire`, with no outcome for the conflict. Checkpoints stayed
+unchanged. Direct recovery returned the failure. Operator reporting
+remains a separate decision.
