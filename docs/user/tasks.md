@@ -123,10 +123,38 @@ and audit trail without copying stage content into a log.
 
 Keep one engine running with `tasks.serve()` or call `tasks.recover()`
 repeatedly on that engine. Use the latter to inspect each sweep's result.
-The worker discards that result. A permit for `workflow.acquire` in the
-audit records permission to try. It does not tell you whether the claim succeeded.
-An engine belongs to one event loop because releasing the sweep lock
-does not wake a caller waiting in a second live loop.
+A permit for `workflow.acquire` in the audit records permission to try.
+The claim can still fail. An engine belongs to one event loop because
+releasing the sweep lock does not wake a caller waiting in a second live loop.
+
+With the local workflow, both calls report refusals through the operator
+telemetry configured on enforcement. Look for `eaief.workflow.acquire.refused`
+in `Telemetry.log`. Each sweep produces one point per affected tenant under
+that tenant's coordinator context. All points share the sweep completion
+time. The value is the number of refused runs. The attributes are
+
+* `phase` — `acquire` for a claim that failed before a lease was returned,
+  or `discover` when the budget sweep or discovery failed for the tenant.
+* `count` — the full number of refused runs, equal to the value.
+* `refused` — the first 100 pairs of `run` (run ID) and `reason` in attempt
+  order. A pipeline mismatch gives `incompatible-pipeline` while the tick
+  still gives `storage-conflict`. Other reasons are problem codes. For
+  `discover`, count and value are zero and one pair carries a null `run`
+  and the problem code.
+* `truncated` — true if more than 100 pairs were available.
+
+The warning repeats on every sweep that tries the held run. A failure
+after a lease was acquired belongs to resume and produces no such warning.
+A workflow adapter without refusal reporting still returns its usual result.
+
+The engine releases the sweep lock before delivery. A hanging exporter
+can delay the next sweep by at most one shared `telemetry_seconds` budget
+(default one second), assuming it yields to cancellation. If no exporter
+is configured, it fails or the budget runs out, look for a warning on
+`eaief.telemetry` for each unexported summary. The local logger omits the
+request context. Protect the log as it includes run IDs. Delivery is best
+effort. Shutdown, dropped logs and the cap can leave gaps. A warning is
+neither a durable history nor a change to the run's due time.
 
 A stage must never wait for a sweep on its own engine, however the sweep
 started. During recovery, `tasks.recover()` from that stage or a child

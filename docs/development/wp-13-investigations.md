@@ -3832,3 +3832,62 @@ without a timing assertion.
   partial groups. They motivate retaining the statement boundary but
   cannot establish equality of cancellation results. That still requires
   a store without the optional capability in the test.
+
+## Recovery reports before a lease (#159, ruling 350)
+
+### Failure and control
+
+At `b2babbe`, serve a due run created with a different pipeline on a worker
+whose coordinator may acquire it. The operator needs to know which claim
+failed and why. The old held-run test on SQLite and PostgreSQL 19 captured
+a permit and a `storage-conflict` in the returned tick. The worker returned
+`None` on close and said nothing about the run. The checkpoint stayed put.
+The permit alone cannot tell the operator which worker needs a compatible
+pipeline. The same public code can arise after a lease has been issued.
+
+**Raw result.** The local adapter now separates acquisition and resume.
+It marks only the checked digest mismatch on the original conflict. It
+collects the attempted run and reason on the tick, separately from the
+unchanged processed and failed sequences. A failed budget pass or discovery
+has a tenant and problem code but no run. This data belongs to the individual
+result so overlapping callers cannot take one another's observations.
+
+**Delivered result.** On both stores the served hold produces one
+`eaief.workflow.acquire.refused` point with the run and `incompatible-pipeline`.
+Direct recovery produces the same point and keeps the original failure.
+The audit still has the three permits and the chain also has the budget
+commit. No checkpoint moves. A compatible worker advances the same run
+one checkpoint in silence. A denied acquisition keeps its policy code.
+Injecting the very same conflict text at resume gives no warning and
+injecting it at discovery gives `discover` with zero attempted claims.
+
+### Searches and choice
+
+The [two searches in the design note](https://github.com/FBAMBOO/eaief-product/issues/159#issuecomment-8308915097)
+give the pinned sources and tests for classification and containment.
+
+* At acquisition, APScheduler 4.0.0a6 identifies a failure where the job
+  is still known. Keep that classification point. Discarding a job there
+  would deprive a compatible worker of its turn here. Inferring the reason
+  from the public code or exception text also confuses unrelated failures.
+* At delivery, the client-go v0.32.0 and zap v1.27.0 filters can suppress
+  further reports. A change of tenant or run must remain visible. The
+  OpenTelemetry Python v1.38.0 batch processor isolates export errors but
+  can leave a worker alive after a timeout. Use the existing operator
+  warning and local fallback after the sweep, without a new queue or
+  worker. An audit write would add a second writer and a count alone
+  would omit the run.
+* For the shared cutoff, CPython v3.13.3's
+  [timeout implementation](https://github.com/python/cpython/blob/v3.13.3/Lib/asyncio/timeouts.py#L85-L123)
+  and [cancellation tests](https://github.com/python/cpython/blob/v3.13.3/Lib/test/test_asyncio/test_timeouts.py#L182-L201)
+  distinguish an expired deadline from external cancellation. Pass one
+  absolute deadline to the existing bounded export and skip the exporter
+  once it expires. A deadline cannot preempt blocking synchronous code.
+
+The recovery tests use two tenants, ordered pages at and over the cap
+and an adapter with only the old result. With no exporter or one that
+raises, hangs or cancels itself, both local warnings survive. A scripted
+clock checks the total delay and a healthy run behind a hold advances on
+the next sweep. The [ruling](https://github.com/FBAMBOO/eaief-product/issues/159#issuecomment-8309015277)
+keeps live traversal and rotation unchanged. Restart continuity and
+refill belong to #150 and a durable mark to #164.
