@@ -818,6 +818,18 @@ class Tasks:
             gaps = gate.report.gaps if isinstance(gate, PublishedGate) and gate.current else ()
             pending = None
             if (
+                current.pipeline_digest != self.workflow.pipeline
+                and operation.status == "running"
+                and active.state
+                in (
+                    TaskState.EXECUTING,
+                    TaskState.CANCEL_REQUESTED,
+                    TaskState.RECONCILING,
+                    TaskState.VALIDATING,
+                )
+            ):
+                pending = (await self.access.foreign(unit, current, active)).pending
+            elif (
                 self.actions
                 and operation.status == "running"
                 and active.state in (TaskState.RECONCILING, TaskState.VALIDATING)

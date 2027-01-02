@@ -126,7 +126,7 @@ def after_upgrade(state, actions):
             assert len(receipts) == int(state != "reconciling")
             assert [call[1] for call in calls if call[0] == "submit"] == [execution.id]
             assert [effect[0] for effect in effects] == [execution.id]
-            if state == "reconciling" and actions:
+            if state == "reconciling":
                 assert view.pending_execution.id == execution.id
 
         if control:
@@ -138,16 +138,10 @@ def after_upgrade(state, actions):
             timers = await rows(w, m.WorkflowTimer)
             assert next(t for t in timers if t.id == run.timer.id).state == "cancelled"
         else:
-            if state == "executing":
-                accepted = await tasks.cancel(ctx, first)
-            if state in ("executing", "cancel_requested"):
-                run, task, operation = await position(w, op)
-                assert task.state == "cancel_requested" and operation == accepted
-                assert operation.status == "running" and operation.problem_code == "cancelled"
+            if state == "cancel_requested":
+                assert operation == accepted
                 assert await tasks.cancel(ctx, first) == accepted
-                message = "Reconcile outstanding execution before ending a task."
-            else:
-                message = "Incompatible pipeline."
+            message = "Reconcile outstanding execution before ending a task."
             if state == "settled":
                 assert original.stages[run.cursor] == "RUN-18"
             before = await snapshot(w, ctx, op, digest(["cancel", "fresh"]))
@@ -164,7 +158,7 @@ def after_upgrade(state, actions):
             await direct_refusal(w, w.request(ctx), tasks.workflow, op, message)
 
         expected = await position(w, op)
-        for elapsed in (0, 30):
+        for elapsed in (1, 30):
             w.database.clock.advance(timedelta(days=elapsed))
             tick = await tasks.recover()
             assert tick.processed == ()
@@ -284,10 +278,17 @@ def review(waiting):
             **meta(w, "cmd"), task=op.task, idempotency_key="fresh", reason="Stop analysis"
         )
         before = await snapshot(w, ctx, op, digest(["cancel", "fresh"]), waiting)
-        with pytest.raises(StorageConflict, match="Incompatible pipeline"):
+        with pytest.raises(StorageConflict, match="Reconcile outstanding execution"):
             await new.cancel(ctx, command)
         assert await snapshot(w, ctx, op, digest(["cancel", "fresh"]), waiting) == before
-        await direct_refusal(w, w.request(ctx), new.workflow, op, "Incompatible pipeline.", waiting)
+        await direct_refusal(
+            w,
+            w.request(ctx),
+            new.workflow,
+            op,
+            "Reconcile outstanding execution before ending a task.",
+            waiting,
+        )
         await recovery(w, new.workflow, op, waiting)
         with pytest.raises(MissingRecord):
             await new.delivered(ctx, op.task)
