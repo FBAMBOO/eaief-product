@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from eaief import Engine
 from eaief import model as m
+from eaief.adapters.storage.coordination import FencedLeases
 from eaief.adapters.storage.schema import leases, outbox
 from eaief.adapters.storage.workflow import work
 from eaief.kernel.canonical import digest
@@ -197,7 +198,8 @@ def after_upgrade(state, actions):
             await closed_once(w, ctx, tasks, op, cancel("reversed"), reversal)
         elif state == "settled":
             assert original.stages[run.cursor] == "RUN-18"
-            await held_cancel(w, ctx, tasks, op, cancel("fresh"))
+            await missing_receipt(w, ctx, tasks, op, execution)
+            await closed_once(w, ctx, tasks, op, cancel("fresh"), execution)
         else:
             if state == "cancel_requested":
                 assert operation == accepted and await tasks.cancel(ctx, first) == accepted
@@ -229,7 +231,7 @@ def after_upgrade(state, actions):
             w.database.clock.advance(timedelta(days=elapsed))
             tick = await tasks.recover()
             assert tick.processed == ()
-            assert tick.failed == (() if state != "settled" else ((op.run, "storage-conflict"),))
+            assert tick.failed == ()
             assert await position(w, op) == expected
         assert await rows(w, m.Execution) == executions
         assert await rows(w, m.Receipt) == receipts
@@ -344,19 +346,63 @@ def review(waiting):
         command = m.CancelTask(
             **meta(w, "cmd"), task=op.task, idempotency_key="fresh", reason="Stop analysis"
         )
-        before = await snapshot(w, ctx, op, digest(["cancel", "fresh"]), waiting)
-        with pytest.raises(StorageConflict, match="Reconcile outstanding execution"):
-            await new.cancel(ctx, command)
-        assert await snapshot(w, ctx, op, digest(["cancel", "fresh"]), waiting) == before
-        await direct_refusal(
+        # A ballot with an unresolvable plan makes absence unprovable. Restore
+        # the real store view before the supported cancellation.
+        from eaief.adapters.storage.records import RevisionRepository
+
+        original_list = RevisionRepository.list
+        ballot = m.ApprovalRequest(
+            **meta(w, "arq"),
+            binding=m.ApprovalBinding(
+                intent_digest=digest("other"),
+                plan=w.target("plan", "pln"),
+                policy_decision=w.target("policy_decision", "pol"),
+            ),
+            requester=ctx.principal,
+            approvers=("Lee",),
+            quorum=1,
+            expires_at=run.deadline,
+        )
+
+        async def with_ballot(repo):
+            if repo.model is m.ApprovalRequest:
+                return (ballot,)
+            return await original_list(repo)
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(RevisionRepository, "list", with_ballot)
+            before = await snapshot(w, ctx, op, digest(["cancel", "fresh"]), waiting)
+            with pytest.raises(StorageConflict, match="Reconcile outstanding execution"):
+                await new.cancel(ctx, command)
+            assert await snapshot(w, ctx, op, digest(["cancel", "fresh"]), waiting) == before
+            await direct_refusal(
+                w,
+                w.request(ctx),
+                new.workflow,
+                op,
+                "Reconcile outstanding execution before ending a task.",
+                waiting,
+            )
+            await recovery(w, new.workflow, op, waiting)
+        if not waiting:
+            # Replace the generation that expired during the recovery checks.
+            await old.workflow.acquire(op.run, "live-at-cancel")
+        marks = await rows(w, m.StageCheckpoint)
+        await closed_once(
             w,
-            w.request(ctx),
-            new.workflow,
+            ctx,
+            new,
             op,
-            "Reconcile outstanding execution before ending a task.",
+            command,
+            next(mark for mark in marks if mark.stage == "RUN-18"),
             waiting,
         )
-        await recovery(w, new.workflow, op, waiting)
+        assert await rows(w, m.StageCheckpoint) == marks
+        if waiting:
+            assert (await rows(w, m.WorkflowTimer))[0].state == "cancelled"
+            assert (await rows(w, m.HumanStep))[0].state == "cancelled"
+        assert not await rows(w, m.Execution) and not await rows(w, m.Receipt)
+        assert await w.chain() > 0
         with pytest.raises(MissingRecord):
             await new.delivered(ctx, op.task)
         assert len(sent) == 1
@@ -413,9 +459,8 @@ async def closed_once(w, ctx, tasks, op, command, evidence, review_wait=False):
         assert (
             await db.execute(select(work.c.due).filter_by(tenant=ctx.tenant, run=op.run.id))
         ).scalar_one() is None
-        assert not await db.scalar(
-            select(leases.c.holder).filter_by(tenant=ctx.tenant, identifier=op.run.id)
-        )
+        # Expired generations retain their holder. Only a live lease grants a write.
+        assert await FencedLeases(unit.scope).current(op.run) is None
         audits = [
             m.PolicyAuditRecord.model_validate_json(wire)
             for wire in await db.scalars(select(audit_entries.c.wire).filter_by(tenant=ctx.tenant))

@@ -6,7 +6,10 @@ from eaief.kernel.errors import MissingRecord, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import (
     ActionIntent,
+    Approval,
+    ApprovalRequest,
     Execution,
+    Plan,
     Receipt,
     StageCheckpoint,
     Task,
@@ -29,7 +32,7 @@ async def disposition(unit: SecurityUnit, run: WorkflowRun, task: Task) -> Settl
     history = await recognise(unit, run, task)
     try:
         if history.layout.roles is None:
-            return Settlement()
+            return await _analysis(unit, history, task)
         return await _action(unit, run, task, history)
     except (MissingRecord, StorageConflict):
         # The reader grants no permission to repair a broken evidence chain.
@@ -144,7 +147,16 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
     if await data.get("compensation-manual", parent.id, 1):
         return held
     if _settle in steps:
-        return held
+        mark = steps[_settle]
+        if (
+            task.state != "validating"
+            or mark.outcome != "advanced"
+            or mark.iteration != iteration
+            or mark.next_stage != "RUN-18"
+            or not step
+            or mark.inputs != step.outputs[:1]
+        ):
+            return held
     proof = ((reference(request), request.digest), (execution_ref(parent), parent.digest))
     receipt = await _receipt(unit, parent)
     if receipt is None:
@@ -214,3 +226,30 @@ async def _receipt(unit: SecurityUnit, row: Execution) -> tuple[Ref, str] | None
     ):
         return None
     return latest.target, receipt.digest
+
+
+async def _analysis(unit: SecurityUnit, history: History, task: Task) -> Settlement:
+    """Only a recognised no-action path can establish structural absence."""
+    validation = history.steps.get("RUN-18")
+    if (
+        task.state != "validating"
+        or validation is None
+        or validation.outputs[0] != (reference(task), task.digest)
+    ):
+        return Settlement()
+    plans = await unit.repository(Plan)
+    executions = await unit.repository(Execution)
+    for row in await executions.list():
+        if (await plans.get(row.plan)).task.id == task.id:
+            return Settlement(execution_ref(row))
+    for receipt in await (await unit.repository(Receipt)).list():
+        saved = await executions.get(receipt.execution)
+        if (await plans.get(saved.plan)).task.id == task.id:
+            return Settlement()
+    for ballot in await (await unit.repository(ApprovalRequest)).list():
+        if (await plans.get(ballot.binding.plan)).task.id == task.id:
+            return Settlement()
+    for approval in await (await unit.repository(Approval)).list():
+        if (await plans.get(approval.binding.plan)).task.id == task.id:
+            return Settlement()
+    return Settlement(proof=((reference(validation), validation.digest),))
