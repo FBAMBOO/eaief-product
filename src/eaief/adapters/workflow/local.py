@@ -5,7 +5,7 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Literal, Self
 
@@ -112,12 +112,21 @@ class Options(BaseModel):
         return Local(self, access, stages, barrier)
 
 
+# Keep the public problem type and code. Only the checked digest branch sets this marker.
+_PIPELINE_MISMATCH = "_workflow_pipeline_mismatch"
+
+
 @dataclass(frozen=True)
 class Tick:
     """A bounded scan reports each failure without exposing stage content."""
 
     processed: tuple[Ref, ...]
     failed: tuple[tuple[Ref, str], ...]
+    # Optional diagnostic data belongs to this result, never to the next caller of tick.
+    # Each tuple is (tenant, run ID, reason). Discovery has no run.
+    acquisition_refusals: tuple[tuple[str, str | None, str], ...] = field(
+        default=(), compare=False, repr=False
+    )
 
 
 async def _replay(bindings: Idempotency, key: str, fingerprint: str) -> Ref | None:
@@ -492,7 +501,9 @@ class Local:
                 ):
                     raise StorageConflict("The run is still suspended.")
             if pos.run.pipeline_digest != self.pipeline:
-                raise StorageConflict("Incompatible pipeline.")
+                conflict = StorageConflict("Incompatible pipeline.")
+                setattr(conflict, _PIPELINE_MISMATCH, True)
+                raise conflict
             lease = await (await change.unit.leases()).acquire(
                 run, holder, self.options.lease_seconds
             )
@@ -909,6 +920,7 @@ class Local:
     ) -> Tick:
         processed = []
         failed = []
+        refusals: list[tuple[str, str | None, str]] = []
         remaining = self.options.tick_limit
         services = self.access.coordinators
         start = self._rotation
@@ -922,6 +934,7 @@ class Local:
                 page = await self._discover(ctx, target, limit)
             except EAIEFError as exc:
                 failed.append((target, exc.code))
+                refusals.append((ctx.tenant, None, exc.code))
                 page = None
             else:
                 if page is None:
@@ -941,13 +954,23 @@ class Local:
                     self._positions[ctx.tenant] = key, page.upper
                 try:
                     lease = await self.acquire(run, holder)
+                except EAIEFError as exc:
+                    failed.append((run, exc.code))
+                    reason = (
+                        "incompatible-pipeline"
+                        if getattr(exc, _PIPELINE_MISMATCH, False)
+                        else exc.code
+                    )
+                    refusals.append((run.tenant, run.id, reason))
+                    continue
+                try:
                     await self.resume(ctx, run, lease)
                     processed.append(run)
                 except EAIEFError as exc:
                     failed.append((run, exc.code))
             if not remaining:
                 break
-        return Tick(tuple(processed), tuple(failed))
+        return Tick(tuple(processed), tuple(failed), tuple(refusals))
 
     async def serve(self, holder: str, stop: anyio.Event) -> None:
         """Recover on startup and then at bounded intervals until shutdown."""

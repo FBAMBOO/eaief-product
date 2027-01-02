@@ -669,12 +669,22 @@ async def test_interrupted_page_continues_after_the_last_attempt(world, monkeypa
     assert tick.failed == ((second, "storage-conflict"), (third, "storage-conflict"))
 
 
+_REFUSAL = "eaief.workflow.acquire.refused"
+
+
+def _summary(*pairs, count=None, phase="acquire"):
+    return {
+        "phase": phase,
+        "count": len(pairs) if count is None else count,
+        "refused": [{"run": run, "reason": reason} for run, reason in pairs],
+        "truncated": count is not None and count > len(pairs),
+    }
+
+
 @pytest.mark.ac("WP13-A3")
 @pytest.mark.case("held-run-visibility")
-async def test_serve_discards_held_run_result_after_audited_permit(
-    world, tmp_path, caplog, monkeypatch
-):
-    """Observe a single serving sweep, including the tick that the service discards."""
+async def test_serve_reports_held_run_after_audited_permit(world, tmp_path, caplog, monkeypatch):
+    """The worker and direct caller report the same attempted claim outside recovery."""
     import logging
     from dataclasses import replace
 
@@ -697,8 +707,16 @@ async def test_serve_discards_held_run_result_after_audited_permit(
         assert any(op.run.id in r.getMessage() for r in caplog.records)
         checkpoints = await rows(w, StageCheckpoint)
         before = {r.id for r in await rows(w, PolicyAuditRecord)}
+        chain = await w.chain()
         tick, flush = tasks.workflow.tick, tasks.spans.flush
-        ticks, returned = [], []
+        ticks, returned, points = [], [], []
+        (coordinator,) = tasks.access.coordinators
+
+        class Operator:
+            async def log(self, context, point):
+                points.append((context, point, len(ticks), tasks.workflow._tick_lock.locked()))
+
+        w.service.telemetry = Operator()
         flushed = anyio.Event()
 
         async def observe(*args, **kwargs):
@@ -731,8 +749,283 @@ async def test_serve_discards_held_run_result_after_audited_permit(
         assert [(r.action, r.outcome) for r in audit if r.resource == op.run] == [
             ("workflow.acquire", "permit")
         ]
+        assert sorted((r.action, r.outcome) for r in audit) == [
+            ("budget.sweep", "permit"),
+            ("workflow.acquire", "permit"),
+            ("workflow.recover", "permit"),
+        ]
+        assert await w.chain() == chain + 4  # Three permits and the budget sweep commit.
         assert await rows(w, StageCheckpoint) == checkpoints
+        (observed,) = points
+        context, point, completed, locked = observed
+        print("operator", point.model_dump_json(), completed, locked)
+        assert context == coordinator and completed == 1 and not locked
+        assert point.name == _REFUSAL and point.time == w.database.clock.now() and point.value == 1
+        assert point.attributes.unpack() == _summary((op.run.id, "incompatible-pipeline"))
         # Direct recovery delivers the failure on the same hold.
         assert await Engine(tasks.config).tasks.recover() == result
+        assert points == [observed, observed]
+        # The compatible worker acquires that very run and publishes the next checkpoint.
+        good = await original.recover()
+        assert good.processed == (op.run,) and not good.failed
+        assert len(await rows(w, StageCheckpoint)) == len(checkpoints) + 1
+        assert points == [observed, observed]
 
     await embedded_analysis(world, "action-approved", tmp_path, interruption=check)
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("refusal-phase")
+async def test_recovery_reports_only_failed_acquisition_and_discovery(world, tmp_path, monkeypatch):
+    """Identical public failures on the two sides of a lease must deliver different signals."""
+    from eaief.kernel.errors import StorageConflict
+    from tests.policy.examples import permit
+
+    async def check(w, ctx, host, t, action, create, prompt, envelope, sent):
+        tasks = host.tasks
+        run = (await tasks.create(ctx, create, prompt, envelope, t.s)).run
+        (service,) = tasks.access.coordinators
+        reports = []
+
+        class Operator:
+            async def log(self, context, point):
+                reports.append((context, point.name, point.value, point.attributes.unpack()))
+
+        w.service.telemetry = Operator()
+
+        async def unavailable(*args):
+            # Even the same message cannot diagnose a pipeline change.
+            raise StorageConflict("Incompatible pipeline.")
+
+        for obj, method in ((tasks, "_sweep"), (tasks.workflow, "_discover")):
+            with monkeypatch.context() as patch:
+                patch.setattr(obj, method, unavailable)
+                tick = await tasks.recover()
+            assert not tick.processed
+            ((tenant, code),) = tick.failed
+            assert tenant.id == ctx.tenant and code == "storage-conflict"
+            assert reports == [
+                (service, _REFUSAL, 0, _summary((None, code), count=0, phase="discover"))
+            ]
+            reports.clear()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(tasks.workflow, "acquire", unavailable)
+            conflict = await tasks.recover()
+        assert conflict.failed == ((run, "storage-conflict"),) and not conflict.processed
+        assert reports == [(service, _REFUSAL, 1, _summary((run.id, "storage-conflict")))]
+        reports.clear()
+
+        await w.install(
+            permit("*"), {"id": "hold", "effect": "forbid", "action": "workflow.acquire"}
+        )
+        denied = await tasks.recover()
+        assert denied.failed == ((run, "policy-denied"),) and not denied.processed
+        assert reports == [(service, _REFUSAL, 1, _summary((run.id, "policy-denied")))]
+        reports.clear()
+        await w.install(permit("*"))
+        with monkeypatch.context() as patch:
+            patch.setattr(tasks.workflow, "resume", unavailable)
+            resumed = await tasks.recover()
+        print("same code after lease", resumed, reports)
+        assert resumed == conflict
+        assert reports == []
+
+    await embedded_analysis(world, "supported", tmp_path, interruption=check)
+
+
+async def _two_tenants(w, ctx, host, *, limit):
+    from dataclasses import replace
+
+    from eaief import Engine
+    from eaief.services.workflow import WorkflowAccess
+    from tests.policy.examples import make_world, permit
+
+    other = await make_world(w.database)
+    second, peer = await setup(other)
+    await other.install(permit("*"))
+    (first,) = host.config.access.coordinators
+    access = WorkflowAccess(w.service, (first, second))
+    options = host.config.options | {"tenant_limit": limit, "tick_limit": 2 * limit}
+    tasks = Engine(
+        replace(host.config, access=access, options=options, telemetry_seconds=0.75)
+    ).tasks
+    pages = []
+    for owner, worker, user in ((w, first, ctx), (other, second, peer)):
+        old = engine(owner, worker, pipeline([]))
+        runs = [
+            (await old.start(user, await intake(owner, user), str(i))).run for i in range(limit)
+        ]
+        pages.append(sorted(runs, key=lambda run: run.id))
+    return tasks, pages
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("refusal-tenants")
+async def test_refusal_summaries_separate_tenants_and_keep_attempt_order(world, tmp_path):
+    async def check(w, ctx, host, *args):
+        tasks, pages = await _two_tenants(w, ctx, host, limit=2)
+        clock = w.database.clock
+        stamp = clock.now()
+        exports = []
+
+        class Operator:
+            async def log(self, context, point):
+                exports.append(
+                    (context, point.name, point.time, point.value, point.attributes.unpack())
+                )
+                clock.advance(timedelta(seconds=1))
+
+        w.service.telemetry = Operator()
+        result = await tasks.recover()
+        print("raw", result, "delivered", exports)
+        assert not result.processed
+        assert result.failed == tuple((run, "storage-conflict") for page in pages for run in page)
+        assert exports == [
+            (
+                service,
+                _REFUSAL,
+                stamp,
+                2,
+                _summary(*[(r.id, "incompatible-pipeline") for r in page]),
+            )
+            for service, page in zip(tasks.access.coordinators, pages, strict=True)
+        ]
+
+    await embedded_analysis(world, "supported", tmp_path, interruption=check)
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("refusal-limit")
+async def test_refusal_cap_and_workflow_without_reports(world, tmp_path, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from eaief import Engine
+    from eaief.kernel.errors import StorageConflict
+    from eaief.ports.workflow_storage import DuePage
+
+    async def check(w, ctx, host, *args):
+        options = host.config.options | {"tick_limit": 101, "tenant_limit": 101}
+        tasks = Engine(replace(host.config, options=options)).tasks
+        runs = [w.target(prefix="wfr") for _ in range(101)]
+        exported = []
+
+        class Operator:
+            async def log(self, context, point):
+                exported.append((point.value, point.attributes.unpack()))
+
+        w.service.telemetry = Operator()
+
+        async def page(service, target, limit):
+            assert limit == 101
+            items = tuple(((i, r.id), r) for i, r in enumerate(runs))
+            return DuePage(items[-1][0], items)
+
+        async def refuse(run, holder):
+            raise StorageConflict("Private conflict details.")
+
+        monkeypatch.setattr(tasks.workflow, "_discover", page)
+        monkeypatch.setattr(tasks.workflow, "acquire", refuse)
+        for count in (101, 100):
+            result = await tasks.recover()
+            assert result.failed == tuple((run, "storage-conflict") for run in runs)
+            assert exported == [
+                (count, _summary(*[(r.id, "storage-conflict") for r in runs[:100]], count=count))
+            ]
+            exported.clear()
+            runs.pop()
+
+        old = SimpleNamespace(processed=(), failed=result.failed)
+
+        async def legacy(holder, *, sweep):
+            return old
+
+        tasks.workflow = SimpleNamespace(tick=legacy)
+        assert await tasks.recover() is old and not exported
+
+    await embedded_analysis(world, "supported", tmp_path, interruption=check)
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("refusal-fallback")
+@pytest.mark.parametrize("fault", ["raise", "hang", "cancel", "absent"])
+async def test_refusal_fallback_shares_one_budget_and_next_sweep_advances(
+    world, tmp_path, caplog, monkeypatch, fault
+):
+    """Both tenants get a local warning even if the first consumes the whole deadline."""
+    import asyncio
+    import json
+
+    import anyio
+
+    from tests.loop_clock import ScriptedLoopClock
+
+    async def check(w, ctx, host, t, action, create, prompt, envelope, sent):
+        tasks, ([held], [other]) = await _two_tenants(w, ctx, host, limit=1)
+        w.database.clock.advance(timedelta(seconds=1))
+        ready = (await tasks.create(ctx, create, prompt, envelope, t.s)).run
+        before = await rows(w, StageCheckpoint)
+        tick = tasks.workflow.tick
+        budget = tasks.config.telemetry_seconds
+        assert budget == 0.75
+        attempts = []
+        private = "Private exporter problem."
+
+        class Operator:
+            async def log(self, context, point):
+                deadline = anyio.current_effective_deadline()
+                attempts.append((clock.now, deadline, context.tenant))
+                if fault == "hang":
+                    # A missing or renewed deadline is an assertion failure, never a stuck test.
+                    if deadline != budget:
+                        return
+                    clock.now = deadline
+                    await anyio.sleep_forever()
+                clock.now += 0.25
+                if fault == "cancel":
+                    asyncio.current_task().cancel()
+                    await anyio.lowlevel.checkpoint()
+                raise RuntimeError(private)
+
+        w.service.telemetry = None if fault == "absent" else Operator()
+        for refused in ([held, other], [other]):
+            attempts.clear()
+            caplog.clear()
+            with monkeypatch.context() as patch:
+
+                async def finish(*args, **kwargs):
+                    nonlocal clock
+                    result = await tick(*args, **kwargs)
+                    # Script only the interval between adapter return and service return.
+                    clock = ScriptedLoopClock(patch)
+                    return result
+
+                clock = None
+                patch.setattr(tasks.workflow, "tick", finish)
+                delivered = await tasks.recover()
+                elapsed = clock.now
+
+            logs = [r for r in caplog.records if _REFUSAL in r.getMessage()]
+            points = [json.loads(r.getMessage()) for r in logs]
+            print("fallback", fault, delivered, attempts, elapsed, points)
+            assert delivered.failed == tuple((r, "storage-conflict") for r in refused)
+            assert delivered.processed == (() if held in refused else (ready,))
+            assert elapsed <= budget
+            if fault == "absent":
+                assert not attempts
+            elif fault == "hang":
+                assert attempts == [(0, budget, refused[0].tenant)] and elapsed == budget
+            else:
+                assert attempts == [(i * 0.25, budget, r.tenant) for i, r in enumerate(refused)]
+            assert private not in caplog.text and all(
+                not r.exc_info and not r.stack_info for r in logs
+            )
+            assert [p["name"] for p in points] == [_REFUSAL] * len(refused)
+            assert [p["value"] for p in points] == [1] * len(refused)
+            assert [p["attributes"] for p in points] == [
+                _summary((r.id, "incompatible-pipeline")) for r in refused
+            ]
+        assert len(await rows(w, StageCheckpoint)) == len(before) + 1
+
+    await embedded_analysis(world, "supported", tmp_path, interruption=check)

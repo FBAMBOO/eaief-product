@@ -5,6 +5,7 @@ import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from functools import cache
 from math import isfinite
 from time import monotonic
@@ -310,14 +311,25 @@ class Enforcement:
         self.telemetry = telemetry
 
     async def _report_failure(
-        self, ctx: RequestContext | None, name: str, attributes: JsonObject, deadline: float
+        self,
+        ctx: RequestContext | None,
+        name: str,
+        attributes: JsonObject,
+        deadline: float | None,
+        *,
+        observed_at: datetime | None = None,
+        value: float | None = None,
     ) -> None:
         """Use the remaining budget for export, with a local log even on deadline expiry."""
         try:
-            point = TelemetryPoint(name=name, time=self.clock.now(), attributes=attributes)
+            point = TelemetryPoint(
+                name=name, time=observed_at or self.clock.now(), attributes=attributes, value=value
+            )
             telemetry = self.telemetry
-            if telemetry is not None and await bounded_export(
-                lambda: telemetry.log(ctx, point), deadline
+            if (
+                telemetry is not None
+                and deadline is not None
+                and await bounded_export(lambda: telemetry.log(ctx, point), deadline)
             ):
                 return
             await _logging_telemetry().log(ctx, point)
@@ -325,10 +337,26 @@ class Enforcement:
             # An exporter failure must never replace the public refusal.
             pass
 
-    async def warn(self, ctx: RequestContext, name: str, attributes: JsonObject) -> None:
-        """Tell the operator, through the telemetry that also carries enforcement failures."""
-        deadline = asyncio.get_running_loop().time() + self.timeout
-        await self._report_failure(ctx, name, attributes, deadline)
+    async def warn(
+        self,
+        ctx: RequestContext,
+        name: str,
+        attributes: JsonObject,
+        *,
+        deadline: float | None = None,
+        observed_at: datetime | None = None,
+        value: float | None = None,
+    ) -> None:
+        """Warn the operator, using the local log when a shared export budget runs out."""
+        now = asyncio.get_running_loop().time()
+        if deadline is None:
+            deadline = now + self.timeout
+        elif deadline <= now:
+            # An expired absolute deadline can still start a fast exporter before cancellation.
+            deadline = None
+        await self._report_failure(
+            ctx, name, attributes, deadline, observed_at=observed_at, value=value
+        )
 
     async def record(
         self,
