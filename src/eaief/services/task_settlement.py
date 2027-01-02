@@ -116,7 +116,31 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
         reversal = await _head(unit, child.target)
         if reversal.compensates is None or reversal.compensates.id != parent.id:
             return held
-        return Settlement(execution_ref(reversal))
+        pending = Settlement(execution_ref(reversal))
+        original = await (await unit.repository(Execution)).get(reversal.compensates)
+        reverse_intent = await (await unit.repository(ActionIntent)).get(reversal.intent)
+        if (
+            original.intent != parent.intent
+            or original.plan != parent.plan
+            or reversal.plan != parent.plan
+            or reverse_intent.task != anchor
+            or reverse_intent.plan != reversal.plan
+            or reverse_intent.idempotency_key != reversal.idempotency_key
+            or parent.state not in ("verified", "compensated")
+            or await data.get("compensation-manual", parent.id, 1)
+        ):
+            return pending
+        matched = await _receipt(unit, reversal)
+        if matched is None:
+            return pending
+        return Settlement(
+            proof=(
+                (reference(request), request.digest),
+                (execution_ref(parent), parent.digest),
+                (execution_ref(reversal), reversal.digest),
+                matched,
+            )
+        )
     if await data.get("compensation-manual", parent.id, 1):
         return held
     if _settle in steps:

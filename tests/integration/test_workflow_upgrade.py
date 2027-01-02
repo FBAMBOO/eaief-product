@@ -16,6 +16,7 @@ pytestmark = [
 @pytest.mark.parametrize(
     ("state", "actions"),
     [
+        ("reversed", False),
         ("refused", False),
         ("settled", False),
         ("executing", True),

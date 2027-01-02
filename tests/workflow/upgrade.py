@@ -108,7 +108,7 @@ def after_upgrade(state, actions):
         if state not in ("blocked", "awaiting_approval"):
             await check_layout(w, original, op, run, task)
         assert (
-            task.state == ("validating" if state in ("settled", "refused") else state)
+            task.state == ("validating" if state in ("settled", "refused", "reversed") else state)
             and operation.status == "running"
         )
         view = await tasks.read(ctx, op.task)
@@ -162,6 +162,39 @@ def after_upgrade(state, actions):
             assert closed == answer and stopped.state == closed.status == "cancelled"
             timers = await rows(w, m.WorkflowTimer)
             assert next(t for t in timers if t.id == run.timer.id).state == "cancelled"
+        elif state == "reversed":
+            from tests.workflow.outcomes import correct
+
+            async def queued(child):
+                # The child appeared after the view of a verified parent. Recheck inside
+                # the direct writer, then confirm the child is exposed without actions.
+                await direct_refusal(
+                    w,
+                    w.request(ctx),
+                    tasks.workflow,
+                    op,
+                    "Reconcile outstanding execution before ending a task.",
+                )
+                assert (await tasks.read(ctx, op.task)).pending_execution.id == child.id
+                assert external(action.instrument.path) == ledger
+                assert await rows(w, m.Receipt) == receipts
+                await recovery(w, tasks.workflow, op)
+
+            assert view.pending_execution is None
+            await correct(w, action, execution, queued=queued)
+            executions = await rows(w, m.Execution)
+            (reversal,) = [e for e in executions if e.compensates]
+            assert reversal.state == "verified"
+            receipts = await rows(w, m.Receipt)
+            assert len(receipts) == 2
+            ledger = external(action.instrument.path)
+            assert [c[1] for c in ledger[0] if c[0] in ("submit", "compensate")] == [
+                execution.id,
+                reversal.id,
+            ]
+            assert {e[0] for e in ledger[1]} == {execution.id, reversal.id}
+            await missing_receipt(w, ctx, tasks, op, reversal)
+            await closed_once(w, ctx, tasks, op, cancel("reversed"), reversal)
         elif state == "settled":
             assert original.stages[run.cursor] == "RUN-18"
             await held_cancel(w, ctx, tasks, op, cancel("fresh"))
