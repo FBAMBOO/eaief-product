@@ -4,6 +4,7 @@ import builtins
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Literal, Self
@@ -55,6 +56,9 @@ from eaief.ports.workflow_storage import (
 )
 
 from .records import CLOSED, Changes, Position, anchor, read, ref
+
+# A child inherits the markers of the sweeps that started it, even across engines.
+_sweeps: ContextVar[tuple[object, ...]] = ContextVar("workflow_sweeps", default=())
 
 
 async def _suspended(unit: SecurityUnit, timer: WorkflowTimer) -> bool:
@@ -191,6 +195,7 @@ class Local:
         self._services = {c.tenant: c for c in access.coordinators}
         self._rotation = 0
         self._tick_lock = anyio.Lock()
+        self._active_sweep: object | None = None
         self._positions: dict[str, tuple[DueKey, DueKey]] = {}
 
     def _service(self, run: Ref) -> RequestContext:
@@ -886,9 +891,18 @@ class Local:
         self, holder: str, *, sweep: Callable[[RequestContext, int], Awaitable[None]] | None = None
     ) -> Tick:
         """Rotate tenants and cap attempts, including lost claims, on every recovery pass."""
-        # A concurrent recover and serve must not discover from the same position.
+        parents = _sweeps.get()
+        if self._active_sweep is not None and self._active_sweep in parents:
+            raise ConfigurationError("Cannot start recovery inside a sweep on the same engine.")
+        # Independent callers queue. A child that outlives this sweep keeps only a stale marker.
         async with self._tick_lock:
-            return await self._tick(holder, sweep)
+            self._active_sweep = object()
+            token = _sweeps.set((*parents, self._active_sweep))
+            try:
+                return await self._tick(holder, sweep)
+            finally:
+                _sweeps.reset(token)
+                self._active_sweep = None
 
     async def _tick(
         self, holder: str, sweep: Callable[[RequestContext, int], Awaitable[None]] | None

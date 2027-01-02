@@ -468,6 +468,102 @@ async def test_serving_and_recovery_share_one_traversal(world, tmp_path, monkeyp
 
 
 @pytest.mark.ac("WP13-A3")
+@pytest.mark.case("nested-recovery")
+@pytest.mark.parametrize("child", [False, True], ids=["same-and-outside", "child-and-outliving"])
+async def test_recovery_refuses_only_the_running_sweeps_own_callers(
+    world, tmp_path, monkeypatch, child
+):
+    from dataclasses import replace
+
+    import anyio
+
+    from eaief import Engine
+    from eaief.kernel.errors import ConfigurationError
+
+    async def check(w, ctx, host, *args):
+        (service,) = host.config.access.coordinators
+        old = engine(w, service, pipeline([]))
+        runs = [(await old.start(ctx, await intake(w, ctx), str(i))).run for i in range(3)]
+        ordered = sorted(runs, key=lambda run: run.id)
+        options = host.config.options | {"tick_limit": 2, "tenant_limit": 2}
+        tasks = Engine(replace(host.config, options=options)).tasks
+        local = tasks.workflow
+        acquire = local.acquire
+        refused, resume, entered = anyio.Event(), anyio.Event(), anyio.Event()
+        results = []
+
+        async def nested():
+            before = local._positions.copy()
+            with anyio.fail_after(2), pytest.raises(ConfigurationError, match="same engine"):
+                await tasks.recover()
+            assert local._positions == before
+            assert local._tick_lock.locked() and not local._tick_lock.statistics().tasks_waiting
+            refused.set()
+
+        async def follow():
+            if child:
+                await nested()
+            await resume.wait()
+            entered.set()
+            results.append(await tasks.recover())
+
+        async def claim(run, holder):
+            if run == ordered[0]:
+                if child:
+                    group.start_soon(follow)
+                    await refused.wait()
+                else:
+                    await nested()
+                    resume.set()
+                    await entered.wait()
+                    assert local._tick_lock.statistics().tasks_waiting == 1
+            return await acquire(run, holder)
+
+        monkeypatch.setattr(local, "acquire", claim)
+        with anyio.fail_after(45):
+            async with anyio.create_task_group() as group:
+                if not child:
+                    group.start_soon(follow)  # Independent of the sweep about to start.
+                outer = await tasks.recover()
+                resume.set()  # A child can now recover with its inherited context.
+        (following,) = results
+        assert outer.failed == tuple((run, "storage-conflict") for run in ordered[:2])
+        assert following.failed == ((ordered[2], "storage-conflict"),)
+        assert not outer.processed and not following.processed
+
+    await embedded_analysis(world, "supported", tmp_path, interruption=check)
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("unhandled-nested-recovery")
+async def test_uncaught_nested_sweep_fails_the_stage_without_retry(world):
+    from dataclasses import replace
+
+    w = world
+    service, ctx = await setup(w)
+    first, second, last = pipeline([], wait=None)
+
+    async def prepare(invocation):
+        if invocation.run.id == blocked.id:
+            await local.tick("nested")
+        return last.apply
+
+    local = engine(w, service, (first, second, replace(last, prepare=prepare)))
+    runs = [(await local.start(ctx, await intake(w, ctx), str(i))).run for i in range(2)]
+    blocked, other = sorted(runs, key=lambda run: run.id)
+    # A retryable error in the enriching state would schedule another attempt.
+    for run in runs:
+        await drive(local, service, run)
+        await drive(local, service, run)
+    tick = await local.tick("outer")
+    assert tick.processed == (blocked, other) and not tick.failed
+    op = await local.query(ctx, blocked)
+    assert (op.status, op.problem_code) == ("failed", "invalid-configuration")
+    assert (await local.query(ctx, other)).status == "completed"
+    assert not await rows(w, WorkflowTimer)
+
+
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("recovery-interrupted-page")
 async def test_interrupted_page_continues_after_the_last_attempt(world, monkeypatch):
     w = world

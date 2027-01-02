@@ -126,6 +126,14 @@ repeatedly on that engine. Use the latter to inspect each sweep's result.
 The worker discards that result. A permit for `workflow.acquire` in the
 audit records permission to try. It does not tell you whether the claim succeeded.
 
+A stage must not start recovery on its own engine. During a sweep,
+`tasks.recover()` from that stage or a task it starts raises
+`ConfigurationError` immediately. If the stage lets the error escape,
+its run fails with `invalid-configuration` and the engine does not retry
+the stage. The sweep continues with the other runs. An independent
+`tasks.recover()` alongside `tasks.serve()` waits for the current sweep
+to finish. A child task can recover normally once its original sweep ends.
+
 For each tenant, the engine visits due runs in order of due time and then
 run ID, up to the last key due when that traversal began. It resumes after
 the last attempt. Every attempted claim uses a slot, including a refusal.
