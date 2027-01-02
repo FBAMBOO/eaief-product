@@ -43,8 +43,9 @@ async def test_analysis_upgrade(world, tmp_path, waiting):
     await embedded_analysis(world, "supported", tmp_path, interruption=review(waiting))
 
 
-async def test_custom_upgrade(world):
-    await custom(world)
+@pytest.mark.parametrize("actions", [True, False])
+async def test_custom_upgrade(world, tmp_path, actions):
+    await embedded_analysis(world, "action-approved", tmp_path, interruption=custom(actions))
 
 
 def test_embedded_layout_guard():

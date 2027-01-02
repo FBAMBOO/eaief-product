@@ -22,6 +22,7 @@ from eaief.ports.workflow_storage import workflow_data
 from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import Continuation, authority, identity
 from eaief.services.requirements.store import Writes
+from eaief.services.task_layout import INCOMPATIBLE
 from eaief.services.task_settlement import disposition
 
 
@@ -108,8 +109,11 @@ class WorkflowAccess:
             return await identity(unit, derived) or derived
 
     async def foreign(self, unit: SecurityUnit, run: WorkflowRun, task: Task) -> Settlement:
-        """Read an older run in the caller's authorised snapshot."""
-        return await disposition(unit, run, task)
+        """The cancellation writer needs a recognised layout to act."""
+        status = await disposition(unit, run, task)
+        if status is None:
+            raise StorageConflict(INCOMPATIBLE)
+        return status
 
     async def record(
         self,

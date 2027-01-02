@@ -83,7 +83,9 @@ For a restart use `tasks.recover()` for one bounded sweep or run
 tenants. A successor needs a valid lease and the same pipeline.
 Finish or cancel open tasks before an upgrade that changes the pipeline.
 A replacement can read a run opened by a different pipeline, but it cannot
-resume it. A resume of a blocked task is refused as a policy denial. Other
+resume it. If the replacement does not recognise the history, the view shows
+no pending execution, so ask the version that opened the run for its status.
+A resume of a blocked task is refused as a policy denial. Other
 resumes meet a storage conflict. When recovery attempts a held run it reports
 `storage-conflict` and leaves the run due.
 

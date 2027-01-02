@@ -119,6 +119,8 @@ def after_upgrade(state, actions):
             task.state == ("validating" if state in ("settled", "refused", "reversed") else state)
             and operation.status == "running"
         )
+        if state == "validating":
+            await missing_checkpoint(w, ctx, original, tasks, op)
         view = await tasks.read(ctx, op.task)
         assert (view.task, view.operation) == (task, operation)
         executions = await rows(w, m.Execution)
@@ -301,20 +303,60 @@ async def recovery(w, workflow, op, review_wait=False):
     assert await w.chain() > 0
 
 
-async def custom(w):
-    from tests.integration.test_workflow_processes import validation
-    from tests.workflow.examples import drive, engine, intake, setup
+async def unrecognised(w, ctx, tasks, op):
+    """Reading an unknown layout can expose the stored view but cannot authorise a write."""
+    run, task, operation = await position(w, op)
+    assert run.pipeline_digest != tasks.workflow.pipeline
+    key = digest(["cancel", "unknown"])
+    before = await snapshot(w, ctx, op, key)
+    view = await tasks.read(ctx, op.task)
+    assert (view.task, view.operation, view.waiting) == (task, operation, run.waiting)
+    assert view.pending_execution is None
+    assert await snapshot(w, ctx, op, key) == before
+    command = m.CancelTask(
+        **meta(w, "cmd"), task=op.task, idempotency_key="unknown", reason="End the inspection"
+    )
+    with pytest.raises(StorageConflict, match=r"^Incompatible pipeline\.$"):
+        await tasks.cancel(ctx, command)
+    assert await snapshot(w, ctx, op, key) == before
+    await direct_refusal(w, w.request(ctx), tasks.workflow, op, "Incompatible pipeline.")
 
-    service, ctx = await setup(w)
-    old = engine(w, service, validation(), tick_seconds=11)
-    new = engine(w, service, validation())
-    op = await old.start(ctx, await intake(w, ctx), "plain")
-    for _ in range(4):
-        await drive(old, service, op.run)
-    assert (await position(w, op))[1].state == "validating"
-    assert not await rows(w, m.Execution)
-    await direct_refusal(w, ctx, new, op, "Incompatible pipeline.")
-    await recovery(w, new, op)
+
+def custom(actions):
+    async def exercise(w, ctx, replacement, *args):
+        from tests.integration.test_workflow_processes import validation
+        from tests.workflow.examples import drive, engine, intake
+
+        (service,) = replacement.config.access.coordinators
+        old = engine(w, service, validation(), tick_seconds=11)
+        op = await old.start(ctx, await intake(w, ctx), "plain")
+        for _ in range(4):
+            await drive(old, service, op.run)
+        assert (await position(w, op))[1].state == "validating"
+        assert not await rows(w, m.Execution)
+        new = replacement if actions else Engine(replace(replacement.config, actions=None))
+        await unrecognised(w, ctx, new.tasks, op)
+        await recovery(w, new.tasks.workflow, op)
+
+    return exercise
+
+
+async def missing_checkpoint(w, ctx, original, tasks, op):
+    from eaief.adapters.storage.workflow import SQLWorkflowData
+
+    steps = SQLWorkflowData.steps
+
+    async def incomplete(self, run, stage):
+        found = await steps(self, run, stage)
+        if run == op.run and stage == "RUN-08":
+            assert found
+            return found[1:]
+        return found
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(SQLWorkflowData, "steps", incomplete)
+        assert (await original.read(ctx, op.task)).task.state == "validating"
+        await unrecognised(w, ctx, tasks, op)
 
 
 def review(waiting):

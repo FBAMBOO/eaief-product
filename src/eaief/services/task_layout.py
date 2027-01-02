@@ -57,12 +57,12 @@ def _require(condition: bool) -> None:
         raise StorageConflict(INCOMPATIBLE)
 
 
-async def recognise(unit: SecurityUnit, run: WorkflowRun, task: Task) -> History:
+async def recognise(unit: SecurityUnit, run: WorkflowRun, task: Task) -> History | None:
     """Reject incomplete, unbound and custom chains, including lookalike suffixes."""
     try:
         return await _chain(unit, run, task)
-    except MissingRecord as exc:
-        raise StorageConflict(INCOMPATIBLE) from exc
+    except (MissingRecord, StorageConflict):
+        return None
 
 
 async def _chain(unit: SecurityUnit, run: WorkflowRun, task: Task) -> History:

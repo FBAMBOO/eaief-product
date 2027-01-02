@@ -27,9 +27,11 @@ from eaief.services.requirements.store import reference
 from eaief.services.task_layout import History, recognise
 
 
-async def disposition(unit: SecurityUnit, run: WorkflowRun, task: Task) -> Settlement:
+async def disposition(unit: SecurityUnit, run: WorkflowRun, task: Task) -> Settlement | None:
     """Distinguish an unknown layout from a known one with incomplete action evidence."""
     history = await recognise(unit, run, task)
+    if history is None:
+        return None
     try:
         if history.layout.roles is None:
             return await _analysis(unit, history, task)
