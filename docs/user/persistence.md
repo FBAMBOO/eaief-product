@@ -98,6 +98,10 @@ does not establish absence. Check the returned identity and use `get` for
 each omitted or mismatched reference when the caller reaches it. A repository
 that provides only `Repository` continues to work through single reads.
 
+On PostgreSQL without current statistics, each batch can scan all of the
+tenant's rows of that kind. The result is still correct. After a large load,
+collect statistics with `ANALYZE revisions` to restore direct lookups.
+
 A replacement engine still scans the tenant's action records before it
 can establish that a validating analysis run has no conflicting action.
 Batching reduces the number of queries. The number of rows still grows
