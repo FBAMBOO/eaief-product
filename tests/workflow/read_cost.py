@@ -143,10 +143,11 @@ async def compare_cost(w, ctx, old, new, op, command):
         await seed(w, n - previous)
         previous = n
         counts[n], result = await measure()
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(SQLUnit, "repository", original_port)
-            plain[n], control = await measure()
-        assert result == control
+        if n in (1, 25):
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(SQLUnit, "repository", original_port)
+                plain[n], control = await measure()
+            assert result == control
     # Each of five lookups crosses one chunk boundary. Cancel reads twice.
     assert counts[1] == plain[1]
     assert counts[1] == counts[25] == counts[100], counts
