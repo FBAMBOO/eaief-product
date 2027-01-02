@@ -42,3 +42,13 @@ async def test_analysis_upgrade(world, tmp_path, waiting):
 
 async def test_custom_upgrade(world):
     await custom(world)
+
+
+def test_embedded_layout_guard():
+    """New stage lists need a new descriptor, leaving historical ones intact."""
+    from eaief.engine.runtime import ANALYSIS
+    from eaief.services.task_layout import ACTIONS
+    from eaief.services.task_layout import ANALYSIS as plain
+
+    assert ANALYSIS == plain.stages
+    assert ACTIONS.stages == tuple(sorted((*ANALYSIS, "RUN-14", "RUN-15", "RUN-16", "RUN-17")))

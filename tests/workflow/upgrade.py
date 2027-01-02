@@ -104,6 +104,8 @@ def after_upgrade(state, actions):
             accepted = await original.cancel(ctx, first)
         run, task, operation = await position(w, op)
         assert run.pipeline_digest == original.workflow.pipeline
+        if state not in ("blocked", "awaiting_approval"):
+            await check_layout(w, original, op, run, task)
         assert (
             task.state == ("validating" if state == "settled" else state)
             and operation.status == "running"
@@ -274,6 +276,8 @@ def review(waiting):
             await old.workflow.acquire(op.run, "holder")
         new = Engine(replace(old.config, options={**old.config.options, "tick_seconds": 11})).tasks
         assert new.workflow.pipeline != old.workflow.pipeline
+        run, task, _ = await position(w, op, review_wait=waiting)
+        await check_layout(w, old, op, run, task)
         assert (await position(w, op, review_wait=waiting))[1].state == "validating"
         assert not await rows(w, m.Execution) and not await rows(w, m.Receipt)
         command = m.CancelTask(
@@ -290,3 +294,17 @@ def review(waiting):
         assert len(sent) == 1
 
     return exercise
+
+
+async def check_layout(w, original, op, run, task):
+    from eaief.services.task_layout import ACTIONS, ANALYSIS, recognise
+
+    layout = ACTIONS if original.actions else ANALYSIS
+    stages = original.workflow.stages
+    assert tuple(s.name for s in stages) == layout.stages
+    assert all(s.version == "1" and s.iteration == 0 and s.prepare is not None for s in stages)
+    assert [(s.proposal, s.settles, s.name) for s in stages if s.settles] == (
+        [layout.roles] if layout.roles else []
+    )
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        assert (await recognise(unit, run, task)).layout == layout
