@@ -48,11 +48,18 @@ async def test_custom_upgrade(world, tmp_path, actions):
     await embedded_analysis(world, "action-approved", tmp_path, interruption=custom(actions))
 
 
-def test_embedded_layout_guard():
-    """New stage lists need a new descriptor, leaving historical ones intact."""
-    from eaief.engine.runtime import ANALYSIS
-    from eaief.services.task_layout import ACTIONS
-    from eaief.services.task_layout import ANALYSIS as plain
+async def test_embedded_layout_guard(world, tmp_path):
+    from dataclasses import replace
 
-    assert ANALYSIS == plain.stages
-    assert ACTIONS.stages == tuple(sorted((*ANALYSIS, "RUN-14", "RUN-15", "RUN-16", "RUN-17")))
+    from eaief import Engine
+    from eaief.services.task_layout import ACTIONS, ANALYSIS
+
+    async def check(w, ctx, engine, *args):
+        plain = Engine(replace(engine.config, actions=None))
+        for built, layout in ((plain, ANALYSIS), (engine, ACTIONS)):
+            stages = tuple(stage.name for stage in built.tasks.workflow.stages)
+            assert stages == layout.stages, (
+                f"Update the {layout.name} layout descriptor for the built pipeline"
+            )
+
+    await embedded_analysis(world, "action-approved", tmp_path, interruption=check)
