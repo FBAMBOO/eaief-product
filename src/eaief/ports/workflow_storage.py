@@ -45,7 +45,10 @@ class WorkflowData(Protocol):
 
 @runtime_checkable
 class WorkflowStore(Protocol):
-    """Declare transaction-local renewal and work indexing at construction."""
+    """Declare transaction-local renewal and work indexing at construction.
+
+    Implement supports_due_pages() to confirm each unit provides WorkflowData.due_page().
+    """
 
     def supports_workflow(self) -> bool: ...
     def supports_due_pages(self) -> bool: ...

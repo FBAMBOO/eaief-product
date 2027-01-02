@@ -163,6 +163,10 @@ Revision `0011` adds the immutable `action_links` index for governed revisions a
 
 ## Local workflow recovery
 
+A workflow store must implement `supports_due_pages()` and return `True`
+only when each transaction provides `WorkflowData.due_page()` with tenant-local
+`(due, run)` ordering, an exclusive lower key, an inclusive upper key and a page limit.
+
 Revision `0012` adds `workflow_steps` for immutable checkpoint positions and
 `workflow_work` for the run head and next due time. On PostgreSQL grant SELECT
 and INSERT on both tables and UPDATE on `workflow_work`. Both tables enforce

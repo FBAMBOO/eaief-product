@@ -131,10 +131,12 @@ class Local:
     def __init__(
         self, options: Options, access: Access, stages: tuple[Stage, ...], barrier: Barrier
     ) -> None:
-        if not isinstance(access.store, WorkflowStore) or not access.store.supports_workflow():
+        # The legacy declaration can be present without the ordered page capability.
+        workflow = getattr(access.store, "supports_workflow", None)
+        if not callable(workflow) or not workflow():
             raise ConfigurationError("Workflow scheduling requires indexed work and lease renewal.")
         pages = getattr(access.store, "supports_due_pages", None)
-        if not callable(pages) or not pages():
+        if not isinstance(access.store, WorkflowStore) or not callable(pages) or not pages():
             raise ConfigurationError("Workflow scheduling requires ordered due pages.")
         if (
             not stages

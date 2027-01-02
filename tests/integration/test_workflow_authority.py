@@ -1149,9 +1149,31 @@ async def test_recovery_requires_ordered_pages_at_construction(world, monkeypatc
             engine(world, service, pipeline([]))
     with monkeypatch.context() as patch:
         patch.delattr(type(world.database.store), "supports_due_pages")
-        with pytest.raises(ConfigurationError):
+        with pytest.raises(ConfigurationError, match="ordered due pages"):
             engine(world, service, pipeline([]))
     assert engine(world, service, pipeline([])).options.model_dump() == OPTIONS
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("ordered-page-capability")
+@pytest.mark.parametrize(
+    ("supports_workflow", "message"),
+    [(True, "ordered due pages"), (False, "indexed work and lease renewal")],
+)
+async def test_legacy_workflow_store_reports_missing_capability(
+    world, monkeypatch, supports_workflow, message
+):
+    from types import SimpleNamespace
+
+    from eaief.kernel.errors import ConfigurationError
+
+    service, _ = await setup(world)
+    # Use a different type. Runtime protocols may cache a previous SQLStore match.
+    store = SimpleNamespace(supports_workflow=lambda: supports_workflow)
+    monkeypatch.setattr(world.service, "store", store)
+    with pytest.raises(ConfigurationError) as error:
+        engine(world, service, pipeline([]))
+    assert str(error.value) == f"Workflow scheduling requires {message}."
 
 
 @pytest.mark.ac("WP13-A3")
