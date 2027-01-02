@@ -148,7 +148,110 @@ async def compare_cost(w, ctx, old, new, op, command):
             plain[n], control = await measure()
         assert result == control
     # Each of five lookups crosses one chunk boundary. Cancel reads twice.
+    assert counts[1] == plain[1]
     assert counts[1] == counts[25] == counts[100], counts
     assert counts[101] == (counts[100][0] + 5, counts[100][1] + 10)
     for n, (read, cancel) in plain.items():
         assert (read, cancel) == (plain[1][0] + 5 * (n - 1), plain[1][1] + 10 * (n - 1))
+
+
+async def altered_histories(w, ctx, old, new, op, command):
+    """Compare the raw reader and its delivered decision at each short circuit."""
+    from dataclasses import asdict
+
+    from eaief.adapters.storage.records import RevisionRepository
+    from eaief.kernel.errors import MissingRecord, StorageIntegrity
+    from eaief.ports.workflow import Settlement
+    from eaief.services import task_settlement
+    from eaief.services.task_layout import recognise
+    from tests.oracles import settlement
+    from tests.requirements.examples import revise
+    from tests.workflow.upgrade import position
+
+    run, task, _ = await position(w, op)
+    async with transaction(w.database.store, ctx, write=False) as unit:
+        history = await recognise(unit, run, task)
+    assert history and history.layout.roles is None
+    validation = history.steps["RUN-18"]
+    proof = Settlement(
+        proof=(
+            (
+                Ref("other_registered", validation.id, validation.revision, ctx.tenant),
+                validation.digest,
+            ),
+        )
+    )
+
+    async def check(records, expected):
+        unit = await w.database.store.begin(ctx)
+        try:
+            for row in records:
+                await (await unit.repository(type(row))).append(row, row.revision - 1)
+            for method, args in (("_analysis", (history, task)), ("disposition", (run, task))):
+                outcomes = []
+                for reader in (settlement, task_settlement):
+                    try:
+                        outcomes.append(await getattr(reader, method)(unit, *args))
+                    except (MissingRecord, StorageIntegrity) as exc:
+                        outcomes.append((type(exc), exc.args))
+                assert outcomes[0] == outcomes[1]
+                if expected is MissingRecord and method == "disposition":
+                    assert outcomes[0] == Settlement()
+                elif expected in (MissingRecord, StorageIntegrity):
+                    assert outcomes[0][0] is expected
+                else:
+                    assert outcomes[0] == expected
+        finally:
+            await unit.rollback()
+
+    plan, execution, receipt, ballot, vote = other_action(w)
+    own = revise(plan, task=asdict(op.task))
+    pending = Settlement(pending=receipt.execution)
+    await check((plan, execution, receipt, ballot, vote), proof)
+    await check((own, execution), pending)
+    await check((own, ballot), Settlement())
+    await check((own, vote), Settlement())
+    # Only the receipt names the older execution that belongs to this task.
+    unrelated, other, *_ = other_action(w)
+    latest = revise(execution, revision=2, plan=asdict(other.plan))
+    await check((own, unrelated, execution, latest), proof)
+    await check((own, unrelated, execution, latest, receipt), Settlement())
+    await check((receipt,), MissingRecord)
+    superseding = revise(own, revision=2, previous=asdict(execution.plan), task=asdict(plan.task))
+    await check((own, superseding, execution), pending)
+
+    first, last = sorted((execution, other), key=lambda row: row.id)
+    missing = replace(execution.plan, revision=2)
+    before = revise(first, plan=asdict(missing))
+    after = revise(last, plan=asdict(missing))
+    target = revise(last, plan=asdict(execution.plan))
+    initial = revise(first, plan=asdict(execution.plan))
+    await check((own, before, target), MissingRecord)
+    await check((own, initial, after), Settlement(Ref("execution", initial.id, 1, ctx.tenant)))
+
+    # A faulty adapter can omit a hit or return a different row under the requested key.
+    for wrong in (None, superseding, revise(plan, tenant="studio"), unrelated):
+
+        async def prefetch(repo, refs, wrong=wrong):
+            return {} if wrong is None else dict.fromkeys(refs, wrong)
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(RevisionRepository, "get_many", prefetch)
+            await check((own, execution), pending)
+
+    # A later unreadable plan must not pre-empt an earlier pending execution.
+    read = RevisionRepository._read
+
+    async def refuse(repo, row):
+        if row["identifier"] == unrelated.id:
+            raise StorageIntegrity("Unreadable plan.")
+        return await read(repo, row)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(RevisionRepository, "_read", refuse)
+        broken = revise(last, plan=asdict(other.plan))
+        await check(
+            (own, unrelated, initial, broken),
+            Settlement(Ref("execution", initial.id, 1, ctx.tenant)),
+        )
+        await check((unrelated, broken), StorageIntegrity)
