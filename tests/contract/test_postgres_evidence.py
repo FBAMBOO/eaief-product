@@ -64,10 +64,22 @@ def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monke
     assert set(images) == {("14", False), ("19", False), ("19", True)}
     for (major, vector), image in images.items():
         lines = pull["run"].replace("$EAIEF_TEST_PG_MAJOR", major).splitlines()
-        assert len(lines) == 5
         assert lines[0] == 'if [ "$EAIEF_TEST_VECTOR" = postgres ]; then'
         assert lines[2] == "else" and lines[4] == "fi"
-        assert shlex.split(lines[1 if vector else 3]) == ["docker", "pull", image]
+        assert shlex.split(lines[1 if vector else 3]) == [f"image={image}"]
+        # Pin the complete retry and exit paths without running workflow code in pytest.
+        assert lines[5:] == [
+            "for attempt in 1 2 3; do",
+            '  echo "Pulling $image (attempt $attempt/3)"',
+            '  if docker pull "$image"; then',
+            "    exit 0",
+            "  fi",
+            '  if [ "$attempt" -eq 3 ]; then',
+            "    exit 1",
+            "  fi",
+            '  sleep "$((15 * attempt))"',
+            "done",
+        ]
 
 
 def test_postgres_jobs_keep_the_fixture_and_tool_environment() -> None:
