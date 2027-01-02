@@ -337,3 +337,70 @@ async def test_task_view_requires_the_operation_of_its_run(world, tmp_path, chan
         assert not sent
 
     await embedded_analysis(world, "cancelled", tmp_path, interruption=check)
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("ordered-recovery-plan")
+async def test_ordered_due_pages_seek_within_a_tenant(database):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import event
+
+    from eaief.kernel.errors import InvalidValue
+    from eaief.kernel.ids import IdGenerator
+    from eaief.ports.workflow_storage import workflow_data
+
+    ids = IdGenerator(database.clock)
+    ctx = context()
+    work = workflow_indexes["workflow_work"]
+    keys = [ids.new("wfr") for _ in range(1024)]
+    for owner in (ctx, context("other")):
+        async with transaction(database.store, owner) as unit:
+            await unit.scope.db.execute(
+                insert(work),
+                [
+                    dict(tenant=owner.tenant, run=key, task=f"task-{i}", revision=7, due=i // 8)
+                    for i, key in enumerate(keys)
+                ],
+            )
+    async with database.admin.begin() as conn:
+        await conn.exec_driver_sql("ANALYZE workflow_work")
+    async with transaction(database.store, ctx, write=False) as unit:
+        db = unit.scope.db
+        data = await workflow_data(unit)
+        now = datetime(1970, 1, 1, microsecond=120, tzinfo=UTC)
+        with pytest.raises(InvalidValue):
+            await data.due_page(now, 0, after=None, upper=None)
+
+        # Explain the statements exercised by the adapter, including the reverse seek.
+        queries = []
+
+        def capture(conn, statement, *args):
+            queries.append(str(statement.compile(conn, compile_kwargs={"literal_binds": True})))
+
+        event.listen(db.sync_connection, "before_execute", capture)
+        try:
+            front = await data.due_page(now, 2, after=None, upper=None)
+            assert front.upper == (120, keys[967])
+            tail = await data.due_page(now, 4, after=(120, keys[965]), upper=front.upper)
+        finally:
+            event.remove(db.sync_connection, "before_execute", capture)
+        assert tuple(r for _, r in front.entries) == await data.due(now, 2)
+        assert tail.entries == tuple(
+            ((120, key), Ref("other_registered", key, 1, ctx.tenant)) for key in keys[966:968]
+        )
+        assert len(queries) == 3
+        for statement in queries:
+            if database.name == "sqlite":
+                plan = " ".join(
+                    row[3] for row in await db.exec_driver_sql("EXPLAIN QUERY PLAN " + statement)
+                )
+                assert "SEARCH" in plan and "SCAN" not in plan and "TEMP B-TREE" not in plan
+            else:
+                raw = (await db.exec_driver_sql("EXPLAIN (FORMAT JSON) " + statement)).scalar_one()
+                plan = json.dumps(raw)
+                assert "Seq Scan" not in plan and "Sort" not in plan
+                if statement == queries[-1]:
+                    assert "ROW(due, run) >" in plan
+            print(database.name, statement, plan)
+            assert "ix_workflow_due" in plan

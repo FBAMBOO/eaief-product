@@ -2,12 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import insert, select, tuple_, update
 
 from eaief.kernel.clock import as_utc
 from eaief.kernel.errors import InvalidValue, MissingRecord, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import Lease, StageCheckpoint, WorkflowRun
+from eaief.ports.workflow_storage import DueKey, DuePage
 
 from .connection import Scope
 from .coordination import FencedLeases
@@ -94,6 +95,33 @@ class SQLWorkflowData:
                 Ref("other_registered", identifier, 1, self.scope.tenant)
                 for identifier in await self.scope.db.scalars(query)
             )
+
+    async def due_page(
+        self, now: datetime, limit: int, *, after: DueKey | None, upper: DueKey | None
+    ) -> DuePage | None:
+        """Seek in the tenant's due index. Never look up a previous anchor to resume."""
+        if type(limit) is not int or limit < 1:
+            raise InvalidValue("A recovery page needs a positive size.")
+        tenant = self.scope.tenant
+        due, run = work.c.due, work.c.run
+        query = select(due, run).filter_by(tenant=tenant).where(due <= ticks(now))
+        with self.scope.operation():
+            if upper is None:
+                newest = query.order_by(due.desc(), run.desc()).limit(1)
+                row = (await self.scope.db.execute(newest)).first()
+                if row is None:
+                    return None
+                upper = (row.due, row.run)
+            key = tuple_(due, run)
+            query = query.where(key <= upper)
+            if after is not None:
+                query = query.where(key > after)
+            rows = await self.scope.db.execute(query.order_by(due, run).limit(limit))
+            entries = tuple(
+                ((stamp, identifier), Ref("other_registered", identifier, 1, tenant))
+                for stamp, identifier in rows
+            )
+            return DuePage(upper, entries) if entries else None
 
     async def checkpoint(self, step: StageCheckpoint) -> None:
         with self.scope.operation(write=True):

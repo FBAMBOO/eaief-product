@@ -4,6 +4,7 @@ import builtins
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Literal, Self
@@ -46,6 +47,8 @@ from eaief.ports.storage import Idempotency, SecurityUnit, require_lease
 from eaief.ports.workflow import Access, Advance, Barrier, Invocation, Stage, Step
 from eaief.ports.workflow_storage import (
     DispatchStatus,
+    DueKey,
+    DuePage,
     WorkflowStore,
     dispatch_status,
     proposed_action,
@@ -53,6 +56,9 @@ from eaief.ports.workflow_storage import (
 )
 
 from .records import CLOSED, Changes, Position, anchor, read, ref
+
+# A child inherits the markers of the sweeps that started it, even across engines.
+_sweeps: ContextVar[tuple[object, ...]] = ContextVar("workflow_sweeps", default=())
 
 
 async def _suspended(unit: SecurityUnit, timer: WorkflowTimer) -> bool:
@@ -129,8 +135,13 @@ class Local:
     def __init__(
         self, options: Options, access: Access, stages: tuple[Stage, ...], barrier: Barrier
     ) -> None:
-        if not isinstance(access.store, WorkflowStore) or not access.store.supports_workflow():
+        # The legacy declaration can be present without the ordered page capability.
+        workflow = getattr(access.store, "supports_workflow", None)
+        if not callable(workflow) or not workflow():
             raise ConfigurationError("Workflow scheduling requires indexed work and lease renewal.")
+        pages = getattr(access.store, "supports_due_pages", None)
+        if not isinstance(access.store, WorkflowStore) or not callable(pages) or not pages():
+            raise ConfigurationError("Workflow scheduling requires ordered due pages.")
         if (
             not stages
             or any(
@@ -183,6 +194,9 @@ class Local:
         )
         self._services = {c.tenant: c for c in access.coordinators}
         self._rotation = 0
+        self._tick_lock = anyio.Lock()
+        self._active_sweep: object | None = None
+        self._positions: dict[str, tuple[DueKey, DueKey]] = {}
 
     def _service(self, run: Ref) -> RequestContext:
         if run.tenant not in self._services:
@@ -862,10 +876,37 @@ class Local:
         ):
             raise InvalidValue("Invalid workflow stage result.")
 
+    async def _discover(self, ctx: RequestContext, target: Ref, limit: int) -> DuePage | None:
+        after, upper = self._positions.get(ctx.tenant, (None, None))
+        async with self.access.open(ctx, "recover", target, write=False) as (unit, _):
+            data = await workflow_data(unit)
+            now = self.access.clock.now()
+            page = await data.due_page(now, limit, after=after, upper=upper)
+            if page is None and after is not None:
+                # The remaining keys vanished. Wrap once, before charging any attempt.
+                page = await data.due_page(now, limit, after=None, upper=None)
+            return page
+
     async def tick(
         self, holder: str, *, sweep: Callable[[RequestContext, int], Awaitable[None]] | None = None
     ) -> Tick:
         """Rotate tenants and cap attempts, including lost claims, on every recovery pass."""
+        parents = _sweeps.get()
+        if self._active_sweep is not None and self._active_sweep in parents:
+            raise ConfigurationError("Cannot start recovery inside a sweep on the same engine.")
+        # Independent callers queue. A child that outlives this sweep keeps only a stale marker.
+        async with self._tick_lock:
+            self._active_sweep = object()
+            token = _sweeps.set((*parents, self._active_sweep))
+            try:
+                return await self._tick(holder, sweep)
+            finally:
+                _sweeps.reset(token)
+                self._active_sweep = None
+
+    async def _tick(
+        self, holder: str, sweep: Callable[[RequestContext, int], Awaitable[None]] | None
+    ) -> Tick:
         processed = []
         failed = []
         remaining = self.options.tick_limit
@@ -874,20 +915,30 @@ class Local:
         for offset, ctx in enumerate(services[start:] + services[:start]):
             target = Ref("other_registered", ctx.tenant, 1, ctx.tenant)
             self._rotation = (start + offset + 1) % len(services)
+            limit = min(remaining, self.options.tenant_limit)
             try:
                 if sweep is not None:
-                    await sweep(ctx, min(remaining, self.options.tenant_limit))
-                async with self.access.open(ctx, "recover", target, write=False) as (unit, _):
-                    runs = await (await workflow_data(unit)).due(
-                        self.access.clock.now(), min(remaining, self.options.tenant_limit)
-                    )
+                    await sweep(ctx, limit)
+                page = await self._discover(ctx, target, limit)
             except EAIEFError as exc:
                 failed.append((target, exc.code))
-                runs = ()
-            if not runs:
+                page = None
+            else:
+                if page is None:
+                    self._positions.pop(ctx.tenant, None)
+            if page is None:
                 remaining -= 1
-            for run in runs:
+                if not remaining:
+                    break
+                continue
+            for index, (key, run) in enumerate(page.entries, 1):
                 remaining -= 1
+                # Charge even a refused claim. A lease or stage may move the stored key.
+                short_end = len(page.entries) < limit and index == len(page.entries)
+                if key == page.upper or short_end:
+                    self._positions.pop(ctx.tenant, None)
+                else:
+                    self._positions[ctx.tenant] = key, page.upper
                 try:
                     lease = await self.acquire(run, holder)
                     await self.resume(ctx, run, lease)

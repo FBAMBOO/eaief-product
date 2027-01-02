@@ -20,6 +20,42 @@ CHECK = runpy.run_path(str(CHECKER))
 PARTS = CHECK["PARTS"]
 
 
+def _pull_lines(job):
+    assert not {"if", "continue-on-error", "defaults"} & job.keys()
+    steps = job["steps"]
+    (pull,) = [s for s in steps if "docker pull" in s.get("run", "")]
+    (test,) = [s for s in steps if "pytest" in shlex.split(s.get("run", ""))]
+    assert steps.index(pull) < steps.index(test)
+    assert not {"if", "env", "continue-on-error", "shell"} & pull.keys()
+    return pull["run"].splitlines()
+
+
+def _check_retry(lines):
+    # Pin the complete retry and exit paths without running workflow code in pytest.
+    assert lines == [
+        "for attempt in 1 2 3; do",
+        '  echo "Pulling $image (attempt $attempt/3)"',
+        '  if docker pull "$image"; then',
+        "    exit 0",
+        "  fi",
+        '  if [ "$attempt" -eq 3 ]; then',
+        "    exit 1",
+        "  fi",
+        '  sleep "$((15 * attempt))"',
+        "done",
+    ]
+
+
+def test_postgres_proof_retries_its_fixture_before_pytest():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    assert "defaults" not in workflow
+    job = workflow["jobs"]["postgres-proof"]
+    assert job["env"]["EAIEF_TEST_PG_MAJOR"] == "19"
+    lines = _pull_lines(job)
+    assert lines[0] == 'image="postgres:$EAIEF_TEST_PG_MAJOR"'
+    _check_retry(lines[1:])
+
+
 def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monkeypatch):
     from types import SimpleNamespace
 
@@ -27,11 +63,8 @@ def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monke
 
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
     job = jobs["postgres"]
-    steps = job["steps"]
-    (pull,) = [s for s in steps if "docker pull" in s.get("run", "")]
-    (test,) = [s for s in steps if "pytest" in shlex.split(s.get("run", ""))]
-    assert steps.index(pull) < steps.index(test)
-    assert not {"if", "env", "continue-on-error"} & pull.keys()
+    lines = _pull_lines(job)
+    _check_retry(lines[5:])
 
     # Capture the exact Compose service before startup, including on Core
     # installations without a PostgreSQL driver or a Docker daemon.
@@ -63,11 +96,10 @@ def test_postgres_pulls_each_fixture_image_before_pytest(tmp_path_factory, monke
                 next(fixtures.pg_urls.__wrapped__(tmp_path_factory))
     assert set(images) == {("14", False), ("19", False), ("19", True)}
     for (major, vector), image in images.items():
-        lines = pull["run"].replace("$EAIEF_TEST_PG_MAJOR", major).splitlines()
-        assert len(lines) == 5
         assert lines[0] == 'if [ "$EAIEF_TEST_VECTOR" = postgres ]; then'
         assert lines[2] == "else" and lines[4] == "fi"
-        assert shlex.split(lines[1 if vector else 3]) == ["docker", "pull", image]
+        assignment = lines[1 if vector else 3].replace("$EAIEF_TEST_PG_MAJOR", major)
+        assert shlex.split(assignment) == [f"image={image}"]
 
 
 def test_postgres_jobs_keep_the_fixture_and_tool_environment() -> None:

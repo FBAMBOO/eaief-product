@@ -204,6 +204,10 @@ class SQLStore(SecurityStore):
         """Provide tenant-local workflow scheduling and fenced lease renewal."""
         return True
 
+    def supports_due_pages(self) -> bool:
+        """The transaction's workflow projection provides ordered continuation reads."""
+        return callable(getattr(SQLWorkflowData, "due_page", None))
+
     async def begin(self, context: RequestContext, write: bool = True) -> SQLUnit:
         """Acquire a tenant-bound connection and writer lock, or raise a redacted problem."""
         return await self._begin(context, write=write, snapshot=False)

@@ -1134,3 +1134,120 @@ async def test_requester_requires_its_lease_and_stored_requester(world):
     restored = await stored(principal=ctx.principal, trace_id=ctx.trace_id)
     derived = await local.access.requester(run, lease, restored, "key")
     assert (derived.principal, derived.trace_id) == (ctx.principal, ctx.trace_id)
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("ordered-page-capability")
+async def test_recovery_requires_ordered_pages_at_construction(world, monkeypatch):
+    from eaief.adapters.storage.workflow import SQLWorkflowData
+    from eaief.kernel.errors import ConfigurationError
+
+    service, _ = await setup(world)
+    with monkeypatch.context() as patch:
+        patch.delattr(SQLWorkflowData, "due_page")
+        with pytest.raises(ConfigurationError, match="ordered due pages"):
+            engine(world, service, pipeline([]))
+    with monkeypatch.context() as patch:
+        patch.delattr(type(world.database.store), "supports_due_pages")
+        with pytest.raises(ConfigurationError, match="ordered due pages"):
+            engine(world, service, pipeline([]))
+    assert engine(world, service, pipeline([])).options.model_dump() == OPTIONS
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("ordered-page-capability")
+@pytest.mark.parametrize(
+    ("supports_workflow", "message"),
+    [(True, "ordered due pages"), (False, "indexed work and lease renewal")],
+)
+async def test_legacy_workflow_store_reports_missing_capability(
+    world, monkeypatch, supports_workflow, message
+):
+    from types import SimpleNamespace
+
+    from eaief.kernel.errors import ConfigurationError
+
+    service, _ = await setup(world)
+    # Use a different type. Runtime protocols may cache a previous SQLStore match.
+    store = SimpleNamespace(supports_workflow=lambda: supports_workflow)
+    monkeypatch.setattr(world.service, "store", store)
+    with pytest.raises(ConfigurationError) as error:
+        engine(world, service, pipeline([]))
+    assert str(error.value) == f"Workflow scheduling requires {message}."
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("bounded-tenant-recovery")
+async def test_one_slot_left_continues_the_right_tenant(world):
+    w = world
+    other = await make_world(w.database)
+    first, user = await setup(w)
+    second, peer = await setup(other)
+    adapter = (
+        discover_plugins("eaief.workflow")["local"]
+        .factory(OPTIONS | {"tenant_limit": 2, "tick_limit": 3})
+        .bind(WorkflowAccess(w.service, (first, second)), pipeline([]))
+    )
+    held = []
+    for owner, service, ctx in ((w, first, user), (other, second, peer)):
+        old = engine(owner, service, pipeline([]))
+        group = [(await old.start(ctx, await intake(owner, ctx), str(i))).run for i in range(3)]
+        held.append(sorted(group, key=lambda r: r.id))
+    a, b = held
+    quotas = []
+
+    async def record(ctx, limit):
+        quotas.append((ctx.tenant, limit))
+
+    for expected in (a[:2] + b[:1], a[2:] + b[1:], a[:2] + b[:1]):
+        tick = await adapter.tick("live", sweep=record)
+        assert tick.failed == tuple((run, "storage-conflict") for run in expected)
+        assert not tick.processed
+    assert quotas == [
+        (first.tenant, 2),
+        (second.tenant, 1),
+        (first.tenant, 2),
+        (second.tenant, 2),
+        (first.tenant, 2),
+        (second.tenant, 1),
+    ]
+
+
+@pytest.mark.ac("WP13-A3")
+@pytest.mark.case("bounded-tenant-recovery")
+async def test_repeated_denial_and_engine_reconstruction(world):
+    w = world
+    service, ctx = await setup(w)
+    calls = []
+
+    def build():
+        return engine(w, service, pipeline(calls), tick_limit=1, tenant_limit=2)
+
+    live = build()
+    denied, ready = sorted(
+        [(await live.start(ctx, await intake(w, ctx), str(i))).run for i in range(2)],
+        key=lambda r: r.id,
+    )
+    await w.install(
+        permit("workflow.*"),
+        {
+            "id": "hold",
+            "effect": "forbid",
+            "action": "workflow.acquire",
+            "when": [{"attribute": "resource.id", "op": "equals", "value": denied.id}],
+        },
+    )
+    first = await live.tick("live")
+    assert first.failed == ((denied, "policy-denied"),) and not first.processed
+    assert await build().tick("rebuilt") == first  # #150: no position survives reconstruction.
+    assert not calls
+    second = await live.tick("live")
+    assert second.processed == (ready,) and not second.failed and len(calls) == 1
+    assert await live.tick("wrap") == first
+    assert (
+        sum(
+            r.action == "workflow.acquire" and r.outcome == "deny" and r.resource == denied
+            for r in await rows(w, PolicyAuditRecord)
+        )
+        == 3
+    )
