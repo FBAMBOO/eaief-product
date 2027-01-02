@@ -81,16 +81,36 @@ Use `tasks.cancel` with a `CancelTask` for a cancellation request.
 For a restart use `tasks.recover()` for one bounded sweep or run
 `tasks.serve()` as a managed worker. A sweep enumerates the configured
 tenants. A successor needs a valid lease and the same pipeline.
-Finish or cancel open tasks before an upgrade that changes the
-pipeline. A run opened before such an upgrade cannot be continued.
-A resume of a blocked task is refused as a policy denial, any other
-with a storage conflict (`Incompatible pipeline.`), and each recovery
-sweep reports the run as failed. You can still read every run.
-Use `tasks.cancel` to close a run in `blocked` or `awaiting_approval`.
-The new version cannot close a run caught mid-action in `executing`,
-`reconciling` or `validating`, even if cancellation moves it to
-`cancel_requested`. Close it with the version that opened it. That
-version can also close it on the upgraded store.
+Finish or cancel open tasks before an upgrade that changes the pipeline.
+A replacement can read a run opened by a different pipeline, but it cannot
+resume it. A resume of a blocked task is refused as a policy denial. Other
+resumes meet a storage conflict. When recovery attempts a held run it reports
+`storage-conflict` and leaves the run due.
+
+As the requester, use `tasks.cancel` to close a blocked task or a task waiting
+for approval. For a task in `executing`, `cancel_requested`, `reconciling` or
+`validating`, the replacement checks the opening pipeline's stored history,
+even if actions are now disabled. It can close a recognised embedded run when
+the broker refused the proposed action before queueing, stopped it before
+submission, verified its effect with a matching receipt, or completed a
+reversal. It can also close a validation after verified settlement, or an
+analysis without action stages or related action records, including a wait for
+human review. Cancellation leaves any external effect in place. It neither
+submits an action nor releases an answer.
+
+* `Reconcile outstanding execution before ending a task.` means the history
+  is recognised but the outcome is unproved. Check `pending_execution` in
+  the task view. An authorised operator can investigate the broker journal
+  and reconcile where possible. A queued execution, an expired lease or
+  an empty lookup on an action path cannot establish settlement.
+* `Incompatible pipeline.` on cancellation means the checkpoint history
+  is unrecognised. Use the version that opened the run to close a pipeline
+  built from your deployment's own stages.
+
+Once the outcome is proved, retry with a fresh cancellation key. An earlier
+accepted key still returns its original operation, even if that reply only
+recorded a cancellation request.
+
 Choose positive durations in seconds for leases, renewal, stages,
 tasks, retries and ticks. Renewal plus the stage duration must be
 strictly shorter than the lease. Configure the retry count, tenant

@@ -1485,7 +1485,7 @@ separate those measurements from the restored task results.
 #### PostgreSQL part count after the reversal split
 
 The counts below describe that checkpoint. The [current PostgreSQL partitions](development-manual.md#postgresql-partitions)
-have 30 parts per cell under rulings 278, 249.3, 302.3, 309.4, 311.2, 326 and 327.
+have 31 parts per cell after the upgrade split in ruling 335.
 
 With the eighth workflow part present, the combined guard run returned
 `assert 15 == 14` in `test_postgres_evidence_files_match_matrix_parts`
@@ -3318,3 +3318,61 @@ with “Incompatible pipeline.” The opening version can still cancel them. The
 confirmed this on SQLite and PostgreSQL 19. This is a limit of the containment.
 [Ruling 335, supplement 1](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8294178004)
 keeps the custom history outside the built-in layouts (#151).
+
+## Cancelling from a stored disposition (#137 and #149)
+
+[Ruling 335](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8294124907)
+and [supplement 1](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8294178004)
+apply to the four states at the action boundary. The tests use an English embedded
+inspection, a controlled clock and the simulator's own database. The opening
+engine hands over to one with a different tick interval or with actions disabled.
+The expected result in each positive row is a cancelled operation once, no stage
+invocation and no delivery. Each row first exercised the same request on the
+preceding product revision on SQLite and PostgreSQL 19.
+
+| Trigger | Before the path was enabled | Result with proof and result without it |
+|---|---|---|
+| Approval revoked before queueing. RUN-16 published the proposed request as refused | Held | Closed with the request digest. A conflicting execution link held it. |
+| Verified effect before RUN-16 published, in `executing` or already `cancel_requested` | Held | Closed with the proposal and execution. A fresh first cancel wrote both task edges in one transaction. Replay of the earlier key returned its running reply. Withholding the receipt kept the run open. |
+| RUN-16 published, in `validating` or `reconciling` after a lost reply | Held even after verification | One submission and one effect. Recovery reported the unknown effect twice. Independent reconciliation supplied the missing readback and a fresh request closed it. Both replacement configurations gave the same results. |
+| A reversal linked after the parent was verified | Held after reversal | The queued child prevented closure and appeared in the view. The verified child with its own matching receipt permitted closure. |
+| Validation before or during human review without actions, or after RUN-17 settled an action | Held | The structural analysis path closed in both positions. An unresolved approval prevented it. Post-settlement validation still required the receipt. |
+| A worker paused before submission | Held even after a broker stop | An empty lookup and a durable queue were each held. A journalled pre-submit cancellation allowed closure. The late worker could not submit. |
+| Deployment-defined stages with no declared settlement | Incompatible pipeline | Still refused, with the same work position and two reported sweeps (#151). |
+
+The shared reader compares the numbered analysis and action layouts with the
+run revisions, stage bindings and task digests. It reads the current proposal,
+intent, dispatch if published, execution journal and reversal links inside
+the authorised writer. The view is no authority to close. A successful closure
+records its references and digests in the existing change audit. A refusal
+leaves task and operation heads, due time, lease, timer, human step, key and
+task event stream unchanged. Policy checks may still be audited.
+
+### Investigation at submission and containment
+
+The [investigation of #137](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8291378977)
+covers version pinning and termination. Two further source and test searches ran
+together. No upstream code was copied or run.
+
+* At submission, Kubernetes [apimachinery at f063842](https://github.com/kubernetes/apimachinery/blob/f063842c6ab9ac1e4c4cc55a48cfc4daa74407c9/pkg/api/validation/objectmeta.go#L336-L343)
+  checks the **old** deletion timestamp when validating the update. It rejects
+  a newly added finalizer even if the caller saw an earlier state. The
+  [tests](https://github.com/kubernetes/apimachinery/blob/f063842c6ab9ac1e4c4cc55a48cfc4daa74407c9/pkg/api/validation/objectmeta_test.go#L368-L405)
+  allow removal and additions before deletion. This guards metadata. It cannot
+  recall an external effect. Here the broker must check the journal again under
+  the target claim before allowing a late worker to send.
+* At containment, Kubernetes [client-go at 1bb406b](https://github.com/kubernetes/client-go/blob/1bb406b789ffb5f131e72ac1f1678f03f1031f1f/tools/cache/delta_fifo.go#L369-L385)
+  requires population and a drained initial batch. Its [tests](https://github.com/kubernetes/client-go/blob/1bb406b789ffb5f131e72ac1f1678f03f1031f1f/tools/cache/delta_fifo_test.go#L880-L943)
+  distinguish a fresh empty queue from an observed empty list. A queue can
+  change again. Here a bound analysis history establishes the absence of an
+  action stage, and the writer independently checks for conflicting records.
+  A missing execution on an action path cannot establish that absence.
+
+### Limits
+
+The tests use one code and schema revision per trial and a simulated late
+worker. They establish neither compatibility with arbitrary binaries nor a
+generic declaration for custom stages. A new built-in layout requires its own
+descriptor. The digest check on acquisition and the ordering of recovery
+remain unchanged. A permanently unprovable action can remain due (#148).
+No upstream test suite, real instrument or site data was used.
