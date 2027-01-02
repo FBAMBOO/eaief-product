@@ -159,7 +159,11 @@ async def altered_histories(w, ctx, old, new, op, command):
     """Compare the raw reader and its delivered decision at each short circuit."""
     from dataclasses import asdict
 
-    from eaief.adapters.storage.records import RevisionRepository
+    from sqlalchemy import insert
+
+    from eaief.adapters.storage.records import RevisionRepository, revision_values
+    from eaief.adapters.storage.schema import revisions
+    from eaief.kernel.canonical import canonical_json
     from eaief.kernel.errors import MissingRecord, StorageIntegrity
     from eaief.ports.workflow import Settlement
     from eaief.services import task_settlement
@@ -182,25 +186,36 @@ async def altered_histories(w, ctx, old, new, op, command):
         )
     )
 
-    async def check(records, expected):
+    async def check(records, expected, *, overflow=None):
         unit = await w.database.store.begin(ctx)
         try:
             for row in records:
-                await (await unit.repository(type(row))).append(row, row.revision - 1)
+                if row is overflow:
+                    data = row.model_dump(mode="json", by_alias=True)
+                    data["created_at"] = "0001-01-01T00:00:00+23:00"
+                    values = revision_values(row, canonical_json(data))
+                    await unit.scope.db.execute(insert(revisions).values(values))
+                else:
+                    await (await unit.repository(type(row))).append(row, row.revision - 1)
             for method, args in (("_analysis", (history, task)), ("disposition", (run, task))):
                 outcomes = []
                 for reader in (settlement, task_settlement):
                     try:
                         outcomes.append(await getattr(reader, method)(unit, *args))
-                    except (MissingRecord, StorageIntegrity) as exc:
+                    except (MissingRecord, StorageIntegrity, OverflowError) as exc:
                         outcomes.append((type(exc), exc.args))
                 assert outcomes[0] == outcomes[1]
                 if expected is MissingRecord and method == "disposition":
                     assert outcomes[0] == Settlement()
-                elif expected in (MissingRecord, StorageIntegrity):
+                elif expected in (MissingRecord, StorageIntegrity, OverflowError):
                     assert outcomes[0][0] is expected
                 else:
                     assert outcomes[0] == expected
+            if overflow is not None:
+                repo = await unit.repository(type(overflow))
+                kind = "plan" if isinstance(overflow, m.Plan) else "execution"
+                key = Ref(kind, overflow.id, overflow.revision, ctx.tenant)
+                assert await repo.get_many((key,)) == {}
         finally:
             await unit.rollback()
 
@@ -229,6 +244,25 @@ async def altered_histories(w, ctx, old, new, op, command):
     await check((own, before, target), MissingRecord)
     await check((own, initial, after), Settlement(Ref("execution", initial.id, 1, ctx.tenant)))
 
+    # UTC conversion of this damaged row underflows. Only an ordered read can
+    # decide whether that error is observable, even when the key was prefetched.
+    broken = revise(last, plan=asdict(other.plan))
+    earlier = revise(first, plan=asdict(other.plan))
+    found = Settlement(Ref("execution", initial.id, 1, ctx.tenant))
+    await check((own, unrelated, initial, broken), found, overflow=unrelated)
+    await check((own, unrelated, earlier, target), OverflowError, overflow=unrelated)
+
+    # Both execution heads point elsewhere. Only the receipts reach revision 1.
+    other_head = revise(other, revision=2)
+    rows = (own, unrelated, execution, latest, other, other_head)
+    _, _, another_receipt, *_ = other_action(w)
+    left, right = sorted((receipt, another_receipt), key=lambda row: row.id)
+    bad = replace(receipt.execution, id=other.id)
+    good = receipt.execution
+    for one, two, expected in ((good, bad, Settlement()), (bad, good, OverflowError)):
+        receipts = (revise(left, execution=asdict(one)), revise(right, execution=asdict(two)))
+        await check((*rows, *receipts), expected, overflow=other)
+
     # A faulty adapter can omit a hit or return a different row under the requested key.
     for wrong in (None, superseding, revise(plan, tenant="studio"), unrelated):
 
@@ -242,14 +276,13 @@ async def altered_histories(w, ctx, old, new, op, command):
     # A later unreadable plan must not pre-empt an earlier pending execution.
     read = RevisionRepository._read
 
-    async def refuse(repo, row):
+    async def refuse(repo, row, **kwargs):
         if row["identifier"] == unrelated.id:
             raise StorageIntegrity("Unreadable plan.")
-        return await read(repo, row)
+        return await read(repo, row, **kwargs)
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(RevisionRepository, "_read", refuse)
-        broken = revise(last, plan=asdict(other.plan))
         await check(
             (own, unrelated, initial, broken),
             Settlement(Ref("execution", initial.id, 1, ctx.tenant)),

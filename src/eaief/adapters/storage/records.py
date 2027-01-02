@@ -117,7 +117,17 @@ class RevisionRepository(Repository[R]):
         self.model = model
         self.filter = and_(revisions.c.tenant == scope.tenant, revisions.c.model == model.__name__)
 
-    async def _decode(self, raw: bytes) -> R:
+    async def _decode(self, raw: bytes, *, prefetch: bool = False) -> R:
+        def from_wire(registry: PayloadRegistry | None = None) -> R:
+            # Only synchronous model decoding is speculative. Registry reads,
+            # deadlines and SQL execution stay outside this exception boundary.
+            try:
+                return decode(self.model, raw, self.scope, registry)
+            except Exception:
+                if not prefetch:
+                    raise
+                raise StorageIntegrity("Undecodable prefetched revision.") from None
+
         if self.model is InformationObject:
             try:
                 payload = json.loads(raw)["payload"]
@@ -130,16 +140,16 @@ class RevisionRepository(Repository[R]):
                         name,
                         revision,
                     )
-                    return decode(self.model, raw, self.scope, registry)
+                    return from_wire(registry)
             except (ValueError, KeyError, TypeError, RecursionError):
                 raise StorageIntegrity("Invalid information payload envelope.") from None
-        return decode(self.model, raw, self.scope)
+        return from_wire()
 
-    async def _read(self, row: Mapping[str, object] | RowMapping) -> R:
+    async def _read(self, row: Mapping[str, object] | RowMapping, *, prefetch: bool = False) -> R:
         raw = row["wire"]
         if not isinstance(raw, bytes):
             raise StorageIntegrity("Invalid stored wire bytes.")
-        record = await self._decode(raw)
+        record = await self._decode(raw, prefetch=prefetch)
         if (record.id, record.revision, record.digest) != (
             row["identifier"],
             row["revision"],
@@ -187,7 +197,7 @@ class RevisionRepository(Repository[R]):
                 for row in (await self.scope.db.execute(query)).mappings():
                     ref = keys[row["identifier"], row["revision"]]
                     try:
-                        result[ref] = await self._read(row)
+                        result[ref] = await self._read(row, prefetch=True)
                     except StorageIntegrity:
                         # An earlier match may stop the caller before this record.
                         continue

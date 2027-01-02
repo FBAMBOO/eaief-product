@@ -204,9 +204,15 @@ async def test_lease_fences_and_transaction_boundaries(database):
         await unit.commit()
 
 
-async def test_read_validates_custom_payloads_against_the_authoritative_tenant_registry(database):
-    from eaief.adapters.storage import SQLStore
-    from eaief.kernel.errors import StorageIntegrity
+async def test_read_validates_custom_payloads_against_the_authoritative_tenant_registry(
+    database, monkeypatch
+):
+    from asyncio import CancelledError
+
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from eaief.adapters.storage import SQLStore, records
+    from eaief.kernel.errors import OperationTimeout, StorageIntegrity
     from eaief.kernel.refs import Ref
     from eaief.model import InformationObject, JsonObject, PayloadRegistry, TypeDefinition
     from tests.unit.test_revision_digest import example_json
@@ -243,6 +249,22 @@ async def test_read_validates_custom_payloads_against_the_authoritative_tenant_r
             await repo.get(ref)
     async with transaction(store, ctx, write=False) as unit:
         assert await (await unit.repository(InformationObject)).get(ref) == record
+
+    # Only bad rows are optional. Registry I/O failures must leave the bulk read.
+    for fault, expected in (
+        (OperationTimeout, OperationTimeout),
+        (CancelledError, CancelledError),
+        (OSError, StorageError),
+        (SQLAlchemyError, StorageError),
+    ):
+
+        async def fail(*args, fault=fault):
+            raise fault("Registry unavailable.")
+
+        monkeypatch.setattr(records, "payload_registry", fail)
+        with pytest.raises(expected):
+            async with transaction(store, ctx, write=False) as unit:
+                await (await unit.repository(InformationObject)).get_many((ref,))
 
 
 async def test_feedback_reference_must_have_the_registered_kind(database):
