@@ -4,7 +4,7 @@ import json
 from collections.abc import Mapping
 from typing import TypeVar
 
-from sqlalchemy import RowMapping, and_, distinct, func, insert, select
+from sqlalchemy import RowMapping, and_, distinct, func, insert, select, tuple_
 
 from eaief.kernel.canonical import canonical_json
 from eaief.kernel.errors import (
@@ -152,11 +152,14 @@ class RevisionRepository(Repository[R]):
             raise StorageIntegrity("The stored state disagrees with the revision.")
         return record
 
+    def _visible(self, ref: Ref) -> bool:
+        return ref.tenant == self.scope.tenant and ref.kind == KINDS.get(
+            self.model.prefix, "other_registered"
+        )
+
     async def get(self, ref: Ref) -> R:
         with self.scope.operation():
-            if ref.tenant != self.scope.tenant or ref.kind != KINDS.get(
-                self.model.prefix, "other_registered"
-            ):
+            if not self._visible(ref):
                 raise MissingRecord("Revision unavailable.")
             query = select(revisions).where(
                 self.filter, revisions.c.identifier == ref.id, revisions.c.revision == ref.revision
@@ -165,6 +168,30 @@ class RevisionRepository(Repository[R]):
             if row is None:
                 raise MissingRecord("Revision unavailable.")
             return await self._read(row)
+
+    async def get_many(self, refs: tuple[Ref, ...]) -> dict[Ref, R]:
+        """Fetch exact visible revisions. Leave invalid rows to the ordered get path."""
+        with self.scope.operation():
+            # Two parameters per key plus tenant and model, well below SQLite's limit.
+            # Defer revisions outside the portable SQL integer range to a single get.
+            keys = {
+                (ref.id, ref.revision): ref
+                for ref in refs
+                if self._visible(ref) and ref.revision <= 2**31 - 1
+            }
+            ordered = list(keys)
+            result = {}
+            pair = tuple_(revisions.c.identifier, revisions.c.revision)
+            for start in range(0, len(ordered), 100):
+                query = select(revisions).where(self.filter, pair.in_(ordered[start : start + 100]))
+                for row in (await self.scope.db.execute(query)).mappings():
+                    ref = keys[row["identifier"], row["revision"]]
+                    try:
+                        result[ref] = await self._read(row)
+                    except StorageIntegrity:
+                        # An earlier match may stop the caller before this record.
+                        continue
+            return result
 
     async def append(self, record: R, expected_revision: int) -> None:
         with self.scope.operation(write=True):

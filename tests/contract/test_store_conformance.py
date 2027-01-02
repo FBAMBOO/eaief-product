@@ -237,8 +237,10 @@ async def test_read_validates_custom_payloads_against_the_authoritative_tenant_r
     async with transaction(store, ctx) as unit:
         await (await unit.repository(InformationObject)).append(record, 0)
     async with transaction(database.store, ctx, write=False) as unit:
+        repo = await unit.repository(InformationObject)
+        assert await repo.get_many((ref,)) == {}
         with pytest.raises(StorageIntegrity):
-            await (await unit.repository(InformationObject)).get(ref)
+            await repo.get(ref)
     async with transaction(store, ctx, write=False) as unit:
         assert await (await unit.repository(InformationObject)).get(ref) == record
 
@@ -260,3 +262,42 @@ async def test_feedback_reference_must_have_the_registered_kind(database):
         assert await repo.get(ref) == record
         with pytest.raises(MissingRecord):
             await repo.get(replace(ref, kind="other_registered"))
+
+
+async def test_bulk_reader_matches_exact_revisions(database):
+    """The optional map and ordered fallback together must agree with each single read."""
+    from dataclasses import replace
+
+    from eaief.ports.storage import BulkReader
+    from tests.storage.examples import changed
+
+    ctx = context()
+    ex = Examples(database.clock, ctx)
+    first = ex.prompt()
+    second = changed(first, revision=2, text="New reading")
+    records = (first, second, *(ex.prompt() for _ in range(101)))
+    refs = tuple(map(reference, records))
+    foreign = replace(refs[0], tenant="studio")
+    async with transaction(database.store, context("studio")) as unit:
+        repo = await unit.repository(OriginalPrompt)
+        await repo.append(changed(first, tenant="studio", text="Separate reading"), 0)
+    async with transaction(database.store, ctx) as unit:
+        repo = await unit.repository(OriginalPrompt)
+        for row in records:
+            await repo.append(row, row.revision - 1)
+    async with transaction(database.store, ctx, write=False) as unit:
+        repo = await unit.repository(OriginalPrompt)
+        assert isinstance(repo, BulkReader)
+        missing = replace(refs[0], revision=3)
+        other_kind = replace(refs[1], kind="plan")
+        assert await repo.get_many(()) == {}
+        inputs = (foreign, *refs, missing, refs[0], other_kind)
+        hits = await repo.get_many(inputs)
+        assert hits.keys() <= set(refs)
+        for key, row in zip(refs, records, strict=True):
+            actual = hits[key] if key in hits else await repo.get(key)
+            assert actual == await repo.get(key) == row
+        for key in (missing, other_kind, foreign):
+            assert await repo.get_many((key,)) == {}
+            with pytest.raises(MissingRecord):
+                await repo.get(key)

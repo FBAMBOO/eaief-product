@@ -6,7 +6,7 @@ from eaief.kernel.context import RequestContext
 from eaief.kernel.errors import MissingRecord, StorageConflict
 from eaief.kernel.refs import Ref
 from eaief.model import AuditRecord, Command, Event, Revision
-from eaief.ports.storage import BlobStore, Store, transaction
+from eaief.ports.storage import BlobStore, BulkReader, Store, transaction
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,10 @@ async def check_storage(store: Store, example: StorageExample) -> None:
             await repo.get(ref) == record and await repo.history(ref.id) == (record,),
             "Revision did not round trip.",
         )
+        if isinstance(repo, BulkReader):
+            hits = await repo.get_many((ref, ref))
+            require(not hits or hits == {ref: record}, "Prefetch disagrees with get.")
+            require(not await repo.get_many(()), "Empty prefetch returned a record.")
         require(
             record in await repo.list() and await repo.count() >= 1,
             "Enumeration lost the aggregate.",
@@ -79,6 +83,8 @@ async def check_storage(store: Store, example: StorageExample) -> None:
     async with transaction(store, example.other, write=False) as unit:
         repo = await unit.repository(type(record))
         require(await repo.history(ref.id) == (), "Another tenant saw revision history.")
+        if isinstance(repo, BulkReader):
+            require(not await repo.get_many((ref,)), "Prefetch crossed tenant boundaries.")
         try:
             await repo.get(ref)
         except MissingRecord:
