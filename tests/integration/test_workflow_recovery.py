@@ -420,6 +420,14 @@ async def test_serving_and_recovery_share_one_traversal(world, tmp_path, monkeyp
         claimed, entered = anyio.Event(), anyio.Event()
         attempts, results = [], []
         tick, acquire = tasks.workflow.tick, tasks.workflow.acquire
+        discover = tasks.workflow._discover
+        discovered = anyio.Event()
+
+        async def read_page(*args):
+            page = await discover(*args)
+            if claimed.is_set():
+                discovered.set()
+            return page
 
         async def record(holder, *, sweep):
             if claimed.is_set():
@@ -432,9 +440,14 @@ async def test_serving_and_recovery_share_one_traversal(world, tmp_path, monkeyp
             attempts.append(run)
             if len(attempts) == 1:
                 claimed.set()
-                await entered.wait()
+                # The ledger sweep precedes discovery. Entry alone cannot prove exclusion.
+                with anyio.fail_after(4):
+                    await entered.wait()
+                    if not tasks.workflow._tick_lock.statistics().tasks_waiting:
+                        await discovered.wait()
             return await acquire(run, holder)
 
+        monkeypatch.setattr(tasks.workflow, "_discover", read_page)
         monkeypatch.setattr(tasks.workflow, "tick", record)
         monkeypatch.setattr(tasks.workflow, "acquire", pause)
         with anyio.fail_after(60):
