@@ -402,6 +402,47 @@ async def test_recovery_keeps_the_discovered_bounds_across_changes(world, monkey
 
 
 @pytest.mark.ac("WP13-A3")
+@pytest.mark.case("recovery-short-page")
+async def test_short_page_wraps_before_a_run_moves_into_the_old_suffix(world):
+    from sqlalchemy import delete, text, update
+
+    from eaief.adapters.storage.schema import workflow_indexes
+    from eaief.adapters.storage.workflow import ticks
+    from eaief.ports import transaction
+
+    w = world
+    service, ctx = await setup(w)
+    old = engine(w, service, pipeline([]))
+    live = engine(w, service, pipeline([]), tick_limit=2)
+    clock = w.database.clock
+    runs = [(await old.start(ctx, await intake(w, ctx), str(i))).run for i in range(3)]
+    a, b, c = sorted(runs, key=lambda run: run.id)
+    clock.advance(timedelta(seconds=2))
+    upper = (await old.start(ctx, await intake(w, ctx), "upper")).run
+
+    async def page():
+        tick = await live.tick("live")
+        assert not tick.processed
+        assert all(code == "storage-conflict" for _, code in tick.failed)
+        return [run for run, _ in tick.failed]
+
+    assert await page() == [a, b]
+    work = workflow_indexes["workflow_work"]
+    async with w.database.admin.begin() as conn:
+        if w.database.name == "postgres":
+            await conn.execute(text("SELECT eaief_bind_tenant(:tenant)"), {"tenant": ctx.tenant})
+        removed = await conn.execute(delete(work).filter_by(tenant=ctx.tenant, run=upper.id))
+        assert removed.rowcount == 1
+    assert await page() == [c]
+    # Without an immediate wrap this new key would make the old suffix nonempty again.
+    async with transaction(w.database.store, ctx) as unit:
+        await unit.scope.db.execute(
+            update(work).filter_by(tenant=ctx.tenant, run=a.id).values(due=ticks(clock.now()) - 1)
+        )
+    assert [await page(), await page()] == [[b, c], [a]]
+
+
+@pytest.mark.ac("WP13-A3")
 @pytest.mark.case("overlapping-recovery")
 async def test_serving_and_recovery_share_one_traversal(world, tmp_path, monkeypatch):
     from dataclasses import replace
