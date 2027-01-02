@@ -212,6 +212,8 @@ def after_upgrade(state, actions):
         else:
             if state == "cancel_requested":
                 assert operation == accepted and await tasks.cancel(ctx, first) == accepted
+            if actions and state == "reconciling":
+                await newer_plan(w, ctx, original, tasks, op, action, execution, cancel("opening"))
             if state == "reconciling":
                 await held_cancel(w, ctx, tasks, op, cancel("fresh"))
                 assert (
@@ -232,6 +234,8 @@ def after_upgrade(state, actions):
                 assert len(receipts) == 1 and ledger[1] == effects
                 assert [call[1] for call in ledger[0] if call[0] == "submit"] == [execution.id]
             await missing_receipt(w, ctx, tasks, op, execution)
+            if actions and state == "validating":
+                await newer_plan(w, ctx, original, tasks, op, action, execution, cancel("opening"))
             await closed_once(w, ctx, tasks, op, cancel("proved"), execution)
             if state == "cancel_requested":
                 assert await tasks.cancel(ctx, first) == accepted
@@ -252,6 +256,32 @@ def after_upgrade(state, actions):
         assert await w.chain() > 0
 
     return exercise
+
+
+async def newer_plan(w, ctx, original, tasks, op, action, execution, command):
+    from eaief.services.execution.journal import execution_ref
+    from tests.workflow.submission import supersede
+
+    await supersede(w, action)
+    (plan,) = await rows(w, m.Plan)
+    assert plan.previous == execution.plan
+    opening = await original.read(ctx, op.task)
+    if execution.state == "unknown_effect":
+        assert opening.pending_execution == execution_ref(execution)
+        await held_cancel(w, ctx, original, op, command)
+    else:
+        assert opening.pending_execution is None
+
+        def interrupt(point, target):
+            assert point == "intermediate" and target.id == op.task.id
+            raise Crash
+
+        # Stop the opening writer after it accepts this same evidence.
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(original.workflow, "barrier", interrupt)
+            with pytest.raises(Crash):
+                await original.cancel(ctx, command)
+    assert await tasks.read(ctx, op.task) == opening
 
 
 async def snapshot(w, ctx, op, request_id, review_wait=False):

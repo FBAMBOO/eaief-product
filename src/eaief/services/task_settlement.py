@@ -22,7 +22,6 @@ from eaief.ports.workflow_storage import proposed_action
 from eaief.services.execution.effects import standing_effects
 from eaief.services.execution.journal import Point, execution_ref
 from eaief.services.planning import action_digest
-from eaief.services.planning.service import current_plan
 from eaief.services.requirements.store import reference
 from eaief.services.task_layout import History, recognise
 
@@ -78,7 +77,7 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
         or bound.action_digest != action_digest(intent)
         or action_digest(bound) != bound.action_digest
         or bound.idempotency_key != request.idempotency_key
-        or (await current_plan(unit, intent.plan)).task != anchor
+        or (await (await unit.repository(Plan)).get(intent.plan)).task != anchor
     ):
         return Settlement()
 
