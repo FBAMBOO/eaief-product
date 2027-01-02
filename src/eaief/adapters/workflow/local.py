@@ -46,6 +46,8 @@ from eaief.ports.storage import Idempotency, SecurityUnit, require_lease
 from eaief.ports.workflow import Access, Advance, Barrier, Invocation, Stage, Step
 from eaief.ports.workflow_storage import (
     DispatchStatus,
+    DueKey,
+    DuePage,
     WorkflowStore,
     dispatch_status,
     proposed_action,
@@ -185,6 +187,8 @@ class Local:
         )
         self._services = {c.tenant: c for c in access.coordinators}
         self._rotation = 0
+        self._tick_lock = anyio.Lock()
+        self._positions: dict[str, tuple[DueKey, DueKey]] = {}
 
     def _service(self, run: Ref) -> RequestContext:
         if run.tenant not in self._services:
@@ -864,10 +868,28 @@ class Local:
         ):
             raise InvalidValue("Invalid workflow stage result.")
 
+    async def _discover(self, ctx: RequestContext, target: Ref, limit: int) -> DuePage | None:
+        after, upper = self._positions.get(ctx.tenant, (None, None))
+        async with self.access.open(ctx, "recover", target, write=False) as (unit, _):
+            data = await workflow_data(unit)
+            now = self.access.clock.now()
+            page = await data.due_page(now, limit, after=after, upper=upper)
+            if page is None and after is not None:
+                # The remaining keys vanished. Wrap once, before charging any attempt.
+                page = await data.due_page(now, limit, after=None, upper=None)
+            return page
+
     async def tick(
         self, holder: str, *, sweep: Callable[[RequestContext, int], Awaitable[None]] | None = None
     ) -> Tick:
         """Rotate tenants and cap attempts, including lost claims, on every recovery pass."""
+        # A concurrent recover and serve must not discover from the same position.
+        async with self._tick_lock:
+            return await self._tick(holder, sweep)
+
+    async def _tick(
+        self, holder: str, sweep: Callable[[RequestContext, int], Awaitable[None]] | None
+    ) -> Tick:
         processed = []
         failed = []
         remaining = self.options.tick_limit
@@ -876,20 +898,30 @@ class Local:
         for offset, ctx in enumerate(services[start:] + services[:start]):
             target = Ref("other_registered", ctx.tenant, 1, ctx.tenant)
             self._rotation = (start + offset + 1) % len(services)
+            limit = min(remaining, self.options.tenant_limit)
             try:
                 if sweep is not None:
-                    await sweep(ctx, min(remaining, self.options.tenant_limit))
-                async with self.access.open(ctx, "recover", target, write=False) as (unit, _):
-                    runs = await (await workflow_data(unit)).due(
-                        self.access.clock.now(), min(remaining, self.options.tenant_limit)
-                    )
+                    await sweep(ctx, limit)
+                page = await self._discover(ctx, target, limit)
             except EAIEFError as exc:
                 failed.append((target, exc.code))
-                runs = ()
-            if not runs:
+                page = None
+            else:
+                if page is None:
+                    self._positions.pop(ctx.tenant, None)
+            if page is None:
                 remaining -= 1
-            for run in runs:
+                if not remaining:
+                    break
+                continue
+            for index, (key, run) in enumerate(page.entries, 1):
                 remaining -= 1
+                # Charge even a refused claim. A lease or stage may move the stored key.
+                short_end = len(page.entries) < limit and index == len(page.entries)
+                if key == page.upper or short_end:
+                    self._positions.pop(ctx.tenant, None)
+                else:
+                    self._positions[ctx.tenant] = key, page.upper
                 try:
                     lease = await self.acquire(run, holder)
                     await self.resume(ctx, run, lease)
