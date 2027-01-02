@@ -63,3 +63,9 @@ async def test_embedded_layout_guard(world, tmp_path):
             )
 
     await embedded_analysis(world, "action-approved", tmp_path, interruption=check)
+
+
+async def test_foreign_analysis_statement_count(world, tmp_path):
+    from tests.workflow.read_cost import compare_cost, validating
+
+    await validating(world, tmp_path, compare_cost)
