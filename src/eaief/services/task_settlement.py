@@ -158,6 +158,10 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
         ):
             return held
     proof = ((reference(request), request.digest), (execution_ref(parent), parent.digest))
+    if parent.state in ("cancelled_before_submit", "failed_pre_submit"):
+        if await _stopped(unit, parent):
+            return Settlement(proof=proof)
+        return held
     receipt = await _receipt(unit, parent)
     if receipt is None:
         return held
@@ -253,3 +257,25 @@ async def _analysis(unit: SecurityUnit, history: History, task: Task) -> Settlem
         if (await plans.get(approval.binding.plan)).task.id == task.id:
             return Settlement()
     return Settlement(proof=((reference(validation), validation.digest),))
+
+
+async def _stopped(unit: SecurityUnit, row: Execution) -> bool:
+    """Prove an uninterrupted queue history ending before any permission to send."""
+    data = await action_data(unit)
+    for revision in range(1, row.revision + 1):
+        link = await data.get("execution-journal", row.id, revision)
+        if not link or link.target != replace(execution_ref(row), revision=revision):
+            return False
+        point = link.document.unpack().get("point")
+        if revision == 1:
+            if point != Point.QUEUED:
+                return False
+        elif revision == row.revision:
+            return point == (
+                Point.CANCEL_OBSERVED
+                if row.state == "cancelled_before_submit"
+                else Point.PRE_SUBMIT_STOPPED
+            )
+        elif point not in (Point.LEASE_ACQUIRED, Point.PRE_SUBMIT_STOPPED):
+            return False
+    return False

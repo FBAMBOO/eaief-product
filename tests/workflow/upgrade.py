@@ -41,6 +41,8 @@ async def reach(w, ctx, tasks, op, command, action, state):
     await advance()
     assert (await tasks.read(ctx, op.task)).task.state == "executing"
 
+    if state == "stopped":
+        return
     if state in ("executing", "cancel_requested"):
         request = action.broker.request
 
@@ -100,6 +102,11 @@ def after_upgrade(state, actions):
             return m.CancelTask(
                 **meta(w, "cmd"), task=op.task, idempotency_key=key, reason="End the inspection"
             )
+
+        if state == "stopped":
+            await before_submission(w, ctx, original, tasks, op, action, cancel)
+            assert len(sent) == 1
+            return
 
         first = cancel("first")
         if state == "cancel_requested":
@@ -416,7 +423,27 @@ async def check_layout(w, original, op, run, task):
     layout = ACTIONS if original.actions else ANALYSIS
     stages = original.workflow.stages
     assert tuple(s.name for s in stages) == layout.stages
-    assert all(s.version == "1" and s.iteration == 0 and s.prepare is not None for s in stages)
+    assert all(
+        s.version == "1" and s.iteration == 0 and s.prepare is not None and s.signal is None
+        for s in stages
+    )
+    assert [s.name for s in stages if s.resume_question] == (["RUN-15"] if original.actions else [])
+    assert [(s.name, s.after_answer) for s in stages if s.after_answer is not None] == [
+        (name, 4)
+        for name in layout.stages
+        if name
+        in {
+            "RUN-08",
+            "RUN-11",
+            "RUN-12",
+            "RUN-13",
+            "RUN-14",
+            "RUN-15",
+            "RUN-17",
+            "RUN-18",
+            "RUN-19",
+        }
+    ]
     assert [(s.proposal, s.settles, s.name) for s in stages if s.settles] == (
         [layout.roles] if layout.roles else []
     )
@@ -429,6 +456,21 @@ async def closed_once(w, ctx, tasks, op, command, evidence, review_wait=False):
     from eaief.adapters.storage.schema import audit_entries
 
     run, task, operation = await position(w, op, review_wait=review_wait)
+    if task.state == "executing":
+        # A fault between the two edges must roll back the key, lease, revisions
+        # and both event streams. The same key can then complete the change.
+        def interrupt(point, target):
+            if point == "intermediate":
+                assert target.id == task.id
+                raise Crash
+
+        key = digest(["cancel", command.idempotency_key])
+        before = await snapshot(w, ctx, op, key)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(tasks.workflow, "barrier", interrupt)
+            with pytest.raises(Crash):
+                await tasks.cancel(ctx, command)
+        assert await snapshot(w, ctx, op, key) == before
     reply = await tasks.cancel(ctx, command)
     head, stopped, closed = await position(w, op, review_wait=review_wait)
     assert reply == closed and closed.status == stopped.state == "cancelled"
@@ -515,3 +557,58 @@ async def missing_receipt(w, ctx, tasks, op, execution):
             op,
             "Reconcile outstanding execution before ending a task.",
         )
+
+
+async def before_submission(w, ctx, original, tasks, op, action, cancel):
+    from eaief.services.execution.journal import execution_ref
+
+    assert not await rows(w, m.Execution)
+    await held_cancel(w, ctx, tasks, op, cancel("empty"))
+    for _ in range(2):
+        tick = await tasks.workflow.tick("replacement")
+        assert tick.failed == ((op.run, "storage-conflict"),) and not tick.processed
+    # The old engine can still run. Stop after the queue is durable but before
+    # the submission worker has acquired its target.
+    late = []
+    submit = action.broker.submit
+
+    async def interrupt(*args):
+        late.append(args)
+        raise Crash
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(action.broker, "submit", interrupt)
+        lease = await original.workflow.acquire(op.run, "worker")
+        with pytest.raises(Crash):
+            await original.workflow.advance(ctx, op.run, lease)
+    (queued,) = await rows(w, m.Execution)
+    assert queued.state == "queued" and late[0][1] == execution_ref(queued)
+    assert (await tasks.read(ctx, op.task)).pending_execution == execution_ref(queued)
+    marks = await rows(w, m.StageCheckpoint)
+    assert not any(mark.stage == "RUN-16" for mark in marks)
+    await held_cancel(w, ctx, tasks, op, cancel("queued"))
+    await recovery(w, tasks.workflow, op)
+    stopped = await action.broker.cancel(w.request(), execution_ref(queued))
+    assert stopped.state == "cancelled_before_submit"
+    await closed_once(w, ctx, tasks, op, cancel("stopped"), stopped)
+    # Force the late worker to enter with its old queued read. The second read
+    # under the broker's target claim must refuse the external submission.
+    read = action.broker.read
+
+    async def stale(caller, target):
+        assert target == execution_ref(queued)
+        return queued
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(action.broker, "read", stale)
+        assert await submit(*late[0]) == stopped
+    assert await read(w.request(), execution_ref(queued)) == stopped
+    with pytest.raises(StorageConflict):
+        await original.workflow.advance(ctx, op.run, lease)
+    assert await rows(w, m.Execution) == (stopped,)
+    assert await rows(w, m.StageCheckpoint) == marks
+    assert not await rows(w, m.Receipt)
+    assert external(action.instrument.path) == ([], [])
+    with pytest.raises(MissingRecord):
+        await tasks.delivered(ctx, op.task)
+    assert await w.chain() > 0

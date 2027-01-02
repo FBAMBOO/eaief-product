@@ -17,6 +17,7 @@ pytestmark = [
     ("state", "actions"),
     [
         ("reversed", False),
+        ("stopped", False),
         ("refused", False),
         ("settled", False),
         ("executing", True),
