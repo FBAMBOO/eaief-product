@@ -3521,3 +3521,80 @@ or stage span for that refusal. The audit recorded a permit for
 `workflow.acquire`, with no outcome for the conflict. Checkpoints stayed
 unchanged. Direct recovery returned the failure. Operator reporting
 remains a separate decision.
+
+## Recovery and proof job corrections (ruling 343)
+
+The [review of the first head](https://github.com/FBAMBOO/eaief-product/pull/158#issuecomment-8301142287)
+also found one remaining single pull in the PostgreSQL 19 proof job.
+The [setup investigation](#postgresql-setup-154) applies here too. A
+stand-in that failed twice stopped the original step on its first call.
+The proof job now uses the same three attempts and 15 s and 30 s pauses
+as the parts. The extracted step succeeded on the third call, failed
+after three failures and needed no pause on immediate success. The
+shared guard checks image selection, order, retry and final failure.
+
+### Overlapping callers
+
+With the sweep lock removed, the test should catch two callers reading
+the same page. The reviewer saw only three failures in eight trials on
+SQLite and none in seven on PostgreSQL. The first claim could proceed
+while the second caller still swept the ledger. Hold the first claim
+until the second caller queues on the lock or finishes discovery, with
+a four-second limit. The unlocked copy repeats an attempt. With the
+lock, serving and direct recovery cover two ordered traversals with
+each held run reported once per traversal.
+
+### Older stores
+
+A store that declared indexing and renewal but lacked
+`supports_due_pages` should have received the ordered-page diagnostic.
+It failed the expanded protocol check first and got the renewal
+diagnostic. Removing a method from an already recognised store class
+can miss this because the runtime protocol caches matches. Check the
+original declaration before requiring the expanded protocol and a
+callable, positive page declaration. A separate legacy type now gets
+the exact page message. Declining the original capability still gets
+the renewal message. Both SQL stores bind with the original options.
+
+### Re-entering a running sweep
+
+A stage that starts recovery on its own engine must get an immediate
+refusal without moving the cursor or blocking other entries. The lock
+raised `RuntimeError` in the same task and a child could wait until the
+stage deadline. Removing the refusal reproduced the lock error and the
+child exceeded the test's two-second limit on both stores.
+
+The earlier ordered-page research covers traversal. Two further searches
+covered the call before it can wait and the error returned to its caller.
+
+* At entry, [django/asgiref 7f37589](https://github.com/django/asgiref/blob/7f375898586148cb964d10fc38a1e3c78815c23c/asgiref/sync.py#L540-L577)
+  checks inherited context before submitting work to a single thread.
+  Its [exception test](https://github.com/django/asgiref/blob/7f375898586148cb964d10fc38a1e3c78815c23c/tests/test_sync.py#L1117-L1135)
+  checks that the guard resets after a failure. A copied boolean alone
+  could exclude a child after its parent finishes. Give each sweep a
+  fresh marker and compare the caller's inherited markers with the one
+  currently live on this engine. Clear it in `finally`.
+* At refusal, [python/cpython 08b46cf](https://github.com/python/cpython/blob/08b46cf9675c58f125f8347a25f0b4d441154705/Lib/asyncio/base_events.py#L671-L676)
+  checks for an already running loop before entering it. Its
+  [nested-loop test](https://github.com/python/cpython/blob/08b46cf9675c58f125f8347a25f0b4d441154705/Lib/test/test_asyncio/test_base_events.py#L2569-L2581)
+  asserts an explicit exception. Loop-wide rejection would also exclude
+  independent callers. Use the existing `ConfigurationError`, as for
+  calling `Engine.sync` inside an event loop. This host usage error has
+  no retry flag. A generic runtime exception would record `internal-error`.
+
+On both stores, a handled refusal leaves the lock and position intact.
+The outer sweep finishes its page, an independent caller waits its turn
+and a child can recover after the sweep ends. An unhandled refusal during
+preparation in the enriching state fails the run with
+`invalid-configuration` without scheduling a retry. The next run completes.
+
+### Short final page
+
+After the upper row disappears, a short page must end the traversal.
+Removing that condition used to pass because the next empty read also
+wraps. With a page size of two, attempt runs 0 and 1, delete upper row 3,
+then attempt 2 alone. Move 0 between 2 and the old upper key. Both stores
+now demonstrate the intended order of subsequent attempts, `[1, 2]` then
+`[0]`. Removing the short-page check makes the old suffix yield 0 first.
+The engine still leaves unused slots at the end of a traversal. Refilling
+from the front remains a separate question under #150.
