@@ -7,6 +7,7 @@ import html
 import io
 import json
 from dataclasses import replace
+from importlib import import_module
 
 import pytest
 from hypothesis import example as hypothesis_example
@@ -194,10 +195,18 @@ def test_core_locators_round_trip_to_source_values(registered_parsers, left, rig
             assert len(restored) == 2
 
 
-@pytest.mark.parametrize("name", ["pdf", "docx", "pptx", "xlsx"])
-@given(st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=20))
-def test_binary_locators_round_trip(registered_parsers, name, value):
+@pytest.fixture(scope="module", params=["pdf", "docx", "pptx", "xlsx"])
+def binary_format(request):
+    """Load the optional library once, outside the deadline for each parse."""
+    name = request.param
     available(name)
+    import_module("pypdf" if name == "pdf" else "defusedxml.ElementTree")
+    return name
+
+
+@given(st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=20))
+def test_binary_locators_round_trip(registered_parsers, binary_format, value):
+    name = binary_format
     parser = registered_parsers[name].factory({})
     raw = pdf(value, compress=True) if name == "pdf" else office(name, value)
     segments = asyncio.run(parser.parse(CTX, record(CASES[name][0], raw)))

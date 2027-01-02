@@ -448,3 +448,41 @@ The pre-push estimate uses the previous hosted run's largest measured cell in ea
 The optional parser probe reported in the ruling 123 execution evidence selected 21 cases by name. It expected the PDF locator to round-trip within the unchanged 200 ms property deadline. It passed 20 cases. The first PDF example took 1,615.34 ms, then 6.98 ms on replay. At the failure point, Hypothesis v6.170.27 times each example and reports a flaky failure when a deadline violation disappears. Its tests exercise exactly that transition. The timings do not identify which operation took the extra time. At containment, EAIEF's document-evidence checker requires successful JUnit results for the named round-trips in all four formats and rejects failed or skipped cases. The regular parser selection subsequently passed all 35, including `test_binary_locators_round_trip[pdf]`, with the original deadline and 93.86% parser coverage. This preserves the first failed observation separately from the successful selection. [Deadline and replay](https://github.com/HypothesisWorks/hypothesis/blob/v6.170.27/hypothesis/src/hypothesis/core.py#L1198-L1217) · [Slow-then-fast control](https://github.com/HypothesisWorks/hypothesis/blob/v6.170.27/hypothesis/tests/cover/test_deadline.py#L59-L71) · [Required parser outcomes](https://github.com/FBAMBOO/eaief-product/blob/1a263c7247a71f2cee29217ddd5ea5327935fd30/tools/check_docs_run.py) · [Missing and unsuccessful controls](https://github.com/FBAMBOO/eaief-product/blob/1a263c7247a71f2cee29217ddd5ea5327935fd30/tests/contract/test_docs_evidence.py) · [Per-example timer and deadline](https://github.com/HypothesisWorks/hypothesis/blob/v6.170.27/hypothesis/src/hypothesis/core.py#L1016-L1048)
 
 During this documentation correction a scratch probe imported the synthetic `finding` helper from `tests.requirements.examples`. The repository was on the import path, but that module does not export the helper. At the failure point, CPython 3.13.0's from-import implementation reports the missing name and the module. Its tests use a known module missing a named member. At containment, pytest's collection-error control stops execution on that import failure. Here it exited 2 with zero executed probes. Importing `finding` from `tests.catalog.examples` allowed all four SQLite probes to pass, including the explicit projection forbid/permit pair. This failure occurred in the supplementary probe, independently of the earlier S1 copy's missing project path. [Named import failure](https://github.com/python/cpython/blob/v3.13.0/Python/ceval.c#L2736-L2786) · [Missing-name control](https://github.com/python/cpython/blob/v3.13.0/Lib/test/test_import/__init__.py#L380-L386) · [Collection-error control](https://github.com/pytest-dev/pytest/blob/8.3.5/testing/test_collection.py#L1036-L1053)
+
+### Binary property setup (#157, ruling 345)
+
+A second isolated PDF item failed at 644.42 ms and replayed in 2.43 ms.
+Each example should check the text and locator within 200 ms. In a fresh
+Linux process with Python 3.15 and the locked docs extra, the PDF probe took
+1,080.77 ms, including 1,037.82 ms importing pypdf inside the parser. The
+next example took 2.17 ms. This isolates a sufficient cause without assigning
+a cause to the two historical failures.
+
+A second series used a fresh process per format and summed repeated imports
+within each parse. Entries are first / second example in milliseconds.
+Fixture includes record creation. Loop excludes the parse. The total also
+includes availability, factory and locator checks.
+
+| Format | Fixture | Loop | Parse | Library import within parse | Total |
+|---|---:|---:|---:|---:|---:|
+| PDF | 0.54 / 0.38 | 0.80 / 0.60 | 73.79 / 1.69 | 65.94 / 0.01 | 75.70 / 2.86 |
+| DOCX | 0.78 / 0.64 | 0.80 / 0.51 | 9.35 / 0.57 | 3.25 / 0.01 | 11.52 / 1.95 |
+| PPTX | 0.66 / 0.52 | 0.76 / 0.46 | 7.96 / 0.84 | 2.36 / 0.01 | 9.91 / 2.06 |
+| XLSX | 0.71 / 0.52 | 0.71 / 0.47 | 7.53 / 0.96 | 2.26 / 0.01 | 9.73 / 2.37 |
+
+The Office readers also load defusedxml.ElementTree on first use. Loading
+the shared document module took another 3.47–4.64 ms across these formats.
+The Hypothesis timer and replay tests above explain why a lazy import can
+fail just the first example. At containment, pytest-dev/pytest 8.4.1
+[fixture setup](https://github.com/pytest-dev/pytest/blob/8.4.1/src/_pytest/fixtures.py#L1165-L1195)
+and [parameter ID tests](https://github.com/pytest-dev/pytest/blob/8.4.1/testing/python/fixtures.py#L3351-L3366)
+show how to run setup before the test and keep each format selectable.
+Setup alone cannot check parsing. The module fixture loads only the selected
+optional library. Each generated example still builds its parser and input,
+parses and checks both text and locator. The checker and deadline are unchanged.
+
+The unmodified isolated item passed on this host after the probe. Adding
+1,038 ms on the first pypdf import as a stand-in reproduced the failure
+(1,121.44 ms, replay 2.54 ms). The same injection passed after the change.
+Adding 350 ms inside each PDF parse instead produced DeadlineExceeded at
+352.64 ms. Neither experiment retries a test item.
