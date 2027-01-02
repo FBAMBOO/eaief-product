@@ -3598,3 +3598,97 @@ now demonstrate the intended order of subsequent attempts, `[1, 2]` then
 `[0]`. Removing the short-page check makes the old suffix yield 0 first.
 The engine still leaves unused slots at the end of a traversal. Refilling
 from the front remains a separate question under #150.
+
+## Foreign analysis read cost (#153, rulings 345 and 346)
+
+A replacement engine needs the evidence for one validating run. With one
+execution, receipt, approval request and vote per unrelated action, reading
+1, 25 and 100 such actions took 105, 225 and 600 statements on SQLite.
+Cancellation took 264, 504 and 1,254. PostgreSQL 19 gave 102, 222 and 597
+for the read and 256, 496 and 1,246 for cancellation. The result was correct.
+The reader loaded a plan for each execution, request and vote, and an exact
+execution and its plan for each receipt. Cancellation repeated the work
+inside the writer.
+
+### Why the lists stay
+
+On each store a revoked approval before dispatch left a request and three
+votes with no execution and no child of the plan. The settled control had
+the same request and vote counts, one execution child and one receipt.
+The plan slot leads to a specific revision. The approval writer starts at
+a known intent. No slot enumerates all its intents from a plan, and an
+unresolvable plan must still prevent a proof. Ruling 346 keeps the four
+lists. Task-only enumeration, backfill and a completeness check belong
+to [#161](https://github.com/FBAMBOO/eaief-product/issues/161). The single
+execution list on the action refusal path and both reads of cancellation
+remain in place.
+
+### Failure and containment research
+
+* Django 5.2 [Exists](https://github.com/django/django/blob/5.2/django/db/models/expressions.py#L1765-L1782)
+  and [its tests](https://github.com/django/django/blob/5.2/tests/expressions/tests.py#L601-L619)
+  can correlate a negative lookup on an authoritative owner column. The
+  approval binding here is inside the wire record. The client-go 1bb406b
+  source and tests above for #137 distinguish empty from known complete.
+  A queue's initial population test cannot supply a missing ownership edge.
+* Django 5.2 [in_bulk](https://github.com/django/django/blob/5.2/django/db/models/query.py#L1148-L1168)
+  and [its tests](https://github.com/django/django/blob/5.2/tests/lookup/tests.py#L176-L219)
+  split a unique-key lookup at the parameter limit and compare it with a
+  complete mapping. SQLAlchemy rel_2_0_36
+  [SelectInLoader](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_0_36/lib/sqlalchemy/orm/strategies.py#L3356-L3382)
+  and [its chunk test](https://github.com/sqlalchemy/sqlalchemy/blob/rel_2_0_36/test/orm/test_selectin_relations.py#L2382-L2411)
+  illustrate grouping by key and retaining a final partial group.
+  Neither treatment of an absent value preserves this reader's ordered
+  errors by itself. An absent hit here means the original read is still due.
+
+### Ordered reads
+
+The optional `BulkReader` uses the existing tenant and model predicate,
+the same reference check and the same row decoder as `get`. A batch uses
+up to 100 identifier and revision pairs, at most 202 bound values. Missing
+or unreadable revisions are omitted so an earlier matching execution can
+still be returned. The reader verifies kind, identity, tenant and revision
+before using a hit. It calls `get` at the original position for every miss.
+It only prefetches the next list after the preceding loop finishes.
+
+`test_foreign_analysis_statement_count` checks equal counts through 100,
+then one additional query per group at 101, twice on cancellation. Its
+repository without the optional method still adds five and ten statements
+per additional action and gives identical views and cancellation replies.
+Only the test's cancellation writer rolls back to reuse the same run.
+
+The upgrade rows compare the entire decision with the reader frozen at
+`3121052` in `tests/oracles/settlement.py`. Separate histories compare
+the raw ordered result and the delivered settlement. They cover each
+record kind, superseded plans, older executions, a missing plan on either
+side of a match and a later unreadable revision. The injected unresolvable
+ballot still blocks cancellation. The storage checks compare exact revisions,
+duplicates, empty input, multiple chunks, visibility and decoding failures.
+
+| Fault | Failing test on each store | Failed | Passed |
+|---|---|---:|---:|
+| Return another revision | `test_bulk_reader_matches_exact_revisions` | 2 | 0 |
+| Return another tenant | `test_bulk_reader_matches_exact_revisions` | 2 | 0 |
+| Bypass the kind and tenant filter | `test_bulk_reader_matches_exact_revisions` | 2 | 0 |
+| Replace fallback with map indexing | `test_analysis_matches_ordered_reader_on_altered_histories` | 2 | 0 |
+| Accept mismatched identities | `test_analysis_matches_ordered_reader_on_altered_histories` | 2 | 0 |
+| Omit every hit | `test_foreign_analysis_statement_count` | 2 | 18 |
+
+### Measurement
+
+Single readings in milliseconds (statement count), before → after, with
+one execution, receipt and request per other action, as in the original
+measurement. These samples omit votes. Each sample reads the same validating
+run on both engines before a real cancellation. The counts include all
+statements seen by the database driver. The timings are observations only.
+
+| Store | Others | Opening read | Foreign read | Foreign cancel |
+|---|---:|---:|---:|---:|
+| SQLite | 1 | 71.4 (56) → 72.4 (56) | 133.9 (104) → 141.8 (104) | 371.2 (262) → 363.5 (262) |
+| SQLite | 100 | 74.7 (56) → 65.0 (56) | 675.0 (500) → 273.8 (104) | 1451.1 (1054) → 600.5 (262) |
+| SQLite | 600 | 70.8 (56) → 84.0 (56) | 3531.6 (2500) → 978.1 (124) | 7444.9 (5054) → 1990.7 (302) |
+| PostgreSQL 19 | 1 | 70.3 (53) → 66.1 (53) | 134.1 (101) → 136.3 (101) | 341.4 (254) → 320.6 (254) |
+| PostgreSQL 19 | 100 | 82.6 (53) → 73.9 (53) | 740.2 (497) → 312.4 (101) | 1660.2 (1046) → 662.4 (254) |
+| PostgreSQL 19 | 600 | 68.8 (53) → 64.5 (53) | 4043.7 (2497) → 1411.5 (121) | 7844.5 (5046) → 3149.1 (294) |
+
+The number of records read and decoded still grows with the tenant.
