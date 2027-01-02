@@ -3218,7 +3218,10 @@ In one series only `tick_seconds` changes from 10 to 11. In the other, the repla
 has actions disabled. The old run keeps its original digest. The replacement must
 neither run a stage nor infer that an action is settled from the absence of a
 settlement stage in its **own** configuration. A request to stop execution may be
-recorded. A task that needs no settlement must still be cancellable.
+recorded. Cancellation should remain possible where there is nothing to settle.
+At `0288b12` it is refused in three such cases (#149): an embedded review
+wait without actions, validation after verified settlement, and validation or
+reconciliation in a custom pipeline that never declared settlement.
 
 The [original investigation](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8291378977)
 used `5e6959e`. The regression cases in `test_cancel_after_pipeline_change` use
@@ -3308,3 +3311,10 @@ a real instrument, or the upstream suites. The lost reply in the original
 SQLite control could be reconciled by status and readback using the opening
 configuration. That does not establish a way to settle every queued or
 permanently unknown action. Recovery ordering and audit growth are unchanged.
+
+At `0288b12` a replacement without actions refuses all three histories above
+with “Incompatible pipeline.” The opening version can still cancel them. The
+[review of #147](https://github.com/FBAMBOO/eaief-product/pull/147#issuecomment-8293982667)
+confirmed this on SQLite and PostgreSQL 19. This is a limit of the containment.
+[Ruling 335, supplement 1](https://github.com/FBAMBOO/eaief-product/issues/137#issuecomment-8294178004)
+keeps the custom history outside the built-in layouts (#151).
