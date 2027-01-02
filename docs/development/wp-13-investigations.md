@@ -3692,3 +3692,143 @@ statements seen by the database driver. The timings are observations only.
 | PostgreSQL 19 | 600 | 68.8 (53) → 64.5 (53) | 4043.7 (2497) → 1411.5 (121) | 7844.5 (5046) → 3149.1 (294) |
 
 The number of records read and decoded still grows with the tenant.
+
+## Foreign analysis review corrections (#153, ruling 347)
+
+The [independent review of 9b51042](https://github.com/FBAMBOO/eaief-product/pull/162#issuecomment-8306386794)
+found four gaps. The checks below use English synthetic records on Linux,
+SQLite and PostgreSQL 19. The PostgreSQL 14 figures come from that review.
+
+### 1. A later damaged row masked a match
+
+Converting `0001-01-01T00:00:00+23:00` to UTC crosses the start of year 1.
+A plan or an execution with that stored date raised `OverflowError` during
+prefetch. Both stores lost the earlier match even though the original
+reader never reached the bad key. Catching only `StorageIntegrity` missed it.
+
+The synchronous call to `decode` now treats a decoding exception during
+prefetch as a failed row check. The batch omits that key. Single reads
+re-raise the original exception. Only the model decode is inside the new
+catch. The batch query and the asynchronous lookup of a payload definition
+stay outside it. Injecting a deadline, cancellation, connection loss or SQL
+failure during the registry lookup still failed the operation on both
+stores. The error type for damaged single reads belongs to
+[#163](https://github.com/FBAMBOO/eaief-product/issues/163).
+
+`test_analysis_matches_ordered_reader_on_altered_histories` inserts the
+damaged wire bytes directly. For executions it keeps valid heads so that
+only a receipt reaches the damaged older revision. On both stores the raw
+batch omitted each bad row. Both the ordered analysis and the delivered
+settlement matched the frozen reader, including error arguments.
+
+| Damaged record | Match first | Damage first |
+|---|---|---|
+| Plan named by an execution | Same pending execution | `OverflowError` |
+| Older execution named by a receipt | Empty settlement, no proof | `OverflowError` |
+
+Narrowing the catch to `StorageIntegrity` again failed the history test on
+both stores. Valid records still used the batches, as the counts below show.
+
+### 3. A later revision outside the SQL range
+
+The review removed the upper bound and all 16 selected cases still passed.
+A match before a plan reference to revision 2,147,483,648 must return the
+pending execution. With the guard removed, PostgreSQL rejected the int32
+argument before the loop and the new history failed with `StorageError`.
+SQLite accepted the argument and the history passed. Keeping the guard
+defers that key to the ordered read. Both stores returned the earlier match.
+
+### 4. The portable kit missed two invalid hits
+
+The store kit used a duplicate valid key but omitted two negative controls.
+Both a reader substituting the latest record for a missing revision and a
+reader ignoring the reference kind passed the original kit on both stores.
+`check_storage` now requests the next revision beside the valid one and
+looks up the same identifier under another kind. Neither key may appear.
+`test_store_conformance` rejected each faulty reader on both stores. The
+ordinary stores passed. A reader may still omit a valid hit for a single
+read to resolve.
+
+### 2. The key range selected by PostgreSQL
+
+A batch should find its keys directly. Without current statistics the
+planner sometimes used only tenant and model in the index condition and
+filtered the remaining rows for every batch. The returned keys were right.
+The [reviewer's SQL timings](https://github.com/FBAMBOO/eaief-product/pull/162#issuecomment-8306386794)
+below were taken during parallel work. The single-read column extrapolates
+from 1,000 reads.
+
+| Plans | Store and statistics | Batch (s) | Single reads (s) |
+|---:|---|---:|---:|
+| 1,000 | Both PostgreSQL versions, absent or stale | 0.10–0.14 | 0.9–1.1 |
+| 10,000 | PostgreSQL 14, absent | 8.4 | 10.4 |
+| 10,000 | PostgreSQL 14, stale | 5.8 | 10.9 |
+| 10,000 | PostgreSQL 19, absent | 10.7 | 9.2 |
+| 10,000 | PostgreSQL 19, stale | 0.6 | 9.3 |
+
+The single trial added `identifier IN (…)` alongside the exact pairs. These
+are SQL times including row retrieval, excluding model decoding. Each table
+had one execution per plan. For stale statistics, twelve other tenants
+were loaded and analysed before this tenant. Times are medians of three
+alternating samples per form at 1,000 and one reading per form at 10,000.
+
+| Store | Plans | Statistics | Pairs (ms) | With identifier filter (ms) |
+|---|---:|---|---:|---:|
+| SQLite | 1,000 | Absent | 22.4 | 26.5 |
+| SQLite | 1,000 | Current | 24.0 | 26.6 |
+| SQLite | 10,000 | Absent | 294.1 | 299.2 |
+| SQLite | 10,000 | Current | 294.4 | 298.0 |
+| PostgreSQL 19 | 1,000 | Absent | 102.3 | 40.2 |
+| PostgreSQL 19 | 1,000 | Stale | 66.1 | 84.8 |
+| PostgreSQL 19 | 1,000 | Current | 66.8 | 84.3 |
+| PostgreSQL 19 | 10,000 | Absent | 7,286.3 | 425.4 |
+| PostgreSQL 19 | 10,000 | Current | 645.5 | 428.0 |
+
+Each form returned all expected keys in 10 or 100 statements. SQLite
+searched the primary key through revision without statistics and through
+identifier with statistics. At 10,000 plans without statistics PostgreSQL
+used a generic plan for 95 of 100 queries per form. The extra filter
+helped there but slowed the smaller SQLite and analysed PostgreSQL cases.
+That ruled it out. The SQL stays unchanged. The persistence guide describes
+refreshing statistics after a large load. Limiting the rows by task remains
+[#161](https://github.com/FBAMBOO/eaief-product/issues/161).
+
+### Statement test cost
+
+The single-read control repeated the same growth check at 100 and 101
+other actions. The two smaller sizes already prove the increase and
+compare the complete read and cancellation results. Keep the batch checks
+at all four sizes. With votes included, driver counts for read / cancel were
+105 / 264 on SQLite and 102 / 256 on PostgreSQL through 100. At 101 they
+rose to 110 / 274 and 107 / 266. With single reads at 25 they were
+225 / 504 and 222 / 496. The checks retain the step at the chunk boundary
+without a timing assertion.
+
+### Research for the corrections
+
+* CPython v3.13.1 [UTC conversion](https://github.com/python/cpython/blob/v3.13.1/Lib/_pydatetime.py#L2004-L2026)
+  subtracts the offset. Its [boundary cases](https://github.com/python/cpython/blob/v3.13.1/Lib/test/datetimetester.py#L4993-L5007)
+  exercise UTC tuple conversion at both year limits. This explains the
+  exception but does not decide when a reader should see it.
+  requests-cache v1.2.1 [isolates deserialization](https://github.com/requests-cache/requests-cache/blob/v1.2.1/requests_cache/backends/base.py#L345-L367)
+  and [tests enumeration past a bad entry](https://github.com/requests-cache/requests-cache/blob/v1.2.1/tests/unit/test_base_cache.py#L342-L350).
+  A fixed list of exceptions and treating an omitted value as absent
+  would both be insufficient here.
+* Django 5.2 [integer lookups](https://github.com/django/django/blob/5.2/django/db/models/lookups.py#L461-L476)
+  and [maximum plus one tests](https://github.com/django/django/blob/5.2/tests/model_fields/test_integerfield.py#L119-L134)
+  avoid binding values outside a backend's range. Here that only permits
+  deferring a key. Its [cache lookup](https://github.com/django/django/blob/5.2/django/core/cache/backends/base.py#L194-L208)
+  and tests for [mixed hits](https://github.com/django/django/blob/5.2/tests/cache/tests.py#L365-L374)
+  and [other versions](https://github.com/django/django/blob/5.2/tests/cache/tests.py#L941-L955)
+  check omitted keys. The kit must also vary kind independently of ID.
+* PostgreSQL REL_17_2 [index matching](https://github.com/postgres/postgres/blob/REL_17_2/src/backend/optimizer/path/indxpath.c#L2618-L2674)
+  can use an array predicate on an index column. Its [index tests](https://github.com/postgres/postgres/blob/REL_17_2/src/test/regress/sql/create_index.sql#L837-L848)
+  explain scalar and row predicates. [ANALYZE](https://github.com/postgres/postgres/blob/REL_17_2/src/backend/commands/analyze.c#L587-L602)
+  updates statistics for the planner, as exercised by the
+  [statistics tests](https://github.com/postgres/postgres/blob/REL_17_2/src/test/regress/sql/stats_ext.sql#L85-L101).
+  Neither guarantees a particular plan on PostgreSQL 19. The trial used
+  its default settings.
+* The Django and SQLAlchemy batching tests cited above cover full and
+  partial groups. They motivate retaining the statement boundary but
+  cannot establish equality of cancellation results. That still requires
+  a store without the optional capability in the test.
