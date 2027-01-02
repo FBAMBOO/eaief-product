@@ -123,6 +123,8 @@ and audit trail without copying stage content into a log.
 
 Keep one engine running with `tasks.serve()` or call `tasks.recover()`
 repeatedly on that engine. Use the latter to inspect each sweep's result.
+An engine belongs to one event loop because releasing the sweep lock
+does not wake a caller waiting in a second live loop.
 The worker discards that result. A permit for `workflow.acquire` in the
 audit records permission to try. It does not tell you whether the claim succeeded.
 
@@ -152,6 +154,11 @@ sweeps for one tenant or `N × M` for several, where M counts that tenant's
 runs. These bounds assume completed sweeps, successful discovery, stable
 keys and no competing changes. Work that must wait for wrap also needs
 time for the remaining part of the current traversal.
+
+When slightly more than P runs are due, the last sweep can leave up to
+P − 1 slots unused per traversal (with P = 10, 11 healthy runs of 15 stages
+took 30 sweeps versus 23 at `dd9465c`, alternating 10 and 1 attempts for
+an average of 5.5 while all 11 were active).
 
 Rebuilding the engine before each sweep resets the position and tenant
 rotation. A full page of refusals can then keep later work out indefinitely.
