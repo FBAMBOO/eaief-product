@@ -91,6 +91,14 @@ class _Options(Protocol):
     def bind(self, access: WorkflowAccess, stages: tuple[Stage, ...]) -> "_Local": ...
 
 
+@runtime_checkable
+class _RecoveryReport(Protocol):
+    """Optional sweep observations in attempt order, with a missing run for discovery."""
+
+    @property
+    def acquisition_refusals(self) -> tuple[tuple[str, str | None, str], ...]: ...
+
+
 class _Local(WorkflowEngine, Protocol):
     pipeline: str
 
@@ -192,6 +200,8 @@ async def _close(step: Step) -> Advance:
 # Stages that may return a task to RUN-05: an answer, a replan, or a knowledge re-evaluation.
 RETURNS = frozenset({*ROUTED, "RUN-17"})
 REFUSED_PASS = "eaief.knowledge.notice.refused"
+REFUSED_ACQUISITION = "eaief.workflow.acquire.refused"
+_REFUSAL_LIMIT = 100
 
 
 @dataclass(frozen=True)
@@ -368,9 +378,47 @@ class Tasks:
             replace(service, request_id=self.access.ids.new("req")), tenant, limit
         )
 
+    async def _recover(self, holder: str) -> object:
+        result = await self.workflow.tick(holder, sweep=self._sweep)
+        if not isinstance(result, _RecoveryReport) or not result.acquisition_refusals:
+            return result
+
+        # The adapter has released its sweep lock. All tenants share one export budget.
+        observed_at = self.access.clock.now()
+        deadline = anyio.current_time() + self.config.telemetry_seconds
+        groups: dict[str, list[tuple[str | None, str]]] = {}
+        for tenant, run, reason in result.acquisition_refusals:
+            groups.setdefault(tenant, []).append((run, reason))
+        for service in self.access.coordinators:
+            entries = groups.get(service.tenant)
+            if not entries:
+                continue
+            # A failed scan precludes any claims in this tenant's one visit.
+            discovery = entries[0][0] is None
+            count = 0 if discovery else len(entries)
+            attributes = JsonObject(
+                {
+                    "phase": "discover" if discovery else "acquire",
+                    "count": count,
+                    "refused": [
+                        {"run": run, "reason": reason} for run, reason in entries[:_REFUSAL_LIMIT]
+                    ],
+                    "truncated": len(entries) > _REFUSAL_LIMIT,
+                }
+            )
+            await self.gate.policy.warn(
+                service,
+                REFUSED_ACQUISITION,
+                attributes,
+                deadline=deadline,
+                observed_at=observed_at,
+                value=count,
+            )
+        return result
+
     async def recover(self) -> object:
         async with self._work():
-            return await self.workflow.tick(self.access.ids.new("req"), sweep=self._sweep)
+            return await self._recover(self.access.ids.new("req"))
 
     async def serve(self) -> None:
         """Recover on startup and on each configured tick until the host closes.
@@ -387,7 +435,7 @@ class Tasks:
                         group.start_soon(self._serve_notices)
                         holder = self.access.ids.new("req")
                         while not self._closed:
-                            await self.workflow.tick(holder, sweep=self._sweep)
+                            await self._recover(holder)
                             await self.spans.flush()
                             await anyio.sleep(self._interval)
                         scope.cancel()
