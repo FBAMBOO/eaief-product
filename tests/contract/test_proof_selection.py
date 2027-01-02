@@ -227,6 +227,8 @@ def collected(*selection: str) -> set[str]:
 
 def assert_action_ownership(assigned, default):
     """Name missing or repeated functions before checking the exact lists (ruling 327)."""
+    whole = [name for name in POSTGRES_ACTIONS if ACTION_MODULE in assigned.get(name, ())]
+    assert not whole, f"{', '.join(whole)} must select {ACTION_MODULE} by path::function only"
     nodes = collected(ACTION_MODULE)
     functions = {node.partition("[")[0] for node in nodes}
     owners = Counter(
@@ -238,7 +240,10 @@ def assert_action_ownership(assigned, default):
     assert not repeated, f"Repeated action functions: {sorted(repeated)}"
     assert owners.keys() == functions
     assert nodes == nodes_by_module(default)[ACTION_MODULE]
-    assert len(nodes) == 52
+    assert len(nodes) == 52, (
+        "Update the action case counts here, in test_postgres_part_collects_its_exact_nodes "
+        "and in the development manual's PostgreSQL partitions table"
+    )
 
 
 @pytest.mark.parametrize("family", ["core-parts", "postgres"])
@@ -434,7 +439,9 @@ def test_postgres_part_collects_its_exact_nodes(index, default_collection, tmp_p
     job = jobs["postgres"]
     parts = {p["name"]: p for p in job["strategy"]["matrix"]["part"]}
     roots = [name for name in parts if name not in POSTGRES_SPLITS.values()]
-    assert len(roots) == 28
+    assert len(roots) == 28, (
+        "Add a split pair to POSTGRES_SPLITS or update the parametrized range and root count"
+    )
     root = roots[index]
     names = (root, POSTGRES_SPLITS[root]) if root in POSTGRES_SPLITS else (root,)
     (command,) = [step["run"] for step in job["steps"] if "pytest" in step.get("run", "")]
