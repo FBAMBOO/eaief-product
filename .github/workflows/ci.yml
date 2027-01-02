@@ -701,10 +701,20 @@ jobs:
       - name: Pull the PostgreSQL fixture image before pytest
         run: |
           if [ "$EAIEF_TEST_VECTOR" = postgres ]; then
-            docker pull pgvector/pgvector:0.8.7-pg19-trixie
+            image=pgvector/pgvector:0.8.7-pg19-trixie
           else
-            docker pull "postgres:$EAIEF_TEST_PG_MAJOR"
+            image="postgres:$EAIEF_TEST_PG_MAJOR"
           fi
+          for attempt in 1 2 3; do
+            echo "Pulling $image (attempt $attempt/3)"
+            if docker pull "$image"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep "$((15 * attempt))"
+          done
       - name: Record available processors
         run: nproc
       # Collect coverage here. The evidence job applies all three floors to the combined cell.
