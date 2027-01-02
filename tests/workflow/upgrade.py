@@ -4,9 +4,13 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 
 from eaief import Engine
 from eaief import model as m
+from eaief.adapters.storage.schema import leases, outbox
+from eaief.adapters.storage.workflow import work
+from eaief.kernel.canonical import digest
 from eaief.kernel.errors import MissingRecord, StorageConflict
 from eaief.ports import transaction
 from eaief.ports.delivery_storage import delivery_data
@@ -58,11 +62,11 @@ async def reach(w, ctx, tasks, op, command, action, state):
         if state == "reconciling":
             patch.setattr(action.instrument, "before", lose_reply)
         await advance()
-    if state == "blocked":
+    if state in ("settled", "blocked"):
         await advance()
 
 
-async def position(w, op):
+async def position(w, op, *, review_wait=False):
     """Read the stored heads independently of the replacement's task view."""
     async with transaction(w.database.store, w.ctx, write=False) as unit:
         data = await workflow_data(unit)
@@ -74,7 +78,7 @@ async def position(w, op):
         assert (await (await unit.repository(m.Task)).history(task.id))[-1] == task
         assert (await (await unit.repository(m.Operation)).history(operation.id))[-1] == operation
         assert task.delivery is task.outcome is operation.result is None
-        assert await (await delivery_data(unit)).head(op.task) is None
+        assert ((await (await delivery_data(unit)).head(op.task)) is not None) == review_wait
         return run, task, operation
 
 
@@ -100,7 +104,10 @@ def after_upgrade(state, actions):
             accepted = await original.cancel(ctx, first)
         run, task, operation = await position(w, op)
         assert run.pipeline_digest == original.workflow.pipeline
-        assert task.state == state and operation.status == "running"
+        assert (
+            task.state == ("validating" if state == "settled" else state)
+            and operation.status == "running"
+        )
         view = await tasks.read(ctx, op.task)
         assert (view.task, view.operation) == (task, operation)
         executions = await rows(w, m.Execution)
@@ -139,7 +146,9 @@ def after_upgrade(state, actions):
                 message = "Reconcile outstanding execution before ending a task."
             else:
                 message = "Incompatible pipeline."
-            before = (run, task, operation)
+            if state == "settled":
+                assert original.stages[run.cursor] == "RUN-18"
+            before = await snapshot(w, ctx, op, digest(["cancel", "fresh"]))
             try:
                 answer = await tasks.cancel(ctx, cancel("fresh"))
             except StorageConflict as error:
@@ -149,11 +158,8 @@ def after_upgrade(state, actions):
                 pytest.fail(
                     f"Unexpected cancel {answer.status}, stored {ended.state}/{result.status}"
                 )
-            assert await position(w, op) == before
-            with pytest.raises(StorageConflict) as refused:
-                await tasks.workflow.cancel(w.request(ctx), op.run, first.reason)
-            assert str(refused.value) == message
-            assert await position(w, op) == before
+            assert await snapshot(w, ctx, op, digest(["cancel", "fresh"])) == before
+            await direct_refusal(w, w.request(ctx), tasks.workflow, op, message)
 
         expected = await position(w, op)
         for elapsed in (0, 30):
@@ -170,5 +176,117 @@ def after_upgrade(state, actions):
         with pytest.raises(MissingRecord):
             await tasks.delivered(ctx, op.task)
         assert await w.chain() > 0
+
+    return exercise
+
+
+async def snapshot(w, ctx, op, request_id, review_wait=False):
+    """Include the work index and outbox, even where no revision changes."""
+    current = await position(w, op, review_wait=review_wait)
+    async with transaction(w.database.store, w.ctx, write=False) as unit:
+        db = unit.scope.db
+        key = digest([ctx.principal, request_id])
+        return dict(
+            position=current,
+            lease=(
+                await db.execute(select(leases).filter_by(tenant=ctx.tenant, identifier=op.run.id))
+            ).one_or_none(),
+            due=(
+                await db.execute(select(work.c.due).filter_by(tenant=ctx.tenant, run=op.run.id))
+            ).scalar_one(),
+            timers=await (await unit.repository(m.WorkflowTimer)).list(),
+            humans=await (await unit.repository(m.HumanStep)).list(),
+            binding=await (await unit.idempotency("workflow.cancel")).lookup(key),
+            events=(
+                await db.execute(
+                    select(outbox.c.event_id, outbox.c.digest)
+                    .filter_by(tenant=ctx.tenant, subject=op.task.id)
+                    .order_by(outbox.c.sequence)
+                )
+            ).all(),
+        )
+
+
+async def direct_refusal(w, ctx, workflow, op, message, review_wait=False):
+    async def stored():
+        return await snapshot(w, ctx, op, ctx.request_id, review_wait)
+
+    before = await stored()
+    assert before["binding"] is None
+    with pytest.raises(StorageConflict) as refused:
+        await workflow.cancel(ctx, op.run, "End the inspection")
+    assert str(refused.value) == message
+    assert await stored() == before
+
+
+async def recovery(w, workflow, op, review_wait=False):
+    before = await position(w, op, review_wait=review_wait)
+    for days in (1, 30):
+        w.database.clock.advance(timedelta(days=days))
+        tick = await workflow.tick("replacement")
+        assert not tick.processed and tick.failed == ((op.run, "storage-conflict"),)
+        assert await position(w, op, review_wait=review_wait) == before
+    assert await w.chain() > 0
+
+
+async def custom(w):
+    from tests.integration.test_workflow_processes import validation
+    from tests.workflow.examples import drive, engine, intake, setup
+
+    service, ctx = await setup(w)
+    old = engine(w, service, validation(), tick_seconds=11)
+    new = engine(w, service, validation())
+    op = await old.start(ctx, await intake(w, ctx), "plain")
+    for _ in range(4):
+        await drive(old, service, op.run)
+    assert (await position(w, op))[1].state == "validating"
+    assert not await rows(w, m.Execution)
+    await direct_refusal(w, ctx, new, op, "Incompatible pipeline.")
+    await recovery(w, new, op)
+
+
+def review(waiting):
+    async def exercise(w, ctx, engine, t, action, create, prompt, envelope, sent):
+        from tests.integration.test_budget_ledger import definition
+        from tests.policy.examples import permit
+
+        await w.install(
+            permit("*"),
+            permit("delivery.disposition", id="review", obligations=["escalate"]),
+            destinations={t.ctx.destinations[t.adapter].resource.id: "restricted"},
+        )
+        old = engine.tasks
+        op = await old.create(ctx, create, prompt, envelope, t.s)
+        t.task = op.task
+        for level in ("task", "stage", "tenant"):
+            await old.config.calls.ledger.configure(w.request(), definition(w, op.task, level, 1))
+        if waiting:
+            await old.run(ctx, m.RunTask(**meta(w, "cmd"), task=op.task, idempotency_key="run"))
+            (timer,) = await rows(w, m.WorkflowTimer)
+            (human,) = await rows(w, m.HumanStep)
+            assert timer.state == "pending" and human.state == "open" and human.kind == "review"
+        else:
+            for name in old.stages[2:]:
+                lease = await old.workflow.acquire(op.run, "inspection")
+                await old.workflow.advance(ctx, op.run, lease)
+                if name == "RUN-18":
+                    break
+            await old.workflow.acquire(op.run, "holder")
+        new = Engine(replace(old.config, options={**old.config.options, "tick_seconds": 11})).tasks
+        assert new.workflow.pipeline != old.workflow.pipeline
+        assert (await position(w, op, review_wait=waiting))[1].state == "validating"
+        assert not await rows(w, m.Execution) and not await rows(w, m.Receipt)
+        command = m.CancelTask(
+            **meta(w, "cmd"), task=op.task, idempotency_key="fresh", reason="Stop analysis"
+        )
+        before = await snapshot(w, ctx, op, digest(["cancel", "fresh"]), waiting)
+        with pytest.raises(StorageConflict, match="Incompatible pipeline"):
+            await new.cancel(ctx, command)
+        assert await snapshot(w, ctx, op, digest(["cancel", "fresh"]), waiting) == before
+        await direct_refusal(w, w.request(ctx), new.workflow, op, "Incompatible pipeline.", waiting)
+        await recovery(w, new.workflow, op, waiting)
+        with pytest.raises(MissingRecord):
+            await new.delivered(ctx, op.task)
+        assert len(sent) == 1
 
     return exercise

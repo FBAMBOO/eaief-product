@@ -119,6 +119,7 @@ WORKFLOW_PARTS = {
     "workflow-runtime": ("tests/integration/test_workflow_runtime.py",),
     "workflow-spans": ("tests/integration/test_workflow_spans.py",),
     "workflow-recovery": ("tests/integration/test_workflow_recovery.py",),
+    "workflow-upgrade": ("tests/integration/test_workflow_upgrade.py",),
     "workflow-human": (
         "tests/integration/test_workflow_human.py",
         "tests/integration/test_workflow_s2.py",
@@ -144,6 +145,7 @@ SCENARIO_PARTS = {
     "workflow-runtime",
     "workflow-spans",
     "workflow-recovery",
+    "workflow-upgrade",
     "workflow-human",
     "workflow-actions",
     "workflow-repeats",
@@ -315,9 +317,9 @@ def test_only_the_scenario_knowledge_and_reversal_entries_extend_the_item_timeou
                 overridden.append(part["name"])
         assert sorted(overridden) == sorted(timeouts)
     # Also catch a shared option or an environment override outside the matrix.
-    assert str(workflow).count("faulthandler_timeout=150") == 27
+    assert str(workflow).count("faulthandler_timeout=150") == 29
     assert str(workflow).count("faulthandler_timeout=300") == 2
-    assert str(workflow).count("faulthandler") == 29
+    assert str(workflow).count("faulthandler") == 31
 
 
 def test_postgres_parts_partition_the_default_collection(default_collection) -> None:
@@ -344,7 +346,7 @@ def test_postgres_parts_partition_the_default_collection(default_collection) -> 
         (inputs,) = [args[len(prefix) :] for args in evidence if args[: len(prefix)] == prefix]
         assert sorted(inputs) == sorted(expected), invocation
 
-    assert len(parts) == 30
+    assert len(parts) == 31
     contract_modules = (
         "tests/acceptance/test_context_projection.py",
         "tests/acceptance/test_catalogue_identity.py",
@@ -427,6 +429,7 @@ def default_collection():
 
 # Keep the existing guard node IDs. Each split pair shares its original guard item.
 POSTGRES_SPLITS = {
+    "workflow-recovery": "workflow-upgrade",
     "workflow-actions": "workflow-action-publication",
     "knowledge-use-b": "knowledge-use-c",
 }
@@ -535,7 +538,7 @@ def test_core_parts_partition_directories_and_combine_their_coverage() -> None:
                 assert "if" not in block, block
     matrix = producer["strategy"]["matrix"]
     parts = matrix["part"]
-    assert len(parts) == len({part["name"] for part in parts}) == 24
+    assert len(parts) == len({part["name"] for part in parts}) == 25
     directories = ("tests/acceptance", "tests/contract", "tests/resilience")
     acceptance, contract, resilience = directories
     for directory in directories:
