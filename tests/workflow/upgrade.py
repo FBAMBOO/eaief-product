@@ -203,10 +203,12 @@ def after_upgrade(state, actions):
                 reversal.id,
             ]
             assert {e[0] for e in ledger[1]} == {execution.id, reversal.id}
+            await incomplete_journal(w, ctx, tasks, op, reversal)
             await missing_receipt(w, ctx, tasks, op, reversal)
             await closed_once(w, ctx, tasks, op, cancel("reversed"), reversal)
         elif state == "settled":
             assert original.stages[run.cursor] == "RUN-18"
+            await incomplete_journal(w, ctx, tasks, op, execution)
             await missing_receipt(w, ctx, tasks, op, execution)
             await closed_once(w, ctx, tasks, op, cancel("fresh"), execution)
         else:
@@ -607,6 +609,54 @@ async def held_cancel(w, ctx, tasks, op, command):
     assert str(error.value) == message
     assert await snapshot(w, ctx, op, key) == before
     await direct_refusal(w, w.request(ctx), tasks.workflow, op, message)
+
+
+async def incomplete_journal(w, ctx, tasks, op, execution):
+    """Keep the head and its matching receipt visible throughout these three faults."""
+    from eaief.adapters.storage.actions import SQLActionData
+    from eaief.adapters.storage.records import RevisionRepository
+    from eaief.services.execution.journal import execution_ref
+
+    get = SQLActionData.get
+    history = RevisionRepository.history
+    other = w.target("execution", "exe")
+    assert execution.revision > 5
+
+    async def gap(self, relation, owner, sequence):
+        link = await get(self, relation, owner, sequence)
+        if relation == "execution-journal" and owner == execution.id and sequence == 3:
+            assert link
+            return None
+        return link
+
+    async def foreign(self, relation, owner, sequence):
+        link = await get(self, relation, owner, sequence)
+        if relation == "execution-journal" and owner == execution.id and sequence == 4:
+            return replace(link, target=replace(link.target, id=other.id))
+        return link
+
+    async def missing_revision(self, identifier):
+        saved = await history(self, identifier)
+        if self.model is m.Execution and identifier == execution.id:
+            return tuple(row for row in saved if row.revision != 2)
+        return saved
+
+    for fault in (gap, foreign, missing_revision):
+        with pytest.MonkeyPatch.context() as patch:
+            if fault is missing_revision:
+                patch.setattr(RevisionRepository, "history", fault)
+            else:
+                patch.setattr(SQLActionData, "get", fault)
+            await direct_refusal(
+                w,
+                w.request(ctx),
+                tasks.workflow,
+                op,
+                "Reconcile outstanding execution before ending a task.",
+            )
+            view = await tasks.read(ctx, op.task)
+            assert view.pending_execution == execution_ref(execution), fault.__name__
+    assert (await tasks.read(ctx, op.task)).pending_execution is None
 
 
 async def missing_receipt(w, ctx, tasks, op, execution):

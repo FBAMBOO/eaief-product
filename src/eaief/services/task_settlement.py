@@ -16,7 +16,7 @@ from eaief.model import (
     WorkflowRun,
 )
 from eaief.ports import SecurityUnit
-from eaief.ports.action_storage import action_data
+from eaief.ports.action_storage import ActionLink, action_data
 from eaief.ports.workflow import Settlement
 from eaief.ports.workflow_storage import proposed_action
 from eaief.services.execution.effects import standing_effects
@@ -104,7 +104,7 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
                 proof=((reference(request), request.digest), (reference(step), step.digest))
             )
         return Settlement()
-    parent = await _head(unit, link.target)
+    parent, journal = await _head(unit, link.target)
     if (
         parent.compensates
         or parent.intent != key.target
@@ -113,14 +113,16 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
     ):
         return Settlement()
     held = Settlement(execution_ref(parent))
-    if step is not None and not await _published(unit, step, parent):
+    if not journal or (step is not None and not await _published(unit, step, parent)):
         return held
     child = await data.latest("execution-compensation", parent.id)
     if child:
-        reversal = await _head(unit, child.target)
+        reversal, reverse_journal = await _head(unit, child.target)
         if reversal.compensates is None or reversal.compensates.id != parent.id:
             return held
         pending = Settlement(execution_ref(reversal))
+        if not reverse_journal:
+            return pending
         original = await (await unit.repository(Execution)).get(reversal.compensates)
         reverse_intent = await (await unit.repository(ActionIntent)).get(reversal.intent)
         if (
@@ -134,7 +136,7 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
             or await data.get("compensation-manual", parent.id, 1)
         ):
             return pending
-        matched = await _receipt(unit, reversal)
+        matched = await _receipt(unit, reversal, reverse_journal)
         if matched is None:
             return pending
         return Settlement(
@@ -160,29 +162,41 @@ async def _action(unit: SecurityUnit, run: WorkflowRun, task: Task, history: His
             return held
     proof = ((reference(request), request.digest), (execution_ref(parent), parent.digest))
     if parent.state in ("cancelled_before_submit", "failed_pre_submit"):
-        if await _stopped(unit, parent):
+        if _stopped(parent, journal):
             return Settlement(proof=proof)
         return held
-    receipt = await _receipt(unit, parent)
+    receipt = await _receipt(unit, parent, journal)
     if receipt is None:
         return held
     return Settlement(proof=(*proof, receipt))
 
 
-async def _head(unit: SecurityUnit, target: Ref) -> Execution:
-    data = await action_data(unit)
-    link = await data.latest("execution-journal", target.id)
+async def _head(unit: SecurityUnit, target: Ref) -> tuple[Execution, tuple[ActionLink, ...]]:
+    """Retain the execution for the view even when the journal cannot prove closure."""
     rows = await (await unit.repository(Execution)).history(target.id)
-    if (
-        not rows
-        or not link
-        or link.target != execution_ref(rows[-1])
-        or target.revision > len(rows)
-        or target != execution_ref(rows[target.revision - 1])
-        or link.sequence != rows[-1].revision
-    ):
+    if not rows or target != replace(execution_ref(rows[-1]), revision=target.revision):
         raise StorageConflict("Missing execution journal.")
-    return rows[-1]
+    head = rows[-1]
+    data = await action_data(unit)
+    latest = await data.latest("execution-journal", target.id)
+    if (
+        len(rows) != head.revision
+        or target.revision > head.revision
+        or latest is None
+        or latest.sequence != head.revision
+        or latest.target != execution_ref(head)
+    ):
+        return head, ()
+    entries = []
+    for revision, row in enumerate(rows, start=1):
+        expected = replace(target, revision=revision)
+        if execution_ref(row) != expected:
+            return head, ()
+        entry = await data.get("execution-journal", target.id, revision)
+        if entry is None or entry.sequence != revision or entry.target != expected:
+            return head, ()
+        entries.append(entry)
+    return head, tuple(entries)
 
 
 async def _published(unit: SecurityUnit, step: StageCheckpoint, parent: Execution) -> bool:
@@ -201,7 +215,9 @@ async def _published(unit: SecurityUnit, step: StageCheckpoint, parent: Executio
     )
 
 
-async def _receipt(unit: SecurityUnit, row: Execution) -> tuple[Ref, str] | None:
+async def _receipt(
+    unit: SecurityUnit, row: Execution, journal: tuple[ActionLink, ...]
+) -> tuple[Ref, str] | None:
     """Match the verified journal entry to its readback and the admitted intent."""
     if row.state != "verified":
         return None
@@ -211,16 +227,15 @@ async def _receipt(unit: SecurityUnit, row: Execution) -> tuple[Ref, str] | None
         return None
     receipt = await (await unit.repository(Receipt)).get(latest.target)
     bound = await (await unit.repository(ActionIntent)).get(row.intent)
-    observed = await data.get("execution-journal", row.id, receipt.execution.revision + 1)
-    settled = await data.get("execution-journal", row.id, receipt.execution.revision + 2)
+    if receipt.execution.revision + 2 != row.revision:
+        return None
+    observed, settled = journal[-2:]
     if (
         receipt.execution != replace(execution_ref(row), revision=receipt.execution.revision)
         or latest.target != Ref("receipt", receipt.id, receipt.revision, receipt.tenant)
         or receipt.comparison != "match"
         or not receipt.evidence
         or not receipt.effect_digest == receipt.expected_effect == bound.expected_effect
-        or observed is None
-        or settled is None
         or observed.document.unpack().get("point") != Point.READBACK_OBSERVED
         or settled.document.unpack().get("point") != Point.SETTLED
         or any(
@@ -260,13 +275,10 @@ async def _analysis(unit: SecurityUnit, history: History, task: Task) -> Settlem
     return Settlement(proof=((reference(validation), validation.digest),))
 
 
-async def _stopped(unit: SecurityUnit, row: Execution) -> bool:
+def _stopped(row: Execution, journal: tuple[ActionLink, ...]) -> bool:
     """Prove an uninterrupted queue history ending before any permission to send."""
-    data = await action_data(unit)
-    for revision in range(1, row.revision + 1):
-        link = await data.get("execution-journal", row.id, revision)
-        if not link or link.target != replace(execution_ref(row), revision=revision):
-            return False
+    for link in journal:
+        revision = link.sequence
         point = link.document.unpack().get("point")
         if revision == 1:
             if point != Point.QUEUED:
