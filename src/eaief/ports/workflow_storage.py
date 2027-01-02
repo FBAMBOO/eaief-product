@@ -11,6 +11,17 @@ from eaief.model import Execution, Lease, Receipt, RequestExecution, StageCheckp
 from .action_storage import action_data
 from .storage import UnitOfWork
 
+# Projection timestamp in UTC microseconds and the run identifier, in store order.
+DueKey = tuple[int, str]
+
+
+@dataclass(frozen=True)
+class DuePage:
+    """A nonempty page with the inclusive limit fixed at the first read."""
+
+    upper: DueKey
+    entries: tuple[tuple[DueKey, Ref], ...]
+
 
 class WorkflowData(Protocol):
     """Expose the run head, bounded due work and immutable step positions."""
@@ -20,6 +31,12 @@ class WorkflowData(Protocol):
     async def track(self, run: WorkflowRun, due: datetime | None) -> None: ...
     async def leased_until(self, run: Ref, expiry: datetime) -> None: ...
     async def due(self, now: datetime, limit: int) -> tuple[Ref, ...]: ...
+    async def due_page(
+        self, now: datetime, limit: int, *, after: DueKey | None, upper: DueKey | None
+    ) -> DuePage | None:
+        """Read due anchors in (due, run) order in (after, upper], fixing a missing upper."""
+        ...
+
     async def checkpoint(self, step: StageCheckpoint) -> None: ...
     async def steps(self, run: Ref, stage: str) -> tuple[Ref, ...]: ...
     async def withdraw(self, run: Ref) -> None: ...
@@ -31,6 +48,7 @@ class WorkflowStore(Protocol):
     """Declare transaction-local renewal and work indexing at construction."""
 
     def supports_workflow(self) -> bool: ...
+    def supports_due_pages(self) -> bool: ...
 
 
 @runtime_checkable

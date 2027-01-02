@@ -131,6 +131,8 @@ class Local:
     ) -> None:
         if not isinstance(access.store, WorkflowStore) or not access.store.supports_workflow():
             raise ConfigurationError("Workflow scheduling requires indexed work and lease renewal.")
+        if not access.store.supports_due_pages():
+            raise ConfigurationError("Workflow scheduling requires ordered due pages.")
         if (
             not stages
             or any(
