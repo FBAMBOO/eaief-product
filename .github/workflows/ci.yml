@@ -105,6 +105,10 @@ jobs:
             selection: >-
               tests/integration/test_workflow_recovery.py
               -o faulthandler_timeout=150
+          - name: workflow-upgrade
+            selection: >-
+              tests/integration/test_workflow_upgrade.py
+              -o faulthandler_timeout=150
           - name: workflow-human
             selection: >-
               tests/integration/test_workflow_human.py
@@ -194,6 +198,7 @@ jobs:
               --ignore=tests/integration/test_workflow_runtime.py
               --ignore=tests/integration/test_workflow_spans.py
               --ignore=tests/integration/test_workflow_recovery.py
+              --ignore=tests/integration/test_workflow_upgrade.py
               --ignore=tests/integration/test_workflow_human.py
               --ignore=tests/integration/test_workflow_s2.py
               --ignore=tests/integration/test_workflow_actions.py
@@ -306,7 +311,7 @@ jobs:
           REPORTS: >-
             core-contract-resilience.xml core-selected-acceptance.xml
             core-remaining-acceptance.xml core-selected-integration.xml core-other-tests.xml core-pinned.xml
-            core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml
+            core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml core-workflow-upgrade.xml
             core-workflow-human.xml core-workflow-actions.xml core-workflow-repeats.xml core-workflow-effects.xml core-workflow-ballots.xml
             core-workflow-interruptions.xml core-workflow-reversals.xml core-workflow-receipts.xml
             core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use-a.xml core-knowledge-use-b.xml core-knowledge-lifecycle.xml
@@ -340,14 +345,14 @@ jobs:
           sys.exit(any(ET.parse(path).find(".//testcase") is None for path in sys.argv[1:]))'
           core-contract-resilience.xml core-selected-acceptance.xml core-remaining-acceptance.xml
           core-selected-integration.xml core-other-tests.xml core-pinned.xml
-          core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml
+          core-workflow-kit.xml core-workflow-limits.xml core-workflow-recovery.xml core-workflow-upgrade.xml
           core-workflow-human.xml core-workflow-actions.xml core-workflow-repeats.xml core-workflow-effects.xml core-workflow-ballots.xml
           core-workflow-interruptions.xml core-workflow-reversals.xml core-workflow-receipts.xml
           core-workflow-reviews.xml core-workflow-runtime.xml core-workflow-spans.xml core-knowledge-store.xml core-knowledge-use-a.xml core-knowledge-use-b.xml core-knowledge-lifecycle.xml
       - run: >-
           python -W error -m coverage combine coverage.contract-resilience coverage.selected-acceptance
           coverage.remaining-acceptance coverage.selected-integration coverage.other-tests coverage.pinned
-          coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery
+          coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery coverage.workflow-upgrade
           coverage.workflow-human coverage.workflow-actions coverage.workflow-repeats coverage.workflow-effects coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals coverage.workflow-receipts
           coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use-a coverage.knowledge-use-b coverage.knowledge-lifecycle
       - run: python -m coverage report --fail-under=85
@@ -519,6 +524,10 @@ jobs:
             selection: >-
               tests/integration/test_workflow_recovery.py
               -o faulthandler_timeout=150
+          - name: workflow-upgrade
+            selection: >-
+              tests/integration/test_workflow_upgrade.py
+              -o faulthandler_timeout=150
           - name: workflow-human
             selection: >-
               tests/integration/test_workflow_human.py
@@ -605,6 +614,7 @@ jobs:
               --ignore=tests/integration/test_workflow_runtime.py
               --ignore=tests/integration/test_workflow_spans.py
               --ignore=tests/integration/test_workflow_recovery.py
+              --ignore=tests/integration/test_workflow_upgrade.py
               --ignore=tests/integration/test_workflow_human.py
               --ignore=tests/integration/test_workflow_s2.py
               --ignore=tests/integration/test_workflow_actions.py
@@ -745,7 +755,7 @@ jobs:
             postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
             postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
             postgres-action-acceptance.xml postgres-action-resilience.xml postgres-pinned-acceptance.xml
-            postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
+            postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml postgres-workflow-upgrade.xml
             postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-action-publication.xml postgres-workflow-repeats.xml postgres-workflow-effects.xml postgres-workflow-ballots.xml
             postgres-workflow-interruptions.xml postgres-workflow-reversals.xml postgres-workflow-receipts.xml
             postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml postgres-knowledge-use-c.xml postgres-knowledge-lifecycle.xml
@@ -755,7 +765,7 @@ jobs:
           postgres-contract-and-selected-acceptance.xml postgres-selected-verification-acceptance.xml postgres-remaining-acceptance.xml
           postgres-suites-and-requirements.xml postgres-governed-integration.xml postgres-other-tests.xml postgres-pinned.xml
           postgres-action-acceptance.xml postgres-action-resilience.xml postgres-pinned-acceptance.xml
-          postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml
+          postgres-workflow-kit.xml postgres-workflow-limits.xml postgres-workflow-recovery.xml postgres-workflow-upgrade.xml
           postgres-workflow-human.xml postgres-workflow-actions.xml postgres-workflow-action-publication.xml postgres-workflow-repeats.xml postgres-workflow-effects.xml postgres-workflow-ballots.xml
           postgres-workflow-interruptions.xml postgres-workflow-reversals.xml postgres-workflow-receipts.xml
           postgres-workflow-reviews.xml postgres-workflow-runtime.xml postgres-workflow-spans.xml postgres-knowledge-store.xml postgres-knowledge-use-a.xml postgres-knowledge-use-b.xml postgres-knowledge-use-c.xml postgres-knowledge-lifecycle.xml
@@ -764,7 +774,7 @@ jobs:
           coverage.contract-and-selected-acceptance coverage.selected-verification-acceptance coverage.remaining-acceptance
           coverage.suites-and-requirements coverage.governed-integration coverage.other-tests coverage.pinned
           coverage.action-acceptance coverage.action-resilience coverage.pinned-acceptance
-          coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery
+          coverage.workflow-kit coverage.workflow-limits coverage.workflow-recovery coverage.workflow-upgrade
           coverage.workflow-human coverage.workflow-actions coverage.workflow-action-publication coverage.workflow-repeats coverage.workflow-effects coverage.workflow-ballots coverage.workflow-interruptions coverage.workflow-reversals coverage.workflow-receipts
           coverage.workflow-reviews coverage.workflow-runtime coverage.workflow-spans coverage.knowledge-store coverage.knowledge-use-a coverage.knowledge-use-b coverage.knowledge-use-c coverage.knowledge-lifecycle
       - run: uv run --no-sync coverage report --show-missing --fail-under=85

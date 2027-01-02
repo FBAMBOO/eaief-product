@@ -15,6 +15,14 @@ from eaief.model.tasks import TaskOutcome
 from .storage import SecurityStore, SecurityUnit
 
 
+@dataclass(frozen=True)
+class Settlement:
+    """Transaction-local evidence for cancellation, or a reference to outstanding work."""
+
+    pending: Ref | None = None
+    proof: tuple[tuple[Ref, str], ...] = ()
+
+
 class Access(Protocol):
     """Require a policy decision and a current identity binding for each transaction."""
 
@@ -38,12 +46,15 @@ class Access(Protocol):
         self, run: Ref, lease: Lease, expected: WorkflowRun, key: str
     ) -> RequestContext: ...
 
+    async def foreign(self, unit: SecurityUnit, run: WorkflowRun, task: Task) -> Settlement: ...
+
     async def record(
         self,
         unit: SecurityUnit,
         ctx: RequestContext,
         decision: PolicyDecision,
         refs: tuple[Ref, ...],
+        proof: tuple[tuple[Ref, str], ...] = (),
     ) -> None: ...
 
 

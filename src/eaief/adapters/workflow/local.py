@@ -341,13 +341,31 @@ class Local:
                 return await (await change.unit.repository(Operation)).get(prior)
             if pos.operation.status in CLOSED:
                 raise StorageConflict("The run has ended.")
-            await self._ending(change, pos)
+            if pos.run.pipeline_digest != self.pipeline and pos.task.state in (
+                TaskState.EXECUTING,
+                TaskState.CANCEL_REQUESTED,
+                TaskState.RECONCILING,
+                TaskState.VALIDATING,
+            ):
+                status = await self.access.foreign(change.unit, pos.run, pos.task)
+                if not status.proof or status.pending is not None:
+                    raise StorageConflict("Reconcile outstanding execution before ending a task.")
+                change.proof = status.proof
+                change.records.extend(ref for ref, _ in status.proof)
+            else:
+                await self._ending(change, pos)
             await (await workflow_data(change.unit)).withdraw(run)
             closed_timer = await change.timer(pos.run, "cancelled")
             if closed_timer and closed_timer.kind == "human":
                 question = await (await change.unit.repository(HumanStep)).get(closed_timer.target)
                 await change.revise(question, state="cancelled")
-            if pos.task.state == TaskState.EXECUTING:
+            if change.proof and pos.task.state in (TaskState.EXECUTING, TaskState.CANCEL_REQUESTED):
+                task = pos.task
+                if task.state == TaskState.EXECUTING:
+                    task = await change.move(task, run, TaskState.CANCEL_REQUESTED, "cancellation")
+                    self.barrier("intermediate", ref(task))
+                task = await change.move(task, run, TaskState.CANCELLED, "cancellation")
+            elif pos.task.state == TaskState.EXECUTING:
                 task = await change.move(pos.task, run, TaskState.CANCEL_REQUESTED, "cancellation")
             else:
                 task = await change.stop(pos.task, run, "cancellation")

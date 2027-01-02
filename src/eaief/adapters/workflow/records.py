@@ -66,6 +66,7 @@ class Changes:
     barrier: Barrier
     records: list[Ref] = field(default_factory=list)
     events: list[Ref] = field(default_factory=list)
+    proof: tuple[tuple[Ref, str], ...] = ()
 
     def author(self, model: type[Revision]) -> str:
         if model is WorkflowTimer:
@@ -100,7 +101,7 @@ class Changes:
 
     async def audit(self) -> None:
         await self.access.record(
-            self.unit, self.context, self.decision, tuple(self.records + self.events)
+            self.unit, self.context, self.decision, tuple(self.records + self.events), self.proof
         )
 
     async def move(

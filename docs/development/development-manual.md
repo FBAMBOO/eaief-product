@@ -69,11 +69,11 @@ Binding for every work package. Read together with `docs/architecture/architectu
 - By default an item has 60 seconds across setup, call and teardown. The suite reports
   suspended asyncio frames at 80% of the item limit (48 seconds by default). The native
   watchdog dumps thread stacks and exits with status 1 at the limit. In Core and PostgreSQL
-  CI, only `workflow-limits`, `workflow-runtime`, `workflow-spans`, `workflow-recovery`, `workflow-human`,
+  CI, only `workflow-limits`, `workflow-runtime`, `workflow-spans`, `workflow-recovery`, `workflow-upgrade`, `workflow-human`,
   `workflow-actions`, `workflow-repeats`, `workflow-effects`, `workflow-ballots`,
   `workflow-interruptions`, `workflow-receipts`, `workflow-reviews` and `knowledge-lifecycle`
   pass `-o faulthandler_timeout=150`. PostgreSQL also uses that setting for
-  `workflow-action-publication` (27 entries in total, diagnostics at 120 seconds). The two
+  `workflow-action-publication` (29 entries in total, diagnostics at 120 seconds). The two
   `workflow-reversals` entries use `-o faulthandler_timeout=300` with diagnostics at
   240 seconds (rulings 198.5 and 204.5). Use `-o faulthandler_timeout=240` for the local
   full default suite.
@@ -142,12 +142,13 @@ Binding for every work package. Read together with `docs/architecture/architectu
 
 ### PostgreSQL partitions
 
-[Foundation CI](../../.github/workflows/ci.yml) runs 30 parts per PostgreSQL cell
-(ruling 278 on #98, rulings 249.3, 302.3, 309.4 and 311.2 on #99, rulings 326 and 327 on #141).
+[Foundation CI](../../.github/workflows/ci.yml) runs 31 parts per PostgreSQL cell
+(ruling 278 on #98, rulings 249.3, 302.3, 309.4 and 311.2 on #99, rulings 326 and 327 on #141 and ruling 335 on #137).
 PostgreSQL 14 and 19 each run on Python 3.11 and 3.15,
-giving 120 producer jobs and four evidence jobs. Fifteen parts use the
+giving 124 producer jobs and four evidence jobs. Sixteen parts use the
 `workflow-` prefix. The other fifteen divide the default collection as follows.
-Module names in the table omit `test_` and `.py`.
+In both families, `workflow-upgrade` runs the pipeline change cases separately from
+`workflow-recovery` (ruling 335). Module names in the table omit `test_` and `.py`.
 
 | Part | Selection |
 |---|---|
@@ -165,7 +166,7 @@ Module names in the table omit `test_` and `.py`.
 | `knowledge-use-b` | Integration `knowledge_deletion`, `_learning` and `_tasks` |
 | `knowledge-use-c` | Integration `knowledge_feedback`, `_flags`, `_notices` and `_restart` |
 | `knowledge-lifecycle` | Acceptance `s6_knowledge` |
-| `other-tests` | All default tests outside the other 29 selections |
+| `other-tests` | All default tests outside the other 30 selections |
 
 PostgreSQL splits `tests/integration/test_workflow_actions.py` by function. Each
 `path::function` selects all parameters. Core runs the whole module in `workflow-actions`.
@@ -182,12 +183,12 @@ functions. Assign each new action function to one list and update the counts. Ea
 default node has one owner per family. The [evidence guards](../../tests/contract/test_postgres_evidence.py)
 check each part's XML and coverage paths. The delivery step checks all reports
 and producer status. The [PostgreSQL checker](../../tools/check_postgres_run.py)
-then reads each of the 30 reports once, and coverage combines one input per
+then reads each of the 31 reports once, and coverage combines one input per
 part before applying the three 85% floors.
 
 ### Core partitions
 
-Core runs 24 parts on each of Python 3.11 through 3.15 (120 producers and five combining
+Core runs 25 parts on each of Python 3.11 through 3.15 (125 producers and five combining
 jobs). The four parts of ruling 326 use these selections. Both families keep the default
 60-second watchdog for these modules.
 

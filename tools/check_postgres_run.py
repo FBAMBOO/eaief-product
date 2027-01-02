@@ -22,6 +22,7 @@ PARTS = (
     "workflow-runtime",
     "workflow-spans",
     "workflow-recovery",
+    "workflow-upgrade",
     "workflow-human",
     "workflow-actions",
     "workflow-action-publication",

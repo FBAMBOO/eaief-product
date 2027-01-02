@@ -74,6 +74,7 @@ from eaief.services.task_clarification import Clarifications, close_clarificatio
 from eaief.services.task_intake import TaskIntake, select_mode
 from eaief.services.task_knowledge import ROUTED, outstanding, reevaluation
 from eaief.services.task_review import Reviews, close_review
+from eaief.services.task_settlement import disposition
 from eaief.services.task_spans import StageSpans, error_outcome
 from eaief.services.verification.gate import DeliveryGate
 from eaief.services.verification.read import DeliveryView
@@ -818,6 +819,20 @@ class Tasks:
             gaps = gate.report.gaps if isinstance(gate, PublishedGate) and gate.current else ()
             pending = None
             if (
+                current.pipeline_digest != self.workflow.pipeline
+                and operation.status == "running"
+                and active.state
+                in (
+                    TaskState.EXECUTING,
+                    TaskState.CANCEL_REQUESTED,
+                    TaskState.RECONCILING,
+                    TaskState.VALIDATING,
+                )
+            ):
+                foreign = await disposition(unit, current, active)
+                if foreign is not None:
+                    pending = foreign.pending
+            elif (
                 self.actions
                 and operation.status == "running"
                 and active.state in (TaskState.RECONCILING, TaskState.VALIDATING)

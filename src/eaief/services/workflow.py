@@ -17,10 +17,13 @@ from eaief.model.tasks import TaskOutcome as TaskOutcome
 from eaief.model.verification import Disposition as Disposition
 from eaief.ports import SecurityUnit
 from eaief.ports.storage import require_lease
+from eaief.ports.workflow import Settlement
 from eaief.ports.workflow_storage import workflow_data
 from eaief.services.policy import Enforcement
 from eaief.services.policy.enforcement import Continuation, authority, identity
 from eaief.services.requirements.store import Writes
+from eaief.services.task_layout import INCOMPATIBLE
+from eaief.services.task_settlement import disposition
 
 
 class WorkflowAccess:
@@ -105,12 +108,20 @@ class WorkflowAccess:
             # A disabled identity has no authority. The regular stage permit records its denial.
             return await identity(unit, derived) or derived
 
+    async def foreign(self, unit: SecurityUnit, run: WorkflowRun, task: Task) -> Settlement:
+        """The cancellation writer needs a recognised layout to act."""
+        status = await disposition(unit, run, task)
+        if status is None:
+            raise StorageConflict(INCOMPATIBLE)
+        return status
+
     async def record(
         self,
         unit: SecurityUnit,
         ctx: RequestContext,
         decision: PolicyDecision,
         refs: tuple[Ref, ...],
+        proof: tuple[tuple[Ref, str], ...] = (),
     ) -> None:
         await self._writes.policy.change_record(
             unit,
@@ -119,6 +130,15 @@ class WorkflowAccess:
             JsonObject(
                 {
                     "records": [asdict(ref) for ref in refs],
+                    **(
+                        {
+                            "settlement": [
+                                {"reference": asdict(ref), "digest": value} for ref, value in proof
+                            ]
+                        }
+                        if proof
+                        else {}
+                    ),
                     "request_digest": digest(ctx.request_id),
                 }
             ),
